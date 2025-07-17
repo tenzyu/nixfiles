@@ -18,7 +18,15 @@ with lib; {
   environment.enableAllTerminfo = true;
 
   security.sudo.wheelNeedsPassword = false;
-  services.openssh.enable = true;
+  services.openssh = {
+    enable = true;
+    settings = {
+      LogLevel = "DEBUG";
+      PasswordAuthentication = mkDefault false;
+      KbdInteractiveAuthentication = mkDefault false;
+      GatewayPorts = mkDefault "yes";
+    };
+  };
 
   users.users.${username} = {
     isNormalUser = true;
