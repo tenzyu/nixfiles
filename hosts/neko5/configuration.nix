@@ -36,6 +36,7 @@
     inputs.catppuccin.nixosModules.catppuccin
     ### }}}
     ../../system/programs/udiskie
+    ../../system/programs/hyprland
   ];
 
   environment.stub-ld.enable = true;
@@ -43,5 +44,9 @@
   services.tailscale.enable = true;
   services.libinput.enable = true; # use touchpad
 
-  services.logind.lidSwitch = "ignore";
+  services.logind.settings = {
+    Login = {
+      HandleLidSwitch = "suspend";
+    };
+  };
 }
