@@ -1,96 +1,64 @@
 {
-  cross,
-  homeManager,
-  nixos,
-  inputs,
-  ...
-}: {
   configurations.nixos.neko5.module = {
-    imports = [
-      nixos.nix
-      nixos.nixStoreClean
-      nixos.primaryUser
-      nixos.homeManagerUser
-      nixos.zsh
-      nixos.time
-      nixos.ssh
-      nixos.locale
-      nixos.systemState
-      nixos.kernelLatest
-      nixos.neko5Hardware
-      nixos.unstablePackages
-      nixos.llmAgents
-      nixos.udiskie
-      nixos.hyprlock
-      nixos.openTabletDriver
-      nixos.stubLd
-      nixos.tailscale
-      nixos.laptopInput
-      nixos.systemdBoot
-      nixos.networkManager
-      nixos.pipewire
-      nixos.bluetooth
-      nixos.fonts
-      nixos.intelGraphics
-      nixos.desktopPerformance
-      nixos.waylandSession
-      nixos.fcitx5
-      nixos.dolphin
-      nixos.docker
-      (cross.user "tenzyu" (
-        (with cross.modules; [
-          steam
-          gaming
-          android-mic
-          discord
-          prismlauncher
-          codex
-          opencode
-          obsidian
-          osu-lazer
-          rtk
-          catppuccin
-          hyprland
-        ])
-        ++ (with homeManager; [
-          common
-          dolphin
-          packagesCommon
-          packagesDesktop
-          zsh
-          btop
-          fastfetch
-          firefox
-          fzf
-          git
-          kitty
-          neovim
-          rofi
-          starship
-          tmux
-          waybar
-          mako
-          wlogout
-          yazi
-          zedEditor
-          zoxide
-        ])
-      ))
-      ({pkgs, ...}: {
-        home-manager.users."tenzyu".home.packages = with pkgs; [
-          nh
-          jq
-          jqp
-          lazygit
-          zip
-          ncdu
-          crosspipe
-          gh
-          qdirstat
-          inputs.castalia.packages.${pkgs.system}.castalia
-          inputs.onair.packages.${pkgs.system}.default
-        ];
-      })
-    ];
+    local.features = {
+      neko5-hardware.enable = true;
+      nix.enable = true;
+      nix-store-clean.enable = true;
+      zsh.enable = true;
+      time.enable = true;
+      locale.enable = true;
+      ssh.enable = true;
+      tailscale.enable = true;
+      systemd-boot.enable = true;
+      pipewire.enable = true;
+      bluetooth.enable = true;
+      intel-graphics.enable = true;
+      docker-rootless.enable = true;
+      fcitx5.enable = true;
+      kernel-latest.enable = true;
+      udiskie.enable = true;
+      hyprlock.enable = true;
+      open-tablet-driver.enable = true;
+      stub-ld.enable = true;
+      laptop-input.enable = true;
+      fonts.enable = true;
+      desktop-performance.enable = true;
+      wayland-session.enable = true;
+      networkmanager.enable = true;
+    };
+
+    local.users.tenzyu = {
+      enable = true;
+      isAdmin = true;
+      homeStateVersion = "26.05";
+      email = "tenzyu.on@gmail.com";
+      homeDirectory = "/home/tenzyu";
+
+      features = {
+        tenzyu-desktop.enable = true;
+        hyprland-tenzyu.enable = true;
+        hyprland-gaming-mode.enable = true;
+        steam.enable = true;
+        android-mic.enable = true;
+        discord.enable = true;
+        prismlauncher.enable = true;
+        codex.enable = true;
+        opencode.enable = true;
+        obsidian.enable = true;
+        osu-lazer.enable = true;
+        parsec.enable = true;
+        networkmanager-access.enable = true;
+        nix-access.enable = true;
+        rtk.enable = true;
+        catppuccin.enable = true;
+        dolphin.enable = true;
+        zsh.enable = true;
+        nix-tools.enable = true;
+        git-tools.enable = true;
+        disk-tools.enable = true;
+        castalia.enable = true;
+        onair.enable = true;
+      };
+    };
   };
 }

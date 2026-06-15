@@ -1,70 +1,43 @@
-{
-  cross,
-  homeManager,
-  nixos,
-  ...
-}: {
-  configurations.nixos.neko7.module = {pkgs, ...}: {
-    imports = [
-      nixos.nix
-      nixos.primaryUser
-      nixos.homeManagerUser
-      nixos.zsh
-      nixos.time
-      nixos.ssh
-      nixos.locale
-      nixos.systemState
-      nixos.neko7Hardware
-      nixos.unstablePackages
-      nixos.stubLd
-      nixos.nixLd
-      nixos.tailscale
-      nixos.resolvconfBlacklistGateway
-      nixos.disableIpv6
-      nixos.docker
-      nixos.qemuGuest
-      nixos.systemdBoot
-      nixos.nvidia
-      nixos.kernelLatest
-      nixos.networkManager
-      nixos.jaExtraLocales
-      nixos.usXserverKeyboard
-      nixos.fonts
-      (cross.user "tenzyu" (
-        (with cross.modules; [
-          catppuccin
-        ])
-        ++ (with homeManager; [
-          common
-          packagesCommon
-          zsh
-          btop
-          fastfetch
-          fzf
-          git
-          kitty
-          neovim
-          rofi
-          starship
-          tmux
-          waybar
-          mako
-          wlogout
-          yazi
-          zoxide
-        ])
-      ))
-      ({pkgs, ...}: {
-        home-manager.users."tenzyu".home.packages = with pkgs; [
-          nh
-          jq
-          jqp
-          lazygit
-          zip
-          ncdu
-          crosspipe
-        ];
-      })
-    ];
+{...}: {
+  configurations.nixos.neko7.module = {
+    local.features = {
+      neko7-hardware.enable = true;
+      nix.enable = true;
+      zsh.enable = true;
+      time.enable = true;
+      locale.enable = true;
+      ssh.enable = true;
+      tailscale.enable = true;
+      resolvconf-blacklist-gateway.enable = true;
+      disable-ipv6.enable = true;
+      systemd-boot.enable = true;
+      proxmox-guest.enable = true;
+      nvidia-graphics.enable = true;
+      kernel-latest.enable = true;
+      networkmanager.enable = true;
+      ja-extra-locales.enable = true;
+      us-xserver-keyboard.enable = true;
+      fonts.enable = true;
+      stub-ld.enable = true;
+      nix-ld.enable = true;
+      docker-rootless.enable = true;
+      llama-cpp-cuda.enable = true;
+    };
+
+    local.users.tenzyu = {
+      enable = true;
+      isAdmin = true;
+      homeStateVersion = "26.05";
+      email = "tenzyu.on@gmail.com";
+      homeDirectory = "/home/tenzyu";
+
+      features = {
+        tenzyu-cli.enable = true;
+        catppuccin.enable = true;
+        nix-access.enable = true;
+        nix-tools.enable = true;
+        git-tools.enable = true;
+      };
+    };
   };
 }
