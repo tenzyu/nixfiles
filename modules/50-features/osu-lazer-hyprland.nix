@@ -11,28 +11,11 @@
       ) {
         wayland.windowManager.hyprland.settings.window_rule = [
           {
-            match = {
-              class = "^(osu!)$";
-            };
+            match.class = "^(osu!|osu-lazer)$";
             immediate = true;
-          }
-          {
-            match = {
-              class = "^(osu!)$";
-            };
-            fullscreen = true;
-          }
-          {
-            match = {
-              class = "^(osu-lazer)$";
-            };
-            immediate = true;
-          }
-          {
-            match = {
-              class = "^(osu-lazer)$";
-            };
-            fullscreen = true;
+            # Identical internal/client fullscreen state to the known-good Win+F binding.
+            # A static window rule may still lose a race with SDL's own fullscreen request.
+            fullscreen_state = "2 0";
           }
         ];
       };
