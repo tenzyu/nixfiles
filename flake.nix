@@ -4,14 +4,14 @@
   outputs = inputs:
     inputs.flake-parts.lib.mkFlake {inherit inputs;} {
       imports = [
-        inputs.framework.flakeModules.default
+        ./modules/_internal/framework/default.nix
         (inputs.import-tree ./modules)
       ];
     };
 
   inputs = {
     splitcast = {
-      url = "github:tenzyu/splitcast/d2205d06b0dc695c3d9b7372fafa7facee769fa9";
+      url = "github:tenzyu/splitcast/main";
     };
     # -- nixpkgs
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
@@ -48,17 +48,6 @@
     flake-compat = {
       url = "github:NixOS/flake-compat";
       flake = false;
-    };
-
-    # -- Feature framework
-    framework = {
-      url = "path:./framework";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.nixpkgs-unstable.follows = "nixpkgs-unstable";
-      inputs.flake-parts.follows = "flake-parts";
-      inputs.home-manager.follows = "home-manager";
-      inputs.nix-unit.follows = "nix-unit";
-      inputs.systems.follows = "systems";
     };
 
     # -- Dendritic Pattern

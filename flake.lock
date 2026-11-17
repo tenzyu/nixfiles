@@ -125,37 +125,6 @@
         "type": "github"
       }
     },
-    "framework": {
-      "inputs": {
-        "flake-parts": [
-          "flake-parts"
-        ],
-        "home-manager": [
-          "home-manager"
-        ],
-        "nix-unit": [
-          "nix-unit"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "nixpkgs-unstable": [
-          "nixpkgs-unstable"
-        ],
-        "systems": [
-          "systems"
-        ]
-      },
-      "locked": {
-        "path": "./framework",
-        "type": "path"
-      },
-      "original": {
-        "path": "./framework",
-        "type": "path"
-      },
-      "parent": []
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -493,7 +462,6 @@
         "flake-compat": "flake-compat",
         "flake-parts": "flake-parts",
         "flake-utils": "flake-utils",
-        "framework": "framework",
         "home-manager": "home-manager",
         "import-tree": "import-tree",
         "lazyvim": "lazyvim",
@@ -517,17 +485,17 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1794634119,
-        "narHash": "sha256-hVlb9nzjk+0EHyFFLSY/VjN0wYIYL+pbsDuC6o2LBwI=",
+        "lastModified": 1794915986,
+        "narHash": "sha256-hlFW9T/dhRagQOdjEDP2cfhlkVhhGGig2RqF0gghJRg=",
         "owner": "tenzyu",
         "repo": "splitcast",
-        "rev": "d2205d06b0dc695c3d9b7372fafa7facee769fa9",
+        "rev": "141c0da8447b2affd5262062cdf6f70aa5d7003e",
         "type": "github"
       },
       "original": {
         "owner": "tenzyu",
+        "ref": "main",
         "repo": "splitcast",
-        "rev": "d2205d06b0dc695c3d9b7372fafa7facee769fa9",
         "type": "github"
       }
     },
