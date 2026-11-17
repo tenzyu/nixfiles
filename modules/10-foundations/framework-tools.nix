@@ -10,14 +10,14 @@
   }: let
     nixUnit = inputs.nix-unit.packages.${system}.default;
 
-    frameworkModuleRoot = ../_internal/framework;
+    configurationsModuleRoot = ../_internal/configurations;
     cliRoot = ../../tools/framework-cli;
     traceLib = ../../tools/framework-cli/feature-trace.nix;
 
     frameworkTestSuite = pkgs.writeText "framework-tests.nix" ''
       let
         lib = import ${inputs.nixpkgs}/lib;
-        root = ${frameworkModuleRoot};
+        root = ${configurationsModuleRoot};
         # This suite is evaluated from a /nix/store copy of the internal
         # framework. External tools and fundamentals must be independent
         # store inputs, not relative imports from the isolated test root.
@@ -30,6 +30,14 @@
         framework-seed = import (root + "/tests/seed.nix") { inherit lib; };
         framework-modules = import (root + "/tests/modules.nix") { inherit lib; };
         framework-trace = import (root + "/tests/trace.nix") { inherit lib traceLib; };
+        integration-steam-hyprland = import (root + "/tests/integrations-steam.nix") {
+          inherit lib;
+          integrationModule = (import ${../60-integrations/desktop/steam-hyprland.nix}).flake.modules.homeManager.steam;
+        };
+        integration-parsec-hyprland = import (root + "/tests/integrations.nix") {
+          inherit lib;
+          integrationModule = (import ${../60-integrations/desktop/parsec-hyprland.nix}).flake.modules.homeManager.parsec;
+        };
       }
     '';
 
