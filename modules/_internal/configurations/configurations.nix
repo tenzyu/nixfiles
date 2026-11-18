@@ -25,7 +25,7 @@
   homeModuleList = lib.mapAttrsToList modulesLib.tagHomeModule homeModules;
 
   optionsMaterializers = import ./materializers/options.nix {
-    inherit lib nixosFeatureNames homeFeatureNames featuresLib;
+    inherit lib nixosFeatureNames homeFeatureNames featuresLib composition;
   };
 
   policyMaterializers = import ../../10-foundations/_policy/materializer.nix {
@@ -40,7 +40,7 @@
     inherit homeModuleList;
     inherit (optionsMaterializers) homeFeatureOptionsModule;
 
-    inherit (featuresLib) enabledFeatures;
+    inherit (featuresLib) embeddedHomeFeatures;
     inherit (usersLib) enabledUsers;
   };
 
@@ -90,7 +90,7 @@ in {
               {
                 nixpkgs.overlays = nixosOverlays;
               }
-              embeddedHome
+              (embeddedHome (cfg.module.local.users or {}))
               {
                 networking.hostName = lib.mkDefault name;
               }
