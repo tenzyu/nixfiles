@@ -258,6 +258,19 @@ in {
       };
     };
 
+    testHomeMigrationIsPreflightOnlyForEveryHost = {
+      expr = lib.mapAttrs (_: host: let
+        activation = host.config.home-manager.users.tenzyu.home.activation;
+      in {
+        hasCheck = activation ? checkHomeMigration;
+        hasAutomaticMigration = activation ? migrateHomeLayout;
+      }) flake.nixosConfigurations;
+      expected = lib.genAttrs ["neko5" "neko6" "neko7"] (_: {
+        hasCheck = true;
+        hasAutomaticMigration = false;
+      });
+    };
+
     testNhFlakePathFollowsUserFeature = {
       expr = let
         withNh =
@@ -321,6 +334,23 @@ in {
         expectedEnabled;
     };
 
+    testSplitcastCacheIsScopedToEnabledConsumerRoles = {
+      expr = lib.mapAttrs (_: host: let
+        settings = host.config.nix.settings;
+      in {
+        urls = builtins.filter (url: lib.hasInfix "/tenzyu/splitcast/releases/download/nix-cache-" url) settings.extra-substituters;
+        keys = builtins.filter (key: lib.hasPrefix "splitcast-1:" key) settings.extra-trusted-public-keys;
+      }) flake.nixosConfigurations;
+      expected = {
+        neko5 = {urls = []; keys = [];};
+        neko6 = {urls = []; keys = [];};
+        neko7 = {
+          urls = ["https://github.com/tenzyu/splitcast/releases/download/nix-cache-d2205d06b0dc695c3d9b7372fafa7facee769fa9-43561723796-1"];
+          keys = ["splitcast-1:vTbhAaBTWjRfVHQekUUYwSb9GBftwHNgBUhXGk0jGwM="];
+        };
+      };
+    };
+
     testNeko5SteamProjectsFromUserSelection = {
       expr = let
         seed = hostSeeds.neko5.module.local;
@@ -349,6 +379,65 @@ in {
     testUnregisteredUserFeatureIsRejected = {
       expr = (builtins.tryEval (builtins.deepSeq unknownUserFeatures true)).success;
       expected = false;
+    };
+
+    testSshAccessKeysAreScopedToTheirTargetHost = {
+      expr = lib.mapAttrs (_: host:
+        builtins.any (key: lib.hasSuffix "neko7-to-neko5" key)
+        host.config.users.users.tenzyu.openssh.authorizedKeys.keys
+      ) flake.nixosConfigurations;
+      expected = {
+        neko5 = true;
+        neko6 = false;
+        neko7 = false;
+      };
+    };
+
+    testNativeOptionOwnershipAndAccessBoundaries = {
+      expr = lib.mapAttrs (_: host: let
+        hm = host.config.home-manager.users.tenzyu;
+      in {
+        zshXdgConfig = hm.xdg.configFile ? "zsh/zshrc.d";
+        networkmanagerGroup = builtins.elem "networkmanager" host.config.users.users.tenzyu.extraGroups;
+        tabletRules = builtins.any
+          (pkg: lib.hasInfix "wacom-browser-udev-rules" (toString pkg))
+          host.config.services.udev.packages;
+      }) flake.nixosConfigurations;
+      expected = {
+        neko5 = {
+          zshXdgConfig = true;
+          networkmanagerGroup = true;
+          tabletRules = true;
+        };
+        neko6 = {
+          zshXdgConfig = true;
+          networkmanagerGroup = false;
+          tabletRules = false;
+        };
+        neko7 = {
+          zshXdgConfig = true;
+          networkmanagerGroup = false;
+          tabletRules = false;
+        };
+      };
+    };
+
+    testUnselectableHyprlandRulesRemainAttachedToTheirRealFeature = {
+      expr = let
+        home = flake.nixosConfigurations.neko5.config.home-manager.users.tenzyu;
+        rules = home.wayland.windowManager.hyprland.settings.window_rule;
+        emptyXwaylandRules = builtins.filter (rule:
+          (rule.match.class or null) == "^$"
+          && (rule.match.xwayland or false)
+        ) rules;
+      in {
+        ghostFeature = builtins.hasAttr "hyprland-empty-xwayland" flake.modules.homeManager;
+        inheritedRules = builtins.length emptyXwaylandRules;
+      };
+      expected = {
+        ghostFeature = false;
+        inheritedRules = 2;
+      };
     };
 
     testHostZshLoginShells = {

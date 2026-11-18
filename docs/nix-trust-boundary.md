@@ -4,9 +4,11 @@
 
 The NixOS `nix` feature sets `nix.settings.accept-flake-config = false`.
 This prevents the machine from silently trusting `nixConfig` supplied by
-an arbitrary Flake. Approved substituters and signing keys are managed in
-`modules/50-features/nix/nix.nix`; do not re-enable global auto-accept
-to repair a cache miss.
+an arbitrary Flake. Shared substituters and signing keys are managed in
+`modules/50-features/nix/nix.nix`. The SplitCast-specific release
+substituter and key are projected only by enabled capture/production
+roles from `modules/50-features/media/_internal/cache.nix`.
+Do not re-enable global auto-accept to repair a cache miss.
 
 The `nix-access` feature intentionally grants the enabled human account
 Nix daemon `trusted-users` privileges. This is *not* a sandbox or an
@@ -19,6 +21,13 @@ The `nix-remote-builder` feature keeps `nixbuilder` trusted because
 that key. **This does not make the Nix daemon RPC itself unprivileged.**
 Other pre-existing authorized keys or alternate account access are not
 audited merely by this source declaration.
+
+The generic `ssh` feature configures the daemon and tailnet firewall rule,
+not an individual's authorized keys. The `neko7-to-neko5` public key is
+now declared only by `modules/00-hosts/neko5/configuration.nix`.
+This removes that key from the *declarative* neko6/neko7 configuration.
+Before switching either host, compare the generated authorized-key files
+against active SSH sessions and verify another authorized recovery route.
 
 ## Verification before activation
 
