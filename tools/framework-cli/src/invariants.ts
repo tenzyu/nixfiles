@@ -1,13 +1,4 @@
-import { runOk } from "./process";
-
-async function repoRoot(): Promise<string> {
-  const result = await runOk(["git", "rev-parse", "--show-toplevel"]).catch(() => "");
-  return result.trim() || process.cwd();
-}
-
-async function nixEvalRaw(args: string[]): Promise<string> {
-  return (await runOk(["nix", "eval", "--raw", ...args])).trim();
-}
+import { repository, runOk } from "./process";
 
 function checkEq(name: string, expected: string, actual: string): void {
   if (actual !== expected) {
@@ -17,43 +8,43 @@ function checkEq(name: string, expected: string, actual: string): void {
 }
 
 export async function invariantsCommand(): Promise<void> {
-  const repo = await repoRoot();
-  const flakeRef = `path:${repo}`;
+  const { flakeRef } = await repository();
 
   console.log("== framework invariants ==");
 
-  checkEq(
-    "debug.options.configurations.nixos.type.name",
-    "attrsOf",
-    await nixEvalRaw([`${flakeRef}#debug.options.configurations.nixos.type.name`]),
-  );
-
-  checkEq(
-    "debug.options.configurations.homeManager.type.name",
-    "attrsOf",
-    await nixEvalRaw([`${flakeRef}#debug.options.configurations.homeManager.type.name`]),
-  );
-
-  const seedEnableType = await nixEvalRaw([
+  const types = JSON.parse(await runOk([
+    "nix",
+    "eval",
+    "--json",
     "--impure",
     "--expr",
     `
-      let
-        flake = builtins.getFlake "path:${repo}";
-        nixosOptions = flake.debug.options.configurations.nixos;
-        neko5ModuleOpts = nixosOptions.type.getSubOptions [ "neko5" ];
-        localOpts = neko5ModuleOpts.module.type.getSubOptions [];
-        tenzyuFeatureOpts = localOpts.local.users.type.getSubOptions [ "tenzyu" ];
-      in
-        tenzyuFeatureOpts.features.steam.enable.type.name
+      { flakeRef }: let
+        inherit ((builtins.getFlake flakeRef).debug.options.configurations) nixos homeManager;
+        localOptions = kind: name:
+          (((kind.type.getSubOptions [name]).module.type.getSubOptions []).local);
+        system = localOptions nixos "neko7";
+        user = system.users.type.getSubOptions ["tenzyu"];
+        standalone = localOptions homeManager "standalone";
+      in {
+        types = [
+          nixos.type.name
+          homeManager.type.name
+          system.features.ssh.enable.type.name
+          user.features.steam.enable.type.name
+          standalone.features.steam.enable.type.name
+        ];
+      }
     `,
-  ]);
-
-  checkEq(
-    "local.users.tenzyu.features.steam.enable.type.name",
-    "nullOr",
-    seedEnableType,
-  );
+    "--argstr", "flakeRef", flakeRef, "types",
+  ])) as string[];
+  [
+    ["debug.options.configurations.nixos.type.name", "attrsOf"],
+    ["debug.options.configurations.homeManager.type.name", "attrsOf"],
+    ["configurations.nixos.neko7.module.local.features.ssh.enable.type.name", "nullOr"],
+    ["local.users.tenzyu.features.steam.enable.type.name", "nullOr"],
+    ["configurations.homeManager.<name>.module.local.features.steam.enable.type.name", "nullOr"],
+  ].forEach(([name, expected], index) => checkEq(name, expected, types[index]));
 }
 
 export async function frameworkTestCommand(): Promise<void> {
@@ -61,5 +52,22 @@ export async function frameworkTestCommand(): Promise<void> {
   await unitTestsCommand();
   console.log("");
   await invariantsCommand();
+  const { root, flakeRef } = await repository();
+  const failures = await runOk([
+    "nix",
+    "eval",
+    "--impure",
+    "--json",
+    "--file",
+    `${root}/modules/_internal/configurations/tests/configurations.nix`,
+    "--argstr",
+    "flakeRef",
+    flakeRef,
+    "failures",
+  ]);
+  if (JSON.parse(failures).length) {
+    throw new Error(`configuration adapter tests failed: ${failures}`);
+  }
+  console.log("OK   configuration adapter integration tests");
   console.log("\nframework-test: ok");
 }
