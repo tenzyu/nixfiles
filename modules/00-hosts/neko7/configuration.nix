@@ -2,6 +2,7 @@
   configurations.nixos.neko7.module = {
     # Keep the T3 user service running after logout and across reboots.
     users.users.tenzyu.linger = true;
+
     # Host-specific uplink belongs to the host, not to a game bundle.
     networking.nat = {
       enable = true;
@@ -49,6 +50,7 @@
         fonts.enable = true;
         stub-ld.enable = true;
         nix-ld.enable = true;
+        t3code-browser.enable = true;
         docker-rootless.enable = true;
         llama-cpp-cuda.enable = true;
         nix-remote-builder.enable = true;
