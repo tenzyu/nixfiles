@@ -239,6 +239,9 @@ jobs:
               echo "$name=true" >> "$GITHUB_OUTPUT"
             fi
           done
+          if printf '%s\n' "$changed" | grep -Eq '^scripts/desktop/(cclip-(start|picker)|rofi-actions)\.sh$|^modules/60-integrations/desktop/jay-(cclip|rofi)\.nix$|^modules/50-features/desktop/rofi\.nix$|^\.github/workflows/nix-validation\.yml$'; then
+            echo "cclip=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: cachix/install-nix-action@v31
         if: steps.desktop.outputs.cclip == 'true' || steps.desktop.outputs.fileman == 'true'
@@ -259,7 +262,7 @@ jobs:
                 f = builtins.getFlake (toString ./.);
                 h = f.nixosConfigurations.neko5.config.home-manager.users.tenzyu;
                 name = builtins.getEnv "PKG_NAME";
-              in builtins.head (builtins.filter (p: (p.pname or "") == name) h.home.packages)
+              in builtins.head (builtins.filter (p: (p.pname or "") == name || (p.name or "") == name) h.home.packages)
             '
           }
           if [[ "$BUILD_CCLIP" == true ]]; then
@@ -268,6 +271,11 @@ jobs:
             "$out/bin/cclipd" -h >/dev/null 2>&1
             test -x "$out/bin/cclipd"
             if ldd "$out/bin/cclipd" | grep -F 'not found'; then exit 1; fi
+            # writeShellApplication runs ShellCheck during build, not evaluation.
+            for wrapper in cclip-start cclip-picker jay-rofi-actions; do
+              wrapper_out="$(build_package "$wrapper")"
+              test -x "$wrapper_out/bin/$wrapper"
+            done
           fi
           if [[ "$BUILD_FILEMAN" == true ]]; then
             out="$(build_package fileman)"
