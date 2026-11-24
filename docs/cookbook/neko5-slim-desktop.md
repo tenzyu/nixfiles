@@ -176,14 +176,28 @@ No hardware-cursor, scheduler or kernel tuning is changed.
 ## Research record
 
 See [append-only presentation research log](../research/neko5-presentation-log.md).
-Discord VC + osu! ERR remains unresolved. The former global Q64 and
-osu!-scoped forced quantum are superseded by a playback-scoped negotiation
-ceiling. Operator reports the transient max-latency trial matches the expected
-driver Q64 / follower 441. Verify the deployed XDG rule, Discord-only and
-combined graphs, quantum restoration after osu! exits, and steady-state
-40-minute ERR deltas, audible continuity and frame pacing. Keep RT priorities,
-kernel and ALSA policy unchanged. Do not use the legacy global-quantum lab
-for this acceptance test.
+The former global Q64 and osu!-scoped forced quantum are superseded by a
+playback-scoped negotiation ceiling. Portal realtime PID namespace lookup
+failed with ENOTDIR; direct RTKit restored both client data-loops to RR/20.
+The H0 trial observed zero ERR across 299 valid playback samples with
+Discord VC and video nodes active. Keep Q64/441, ALSA 128x3/H0 and RTKit
+limits unchanged; no new daemon or manual thread promotion.
+
+The permanent policy uses a Home Manager XDG client drop-in and NixOS
+`services.pipewire.extraConfig.pipewire-pulse`. Before switching, stop osu!
+and VC/video, remove only the temporary trial drop-ins (if present):
+`~/.config/pipewire/client.conf.d/99-neko5-rtkit-probe.*.conf`,
+`~/.config/pipewire/pipewire-pulse.conf.d/99-neko5-rtkit-probe.conf` and
+`~/.config/wireplumber/wireplumber.conf.d/99-neko5-headroom-probe.conf`
+(use the actual XDG config directory). Restart PipeWire-Pulse after applying
+and relaunch osu! and Discord; check both data-loops are RR/20, sink H0,
+driver Q64 and follower 441 while playing. Roll back to the prior generation
+and restart the affected processes if needed. The portal remains available
+for screen sharing and other interfaces.
+
+Deployed-rule verification, Discord-only/exit/restart quantum lifecycle,
+40-minute ERR deltas, audible continuity and frame pacing are still pending.
+Do not use the legacy global-quantum lab for this acceptance test.
 
 ## Daily software replacements
 
@@ -195,8 +209,15 @@ recognize .osk as an archive in this upstream revision. QDirStat and dust
 remain available for treemap and summary use. The GTK FileChooser portal is
 unchanged. No historical clipboard migration or deletion is performed.
 
-Fileman and richclip are source-packaged from exact upstream Git revisions
-with their upstream Cargo.lock; no shell installer or unpinned source is used.
+Fileman v0.5.2 and richclip v0.1.3 use the official x86_64 Linux release
+archives, pinned by SHA-256. Nix repackages the ELF binaries using
+autoPatchelfHook; no Rust compilation, Cargo tests or upstream shell installer
+runs locally. Fileman matches the previous source revision; richclip uses the
+release tag instead of the two later main-branch commits, so post-release
+history deduplication and restore-ordering changes are not included.
+The previous source packages remain available in Git history.
+CI builds the repackaged derivations and checks the installed binaries;
+actual Wayland behavior still requires a local smoke test.
 Richclip's upstream capture policy skips token-like runs of 30 or more ASCII
 characters (including some commit hashes), caps each format at 4 MiB and
 expires items after 30 days by default. Direct clipboard copy/paste remains
@@ -213,13 +234,38 @@ actual game/audio/Wayland behavior still needs a local smoke test.
 
 ## Herdr clipboard
 
-The Jay-enabled Herdr package prefers its existing OSC 52 writer for native
-Jay sessions (including the local client of `herdr --remote`). This avoids
-the unprivileged wl-copy focus/serial fallback. SSH already prefers OSC 52
-upstream; neko7 and non-Jay packages remain unmodified. Alacritty explicitly
-allows OSC 52 writes only; its focused window owns the Wayland selection.
-Richclipd observes normal selections; no manual richclip add/restore is used
-for copying, so its capture filters remain intact.
+The Jay-enabled Herdr launcher reuses the unmodified llm-agents Herdr
+package (v0.9.5 at the current lock). A private PATH prefix makes only the
+exact native wl-copy call from the stock Herdr executable on Jay fail,
+selecting Herdr's existing OSC 52 fallback. Ordinary wl-copy calls,
+including pane commands, still invoke the real wl-copy. There is no Rust
+source patch or new clipboard transport, and the existing Numtide
+substituter can serve the unchanged stock derivation if cached.
+See upstream herdrdev/herdr #6035 for a first-class clipboard backend
+selector request. Remove the launcher adapter once an upstream release
+provides that option. SSH already prefers OSC 52 upstream; neko7 and
+non-Jay packages remain unmodified. Alacritty allows OSC 52 writes only;
+its focused window owns the Wayland selection. Richclipd observes normal
+selections, preserving its capture filters.
+
+Super+V reads at most 129 history records initially, displays the newest
+128, and offers "Show all history" if older entries exist. No records are
+deleted. Recent-list timeout is 2 seconds (plus up to 1 second to kill),
+full-list timeout is 10 seconds, restore timeout is 5 seconds. Empty
+history and CLI failures produce a notification. The picker has its own
+nonblocking lock, independent of tofi-drun's shared lock; its menu does
+not persist a second history. These are bounded-work mitigations, not a
+measured diagnosis of the operator's intermittent launch failure.
+To compare history-load costs without displaying clipboard contents:
+
+```sh
+time richclip list --json --limit 129 >/dev/null
+time richclip list --json >/dev/null
+```
+
+Test repeated Super+V (20 opens/cancels), older history, text and screenshot
+restoration, Super+Space, and an ordinary wl-copy from a Herdr pane.
+An actual cache hit and live Wayland acceptance remain operator checks.
 
 After building and activating, open a fresh Alacritty via Super+Enter and
 attach with the new Herdr client (do not terminate running agents just to
