@@ -1,14 +1,5 @@
 {
   configurations.nixos.neko5.module = {
-    home-manager.users.tenzyu.imports = [({lib, ...}: {
-      # Install the config files normally. Apply reloads at the next app launch,
-      # outside Home Manager activation and its protected HOME write checks.
-      xdg.configFile = lib.genAttrs [
-        "mako/config"
-        "waybar/config"
-        "waybar/style.css"
-      ] (_: {onChange = lib.mkForce "";});
-    })];
     # Adopt the paths already used by the installed shell, session and Firefox wrapper.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       bash-history = "intended";
@@ -29,21 +20,25 @@
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
     ];
 
-    # Jay is the normal neko5 generation. Only Gamescope is an alternative
-    # native DRM session. Keep the old Hyprland modules in the repository.
-    imports = [
-      ({...}: {
-        specialisation.neko5-gamescope.configuration = {lib, ...}: {
-          local.features.jay.enable = lib.mkForce false;
-          local.users.tenzyu.features.jay.enable = lib.mkForce false;
-          local.features.gamescope.enable = true;
-        };
-      })
-    ];
-    home-manager.users.tenzyu.xdg.configFile = {
-      "waybar/config".enable = false;
-      "waybar/style.css".enable = false;
+    # Physical panel and personal application bindings, not generic Jay defaults.
+    home-manager.users.tenzyu.local.jay = {
+      output = {
+        connector = "eDP-1";
+        width = 1366;
+        height = 768;
+        scale = 1.0;
+        # osu! EGL did not request tearing; variant3 stayed at 60 sync flips/s.
+        # Variant2 + osu!-scoped noccs sustained 480 async flips/s on this panel.
+        # Other fullscreen apps may fall back to sync if their buffers are incompatible.
+        tearingMode = "variant2";
+      };
+      shortcuts = {
+        logo-b = ''{ type = "exec", exec = "firefox" }'';
+        logo-o = ''{ type = "exec", exec = "osu-lazer" }'';
+      };
     };
+    # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
+    home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
 
     local = {
       context = {
@@ -87,7 +82,6 @@
         gaming-mouse.enable = true;
         open-tablet-driver.enable = true;
         otd-access.enable = true; # for flash custom firmware
-        neko5-osu-first.enable = true;
 
         # NOTE: Under configuration.
         splitcast-capture.enable = false;
