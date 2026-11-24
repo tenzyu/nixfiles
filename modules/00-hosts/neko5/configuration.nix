@@ -4,7 +4,6 @@
       # Install the config files normally. Apply reloads at the next app launch,
       # outside Home Manager activation and its protected HOME write checks.
       xdg.configFile = lib.genAttrs [
-        "kitty/kitty.conf"
         "mako/config"
         "waybar/config"
         "waybar/style.css"
@@ -35,11 +34,12 @@
     imports = [
       ({...}: {
         specialisation.neko5-gamescope.configuration = {lib, ...}: {
-          neko5Experiment.compositor = lib.mkForce "gamescope";
+          local.features.jay.enable = lib.mkForce false;
+          local.users.tenzyu.features.jay.enable = lib.mkForce false;
+          local.features.gamescope.enable = true;
         };
       })
     ];
-    neko5Experiment.compositor = "jay";
     home-manager.users.tenzyu.xdg.configFile = {
       "waybar/config".enable = false;
       "waybar/style.css".enable = false;
@@ -75,11 +75,12 @@
 
         pipewire.enable = true;
         udiskie.enable = true;
+        fileman.enable = true;
         fcitx5.enable = true;
 
         intel-graphics.enable = true;
         wayland-session.enable = false;
-        neko5-slim-desktop.enable = true;
+        jay.enable = true;
         hyprland-core.enable = false;
         hyprland-tenzyu.enable = false;
         desktop-performance.enable = true;
@@ -114,7 +115,9 @@
         zsh.enable = true;
         nh.enable = true;
         nix-tools.enable = true;
+        dua.enable = true;
         git-tools.enable = true;
+        gitui.enable = true;
         disk-tools.enable = true;
         herdr.enable = true;
 
@@ -130,8 +133,12 @@
         yazi.enable = true;
         zoxide.enable = true;
 
-        kitty.enable = true;
-        rofi.enable = true;
+        jay.enable = true;
+        kitty.enable = false;
+        alacritty.enable = true;
+        rofi.enable = false;
+        tofi.enable = true;
+        richclip.enable = true;
         waybar.enable = false;
         mako.enable = true;
         wlogout.enable = true;
@@ -146,7 +153,8 @@
         osu-lazer.enable = true;
         neko5-osu-first.enable = false;
         parsec.enable = true;
-        dolphin.enable = true;
+        dolphin.enable = false;
+        fileman.enable = true;
         steam.enable = true;
         discord.enable = true;
         prismlauncher.enable = true;

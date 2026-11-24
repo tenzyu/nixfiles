@@ -17,6 +17,14 @@
         ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="056a", ATTR{idProduct}=="037a", TEST=="power/control", ATTR{power/control}="on"
       '';
 
+      # Keep the established 48 kHz rate. The osu! playback quantum ceiling
+      # lives in its Home Manager client config: AppImage's FHS namespace
+      # does not expose the host /etc/pipewire.
+      services.pipewire.extraConfig.pipewire."90-neko5-rate"."context.properties" = {
+        "default.clock.rate" = 48000;
+        "default.clock.allowed-rates" = [48000];
+      };
+
       # Only the integrated ALC257 analog PCM output. Unlike global quantum
       # forcing, this avoids changing a USB microphone's capture scheduling.
       # 128 frames is the aggressive first candidate, independent of BASS -128.

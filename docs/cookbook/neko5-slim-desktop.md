@@ -30,10 +30,17 @@ accesses server 0). Do not add desktop features merely to qualify it.
   Hz at 60 Hz); do not change game config or renderer between profiles.
   Confirm the in-game settings on every boot. These mutable game settings
   are operator-verified, not overwritten by Nix.
-- PipeWire **64 frames / 48000 Hz**, min/default/max 64 in both profiles.
-  Verify active output and osu! in `pw-top` while playing. ALSA period-size 128,
-  count 3 retained from existing policy. If graph rate or quantum differs,
-  invalidate the run. Do not silently lower constraints. Previous boot generations remain available until the operator deletes them.
+- PipeWire stays at 48 kHz. The observed `alsa_playback.osu!` stream has
+  `node.max-latency = "64/48000"` via a Home Manager XDG client drop-in,
+  capping normal graph negotiation at 64 frames while linked (Q64 expected,
+  smaller negotiated values possible). Its native `node.latency = 441/44100`
+  is untouched; `pw-top` should show driver Q64 and osu! follower 441.
+  Independent driver graphs such as the USB mic negotiate normally; clients
+  sharing the same playback driver share its cycle. No global quantum override.
+  ALSA period-size 128/count 3 retained. Previous boot generations retained.
+  Restart osu! after applying or rolling back the drop-in; no daemon restart
+  is normally needed. Verify actual output/capture QUANT and ERR deltas in
+  `pw-top` and the node properties in `pw-dump`.
 - Direct scanout requested where supported, tearing permitted for fullscreen,
   no VRR requested, no overlays/capture during performance runs. Neither
   eligibility nor permission proves actual hardware scanout or async flips.
@@ -60,9 +67,10 @@ sudo nixos-rebuild boot --flake .#neko5
 Staging the parent generation builds Jay and the Gamescope specialisation (extra closure
 and build time). Only run the last command after reviewing CI, build and
 existing HOME admission requirements. Do not switch during an active session.
-Reboot into the desired systemd-boot entry; log in on the local VT and run
-`exec neko5-slim-session` for **every** experiment. Gamescope starts osu!
-directly; Jay starts the desktop. No nested sessions.
+Reboot into the desired systemd-boot entry and log in on the local VT.
+Run `start-jay` on normal neko5, or `start-gamescope` on neko5-gamescope
+(which launches osu! directly). Independent modules and commands;
+no nested compositor or shared launcher.
 Jay shortcuts:
 
 | Shortcut | Action |
@@ -72,10 +80,23 @@ Jay shortcuts:
 | Super+Shift+1..9,0 | Move focused window to workspace and follow |
 | Super+F | Fullscreen |
 | Super+Enter | Alacritty |
-| Super+Space | Application launcher |
+| Super+Space | tofi application launcher |
+| Super+V | Clipboard history via richclip/tofi |
+| Super+Shift+S / Print | Copy area / full display screenshot |
+| Super+Tab / Super+Shift+Tab | Cycle numbered workspaces forward / backward |
+| Super+Shift+V | Vertical split |
 | Super+B / Super+O | Firefox / osu! |
 | Super+H/J/K/L | Directional focus |
 | Super+Ctrl+Shift+Q | Explicit session exit |
+
+Jay's native named-action cycle tracks the last workspace selected by its
+keyboard bindings (1–10, including empty workspaces); mouse/bar changes
+are not reflected in this state. Numbered keys resynchronize the cycle.
+The single richclipd Wayland capture process starts on Jay's privileged socket;
+the tofi picker runs on the ordinary socket and restores an item by UUID via
+richclip IPC. Screenshots still use grim/slurp and wl-copy, not Hyprland's
+grimblast. Selection cancellation leaves the clipboard unchanged. Existing
+cliphist data is untouched and its CLI remains available for legacy history.
 
 For Gamescope exit the game; it does not have desktop workspace controls.
 
@@ -155,5 +176,66 @@ No hardware-cursor, scheduler or kernel tuning is changed.
 ## Research record
 
 See [append-only presentation research log](../research/neko5-presentation-log.md).
-Discord VC + osu! at Q64 is an open stability issue; do not change quantum,
-RT priorities, kernel or ALSA policy in the primary migration commit.
+Discord VC + osu! ERR remains unresolved. The former global Q64 and
+osu!-scoped forced quantum are superseded by a playback-scoped negotiation
+ceiling. Operator reports the transient max-latency trial matches the expected
+driver Q64 / follower 441. Verify the deployed XDG rule, Discord-only and
+combined graphs, quantum restoration after osu! exits, and steady-state
+40-minute ERR deltas, audible continuity and frame pacing. Keep RT priorities,
+kernel and ALSA policy unchanged. Do not use the legacy global-quantum lab
+for this acceptance test.
+
+## Daily software replacements
+
+The normal neko5 generation selects Alacritty, Fileman, tofi, dua-cli,
+richclip and GitUI. Kitty, Dolphin, Rofi, ncdu and Lazygit are no longer
+selected on this host. Ark and the existing osu! skin MIME association remain:
+Fileman does not handle opening an arbitrary archive on its command line or
+recognize .osk as an archive in this upstream revision. QDirStat and dust
+remain available for treemap and summary use. The GTK FileChooser portal is
+unchanged. No historical clipboard migration or deletion is performed.
+
+Fileman and richclip are source-packaged from exact upstream Git revisions
+with their upstream Cargo.lock; no shell installer or unpinned source is used.
+Richclip's upstream capture policy skips token-like runs of 30 or more ASCII
+characters (including some commit hashes), caps each format at 4 MiB and
+expires items after 30 days by default. Direct clipboard copy/paste remains
+independent of history. If richclipd survives a compositor shutdown, stop the
+old instance before starting Jay again; its single-instance socket rejects
+duplicate daemons. No cloud labelling worker is installed.
+
+Smoke test after building and booting: Super+Enter, Super+Space,
+Super+V (text, HTML and screenshot restore, cancel), Fileman copy/move/trash,
+archive extraction, .osk association, USB/network share, `dua i` and `lg`.
+Check Japanese input and Herdr clipboard as before. Keep existing generation
+for rollback. No full performance A/B is required for this selection;
+actual game/audio/Wayland behavior still needs a local smoke test.
+
+## Herdr clipboard
+
+The Jay-enabled Herdr package prefers its existing OSC 52 writer for native
+Jay sessions (including the local client of `herdr --remote`). This avoids
+the unprivileged wl-copy focus/serial fallback. SSH already prefers OSC 52
+upstream; neko7 and non-Jay packages remain unmodified. Alacritty explicitly
+allows OSC 52 writes only; its focused window owns the Wayland selection.
+Richclipd observes normal selections; no manual richclip add/restore is used
+for copying, so its capture filters remain intact.
+
+After building and activating, open a fresh Alacritty via Super+Enter and
+attach with the new Herdr client (do not terminate running agents just to
+test clipboard). First run this outside Herdr, then inside its pane:
+
+```sh
+printf '\033]52;c;%s\a' "$(printf 'Herdr clipboard 日本語\nsecond line' | base64 -w0)"
+```
+
+With the terminal focused during execution, paste into Firefox and compare
+both lines exactly. Repeat using Herdr mouse selection and keyboard copy
+mode, locally and via the actual remote route; test multiline JSON, then
+Super+V history restore and both screenshot shortcuts. A long token-like
+string may paste correctly but be intentionally absent from richclip history.
+Do not treat a Herdr success toast as delivery confirmation. If direct OSC 52
+fails, inspect Alacritty focus/policy and Jay selection before altering
+privileges. Nested terminal multiplexers require independent OSC 52
+forwarding support. This is a source-level routing fix, not a demonstrated
+runtime root cause; physical acceptance is pending.
