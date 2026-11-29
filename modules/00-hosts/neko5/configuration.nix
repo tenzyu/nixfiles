@@ -40,6 +40,17 @@
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
 
+    # Jay capture experiment: preserve the stock OBS and osu! launchers.
+    # wrapOBS also exposes obs-gamecapture; opt in per game launch.
+    home-manager.users.tenzyu.imports = [
+      ({pkgs, ...}: {
+        programs.obs-studio.plugins = with pkgs.obs-studio-plugins; [
+          obs-stroke-glow-shadow
+          obs-vkcapture
+        ];
+      })
+    ];
+
     local = {
       context = {
         flakePath = "/home/tenzyu/.nixfiles";
