@@ -84,9 +84,7 @@ in {
               gamemode
               gamescope
             ];
-            text = ''
-              exec ${lib.getExe pkgs.bash} ${../../../assets/steam-gaming/launch.sh} "$@"
-            '';
+            text = builtins.readFile ../../../assets/steam-gaming/launch.sh;
           })
         ]
         ++ lib.optionals (!config.local.context.embeddedInNixOS) [(steamPackage pkgs)];
@@ -102,8 +100,8 @@ in {
   };
   perSystem = {pkgs, ...}: {
     checks.steam-gaming =
-      pkgs.runCommand "steam-gaming-lifecycle-tests" {
-        nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.gnugrep];
+      pkgs.runCommand "steam-gaming-launch-tests" {
+        nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.diffutils];
       } ''
         ${pkgs.bash}/bin/bash ${../../../assets/steam-gaming/test-launch.sh} ${../../../assets/steam-gaming/launch.sh}
         touch "$out"
