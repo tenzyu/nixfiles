@@ -129,6 +129,10 @@ class Execution(Jobs):
     def call(self, *args, check=True):
         return super().call("--exec", *args, check=check)
 
+    def complete(self):
+        self.call("worker")
+        self.call("recover")
+
     def submit(self, *argv):
         return self.call("submit", "--", *argv).stdout.strip()
 
@@ -141,11 +145,11 @@ class Execution(Jobs):
     def test_success_failure_and_queue(self):
         good = self.submit(sys.executable, "-c", "print('日本語')")
         bad = self.submit(sys.executable, "-c", "import sys; print('err', file=sys.stderr); sys.exit(17)")
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.phase(good)["exitCode"], 0)
         self.assertEqual(self.call("logs", good).stdout, "日本語\n")
         self.assertEqual(self.phase(bad)["state"], "queued")
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.phase(bad)["exitCode"], 17)
         self.assertEqual(self.call("logs", bad, "--stream", "stderr").stdout, "err\n")
         self.assertFalse((self.home / ".local/state/neko7-build").exists())
@@ -153,7 +157,7 @@ class Execution(Jobs):
     def test_cancel_queued(self):
         id = self.submit(sys.executable, "-c", "raise AssertionError('must not run')")
         self.call("cancel", id)
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.phase(id)["state"], "cancelled")
 
     def test_cancel_running(self):
@@ -167,6 +171,8 @@ class Execution(Jobs):
                 time.sleep(0.05)
             self.call("cancel", id)
             self.assertEqual(worker.wait(timeout=15), 0)
+            self.assertEqual(self.phase(id)["state"], "finishing")
+            self.call("recover")
             self.assertEqual(self.phase(id)["state"], "cancelled")
             self.assertEqual(self.phase(id)["signal"], 15)
         finally:
@@ -188,7 +194,7 @@ class Execution(Jobs):
         (self.root / "active").write_text(id)
         self.call("recover")
         self.assertEqual(self.phase(id)["state"], "queued")
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.phase(id)["state"], "succeeded")
 
     def test_invalid_request(self):
@@ -201,16 +207,28 @@ class Execution(Jobs):
         cmd = ("submit", "--id", id, "--", sys.executable, "-c", "print('once')")
         self.assertEqual(self.call(*cmd).stdout.strip(), id)
         (self.root / "pending" / id).unlink()
+        self.assertEqual(self.phase(id)["state"], "unpublished")
         self.assertEqual(self.call(*cmd).stdout.strip(), id)
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.call(*cmd).stdout.strip(), id)
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.call("logs", id).stdout, "once\n")
         self.assertNotEqual(self.call("submit", "--id", id, "--", "false", check=False).returncode, 0)
 
+    def test_finalize_after_cleanup(self):
+        id = self.submit(sys.executable, "-c", "print('done')")
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "finishing")
+        self.assertTrue((self.root / "active").exists())
+        self.call("recover")
+        self.assertEqual(self.phase(id)["state"], "succeeded")
+        self.assertFalse((self.root / "active").exists())
+        self.call("recover")
+        self.assertEqual(self.phase(id)["state"], "succeeded")
+
     def test_spawn_failure_and_discovery(self):
         id = self.submit("/definitely-not-a-neko7-command")
-        self.call("worker")
+        self.complete()
         self.assertEqual(self.phase(id)["state"], "failed")
         self.assertIsNone(self.phase(id)["exitCode"])
         self.assertTrue(self.call("logs", id, "--stream", "stderr").stdout)
