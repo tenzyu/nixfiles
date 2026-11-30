@@ -431,6 +431,7 @@
         "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
         "sops-nix": "sops-nix",
         "splitcast": "splitcast",
+        "splitcast-zero": "splitcast-zero",
         "systems": "systems_2",
         "treefmt-nix": "treefmt-nix"
       }
@@ -470,6 +471,23 @@
       "original": {
         "owner": "tenzyu",
         "ref": "main",
+        "repo": "splitcast",
+        "type": "github"
+      }
+    },
+    "splitcast-zero": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796038016,
+        "narHash": "sha256-x4X3mjRmIENgvSt3onmMTElosbl6jum8N5dCTODpwpc=",
+        "owner": "tenzyu",
+        "repo": "splitcast",
+        "rev": "d5c73153bda086bdc5b121ea598b219a53ddab94",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tenzyu",
+        "ref": "splitcast-zero-v0.1.1",
         "repo": "splitcast",
         "type": "github"
       }

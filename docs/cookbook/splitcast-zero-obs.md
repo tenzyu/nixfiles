@@ -1,9 +1,9 @@
 # Splitcast Zero 0.1.1 — packaged R10 capture
 
-Upstream: https://github.com/tenzyu/splitcast/tree/d5c73153bda086bdc5b121ea598b219a53ddab94/splitcast-zero
+Release: https://github.com/tenzyu/splitcast/releases/tag/splitcast-zero-v0.1.1
 Release CI: https://github.com/tenzyu/splitcast/actions/runs/46409432443
 
-neko5 imports the upstream Zero overlay independently of the Splitcast product.
+neko5 imports the upstream Zero overlay through the separate, locked `splitcast-zero` source input. The Splitcast product input remains unchanged.
 The host selects the ordinary OBS plugin and launcher packages:
 ```nix
 programs.obs-studio.plugins = [

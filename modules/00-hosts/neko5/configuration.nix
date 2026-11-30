@@ -1,13 +1,6 @@
-{...}: let
-  # Independent Zero release, not the Splitcast product input.
-  zero = builtins.fetchGit {
-    url = "https://github.com/tenzyu/splitcast";
-    ref = "refs/heads/release/splitcast-zero-v0.1.1";
-    rev = "d5c73153bda086bdc5b121ea598b219a53ddab94";
-  };
-in {
+{inputs, ...}: {
   configurations.nixos.neko5.module = {
-    nixpkgs.overlays = [(import "${zero}/splitcast-zero/nix/overlay.nix")];
+    nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
     # Adopt the paths already used by the installed shell, session and Firefox wrapper.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       bash-history = "intended";
