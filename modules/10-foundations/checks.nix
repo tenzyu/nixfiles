@@ -47,6 +47,8 @@
     packages = hm.home.packages;
     package = name: lib.findFirst (p: lib.getName p == name)
       (throw "Missing selected desktop package: ${name}") packages;
+    capturePlugin = lib.findFirst (p: lib.getName p == "splitcast-zero-obs")
+      (throw "Missing Splitcast Zero OBS plugin on neko5") hm.programs.obs-studio.plugins;
     profilePasses = p: lib.all (name: p.${name}) [
       "profile" "launcher" "legacyDesktopDisabled" "systemPolicy" "identity"
       "audio" "realtime" "hardwareAudio" "desktopPackages"
@@ -77,6 +79,9 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
+      capture-packages = lib.getVersion capturePlugin == "0.1.1"
+        && lib.getVersion (package "osu-lazer-capture") == "0.1.1"
+        && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
       associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
         && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
     };
@@ -102,6 +107,11 @@
         test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
+        test -f ${capturePlugin}/lib/obs-plugins/splitcast-zero-obs.so
+        test -x ${package "osu-lazer-capture"}/bin/osu-lazer-capture
+        desktopEntry=${package "osu-lazer-capture"}/share/applications/osu-lazer-capture.desktop
+        grep -Fx 'Exec=osu-lazer-capture' "$desktopEntry"
+        grep -Fx 'Terminal=false' "$desktopEntry"
         service=${package "mako"}/share/dbus-1/services/org.freedesktop.Notifications.service
         test -f "$service"
         grep -Fx 'Name=org.freedesktop.Notifications' "$service"
