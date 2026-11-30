@@ -129,6 +129,13 @@ Worker だけに Nix が必要とする User/Mount/PID/Network/IPC/UTS Namespace
 の作成を許す。Listener の RestrictNamespaces=true、NoNewPrivileges、
 空の CapabilityBoundingSet、PrivateDevices、RootDirectory、nftables 制約は保持。
 Nix 2.34 の単一ユーザー sandbox と sandbox-fallback=false を使用する。
+Worker に限り ProtectKernelTunables=false とする。systemd の /proc 部分 mount が
+Nix の非特権 procfs remount probe を阻害するためである。Listener は true を維持する。
+Worker の host capability は付与しないが、この設定は kernel tunable の mount masking
+を解除するため、従来と完全に同一の hardening ではない。
+2026-12-01 の neko7 実機では同一 derivation が旧設定で失敗し、この変更のみの
+runtime override で成功した。Workspace 非可視性、PID=1、出力、失敗状態と cancel を確認。
+Listener 停止・再起動中の継続と host reboot 後の再開は別途 acceptance が必要。
 通常 derivation は private network namespace を持つが、fixed-output derivation
 のネットワーク利用は Nix の仕様どおり許容され、既存の UID ベース firewall が適用される。
 直接の nix build / nix develop / nix shell は substitute のない build で失敗し得る。
