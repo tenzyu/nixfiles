@@ -40,6 +40,11 @@ pkgs.testers.runNixOSTest {
     """))
     machine.wait_for_unit("neko7-mcp.service")
     machine.wait_for_unit("neko7-mcp-build.path")
+    # A regular service initializes this on-demand mount after sysinit.
+    # It must not also be ordered before local-fs.target.
+    mount = machine.succeed("systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root").strip()
+    before = machine.succeed("systemctl show -p Before --value " + shlex.quote(mount)).split()
+    assert "local-fs.target" not in before, before
     machine.succeed("test -f /var/lib/neko7-mcp-volume/root/legacy-sentinel")
     machine.fail("test -e /var/lib/neko7-mcp-root/legacy-sentinel")
     machine.succeed(textwrap.dedent("""
