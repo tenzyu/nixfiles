@@ -45,4 +45,4 @@ Before any later deployment, evaluate the actual consumer configuration, inspect
 
 ## Wiki context
 
-Source declares the input pin and role selections. Verify the running binary, cache availability, live streaming and PoC acceptance separately. See [host state](../memory/host-state.md).
+Source declares the input pin and role selections. Verify the running binary, cache availability, live streaming and PoC acceptance separately. See [host declarations](../../modules/00-hosts/).

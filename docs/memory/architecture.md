@@ -1,36 +1,3 @@
----
-type: Architecture
-title: "Feature projection"
-description: "NixOS and Home Manager feature resolution"
-status: stable
-source_revision: 0daacae75f19dc2b01712c26471b42b2c6bc9ca3
-sources:
-  - id: src-1
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/flake.nix
-    title: "flake.nix"
-  - id: src-2
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/_internal/configurations/configurations.nix
-    title: "modules/_internal/configurations/configurations.nix"
-  - id: src-3
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/_internal/configurations/materializers/options.nix
-    title: "modules/_internal/configurations/materializers/options.nix"
-  - id: src-4
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/_internal/configurations/materializers/users.nix
-    title: "modules/_internal/configurations/materializers/users.nix"
-  - id: src-5
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/_internal/configurations/materializers/home-manager.nix
-    title: "modules/_internal/configurations/materializers/home-manager.nix"
-  - id: src-6
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/10-foundations/_policy/materializer.nix
-    title: "modules/10-foundations/_policy/materializer.nix"
-  - id: src-7
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/50-features/cli/zsh.nix
-    title: "modules/50-features/cli/zsh.nix"
-  - id: src-8
-    resource: https://github.com/tenzyu/nixfiles/blob/0daacae75f19dc2b01712c26471b42b2c6bc9ca3/modules/50-features/gaming/steam.nix
-    title: "modules/50-features/gaming/steam.nix"
----
-
 # Architecture
 
 ## Entry and registry
@@ -63,8 +30,6 @@ Priorities on typed seed fields resolve against other seed definitions before pr
 
 NixOS uses `system.stateVersion` to select defaults for persistent state. The Nixpkgs revision determines OS upgrades. Home Manager uses each user's independent `homeStateVersion`. [NixOS option reference](https://nixos.org/manual/nixos/stable/options#opt-system.stateVersion)
 
-The host feature lists include `tmux.enable = false`, and neko5 also sets `zed-editor.enable = false`. The Firefox module supplies the default web associations. The neko6 Zsh module configures interactive Zsh in Home Manager while its WSL login shell is Bash.
-
 ## Selection vs. effective feature state
 
 Feature selection has three distinct levels: the typed host `null | false | true` authoring decision, the NixOS `local.users.<name>.features` effective `bool`, and the Home Manager `local.features` effective `bool`. The two module systems merge independently. A host explicit `false` defeats an HM `mkDefault true`, while host `null` allows that soft default. NixOS user-level `mkForce` can change the value emitted into HM, but does not transport its priority wrapper into HM. Existing external positive user-feature contributions continue to project into HM. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
@@ -87,7 +52,7 @@ Value transformations (`lib.pipe`), overlay fixed points (`lib.composeManyExtens
 
 `nix build -L --no-link .#checks.x86_64-linux.framework` runs native Nix tests of typed options, projection, priority, direct imports, user policy and standalone Home Manager. Host-policy checks separately cover actual NixOS configurations. Verify live nixd completion and activation separately.
 
-See [host inventory](host-state.md), [decisions](decisions.md), and [roadmap](../../ROADMAP.md).
+See [host declarations](../../modules/00-hosts/), [decisions](decisions.md), and [roadmap](../../ROADMAP.md).
 
 ## Feature source layout
 
@@ -95,3 +60,11 @@ Feature modules remain under the numbered `50-features/` tree, grouped by domain
 
 Use `nix eval`/`nix repl` for evaluated values and native `options.<path>.definitionsWithLocations` for surviving definitions; use `rg` for source navigation. See [inspection](../cookbook/inspect.md).
 
+
+## Native option ownership
+
+Use the narrowest native option. System services and privileges belong to NixOS. User configuration belongs to Home Manager. Use `xdg.configFile` for XDG files, `programs.<name>` for application settings, and `services.udev.packages` when an early udev rule must precede the seat rules. Scope package exceptions through `flake.local.featurePolicies.<feature>`.
+
+Keep host identities in host declarations. Use the matching `local.features.<name>.enable` guard. Cross-feature effects belong under `60-integrations`. Look up options against the locked Nixpkgs and Home Manager versions.
+
+[Previous feature option reference](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/feature-options.md) retains historical examples.
