@@ -6,7 +6,8 @@ or expose the route until the security and resource acceptance tests pass.
 ## Design
 
 Desktop Commander 0.3.4 is stdio-only; Supergateway 4.3.1 adapts it to stateful
-Streamable HTTP on 127.0.0.1:18787/mcp. The selected releases are upstream tags
+Streamable HTTP on 127.0.0.1:18787/mcp before enrollment, or on
+10.254.0.1:18788/mcp with native API-key authentication after enrollment. The selected releases are upstream tags
 v0.3.4 and v4.3.1. Nix builds the pinned 730-package node_modules closure using importNpmLock. npm lifecycle installers are disabled to prevent telemetry installation and unpinned Chromium downloads; browser/PDF conversion features are not admitted. Revalidate shell and file tools. Nix runs as a single-user local store inside the root directory; no host
 daemon or host store is mounted. Build subprocesses inherit the execution
 UID, mount boundary, nftables policy and cgroup resource ceilings.
@@ -21,8 +22,8 @@ store, because builders already run under the unprivileged service's OS
 sandbox. This is not equivalent to hermetic per-derivation build isolation;
 projects must not share trust within this identity if that is required.
 UIDs 29871/29872 and TCP port 18787 are provisional; check for collisions
-before switching. nftables denies non-loopback access to this port and
-non-root direct loopback clients (except the authenticated proxy UID).
+before switching. nftables denies non-loopback access to the MCP ports and
+allows only root (local acceptance) and the connector UID to the private listener.
 Direct MCP UID traffic to private IPs is blocked except DNS on port 53.
 The same network and resource limits cover Nix builds because they do not
 use the host daemon. DNS port 53 is an explicit exception. The dedicated 100 GiB image bounds the combined persistent store and workspace; disconnected PrivateTmp uses tmpfs under the service memory ceiling. Verify mounts and capacity before admitting external execution. Validate these boundaries
@@ -83,24 +84,26 @@ The Cloudflare tunnel is named `neko7` (host identity); the NixOS unit
 by UUID from the encrypted credentials. Do not create a second tunnel.
 The selected architecture is Cloudflare MCP Portal -> Gateway private hostname
 route -> cloudflared -> mcp.neko7.internal (10.254.0.1/32:18788) ->
-Caddy bearer-authenticated proxy -> 127.0.0.1:18787/mcp.
+Supergateway with native API-key middleware -> Desktop Commander. No reverse proxy.
 The dedicated dummy interface is unmanaged by NetworkManager and operator-started.
-The connector and proxy have distinct UIDs. nftables denies non-loopback input
-to the private address, unauthorized local clients, direct connector access to
-the MCP port and connector access to other private addresses except DNS.
-The proxy can only initiate connections to the loopback MCP origin.
+The connector and runtime have distinct UIDs. nftables denies non-loopback input
+to the private address and MCP ports, unauthorized local clients, and connector
+access to other private addresses except DNS. Supergateway reads the dedicated
+upstream token via --apiKeyFile from its systemd credential directory.
+Desktop Commander shares the runtime UID, so the upstream bearer is inside its
+trust boundary; the separate tunnel credential and host secrets remain inaccessible.
 The connector's public ingress catch-all is 404. No published origin or public
 DNS route. The private endpoint uses HTTP within the Cloudflare tunnel; no
 independent end-to-end TLS is asserted. Gateway policy restricts source to MCP
 Portal traffic, and static upstream bearer is independent of client OAuth.
 SOPS and systemd credentials keep both credentials out of the Nix store.
 Cloudflare enrollment and policy changes are operator actions, not Nix activation.
-Use the Japanese setup guide for local proxy admission, negative tests, and
+Use the Japanese setup guide for local authenticated origin admission, negative tests, and
 dashboard setup. No tunnel start until those gates pass.
 
 ## Rollback
 
-    sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp-private-interface neko7-mcp
+    sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
     sudo nixos-rebuild switch --rollback
 
 Disable the private hostname route or revoke its tunnel credentials independently as
@@ -109,4 +112,4 @@ Verify existing SSH, Tailscale and OBS services are unaffected.
 
 ## Evidence status
 
-Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. The uploaded lock is byte-identical to Git blob 10bf18fde7a546dd76a034451a90bab3c5a769f0. Locked runtime and dedicated ext4 mount passed on operator host: same /dev/loop0, 98 GiB filesystem, 3.9 GiB used, local handshake and migration Rust marker passed. Private routing and proxy revision, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.
+Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. The uploaded lock is byte-identical to Git blob 10bf18fde7a546dd76a034451a90bab3c5a769f0. Locked runtime and dedicated ext4 mount passed on operator host: same /dev/loop0, 98 GiB filesystem, 3.9 GiB used, local handshake and migration Rust marker passed. Direct authenticated private listener revision, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.

@@ -49,7 +49,9 @@ jobs:
               in
               assert cfg.local.neko7Mcp.tunnel != null;
               assert cfg.local.neko7Mcp.tunnel.id == manifest.id;
-              assert cfg.systemd.services ? neko7-mcp-proxy;
+              assert !(cfg.systemd.services ? neko7-mcp-proxy);
+              assert cfg.systemd.services.neko7-mcp.serviceConfig.SocketBindAllow == ["ipv4:tcp:18788"];
+              assert cfg.systemd.services.neko7-mcp.serviceConfig ? LoadCredential;
               assert cfg.systemd.services ? neko7-mcp-tunnel;
               cfg.system.build.toplevel.drvPath
             '
@@ -71,7 +73,10 @@ jobs:
             in
               assert builtins.elem "mcp.neko7.internal" cfg.networking.hosts."10.254.0.1";
               assert cfg.systemd.services.neko7-mcp-tunnel.wantedBy == [];
-              assert cfg.systemd.services.neko7-mcp-proxy.wantedBy == [];
+              assert cfg.systemd.services.neko7-mcp.wantedBy == [];
+              assert !(cfg.systemd.services ? neko7-mcp-proxy);
+              assert cfg.systemd.services.neko7-mcp.serviceConfig.SocketBindAllow == ["ipv4:tcp:18788"];
+              assert cfg.systemd.services.neko7-mcp.serviceConfig ? LoadCredential;
               cfg.system.build.toplevel.drvPath
           '
       - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation

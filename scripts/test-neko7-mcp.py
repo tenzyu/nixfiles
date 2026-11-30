@@ -76,16 +76,17 @@ def main():
     url, bearer = URL, None
     if sys.argv[1:]:
         url = "http://mcp.neko7.internal:18788/mcp"
-        bearer = Path("/run/credentials/neko7-mcp-proxy.service/bearer").read_text().strip()
+        bearer = Path("/run/secrets/neko7-mcp-bearer").read_text().strip()
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        for header in ({}, {"Authorization": "Bearer invalid"}):
-            req = urllib.request.Request(url, b"{}", header, method="POST")
-            try:
-                with opener.open(req, timeout=5):
-                    raise AssertionError("Unauthorized private origin returned success")
-            except urllib.error.HTTPError as exc:
-                assert exc.code == 401, exc.code
-        print("PASS: private proxy rejects missing and invalid bearer")
+        for method in ("POST", "GET", "DELETE"):
+            for header in ({}, {"Authorization": "Bearer invalid"}):
+                req = urllib.request.Request(url, b"{}" if method == "POST" else None, header, method=method)
+                try:
+                    with opener.open(req, timeout=5):
+                        raise AssertionError("Unauthorized private origin returned success")
+                except urllib.error.HTTPError as exc:
+                    assert exc.code == 401, (method, exc.code)
+        print("PASS: Supergateway rejects missing and invalid bearer")
     client = Client(url, bearer)
     names = {t["name"] for t in client.call("tools/list", {})["tools"]}
     assert {"start_process", "read_process_output", "read_file"} <= names, names

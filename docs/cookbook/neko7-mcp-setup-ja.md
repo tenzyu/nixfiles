@@ -64,8 +64,9 @@ mount が成立しない場合は MCP の seed が失敗し、旧ディレクト
 
 Private hostname: `mcp.neko7.internal`、IP: `10.254.0.1/32`、port: `18788`。
 NixOS は mcp0 dummy interface、NetworkManager unmanaged rule、hosts entry、
-Caddy 専用 instance、UID firewall、SOPS credential、cloudflared private-only service を宣言する。
-既存 MCP は 127.0.0.1:18787/mcp のまま。Public ingress は全件 404。
+UID firewall、SOPS credential、cloudflared private-only service を宣言する。
+未登録時は 127.0.0.1:18787、登録後は Supergateway が直接 10.254.0.1:18788 に bind する。
+Supergateway 4.3.1 の --apiKeyFile で認証し、Caddy は使用しない。Public ingress は全件 404。
 Public DNS record、Published Application、Access AUD は不要。
 Portal の public hostname は mcp.tenzyu.com (既存 Cloudflare zone 必須)。
 Cloudflare 側の private hostname route と policy はアカウント権限を持つ本人が設定する。
@@ -90,16 +91,16 @@ manifest を stage するだけで commit/push しない。公開メタデータ
 既存 manifest の上書きは拒否。古い Published Application manifest は再利用しない。
 
     nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
-    sudo systemctl stop neko7-mcp
+    sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp || true # old proxy unit may be absent
     sudo nixos-rebuild test --flake .#neko7
-    sudo systemctl start neko7-mcp-proxy
+    sudo systemctl start neko7-mcp
     ip -br -4 address show dev mcp0
     getent ahostsv4 mcp.neko7.internal
     sudo ss -ltnp 'sport = :18788 or sport = :18787'
     python=$(nix build --no-link --print-out-paths nixpkgs#python3)
     sudo "$python/bin/python3" scripts/test-neko7-mcp.py --private
 
-Private proxy は missing/invalid bearer を 401 で拒否する。
+Supergateway は missing/invalid bearer を POST/GET/DELETE の全てで 401 拒否する。
 正しい bearer では MCP initialize, tools/list, shell, filesystem isolation,
 session persistence が成功する。一般ユーザーと Tailnet peer から直接接続できないことを確認。
 未合格の間、tunnel を開始しない。
@@ -135,7 +136,7 @@ Capability sync, initialize, tools/list, remote execution, reconnect を確認�
 HTTP URL の登録や private hostname resolution が失敗した場合は停止して調査する。
 TLS が必要なら private trust model を設計し、公開経路への fallback はしない。
 
-    sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp-private-interface
+    sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
 
 この停止操作は Workspace を削除しない。
 
