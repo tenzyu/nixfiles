@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # First enrollment only. Never format the host block device.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; printf "FAIL: line %s (exit %s): %s\n" "$LINENO" "$rc" "$BASH_COMMAND" >&2; exit "$rc"' ERR
 umask 077
 [[ $EUID == 0 && $# == 1 && $1 == --allocate-100GiB ]] || {
   echo 'Usage: sudo bash scripts/provision-neko7-mcp-storage.sh --allocate-100GiB' >&2
@@ -49,6 +50,7 @@ cleanup() {
   rm -f -- "$tmp"
 }
 trap cleanup EXIT
+echo "Preparing 100 GiB image..."
 fallocate -l 100G "$tmp"
 mkfs.ext4 -q -F -m 0 -E nodiscard -L neko7-mcp "$tmp"
 mount -o loop,nosuid,nodev "$tmp" "$stage"
@@ -56,6 +58,7 @@ mkdir "$stage/root" "$stage/home"
 for pair in root home; do
   src=$root
   [[ $pair == home ]] && src=$home
+  echo "Copying $src..."
   rsync -aHAXx --numeric-ids "$src/" "$stage/$pair/"
   delta=$(rsync -aHAXxnci --numeric-ids --delete "$src/" "$stage/$pair/")
   [[ -z $delta ]] || { printf '%s\n' "$delta" >&2; exit 1; }
@@ -65,6 +68,10 @@ test "$(stat -c %u "$stage/home")" = 29871
 test "$(stat -c %a "$stage/home")" = 700
 sync -f "$stage"
 umount "$stage"
+echo "Verifying image allocation..."
+# Reallocate any holes introduced during image formatting or use.
+fallocate -l 100G "$tmp"
+stat -c "Image: %s bytes, %b allocated 512-byte blocks" "$tmp"
 (( $(stat -c %b "$tmp") * 512 >= 100 * 1024 * 1024 * 1024 ))
 ln "$tmp" "$image"
 echo "PASS: 100 GiB MCP volume prepared; original data retained"
