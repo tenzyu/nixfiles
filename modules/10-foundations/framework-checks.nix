@@ -1,23 +1,23 @@
 {inputs, self, ...}: {
   perSystem = {pkgs, system, ...}: let
     inherit (inputs.nixpkgs) lib;
-    root = ../_internal/configurations;
+    suitesRoot = ../../tests/framework;
     shared = ../../lib;
     suites = {
       shared = import (shared + "/tests.nix") {inherit lib;};
-      features = import (root + "/tests/features.nix") {inherit lib;};
-      users = import (root + "/tests/users.nix") {inherit lib;};
-      policies = import (root + "/tests/policies.nix") {inherit lib;};
-      seed = import (root + "/tests/seed.nix") {
+      features = import (suitesRoot + "/features.nix") {inherit lib;};
+      users = import (suitesRoot + "/users.nix") {inherit lib;};
+      policies = import (suitesRoot + "/policies.nix") {inherit lib;};
+      seed = import (suitesRoot + "/seed.nix") {
         inherit lib;
         composition = import (shared + "/composition.nix") {inherit lib;};
       };
-      modules = import (root + "/tests/modules.nix") {inherit lib;};
-      steam = import (root + "/tests/integrations-steam.nix") {
+      modules = import (suitesRoot + "/modules.nix") {inherit lib;};
+      steam = import (suitesRoot + "/integrations-steam.nix") {
         inherit lib;
         integrationModule = (import ../60-integrations/desktop/steam-hyprland.nix).flake.modules.homeManager.steam;
       };
-      parsec = import (root + "/tests/integrations.nix") {
+      parsec = import (suitesRoot + "/integrations.nix") {
         inherit lib;
         integrationModule = (import ../60-integrations/desktop/parsec-hyprland.nix).flake.modules.homeManager.parsec;
       };
@@ -26,7 +26,7 @@
       (suite: tests: map (failure: suite + "." + failure.name) (lib.runTests tests))
       suites);
     adapterFailures = map (failure: failure.name)
-      (import (root + "/tests/configurations.nix") {flake = self;}).failures;
+      (import (suitesRoot + "/configurations.nix") {flake = self;}).failures;
     types = let
       inherit (self.debug.options.configurations) nixos homeManager;
       localOptions = kind: name: (((kind.type.getSubOptions [name]).module.type.getSubOptions []).local);

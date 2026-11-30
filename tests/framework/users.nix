@@ -1,7 +1,7 @@
 {lib}: let
-  featuresLib = import ../lib/features.nix {inherit lib;};
-  usersLib = import ../lib/users.nix {inherit lib featuresLib;};
-  projection = import ../materializers/users.nix {
+  featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
+  usersLib = import ../../modules/_internal/configurations/lib/users.nix {inherit lib featuresLib;};
+  projection = import ../../modules/_internal/configurations/materializers/users.nix {
     inherit lib usersLib;
     nixosModules = {steam = {};};
   };
