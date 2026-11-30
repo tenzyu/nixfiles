@@ -38,6 +38,22 @@ jobs:
         run: |
           bash -n scripts/provision-neko7-mcp.sh scripts/provision-neko7-mcp-storage.sh
           python3 -m py_compile scripts/test-neko7-mcp.py
+          # Exercise the real host seed when a manifest is enrolled. Do not
+          # override the option: that would bypass the seed projection.
+          if test -f modules/00-hosts/neko7/mcp-tunnel.json; then
+            nix eval --raw --impure --option allow-import-from-derivation false --expr '
+              let
+                flake = builtins.getFlake (toString ./.);
+                cfg = flake.nixosConfigurations.neko7.config;
+                manifest = builtins.fromJSON (builtins.readFile ./modules/00-hosts/neko7/mcp-tunnel.json);
+              in
+              assert cfg.local.neko7Mcp.tunnel != null;
+              assert cfg.local.neko7Mcp.tunnel.id == manifest.id;
+              assert cfg.systemd.services ? neko7-mcp-proxy;
+              assert cfg.systemd.services ? neko7-mcp-tunnel;
+              cfg.system.build.toplevel.drvPath
+            '
+          fi
           nix eval --raw --impure --option allow-import-from-derivation false --expr '
             let
               flake = builtins.getFlake (toString ./.);

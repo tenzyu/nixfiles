@@ -59,6 +59,26 @@ in {
     };
   };
 
+  testCompactNixosSeedModulePreservesFeatureSpecificLocalOptions = {
+    expr = seedLib.compactNixosSeedModule {
+      local.features.neko7-mcp.enable = true;
+      local.neko7Mcp.tunnel = {
+        id = "00000000-0000-4000-8000-000000000001";
+        sopsFile = ./seed.nix;
+      };
+      local.otherFeature.setting = false;
+    };
+    expected = {
+      local.features.neko7-mcp.enable = true;
+      local.users = {};
+      local.neko7Mcp.tunnel = {
+        id = "00000000-0000-4000-8000-000000000001";
+        sopsFile = ./seed.nix;
+      };
+      local.otherFeature.setting = false;
+    };
+  };
+
   testCompactHomeSeedModuleDropsNixosOnlyUsers = {
     expr = seedLib.compactHomeSeedModule {
       local.users.alice.enable = true;
