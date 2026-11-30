@@ -17,21 +17,29 @@ fi
 
 id=$(jq -er '.TunnelID | select(test("^[0-9a-fA-F-]{36}$"))' "$credentials")
 jq -e '.TunnelSecret | type == "string" and length > 0' "$credentials" >/dev/null
-read -rp 'MCP hostname (without https:// or /mcp): ' hostname
-read -rp 'Cloudflare Access team name (without .cloudflareaccess.com): ' team
-read -rp 'Access application AUD: ' audience
-[[ $hostname =~ ^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$ ]]
-[[ $team =~ ^[a-zA-Z0-9-]+$ ]]
-[[ $audience =~ ^[a-fA-F0-9]{64}$ ]]
+# Generate an independent 256-bit upstream credential locally.
+token=$(mktemp)
+trap 'rm -f "$token"' EXIT
+openssl rand -hex 32 | tr -d '\n' > "$token"
 recipient=$(sudo "$(command -v age-keygen)" -y /var/lib/sops-nix/key.txt)
 [[ $recipient == age1* ]]
 
 tmp=$(mktemp "$(dirname "$target")/.mcp-tunnel.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-jq -n --arg id "$id" --arg hostname "$hostname" --arg team "$team" \
-  --arg audience "$audience" --rawfile creds "$credentials" \
-  '{id:$id,hostname:$hostname,teamName:$team,audience:$audience,tunnel_credentials:$creds}' |
-  sops encrypt --age "$recipient" --encrypted-regex '^tunnel_credentials$' \
+trap 'rm -f "$tmp" "$token"' EXIT
+jq -n --arg id "$id" --rawfile creds "$credentials" --rawfile bearer "$token" \
+  '{id:$id,tunnel_credentials:$creds,upstream_bearer:$bearer}' |
+  sops encrypt --age "$recipient" --encrypted-regex '^(tunnel_credentials|upstream_bearer) \
+    --input-type json --output-type json /dev/stdin >"$tmp"
+jq -e '(.tunnel_credentials | startswith("ENC[")) and (.upstream_bearer | startswith("ENC["))' "$tmp" >/dev/null
+sudo env SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt \
+  "$(command -v sops)" decrypt --input-type json --output-type json "$tmp" >/dev/null
+mv "$tmp" "$target"
+git add "$target"
+printf 'Encrypted manifest staged: %s\n' "$target"
+printf 'Inspect only public fields: jq "{id}" %s\n' "$target"
+printf 'Retrieve the upstream bearer locally with sudo sops decrypt --extract ... as documented. Do not share it.\n'
+printf 'No commit, push, activation or DNS changes were performed.\n'
+ \
     --input-type json --output-type json /dev/stdin >"$tmp"
 jq -e '.tunnel_credentials | startswith("ENC[")' "$tmp" >/dev/null
 sudo env SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt \

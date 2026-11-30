@@ -10,7 +10,7 @@ in {
       if mcpIdentity == null
       then null
       else {
-        inherit (mcpIdentity) id hostname teamName audience;
+        inherit (mcpIdentity) id;
         sopsFile = mcpManifest;
       };
 

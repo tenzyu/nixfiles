@@ -76,46 +76,28 @@ then read_process_output with its PID until completion; also save logs and
 exit codes in the workspace. Running processes are not promised across
 service restarts. Files are.
 
-## External admission — blocked pending local tests and boundary review
+## External admission — private routing only
 
-Check whether a manually managed existing Cloudflare tunnel is already on
-neko7 (systemctl list-units, cloudflared config and Cloudflare dashboard).
-The repository has no configured tunnel. Do not replace an existing tunnel
-or reuse an unprotected route. The proposed optional unit uses locally managed
-tunnel credentials JSON, not the account-wide cert.pem. The pinned NixOS
-cloudflared module lacks the originRequest.access option, so the upstream CLI
-is used directly to require Access JWT verification by team and audience.
-
-In Cloudflare Zero Trust create/reuse an MCP server application for the exact
-HTTPS hostname and /mcp. Enable Managed OAuth and allow only the intended
-identity; configure dynamic client registration or the exact ChatGPT OAuth
-client redirect as required by the current UI. No bypass policy. Configure
-DNS to the intended tunnel only, and verify that no alternate ingress route
-can reach the origin without JWT verification. Do not expose a quick tunnel.
-Use the existing neko7 age recipient and SOPS encrypted JSON (key
-tunnel_credentials, value the tunnel credentials JSON as a string). Never
-put plaintext in Git or the Nix store.
-
-The host reads modules/00-hosts/neko7/mcp-tunnel.json automatically when
-present. Use the [Japanese setup guide](neko7-mcp-setup-ja.md) to create a
-SOPS JSON manifest with the existing host age recipient. Do not edit Nix
-code or create a second service configuration for endpoint identity.
-
-Do not start the tunnel until the local tests and security admission pass. Stop both units before switching to an updated runtime.
-After approval and a successful rebuild, manually start neko7-mcp-tunnel.
-Check the generated ingress config and verify an unauthenticated external
-POST to /mcp returns an auth challenge/denial, not a tool result.
-Check from an independent non-root local account that direct origin access
-is denied, and from a Tailnet peer that port 18787 is closed.
-Then register the HTTPS /mcp URL as an OAuth Custom MCP in ChatGPT,
-authenticate as the allowed identity, repeat hostname/file/Rust/long-running
-tests, reconnect from another conversation and read the marker.
-Verify unauthorized identity is rejected. If the OAuth discovery or
-handshake fails, stop the tunnel; never switch to No Authentication.
+The selected architecture is Cloudflare MCP Portal -> Gateway private hostname
+route -> cloudflared -> mcp.neko7.internal (10.254.0.1/32:18788) ->
+Caddy bearer-authenticated proxy -> 127.0.0.1:18787/mcp.
+The dedicated dummy interface is unmanaged by NetworkManager and operator-started.
+The connector and proxy have distinct UIDs. nftables denies non-loopback input
+to the private address, unauthorized local clients, direct connector access to
+the MCP port and connector access to other private addresses except DNS.
+The proxy can only initiate connections to the loopback MCP origin.
+The connector's public ingress catch-all is 404. No published origin or public
+DNS route. The private endpoint uses HTTP within the Cloudflare tunnel; no
+independent end-to-end TLS is asserted. Gateway policy restricts source to MCP
+Portal traffic, and static upstream bearer is independent of client OAuth.
+SOPS and systemd credentials keep both credentials out of the Nix store.
+Cloudflare enrollment and policy changes are operator actions, not Nix activation.
+Use the Japanese setup guide for local proxy admission, negative tests, and
+dashboard setup. No tunnel start until those gates pass.
 
 ## Rollback
 
-    sudo systemctl stop neko7-mcp-tunnel neko7-mcp
+    sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp-private-interface neko7-mcp
     sudo nixos-rebuild switch --rollback
 
 Disable the Access route or revoke its tunnel credentials independently as
@@ -124,4 +106,4 @@ Verify existing SSH, Tailscale and OBS services are unaffected.
 
 ## Evidence status
 
-Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. The uploaded lock is byte-identical to Git blob 10bf18fde7a546dd76a034451a90bab3c5a769f0. Locked-runtime revision, disk capacity enforcement, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.
+Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. The uploaded lock is byte-identical to Git blob 10bf18fde7a546dd76a034451a90bab3c5a769f0. Locked runtime and dedicated ext4 mount passed on operator host: same /dev/loop0, 98 GiB filesystem, 3.9 GiB used, local handshake and migration Rust marker passed. Private routing and proxy revision, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.

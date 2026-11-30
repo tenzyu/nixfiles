@@ -11,6 +11,12 @@
     seedName = "neko7-mcp-seed";
     uid = 29871;
     tunnelUid = 29872;
+    proxyName = "neko7-mcp-proxy";
+    proxyUid = 29873;
+    endpointName = "neko7-mcp-private-interface";
+    privateHost = "mcp.neko7.internal";
+    privateAddress = "10.254.0.1";
+    privatePort = 18788;
     port = 18787;
     home = "/var/lib/${name}";
     root = "/var/lib/${name}-root";
@@ -68,34 +74,54 @@
         --stateful --sessionTimeout 86400000 --host 127.0.0.1 \
         --port ${toString port} --streamableHttpPath /mcp --logLevel none
     '';
-    # The pinned native module does not expose originRequest.access.
+    # Private hostname routing is controlled by Cloudflare Gateway, not ingress.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
       tunnel = tunnel.id;
       credentials-file = "/run/credentials/${tunnelName}.service/tunnel.json";
-      ingress = [
-        {
-          hostname = tunnel.hostname;
-          path = "^/mcp$";
-          service = "http://127.0.0.1:${toString port}";
-          originRequest.access = {
-            required = true;
-            teamName = tunnel.teamName;
-            audTag = [tunnel.audience];
-          };
-        }
-        {service = "http_status:404";}
-      ];
+      ingress = [{service = "http_status:404";}];
     });
+    proxyConfig = pkgs.writeText "neko7-mcp.Caddyfile" ''
+      {
+        admin off
+        auto_https off
+        persist_config off
+      }
+      http://${privateHost}:${toString privatePort} {
+        bind ${privateAddress}
+        @authorized {
+          path /mcp
+          header Authorization "Bearer {$MCP_TOKEN}"
+        }
+        handle @authorized {
+          reverse_proxy 127.0.0.1:${toString port} {
+            header_up -Authorization
+            header_up Host 127.0.0.1:${toString port}
+            flush_interval -1
+          }
+        }
+        handle {
+          header WWW-Authenticate "Bearer"
+          respond 401
+        }
+      }
+    '';
+    proxyStart = pkgs.writeShellScript "neko7-mcp-proxy-start" ''
+      set -eu
+      MCP_TOKEN="$(cat "$CREDENTIALS_DIRECTORY/bearer")"
+      if ! [[ "$MCP_TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "Invalid MCP upstream credential format" >&2
+        exit 1
+      fi
+      export MCP_TOKEN
+      exec ${lib.getExe pkgs.caddy} run --config ${proxyConfig} --adapter caddyfile
+    '';
   in {
     options.local.neko7Mcp.tunnel = mkOption {
       default = null;
-      description = "Explicitly provisioned Access-protected local-managed tunnel. Null keeps the MCP listener operator-started and root-only.";
+      description = "Explicitly provisioned private-only Cloudflare tunnel. Null keeps the MCP listener operator-started and root-only.";
       type = types.nullOr (types.submodule {
         options = {
           id = mkOption {type = types.str;};
-          hostname = mkOption {type = types.str;};
-          teamName = mkOption {type = types.str;};
-          audience = mkOption {type = types.str;};
           sopsFile = mkOption {type = types.path;};
         };
       });
@@ -134,10 +160,28 @@
             chain input {
               type filter hook input priority -20; policy accept;
               iifname != "lo" tcp dport ${toString port} drop
+              ${lib.optionalString (tunnel != null) ''
+                iifname != "lo" ip daddr ${privateAddress} drop
+              ''}
             }
             chain output {
               type filter hook output priority -20; policy accept;
-              oifname "lo" tcp dport ${toString port} meta skuid != { 0${lib.optionalString (tunnel != null) ", ${toString tunnelUid}"} } drop
+              oifname "lo" tcp dport ${toString port} meta skuid != { 0${lib.optionalString (tunnel != null) ", ${toString proxyUid}"} } drop
+              ${lib.optionalString (tunnel != null) ''
+                # Only the connector (and root for acceptance) can reach the
+                # private listener. The connector cannot bypass the proxy.
+                ip daddr ${privateAddress} tcp dport ${toString privatePort} meta skuid != { 0, ${toString tunnelUid} } drop
+                meta skuid ${toString proxyUid} ct state { established, related } accept
+                meta skuid ${toString proxyUid} ip daddr 127.0.0.1 tcp dport ${toString port} accept
+                meta skuid ${toString proxyUid} drop
+                meta skuid ${toString tunnelUid} ct state { established, related } accept
+                meta skuid ${toString tunnelUid} ip daddr ${privateAddress} tcp dport ${toString privatePort} accept
+                meta skuid ${toString tunnelUid} udp dport 53 accept
+                meta skuid ${toString tunnelUid} tcp dport 53 accept
+                meta skuid ${toString tunnelUid} fib daddr type local drop
+                meta skuid ${toString tunnelUid} ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 } drop
+                meta skuid ${toString tunnelUid} meta nfproto ipv6 drop
+              ''}
               meta skuid ${toString uid} ct state { established, related } accept
               meta skuid ${toString uid} udp dport 53 accept
               meta skuid ${toString uid} tcp dport 53 accept
@@ -277,9 +321,8 @@
       }
       (mkIf (tunnel != null) {
         assertions = [{
-          assertion = lib.versionAtLeast cloudflared.version "2026.10.0"
-            && tunnel.id != "" && tunnel.hostname != "" && tunnel.teamName != "" && tunnel.audience != "";
-          message = "MCP tunnel requires normalized ingress matching and a nonempty Access identity.";
+          assertion = builtins.match "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" tunnel.id != null;
+          message = "MCP private tunnel requires a valid tunnel UUID.";
         }];
 
         users.groups.${tunnelName}.gid = tunnelUid;
@@ -287,6 +330,86 @@
           uid = tunnelUid;
           isSystemUser = true;
           group = tunnelName;
+        };
+
+        networking.hosts.${privateAddress} = [privateHost];
+        networking.networkmanager.unmanaged = ["interface-name:mcp0"];
+
+        users.groups.${proxyName}.gid = proxyUid;
+        users.users.${proxyName} = {
+          uid = proxyUid;
+          isSystemUser = true;
+          group = proxyName;
+        };
+
+        # On-demand ownership of a dedicated dummy link. Never adopt or
+        # delete a pre-existing interface.
+        systemd.services.${endpointName} = {
+          description = "MCP private endpoint address";
+          path = [pkgs.iproute2];
+          before = ["${proxyName}.service"];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            CapabilityBoundingSet = "CAP_NET_ADMIN";
+            NoNewPrivileges = true;
+          };
+          script = ''
+            if ip link show dev mcp0 >/dev/null 2>&1; then
+              echo "Refusing to adopt existing mcp0" >&2
+              exit 1
+            fi
+            ip link add mcp0 type dummy
+            trap 'ip link del mcp0' EXIT
+            ip addr add ${privateAddress}/32 dev mcp0
+            ip link set mcp0 up
+            trap - EXIT
+          '';
+          preStop = "ip link del mcp0";
+        };
+
+        sops.secrets.neko7-mcp-bearer = {
+          sopsFile = tunnel.sopsFile;
+          key = "upstream_bearer";
+          format = "json";
+          owner = "root";
+          mode = "0400";
+        };
+
+        systemd.services.${proxyName} = {
+          description = "Private MCP HTTP authentication proxy";
+          restartIfChanged = false;
+          after = ["${name}.service" "${endpointName}.service" "nftables.service"];
+          requires = ["${name}.service" "${endpointName}.service" "nftables.service"];
+          bindsTo = ["${name}.service" "${endpointName}.service" "nftables.service"];
+          path = [pkgs.coreutils];
+          environment = {
+            XDG_CONFIG_HOME = "/run/${proxyName}";
+            XDG_DATA_HOME = "/run/${proxyName}";
+          };
+          serviceConfig = {
+            User = proxyName;
+            Group = proxyName;
+            RuntimeDirectory = proxyName;
+            RuntimeDirectoryMode = "0700";
+            LoadCredential = ["bearer:${config.sops.secrets.neko7-mcp-bearer.path}"];
+            ExecStart = proxyStart;
+            Restart = "on-failure";
+            RestartSec = 5;
+            UMask = "0077";
+            NoNewPrivileges = true;
+            CapabilityBoundingSet = "";
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            PrivateTmp = "disconnected";
+            PrivateDevices = true;
+            ProtectProc = "invisible";
+            RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
+            SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
+            SocketBindAllow = ["ipv4:tcp:${toString privatePort}"];
+            MemoryMax = "512M";
+            TasksMax = 64;
+          };
         };
 
         sops.secrets.neko7-mcp-tunnel = {
@@ -298,10 +421,11 @@
         };
 
         systemd.services.${tunnelName} = {
-          description = "Cloudflare Tunnel with mandatory Access JWT verification";
+          description = "Cloudflare private-only MCP Tunnel";
           restartIfChanged = false;
-          after = ["${name}.service" "network-online.target"];
-          requires = ["${name}.service"];
+          after = ["${proxyName}.service" "network-online.target" "nftables.service"];
+          requires = ["${proxyName}.service" "nftables.service"];
+          bindsTo = ["${proxyName}.service" "nftables.service"];
           wants = ["network-online.target"];
           # No wantedBy: external activation requires separate admission.
           serviceConfig = {

@@ -3,11 +3,17 @@
 import json
 import secrets
 import urllib.request
+import urllib.error
+import sys
+from pathlib import Path
 
 URL = "http://127.0.0.1:18787/mcp"
 
 class Client:
-    def __init__(self):
+    def __init__(self, url=URL, bearer=None):
+        self.url = url
+        self.bearer = bearer
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         self.session = None
         self.protocol = "2025-03-26"
         self.request_id = 0
@@ -31,9 +37,11 @@ class Client:
         }
         if self.session:
             headers["Mcp-Session-Id"] = self.session
-        request = urllib.request.Request(URL, json.dumps(payload).encode(),
+        if self.bearer is not None:
+            headers["Authorization"] = "Bearer " + self.bearer
+        request = urllib.request.Request(self.url, json.dumps(payload).encode(),
                                          headers, method="POST")
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with self.opener.open(request, timeout=60) as response:
             self.session = response.headers.get("Mcp-Session-Id", self.session)
             if notification:
                 return None
@@ -63,7 +71,22 @@ class Client:
         return text
 
 def main():
-    client = Client()
+    if sys.argv[1:] not in ([], ["--private"]):
+        sys.exit("Usage: test-neko7-mcp.py [--private]")
+    url, bearer = URL, None
+    if sys.argv[1:]:
+        url = "http://mcp.neko7.internal:18788/mcp"
+        bearer = Path("/run/credentials/neko7-mcp-proxy.service/bearer").read_text().strip()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        for header in ({}, {"Authorization": "Bearer invalid"}):
+            req = urllib.request.Request(url, b"{}", header, method="POST")
+            try:
+                with opener.open(req, timeout=5):
+                    raise AssertionError("Unauthorized private origin returned success")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 401, exc.code
+        print("PASS: private proxy rejects missing and invalid bearer")
+    client = Client(url, bearer)
     names = {t["name"] for t in client.call("tools/list", {})["tools"]}
     assert {"start_process", "read_process_output", "read_file"} <= names, names
     marker = secrets.token_hex(12)
@@ -84,7 +107,7 @@ def main():
         'cat "$HOME/workspace/.mcp-smoke"'
     )
     assert marker in client.shell(command).splitlines(), "local smoke failed"
-    assert marker in Client().shell('cat "$HOME/workspace/.mcp-smoke"').splitlines(), "persistence failed"
+    assert marker in Client(url, bearer).shell('cat "$HOME/workspace/.mcp-smoke"').splitlines(), "persistence failed"
     print("PASS: local MCP handshake, discovery, invocation and reconnection")
 
 if __name__ == "__main__":

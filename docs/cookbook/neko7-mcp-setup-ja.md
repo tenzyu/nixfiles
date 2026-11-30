@@ -20,7 +20,7 @@ seed 済みであること、UID/GID 29871 と 29872 および TCP 18787 が空�
     sudo systemctl start neko7-mcp
     sudo systemctl status neko7-mcp neko7-mcp-seed --no-pager
 
-初期化は systemd が行う。最初はストアのコピーと npm の取得が発生する。
+初期化は systemd が行う。固定済み npm runtime closure を独立ストアへコピーする。
 失敗時は外部公開せず、次のログを確認する。
 
     sudo journalctl -u neko7-mcp-seed -u neko7-mcp -n 100 --no-pager
@@ -60,80 +60,82 @@ mount が成立しない場合は MCP の seed が失敗し、旧ディレクト
 容量上限を検証するため実際に 100 GiB を書き尽くす必要はない。
 新 Runtime の再ビルド・Smoke Test・Tailnet peer negative test は必須。
 
-## 2. Cloudflare の準備
+## 2. Cloudflare Private Routing (Option A)
 
-[Cloudflare Dashboard](https://dash.cloudflare.com/) で既存の DNS zone と
-Zero Trust organization を確認する。専用 hostname を選ぶ。
-例: mcp-neko7.example.com。既存サイトと同じ hostname を使わない。
+Private hostname: `mcp.neko7.internal`、IP: `10.254.0.1/32`、port: `18788`。
+NixOS は mcp0 dummy interface、NetworkManager unmanaged rule、hosts entry、
+Caddy 専用 instance、UID firewall、SOPS credential、cloudflared private-only service を宣言する。
+既存 MCP は 127.0.0.1:18787/mcp のまま。Public ingress は全件 404。
+Public DNS record、Published Application、Access AUD は不要。
+Portal の public hostname は mcp.tenzyu.com (既存 Cloudflare zone 必須)。
+Cloudflare 側の private hostname route と policy はアカウント権限を持つ本人が設定する。
 
-neko7 の通常ユーザーで以下を実行する。サービスをインストールするコマンドではない。
+通常ユーザーで、専用 locally-managed tunnel がなければ作成する。
 
-    systemctl list-unit-files | rg cloudflared
     nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel login
     nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel list
-
-login が表示する URL を手元のブラウザで開き、対象 DNS zone を認可する。
-既存 Tunnel を確認し、専用 Tunnel がない場合だけ作成する。
-
     nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel create neko7-mcp
 
-表示された UUID と資格情報 JSON のパスを控える。cert.pem と JSON は秘密情報。
-ChatGPT や Git に平文を貼らない。DNS route はまだ作成しない。
+UUID と credential JSON のパスのみ控える。cert.pem と JSON は秘密情報。
+Public DNS route を作成しない。
 
-## 3. Cloudflare Access
+## 3. SOPS enrollment と local admission
 
-Zero Trust > Access controls > Applications で専用 hostname 全体を
-保護する Self-hosted application を作成する。本人のメールアドレスのみ
-Allow policy に指定する。Bypass / Everyone は使わない。
-利用可能な IdP (例: One-time PIN) を設定する。
+    nix shell nixpkgs#sops nixpkgs#age nixpkgs#jq nixpkgs#openssl -c bash scripts/provision-neko7-mcp.sh "$HOME/.cloudflared/<UUID>.json"
 
-Advanced settings で Managed OAuth を有効にする。
-Allowed redirect URIs は https://chatgpt.com/connector/oauth/* と
-https://chatgpt.com/connector_platform_oauth_redirect。
-Allow localhost clients と Allow loopback clients はオフ。
-Access token lifetime 15分、Grant session duration 14日を初期値とする。
-Application AUD と Team name (xxx.cloudflareaccess.com の xxx) を控える。
+既存 age recipient で tunnel JSON と新規256-bit bearer を暗号化する。
+manifest を stage するだけで commit/push しない。公開メタデータは tunnel UUID。
+既存 manifest の上書きは拒否。古い Published Application manifest は再利用しない。
 
-参考: [Cloudflare Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
-と [OpenAI OAuth](https://developers.openai.com/plugins/build/auth)。
+    nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
+    sudo systemctl stop neko7-mcp
+    sudo nixos-rebuild test --flake .#neko7
+    sudo systemctl start neko7-mcp-proxy
+    ip -br -4 address show dev mcp0
+    getent ahostsv4 mcp.neko7.internal
+    sudo ss -ltnp 'sport = :18788 or sport = :18787'
+    python=$(nix build --no-link --print-out-paths nixpkgs#python3)
+    sudo "$python/bin/python3" scripts/test-neko7-mcp.py --private
 
-## 4. 宣言的な設定に取り込む
+Private proxy は missing/invalid bearer を 401 で拒否する。
+正しい bearer では MCP initialize, tools/list, shell, filesystem isolation,
+session persistence が成功する。一般ユーザーと Tailnet peer から直接接続できないことを確認。
+未合格の間、tunnel を開始しない。
 
-既存の age identity を確認する。
+## 4. Cloudflare dashboard
 
-    sudo test -r /var/lib/sops-nix/key.txt
+Networking > Tunnels > neko7-mcp > Routes に Private hostname route
+`mcp.neko7.internal` を追加する。CIDR route や public CNAME は追加しない。
+既存の route / virtual network と競合しないことを確認。
+Gateway Network policy で当該 hostname (または対応 initial resolved IP) と port
+への通信を MCP Portal traffic に限定し、それ以外を block。
+UI で Traffic Source = MCP Portal が選べることと policy precedence を確認する。
+Private routing の JWT validation は published application と異なるため、
+origin の独立 bearer を必須とする。
 
-資格情報 JSON の実際のパスを引数に指定する。
-
-    nix shell nixpkgs#sops nixpkgs#age nixpkgs#jq -c bash scripts/provision-neko7-mcp.sh "$HOME/.cloudflared/<UUID>.json"
-
-hostname、Team name、AUD を入力すると、
-modules/00-hosts/neko7/mcp-tunnel.json に暗号化済み manifest を生成する。
-NixOS はこのファイルを自動的に読む。
-スクリプトは復号できることを確認してから Git に stage する。
-commit/push/activation は行わない。
-公開リポジトリなので hostname、UUID、Team、AUD は公開メタデータになる。
-資格情報の値のみ SOPS で暗号化される。公開を望まない場合は commit/push しない。
-
-## 5. 外部接続 (local admission 後のみ)
-
-残課題を解決し、ローカルテスト合格後に暗号化 manifest を含む構成を build する。
-既存の DNS レコードと衝突しないこと、Access policy が保存済みであることを確認する。
-専用 DNS route の作成は本人の承認操作とする。
-
-    nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel route dns neko7-mcp <hostname>
-
-承認された test activation 後、Tunnel を開始する。
+Local admission と policy 設定後に本人が明示的に開始する。
 
     sudo systemctl start neko7-mcp-tunnel
 
-未認証 POST に 401 と WWW-Authenticate が返ることを確認する。
-有効な MCP ツール結果が返る場合は即座に停止する。
-ChatGPT の Plugins > Add custom MCP server で HTTPS の /mcp URL を登録し、
-OAuth の dynamic registration を選び本人としてログインする。
-CIMD はサーバー側の対応確認なしに選択しない。
-認証に失敗したら設定を修正する。No Authentication への変更は禁止。
+Zero Trust > Access controls > AI controls に MCP server を登録する。
+HTTP URL = http://mcp.neko7.internal:18788/mcp
+Route traffic through Cloudflare Gateway = ON
+Authentication = Bearer token (static), Code Mode = OFF
+Bearer の取得は次のコマンドを本人の端末でのみ実行し、Cloudflare UI に貼り付ける。
+ログ・チャット・Git には貼り付けない。
 
-    sudo systemctl stop neko7-mcp-tunnel neko7-mcp
+    nix shell nixpkgs#sops -c bash -c 'sudo env SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt "$(command -v sops)" decrypt --extract "[\"upstream_bearer\"]" modules/00-hosts/neko7/mcp-tunnel.json'
 
-この停止操作は workspace を削除しない。
+Portal mcp.tenzyu.com を作成し、本人の identity のみ許可、neko7 server を追加。
+Portal UI の実際の HTTPS MCP URL を ChatGPT に OAuth で登録。
+Capability sync, initialize, tools/list, remote execution, reconnect を確認。
+他 identity、非 Portal Gateway client、missing/wrong bearer、Tailnet peer を拒否する。
+HTTP URL の登録や private hostname resolution が失敗した場合は停止して調査する。
+TLS が必要なら private trust model を設計し、公開経路への fallback はしない。
+
+    sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp-private-interface
+
+この停止操作は Workspace を削除しない。
+
+参考: https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/
+https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/private-net/cloudflared/connect-private-hostname/
