@@ -1,33 +1,32 @@
-# Splitcast Zero OBS — R10 working baseline
+# Splitcast Zero 0.1.1 — packaged R10 capture
 
-Upstream source: https://github.com/tenzyu/splitcast/tree/51b24dee7bcea7de75eda27696958a22270c648a/splitcast-zero
-Release CI: https://github.com/tenzyu/splitcast/actions/runs/46407705930
+Upstream: https://github.com/tenzyu/splitcast/tree/d5c73153bda086bdc5b121ea598b219a53ddab94/splitcast-zero
+Release CI: https://github.com/tenzyu/splitcast/actions/runs/46409432443
 
-The R10 wire-v3 retained DMA-BUF capture replaces Phase4ms on neko5. The original
-fallback source and patches are archived upstream, not installed in nixfiles.
-The Splitcast product input and remote production configuration are unchanged.
-
-This consumer pins the exact Zero source commit using fetchGit until the
-release NAR identity is available. There is no mutable fallback and no new
-system service. Upstream owns packaging and the launcher; Home Manager's
-actual OBS package remains the plugin ABI authority.
-
+neko5 imports the upstream Zero overlay independently of the Splitcast product.
+The host selects the ordinary OBS plugin and launcher packages:
 ```nix
-programs.splitcast-zero.enable = true;
+programs.obs-studio.plugins = [
+  (pkgs.obs-studio-plugins.splitcast-zero.override {
+    obs-studio = config.programs.obs-studio.package;
+  })
+];
+home.packages = [pkgs.osu-lazer-capture];
 ```
 
-Before activating: verify the release CI and nixfiles evaluation/build, close
-osu! and OBS, and uninstall the old manually installed Zero plugin with its
-own uninstall.sh. Duplicate OBS module IDs must not coexist. Use the same
-OBS scene settings and one Splitcast Zero source. Start `osu-lazer-zero`
-in a terminal, start the replay, then press Enter to arm; start recording
-only after the first valid frame.
+There is no custom enable option, Phase4ms plugin, or alternate fallback.
+The old manually installed plugin must be removed with its own uninstall.sh
+after closing OBS and osu! and before switching. Do not load duplicate module IDs.
 
-Shutdown: stop recording, press Enter to disarm, close OBS to drain the
-retained pin, then close osu!. R10 may fail closed if the producer destroys
-a still-pinned buffer. This is a known lifecycle defect, not a reason to
-relax the ownership invariant.
+Choose **osu! lazer (Capture)** in the app launcher. No terminal, no Enter.
+The launcher authorizes capture automatically; admission requires confirmed
+fullscreen osu! and an eligible original DMA-BUF. Keep the same OBS scene
+settings; start recording after the first valid image. Normal osu! remains unchanged.
+`osu-lazer-capture --stop` disarms; `--diagnostic` enables manual arm for debugging.
+Source loss or fullscreen exit disarms permanently; restart the capture launcher.
 
-Rollback if package, ABI, or gameplay regresses: explicitly boot/select the
-previous working NixOS generation. Do not enable a second capture pipeline.
-No automatic fallback or public broadcast is configured.
+v0.1.1 distinguishes protocol destruction and allocation lifetime. It keeps
+the pinned storage until actual GPU completion, without a synthetic release.
+Physical startup, close, gameplay and scanout regression tests remain required.
+No public stream or automatic recording is configured. On regression, select
+the previous working NixOS generation; no second installed capture pipeline.

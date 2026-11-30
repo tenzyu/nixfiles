@@ -1,5 +1,13 @@
-{
+{...}: let
+  # Independent Zero release, not the Splitcast product input.
+  zero = builtins.fetchGit {
+    url = "https://github.com/tenzyu/splitcast";
+    ref = "refs/heads/release/splitcast-zero-v0.1.1";
+    rev = "d5c73153bda086bdc5b121ea598b219a53ddab94";
+  };
+in {
   configurations.nixos.neko5.module = {
+    nixpkgs.overlays = [(import "${zero}/splitcast-zero/nix/overlay.nix")];
     # Adopt the paths already used by the installed shell, session and Firefox wrapper.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       bash-history = "intended";
@@ -39,7 +47,16 @@
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
-    home-manager.users.tenzyu.programs.splitcast-zero.enable = true;
+    home-manager.users.tenzyu.imports = [
+      ({config, pkgs, ...}: {
+        programs.obs-studio.plugins = [
+          (pkgs.obs-studio-plugins.splitcast-zero.override {
+            obs-studio = config.programs.obs-studio.package;
+          })
+        ];
+        home.packages = [pkgs.osu-lazer-capture];
+      })
+    ];
 
     local = {
       context = {
