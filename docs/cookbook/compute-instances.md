@@ -1,13 +1,14 @@
 # Instance operations
 
-Nix manages releases. Incus manages instances and mutable state. Before using the recipes, complete the native KVM acceptance checks and obtain separate operator approval for activation and the intended operations. Run the menu from the nixfiles checkout on neko7. `just status` reads native inventories. It does not report application health.
+Nix manages releases. Incus manages instances and mutable state. Before using the recipes, complete the native platform and applicable workload KVM acceptance checks and obtain separate operator approval for activation and the intended operations. Run the menu from the nixfiles checkout on neko7. `just status` reads native inventories. It does not report application health.
 
 ```sh
 just
 just images
 just status
 just new syncthing sync
-just new immich photos
+# Immich is deferred: verify it before creating a real workload.
+# just new immich photos
 sudo incus info local:photos --project default
 sudo incus stop local:photos --project default
 sudo incus start local:photos --project default
@@ -31,7 +32,7 @@ Permanent deletion is intentionally not a menu recipe. Stop the instance; record
 
 ## Add a workload
 
-One file in `modules/40-workloads/`: native service module, guest readiness command, image/system outputs, service-module test and exact-image lifecycle check. CI derives the matrix from image outputs, builds artifacts, runs the standalone service test and evaluates the exact-image lifecycle. Native KVM execution is mandatory on an approved compatible test host before merge or activation. No central catalog, host declaration or CI list edit. A specialized workload can need additional storage, driver or security capabilities. Tests use disposable data; the application owner still validates real migration and recovery. Use the existing stable or reviewed isolated unstable pin without insecure allowlists.
+One file in `modules/40-workloads/`: native service module, guest readiness command, image/system outputs, service-module test and exact-image lifecycle check. CI derives the matrix from image outputs, builds artifacts, runs the standalone service test and evaluates the exact-image lifecycle. Native platform and Syncthing KVM execution are merge/activation gates. Immich is excluded from the default hosted workload matrix and must pass the manual `include_immich` workflow and `checks.x86_64-linux.incus-workload-immich` before first use. The image and check outputs remain registered. No central catalog or host declaration edit. A specialized workload can need additional storage, driver or security capabilities. Tests use disposable data; the application owner still validates real migration and recovery. Use the existing stable or reviewed isolated unstable pin without insecure allowlists.
 
 Agents use restricted `lab:` credentials and `just lab NAME` / `just lab-vm NAME` / `just lab-stop NAME`. Stop deletes ephemeral instances. The lab is an authorization boundary, not a resource partition. Containers have no default CPU/RAM/disk quota; native kernel scheduling and the existing filesystem govern contention. VM convenience commands derive vCPU count and guest RAM from the native Incus host resources API (RAM rounded down to MiB), and virtual root disk size from the actual Incus pool total bytes. No allocation is deducted from a central budget and no hard-coded capacity or mandatory sizing argument is used. The dir driver uses sparse block files; guest filesystems, backup/export and QEMU can still consume physical resources, and concurrent VMs can overcommit. No automatic balloon controller, automatic existing-guest resize, physical reservation or exhaustion containment is claimed. Native Incus overrides are available for intentional special cases. Use containers for genuinely work-conserving shared-memory execution when a separate kernel is unnecessary. No new storage migration.
 

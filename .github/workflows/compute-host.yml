@@ -4,6 +4,11 @@ on:
   push:
     branches: [develop]
   workflow_dispatch:
+    inputs:
+      include_immich:
+        description: Also verify the inactive Immich workload
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -43,9 +48,11 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - id: outputs
+        env:
+          INCLUDE_IMMICH: ${{ inputs.include_immich || false }}
         run: |
           set -euo pipefail
-          workloads=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c '[.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "")]')
+          workloads=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c --argjson include_immich "$INCLUDE_IMMICH" '[.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "") | select($include_immich or . != "immich")]')
           echo "workloads=$workloads" >> "$GITHUB_OUTPUT"
           nix build -L --no-link .#checks.x86_64-linux.instance-recipes
   personal-workloads:
@@ -285,4 +292,4 @@ jobs:
       - name: Record acceptance boundary
         if: always()
         run: |
-          echo 'Hosted evidence is not native Incus KVM acceptance. Native compute-host-vm and exact-image lifecycle checks must pass on an approved compatible test host before merge or activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Hosted evidence is not native Incus KVM acceptance. Native compute-host-vm and incus-workload-syncthing must pass before merge or activation. Immich is deferred until its first use.' >> "$GITHUB_STEP_SUMMARY"
