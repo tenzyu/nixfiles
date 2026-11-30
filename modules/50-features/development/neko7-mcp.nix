@@ -8,6 +8,7 @@
     inherit (lib) mkIf;
     name = "neko7-mcp";
     workerName = "neko7-mcp-build";
+    execName = "neko7-mcp-exec";
     sliceName = "system-neko7mcp.slice";
     storeInitName = "neko7-mcp-store-init";
     tunnelName = "neko7-mcp-tunnel";
@@ -71,6 +72,17 @@
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
       exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} "$@"
     '';
+    runtimePath = lib.makeBinPath [
+      pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
+      pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
+      pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
+      pkgs.inetutils pkgs.python3 config.nix.package
+    ];
+    execCli = pkgs.writeShellScriptBin "neko7-exec" ''
+      export PATH="${runtimePath}:${buildCli}/bin"
+      export PATH="$(dirname "$0"):$PATH"
+      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} --exec "$@"
+    '';
     nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
     executionEnvironment = {
       HOME = home;
@@ -120,13 +132,20 @@
       SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
     };
     jobState = "${home}/.local/state/neko7-build";
+    execState = "${home}/.local/state/neko7-exec";
+    watchJobs = unit: state: {
+      description = "Watch persistent ${unit} requests";
+      after = ["${seedName}.service"] ++ storageUnits;
+      requires = ["${seedName}.service"] ++ storageUnits;
+      bindsTo = storageUnits;
+      pathConfig = {
+        PathExistsGlob = "${state}/pending/[0-9a-f]${lib.concatStrings (lib.replicate 31 "?")}";
+        PathExists = "${state}/active";
+        Unit = "${unit}.service";
+      };
+    };
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
-      export PATH="${lib.makeBinPath [
-        pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
-        pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
-        pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
-        pkgs.inetutils config.nix.package buildCli
-      ]}"
+      export PATH="${runtimePath}:${buildCli}/bin:${execCli}/bin"
       export SSL_CERT_FILE="${ca}" NIX_SSL_CERT_FILE="${ca}"
       export GIT_SSL_CAINFO="${ca}" NODE_EXTRA_CA_CERTS="${ca}"
       mkdir -p "$HOME/.claude-server-commander"
@@ -328,18 +347,25 @@
         TasksMax = 512;
       };
 
-      systemd.paths.${workerName} = {
-        description = "Watch persistent MCP build requests";
-        after = ["${seedName}.service"] ++ storageUnits;
-        requires = ["${seedName}.service"] ++ storageUnits;
-        bindsTo = storageUnits;
-        pathConfig = {
-          # systemd limits the unexpanded path to 255 bytes. Match the 32-byte
-          # job ID without spelling out all 32 character classes; the worker
-          # independently validates the full hexadecimal ID.
-          PathExistsGlob = "${jobState}/pending/[0-9a-f]${lib.concatStrings (lib.replicate 31 "?")}";
-          PathExists = "${jobState}/active";
-          Unit = "${workerName}.service";
+      systemd.paths.${workerName} = watchJobs workerName jobState;
+      systemd.paths.${execName} = watchJobs execName execState;
+
+      systemd.services.${execName} = {
+        description = "Persistent noninteractive MCP command worker";
+        restartIfChanged = false;
+        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
+        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
+        bindsTo = storageUnits ++ ["nftables.service"];
+        wants = ["network-online.target"];
+        environment = executionEnvironment;
+        serviceConfig = executionSandbox // {
+          Type = "oneshot";
+          ExecStart = "${execCli}/bin/neko7-exec worker";
+          ExecStopPost = "${execCli}/bin/neko7-exec recover";
+          TimeoutStartSec = "2h";
+          TimeoutStopSec = "30s";
+          KillMode = "control-group";
+          RestrictNamespaces = true;
         };
       };
 
@@ -372,8 +398,8 @@
       systemd.services.${name} = {
         description = "Isolated Desktop Commander MCP";
         restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
-        requires = ["nftables.service" "${seedName}.service" "${workerName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
+        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
+        requires = ["nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
         bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
         wants = ["network-online.target"];
         environment = executionEnvironment // {
