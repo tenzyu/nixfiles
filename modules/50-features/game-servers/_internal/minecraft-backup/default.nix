@@ -42,7 +42,7 @@
 in
   writeShellApplication {
     name = "minecraft-operator";
-    runtimeInputs = [coreutils glibc.bin systemd util-linux];
+    runtimeInputs = [coreutils glibc.getent systemd util-linux];
     inheritPath = false;
     text = archiveIds + (if fixture == null then ''
       readonly host_uid=0
