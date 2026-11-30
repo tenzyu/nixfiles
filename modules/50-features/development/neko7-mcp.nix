@@ -55,8 +55,17 @@
         private = true;
       };
       packageLock = npmLock;
-      # No telemetry installers or unpinned browser downloads.
-      derivationArgs.npmRebuildFlags = ["--ignore-scripts"];
+      derivationArgs = {
+        # No telemetry installers or unpinned browser downloads.
+        npmRebuildFlags = ["--ignore-scripts"];
+        # Advertise the host capability in the actual MCP initialize and
+        # tools/list metadata. No runtime wrapper or new server is needed.
+        postInstall = ''
+          server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
+          node ${./_internal/neko7-mcp-discovery.mjs} "$server"
+          node --check "$server"
+        '';
+      };
     };
     buildCli = pkgs.writeShellScriptBin "neko7-build" ''
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"

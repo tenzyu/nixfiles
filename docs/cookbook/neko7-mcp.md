@@ -103,6 +103,16 @@ Tunnel と MCP を停止し、Tunnel を起動する。永続データは保持�
 
 ## 永続 Nix Build
 
+Desktop Commander の MCP `initialize.instructions` と
+`tools/list` の `start_process.description` は、ビルド時に同じ host-specific
+Execution Contract を追加する。Agent は Repository の AGENTS.md や個別の
+Plugin Skill に依存せず、通常の MCP Capability Discovery から
+`neko7-build` の利用方法・状態・再接続時の扱いを発見できる。
+元の Tool 名・入力スキーマ・annotations、既存の認証とアクセス制御は変更しない。
+これは発見可能な利用契約であって強制的な実行ルーティングではない。
+Desktop Commander の更新で metadata の挿入箇所が変わった場合は、
+パッケージビルドを失敗させる。適用後は Portal 側で Capability Sync を確認する。
+
 MCP のシェルで対象リポジトリへ移動し、次を実行する。
 
     neko7-build submit .#checks.x86_64-linux.validation
