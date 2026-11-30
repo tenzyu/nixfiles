@@ -42,8 +42,10 @@ def job_path(id):
     return JOBS / id
 
 
-def state(job, phase, code=None):
+def state(job, phase, code=None, outcome=None):
     record = {"state": phase, "exitCode": code, "updatedAt": time.time()}
+    if outcome is not None:
+        record["outcome"] = outcome
     if EXEC and code is not None and code < 0:
         record.update(exitCode=None, signal=-code)
     atomic(job / "status.json", json.dumps(record) + "\n")
@@ -64,7 +66,7 @@ def request(cwd, installable=None, argv=None):
 
 def submit(value, id=None):
     req = request(Path.cwd(), argv=value) if EXEC else request(Path.cwd(), value)
-    id = id or uuid.uuid4().hex
+    id = id if id is not None else uuid.uuid4().hex
     job = job_path(id)
     # Serialize publication and idempotent retry, not execution.
     with (ROOT / "submit.lock").open("a") as lock:
@@ -94,9 +96,14 @@ def recover():
         return
     id = ACTIVE.read_text().strip()
     job = job_path(id)
-    phase = json.loads((job / "status.json").read_text())["state"]
+    record = json.loads((job / "status.json").read_text())
+    phase = record["state"]
     if phase == "running":
         state(job, "interrupted")
+    elif EXEC and phase == "finishing":
+        # Only invoked after the previous systemd unit has stopped its process tree.
+        record.update(state=record.pop("outcome"), updatedAt=time.time())
+        atomic(job / "status.json", json.dumps(record) + "\n")
     if phase != "queued":
         (PENDING / id).unlink(missing_ok=True)
     ACTIVE.unlink(missing_ok=True)
@@ -151,14 +158,38 @@ def run_one():
                         break
                     time.sleep(0.25)
                 rc = proc.wait()
-            state(job, "cancelled" if cancelled else "succeeded" if rc == 0 else "failed", rc)
+            outcome = "cancelled" if cancelled else "succeeded" if rc == 0 else "failed"
+            if EXEC:
+                state(job, "finishing", rc, outcome)
+            else:
+                state(job, outcome, rc)
         except (OSError, ValueError, TypeError) as exc:
             with (job / ("stderr.log" if EXEC else "build.log")).open("a") as log:
                 print(exc, file=log)
-            state(job, "failed", None if EXEC else 1)
-        ACTIVE.unlink(missing_ok=True)
-        # One build per unit invocation; systemd cleans all descendants before reactivation.
+            if EXEC:
+                state(job, "finishing", outcome="failed")
+            else:
+                state(job, "failed", 1)
+        if not EXEC:
+            ACTIVE.unlink(missing_ok=True)
+        # One job per invocation. Generic results become terminal in recover,
+        # after systemd has stopped remaining processes and closed their logs.
         return
+
+
+def observed_state(job):
+    record = json.loads((job / "status.json").read_text())
+    if EXEC and record["state"] == "queued" and not (PENDING / job.name).exists():
+        # The status file can be published before the queue marker. Re-read
+        # because a concurrent claim may have advanced the state.
+        try:
+            claimed = ACTIVE.read_text().strip() == job.name
+        except FileNotFoundError:
+            claimed = False
+        record = json.loads((job / "status.json").read_text())
+        if record["state"] == "queued" and not claimed and not (PENDING / job.name).exists():
+            record["state"] = "unpublished"
+    return record
 
 
 def main():
@@ -203,13 +234,13 @@ def main():
     elif args.command == "list":
         for job in sorted(JOBS.iterdir()):
             if (job / "status.json").is_file():
-                print(job.name, json.loads((job / "status.json").read_text())["state"])
+                print(job.name, observed_state(job)["state"])
     else:
         job = job_path(args.id)
         if not (job / "status.json").is_file():
             raise ValueError("unknown job ID")
         if args.command == "status":
-            print((job / "status.json").read_text(), end="")
+            print(json.dumps(observed_state(job)))
         elif args.command == "logs":
             with (job / (args.stream + ".log" if EXEC else "build.log")).open("rb") as log:
                 while chunk := log.read(65536):
