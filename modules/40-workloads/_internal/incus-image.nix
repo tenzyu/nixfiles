@@ -23,11 +23,13 @@
       module
     ] ++ extraModules;
   };
+  build = guest.config.system.build;
+  diskImage = if (build.qemuImage or null) != null then build.qemuImage else build.repartImage;
 in {
   "neko7-${name}-system" = guest.config.system.build.toplevel;
   "neko7-${name}-image" = pkgs.runCommand "${name}-incus-image" {} ''
     mkdir -p "$out"
-    ln -s ${guest.config.system.build.qemuImage}/nixos.qcow2 "$out/nixos.qcow2"
+    ln -s ${diskImage}/nixos.qcow2 "$out/nixos.qcow2"
     set -- ${guest.config.system.build.metadata}/*/*.tar.xz
     test "$#" = 1
     test -f "$1"
