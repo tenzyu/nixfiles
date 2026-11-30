@@ -29,6 +29,31 @@
     userUnit = home.systemd.user.services ? parsec;
   };
 in {
+  testSshFirewallFollowsNativeOptions = {
+    expr = let
+      changed = (neko7.extendModules {
+        modules = [{
+          services.openssh.ports = lib.mkForce [2222 2223];
+          services.tailscale.interfaceName = lib.mkForce "tailnet-fixture";
+        }];
+      }).config;
+      ports = host: iface: lib.attrByPath ["networking" "firewall" "interfaces" iface "allowedTCPPorts"] [] host;
+    in {
+      default = lib.elem 22 (ports enabled "tailscale0");
+      overridden = ports changed "tailnet-fixture";
+      stalePort = lib.elem 22 (ports changed "tailscale0");
+      globalOpen = changed.services.openssh.openFirewall;
+      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) [2222 2223];
+    };
+    expected = {
+      default = true;
+      overridden = [2222 2223];
+      stalePort = false;
+      globalOpen = false;
+      globalPorts = false;
+    };
+  };
+
   testMinecraftNativeOperationIdentity = {
     expr = let
       policy = enabled.local.gameOperations.minecraft;
