@@ -59,8 +59,8 @@ Header name は Authorization、value は上記の出力全体。秘密情報を
 
 初回と構成変更は配信・MCP ジョブを終了してから適用する。
 
-    sudo systemctl stop neko7-mcp-build.path
-    sudo systemctl stop neko7-mcp-build.service
+    sudo systemctl stop neko7-mcp-build.path neko7-mcp-exec.path
+    sudo systemctl stop neko7-mcp-build.service neko7-mcp-exec.service
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
     # Stop only the MCP root bind mount, not the workspace or its volume.
     sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
@@ -90,16 +90,108 @@ Bearer のローテーション時は Portal 側と MCP の再起動も必要。
 直接接続を拒否し、connector 以外の非 root プロセスから private listener に到達させない。
 MCP は独立した RootDirectory と 100 GiB の ext4 image、独立 Nix Store を使用する。
 CPUQuota 400%、MemoryHigh 4G、MemoryMax 8G、TasksMax 512。
-Listener と Build Worker が同じ `system-neko7mcp.slice` を共有する。
+Listener と Build Worker と Command Worker が同じ `system-neko7mcp.slice` を共有する。
 予算を各サービスに重複付与しない。
 Supergateway の stateful session は個別の Desktop Commander 子プロセスを持つ。
 アイドル保持期間は 120 秒。HTTP request/stream が閉じた後の idle cleanup であり、
 同時 Session 数の上限や、実行ジョブの独立した寿命を保証するものではない。
-長時間 Nix build は次節の永続ジョブを使う。通常の端末プロセスの寿命は引き続き Session に依存する。
+長時間 Nix build は永続 Nix Worker、非対話コマンドは永続 Command Worker を使う。通常の端末プロセスの寿命は引き続き Session に依存する。
 `TasksCurrent` が上限に近い場合は新規操作を止め、実行中のジョブがないことを確認して
 Tunnel と MCP を停止し、Tunnel を起動する。永続データは保持される。
 
     systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
+
+## 実行方式と結果の寿命
+
+| 実行方式 | 所有者 | 結果の寿命 |
+| --- | --- | --- |
+| 短いコマンド | Desktop Commander | 同一 Session 内、最大100件の完了記録 |
+| REPL / 対話端末 | Desktop Commander | 元の Session と子プロセス |
+| Cross-call process read | Desktop Commander | 元のインスタンスが生存し記録が残る間 |
+| 非対話のテスト・スクリプト | neko7-mcp-exec.service | Job ID と永続ファイル |
+| Nix build | neko7-mcp-build.service | Job ID と永続ファイル、私有 Store |
+
+`No session found for PID` は Registry miss であり、Linux process failure ではない。
+MCP timeout も同様に結果不明。別のインスタンスの PID を使って kill してはならない。
+HTTP connection の再生成と Logical Session の再生成を区別する。
+Supergateway 4.3.1 は Session ごとに upstream を作成する。
+Desktop Commander 0.3.4 は active / completed Map をインスタンス内に保持し、
+完了済みの記録は100件で eviction する。
+[Gateway source](https://github.com/supercorp-ai/supergateway/blob/v4.3.1/src/gateways/statefulSessions.ts)、
+[Terminal manager](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/v0.3.4/src/terminal-manager.ts)、
+[Process tools](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/v0.3.4/src/tools/improved-process-tools.ts)。
+
+### 永続 Command Worker
+
+    neko7-exec capabilities
+    neko7-exec submit -- node --test
+    neko7-exec list
+    neko7-exec status <job-id>
+    neko7-exec logs <job-id>
+    neko7-exec logs <job-id> --stream stderr
+    neko7-exec cancel <job-id>
+
+CLI は cwd と argv を永続化する。stdin は閉じ、shell expansion は暗黙には行わない。
+shell 構文が必要なら明示的に `bash -c '...'` を使う。
+対話端末、daemon、background service は対象外。
+Job ID は PID / Session ID と独立。受理応答の喪失に備える場合は、呼出側で
+32桁の小文字 hexadecimal ID を先に生成し `submit --id <id> -- ...` を使う。
+同じ ID で異なる cwd / argv を受理しない。
+再接続後は status を確認し、unpublished / unknown の場合のみ同一 ID・同一要求で再投入する。
+異なる ID への自動再投入は不可。実行された副作用の exactly-once を保証しない。
+
+状態の契約:
+
+| 状態 | 意味 |
+| --- | --- |
+| unpublished | 要求を保存したが queue marker を観測できない |
+| queued | 永続 queue に公開済み、未実行 |
+| running | Worker が要求を claim した。spawn の成否はまだ未確定 |
+| finishing | foreground process の結果を記録済み、unit cleanup 未完 |
+| succeeded | cleanup 後に exitCode=0 を確定 |
+| failed | 非ゼロ exit / signal / spawn failure。spawn failure は exitCode=null |
+| cancelled | queued cancel または実行中 cancel を Worker が観測 |
+| interrupted | Worker stop / crash により終了結果が確定しなかった |
+| unknown | ID 不明または観測不能。成功・失敗に変換しない |
+
+`status.json` は exitCode と、signal 終了時の数値 signal を別に記録する。
+Worker は stdout.log / stderr.log を別ファイルに書く。結果は
+`~/.local/state/neko7-exec/jobs/<job-id>/` に保持する。自動 eviction / TTL は設けない。
+結果の永続性は共有100 GiB volume と正常な filesystem に依存する。容量監視が必要。
+大きなログは read_file の pagination または tail で回収し、MCP の出力上限に注意する。
+状態は filesystem 上で atomic replace、再起動時 running を interrupted とし、queued のみ再開。
+finishing は systemd の ExecStopPost で残存 cgroup を停止した後に terminal state へ遷移する。
+電源断に対する完全な永続性、外部副作用の exactly-once、利用者同士の相互隔離は保証しない。
+
+Command Worker は既存の queue engine を共用するが、別の path/service/state directory を持つ。
+一つずつ処理し、Build Worker とは独立する。同一 slice の CPU/Memory/PID 制限を維持。
+Command Worker は RestrictNamespaces=true、ProtectKernelTunables=true、NoNewPrivileges、
+private root、UID と network policy を維持する。Nix の namespace 例外は Build Worker のみ。
+Nix build を普通の Command Worker で実行しない。Runtime availability は
+`neko7-exec capabilities` の JSON で確認する。null は PATH に存在しないことを示す。
+Python は既存 closure の実行 PATH に追加するが Bun は追加しない。
+Repository の dev environment が build を必要とする場合は Nix Worker を使う。
+
+### Lifecycle acceptance
+
+Host を停止せず、管理者が private origin へ直接接続する。Bearer を引数やログに展開しない。
+
+    sudo nix shell nixpkgs#python3 -c python3 scripts/test-neko7-mcp-lifecycle.py \
+      --endpoint http://10.254.0.1:18788/mcp \
+      --bearer-file /var/lib/neko7-mcp-credentials/bearer \
+      --count 100 --parallel 4 --output /tmp/neko7-origin-baseline.json
+
+同一論理 Session 上の独立した HTTP connection で出力・exit code を検証する。
+1/10/60秒、短い実行、遅延 read、pagination、Unicode、異なる Session での registry miss を記録。
+この試験は Portal の Session Affinity を証明しない。Portal での比較は別途行う。
+本番で故意に restart、TTL expiry、PID reuse を起こさない。既存 NixOS VM fixture で
+Command Worker の restart independence、cancel、interruption、unit cleanup を検証する。
+
+現時点の観測 (2026-12-01): Portal の capability metadata は取得できたが、
+実際の start_process (2回) と get_config (1回) は Timeout。原因は未確定。
+固定バージョンの実装は完了直後の即時削除説を支持しない。
+実機の100回試験、Portal の Session Affinity、cgroup/pipe cleanup、PID reuse、
+host reboot の acceptance はまだ未実施。Candidate を本番に適用する前に確認する。
 
 ## 永続 Nix Build
 
@@ -185,8 +277,8 @@ Origin への独立した end-to-end TLS は提供しない。
 
 停止する場合は以下。Workspace や Image は削除しない。
 
-    sudo systemctl stop neko7-mcp-build.path
-    sudo systemctl stop neko7-mcp-build.service
+    sudo systemctl stop neko7-mcp-build.path neko7-mcp-exec.path
+    sudo systemctl stop neko7-mcp-build.service neko7-mcp-exec.service
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
     sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
 
