@@ -7,8 +7,7 @@ or expose the route until the security and resource acceptance tests pass.
 
 Desktop Commander 0.3.4 is stdio-only; Supergateway 4.3.1 adapts it to stateful
 Streamable HTTP on 127.0.0.1:18787/mcp. The selected releases are upstream tags
-v0.3.4 and v4.3.1. npm resolves their transitive dependencies on first start:
-this is **not** an independently locked MCP runtime. Nix runs as a single-user local store inside the root directory; no host
+v0.3.4 and v4.3.1. Before a lock is enrolled, npm resolves their transitive dependencies on first start (local testing only). After enrollment, Nix builds the pinned node_modules closure using importNpmLock; external configuration requires the lock. Nix runs as a single-user local store inside the root directory; no host
 daemon or host store is mounted. Build subprocesses inherit the execution
 UID, mount boundary, nftables policy and cgroup resource ceilings.
 
@@ -70,7 +69,7 @@ In a local MCP session execute the following (not an operator root shell):
     cd "$HOME/workspace"
     git init -q
     printf 'fn main() { println!("rust-ok"); }\n' > smoke.rs
-    nix shell github:NixOS/nixpkgs/f68407657ad294471eb4b2e65d193df26edf729f#rustc -c rustc smoke.rs -o smoke
+    nix shell github:NixOS/nixpkgs/f68407657ad294471eb4b2e65d193df26edf729f#rustc github:NixOS/nixpkgs/f68407657ad294471eb4b2e65d193df26edf729f#gcc -c rustc smoke.rs -o smoke
     ./smoke
 
 Expected stdout: rust-ok. For long builds use start_process with a short wait,
@@ -94,7 +93,7 @@ identity; configure dynamic client registration or the exact ChatGPT OAuth
 client redirect as required by the current UI. No bypass policy. Configure
 DNS to the intended tunnel only, and verify that no alternate ingress route
 can reach the origin without JWT verification. Do not expose a quick tunnel.
-Use the existing neko7 age recipient and SOPS encrypted YAML (key
+Use the existing neko7 age recipient and SOPS encrypted JSON (key
 tunnel_credentials, value the tunnel credentials JSON as a string). Never
 put plaintext in Git or the Nix store.
 
@@ -126,7 +125,4 @@ Verify existing SSH, Tailscale and OBS services are unaffected.
 
 ## Evidence status
 
-The earlier f4f5a71 candidate passed Nix validation and the operator reported a successful neko7 system build. The automated seed revision still needs evaluation, build, service start, restart,
-nftables behavior, protocol smoke, Rust compilation, and ChatGPT/Access
-authentication are pending. The execution environment used to author this
-candidate did not have Nix or outbound DNS to the npm registry.
+Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. Locked-runtime revision, disk capacity enforcement, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.

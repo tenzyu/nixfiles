@@ -33,6 +33,19 @@ seed 済みであること、UID/GID 29871 と 29872 および TCP 18787 が空�
 再起動、Rust、隔離、容量については [検証契約](neko7-remote-mcp.md) を参照。
 外部公開はそれらの合格と、依存関係固定・容量制限の残課題の解決まで行わない。
 
+## npm 依存関係の固定
+
+ローカル Smoke Test が成功した既存 npx の Lockfile を採取する。
+通常ユーザーとしてリポジトリ内で実行する。秘密情報を含む npmrc はコピーしない。
+
+    python=$(nix build --no-link --print-out-paths nixpkgs#python3)
+    sudo -u neko7-mcp "$python/bin/python3" - < scripts/export-neko7-mcp-lock.py > /tmp/neko7-mcp-package-lock.json
+
+スクリプトが成功した場合だけ生成した JSON をレビューし、modules/50-features/development/_internal/neko7-mcp-package-lock.json として Git に登録する。
+Nix はロックがある場合に固定された node_modules を構築する。
+ロックがない場合、外部 Tunnel の設定は Nix evaluation assertion で拒否される。
+ロック版のビルドとローカル Smoke Test は再実行する。
+
 ## 2. Cloudflare の準備
 
 [Cloudflare Dashboard](https://dash.cloudflare.com/) で既存の DNS zone と

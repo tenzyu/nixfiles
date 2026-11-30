@@ -31,6 +31,18 @@
       allowedDirectories = [home];
       telemetryEnabled = false;
     });
+    npmLockFile = ./_internal/neko7-mcp-package-lock.json;
+    hasNpmLock = builtins.pathExists npmLockFile;
+    npmLock = builtins.fromJSON (builtins.readFile npmLockFile);
+    lockedModules = pkgs.importNpmLock.buildNodeModules {
+      nodejs = pkgs.nodejs_24;
+      package = npmLock.packages."" // {
+        name = "neko7-mcp-runtime";
+        version = "1.0.0";
+        private = true;
+      };
+      packageLock = npmLock;
+    };
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
       export PATH="${lib.makeBinPath [
         pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
@@ -44,9 +56,12 @@
       if ! test -e "$HOME/.claude-server-commander/config.json"; then
         install -m 0600 ${dcConfig} "$HOME/.claude-server-commander/config.json"
       fi
-      exec ${pkgs.nodejs_24}/bin/npx --yes --package=supergateway@4.3.1 \
-        --package=@wonderwhy-er/desktop-commander@0.3.4 -- \
-        supergateway --stdio desktop-commander --outputTransport streamableHttp \
+      ${lib.optionalString hasNpmLock ''
+        export PATH="${lockedModules}/node_modules/.bin:$PATH"
+      ''}
+      exec ${if hasNpmLock then "${lockedModules}/node_modules/.bin/supergateway" else
+        "${pkgs.nodejs_24}/bin/npx --yes --package=supergateway@4.3.1 --package=@wonderwhy-er/desktop-commander@0.3.4 -- supergateway"} \
+        --stdio desktop-commander --outputTransport streamableHttp \
         --stateful --sessionTimeout 86400000 --host 127.0.0.1 \
         --port ${toString port} --streamableHttpPath /mcp --logLevel none
     '';
@@ -230,6 +245,9 @@
       }
       (mkIf (tunnel != null) {
         assertions = [{
+          assertion = hasNpmLock;
+          message = "External MCP requires the admitted, integrity-pinned npm dependency lock.";
+        } {
           assertion = lib.versionAtLeast cloudflared.version "2026.10.0"
             && tunnel.id != "" && tunnel.hostname != "" && tunnel.teamName != "" && tunnel.audience != "";
           message = "MCP tunnel requires normalized ingress matching and a nonempty Access identity.";
