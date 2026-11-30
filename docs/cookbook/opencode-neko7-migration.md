@@ -47,4 +47,4 @@ sources:
 
 ## Configuration status
 
-The candidate user service is **not enabled** in neko7's host declaration. The documented version comes from the package assertion. The current running version requires a separate check. See [host state](../memory/host-state.md) and [roadmap](../../ROADMAP.md).
+The candidate user service is **not enabled** in neko7's host declaration. The documented version comes from the package assertion. The current running version requires a separate check. See [host declarations](../../modules/00-hosts/) and [roadmap](../../ROADMAP.md).

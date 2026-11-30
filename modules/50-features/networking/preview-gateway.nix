@@ -1,18 +1,21 @@
-{...}: {
+{config, ...}: let
+  network = config.networking.hosts.neko7;
+  endpoint = network.endpoints.preview-gateway;
+in {
   flake.modules.nixos.preview-gateway = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    lab = (import ../../00-hosts/neko7/_internal/network.nix).incus.lab;
+    lab = network.bridges.incus-lab;
     cfg = pkgs.writeText "preview-gateway.json" (builtins.toJSON {
       admin = {
         listen = "unix//run/neko7-preview/admin.sock|0600";
         config.persist = false;
       };
       apps.http.servers.preview = {
-        listen = ["127.0.0.1:18080"];
+        listen = [endpoint.authority];
         automatic_https.disable = true;
         routes = [
           {
@@ -53,7 +56,7 @@
           IPAddressDeny = "any";
           IPAddressAllow = ["localhost" lab.cidr];
           SocketBindDeny = "any";
-          SocketBindAllow = ["ipv4:tcp:18080"];
+          SocketBindAllow = ["ipv4:tcp:${toString endpoint.port}"];
           Restart = "on-failure";
         };
       };

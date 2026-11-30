@@ -1,4 +1,6 @@
-{...}: {
+{config, ...}: let
+  links = config.networking.hosts.neko7.links;
+in {
   flake.local.featurePolicies.game-ark.unfree = import ./_internal/steam-unfree.nix;
   flake.modules.nixos.game-ark = {
     config,
@@ -7,7 +9,7 @@
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    spec = (import ./_internal/specs.nix).ark;
+    spec = (import ./_internal/specs.nix links).ark;
     inherit (import ./_internal/container.nix {inherit config lib pkgs;}) mkGame;
     mkArkModule = spec: {
       lib,

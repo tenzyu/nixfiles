@@ -17,3 +17,7 @@ The repository retains the historical files at [pre-cleanup main 050bd373eaa2](h
 | Former desktop migration comparisons | [scripts/desktop](https://github.com/tenzyu/nixfiles/tree/050bd373eaa20e65134b33d79888d77c784a9371/scripts/desktop) |
 
 For current requirements, see [documentation](../README.md), [decisions](../memory/decisions.md), [cookbook](../cookbook/index.md), [source](../../README.md), and [outstanding acceptance](../../ROADMAP.md). Historical evidence is not a claim that a host runs the current configuration.
+
+## Documentation consolidation, 2026-12-01
+
+[Previous documentation tree](https://github.com/tenzyu/nixfiles/tree/12f85998d7e3a579702536ffcf441bd750f34060/docs) preserves superseded reference pages and observations. The [host inventory](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/host-state.md), [feature reference](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/feature-options.md), and [T3 verification receipt](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/cookbook/t3code-2026-11-18.md) are historical, not current instructions.

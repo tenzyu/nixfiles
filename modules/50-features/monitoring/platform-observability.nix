@@ -1,4 +1,6 @@
-{...}: {
+{config, ...}: let
+  previewEndpoint = config.networking.hosts.neko7.endpoints.preview-gateway;
+in {
   flake.modules.nixos.platform-observability = {
     config,
     lib,
@@ -63,7 +65,7 @@
             (scrape "prometheus" "127.0.0.1:9090")
           ]
           ++ lib.optional gpu (scrape "gpu" "127.0.0.1:9835")
-          ++ lib.optional preview (probe "preview-gateway" "tcp_connect" "127.0.0.1:18080")
+          ++ lib.optional preview (probe "preview-gateway" "tcp_connect" previewEndpoint.authority)
           ++ lib.optional incus {
             job_name = "incus";
             scheme = "https";

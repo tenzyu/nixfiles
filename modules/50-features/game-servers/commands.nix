@@ -1,4 +1,6 @@
-{...}: {
+{config, ...}: let
+  links = config.networking.hosts.neko7.links;
+in {
   flake.modules.nixos.game-server-tools = {
     config,
     lib,
@@ -6,7 +8,7 @@
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    specs = import ./_internal/specs.nix;
+    specs = import ./_internal/specs.nix links;
     steamGames = removeAttrs specs ["minecraft"];
     shellMap = name: values: ''
       declare -A ${name}=(

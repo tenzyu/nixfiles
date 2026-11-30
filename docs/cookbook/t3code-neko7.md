@@ -1,14 +1,3 @@
----
-type: Runbook
-title: Development and recovery on neko7
-status: stable
-source_revision: 191b6cb7daa9f98de76115c9d0efe0a159eefd23
-sources:
-  - {id: host, resource: "../modules/00-hosts/neko7/configuration.nix"}
-  - {id: serve, resource: "../modules/50-features/networking/t3code-tailnet.nix"}
-  - {id: acceptance, resource: "https://github.com/tenzyu/splitcast/pull/12"}
----
-
 # Run and recover T3 Code and Codex on neko7
 
 ## Ownership and scope
@@ -61,7 +50,7 @@ Tailscale persists node routes. The NixOS oneshot has no boot target. Restoring
 one missing route uses the native CLI and preserves the other Serve ports.
 T3 client pairing and provider approvals remain separate.
 
-See [why the T3 route uses the Tailscale node CLI](t3code-serve-design.md).
+The pinned Tailscale named-Service configuration does not restore the incumbent node-level Serve route. Use the existing node CLI and preserve other routes. [Prior evaluation and rationale](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/cookbook/t3code-serve-design.md).
 
 To check the route without changing it, run `tailscale serve status --json` locally. Compare port 8445 with the feature declaration. Keep the raw inventory private. From the intended
 tailnet client, GET the node's HTTPS root on 8445 with TLS verification enabled.
@@ -100,10 +89,6 @@ nixfiles root.
    uncommitted work and the retry count. Repeat a full verifier only when its
    evidence or source is no longer applicable.
 
-### Executed cycle, 2026-11-18 JST
-
-See the [2026-11-18 T3 Code verification record](t3code-2026-11-18.md).
-
 ### Troubleshoot provider probes
 
 If a Codex sign-in or provider probe fails, inspect the local provider status
@@ -113,10 +98,8 @@ despite valid credentials, official T3 documentation describes
 
 ## Rollback
 
-Closing the unmerged PR leaves the running route and service in place. After an
-approved installation, reverting the nixfiles commit and activating the reviewed
-configuration removes the restore unit. Tailscale owns the route independently.
-This cycle observed 8445 **before** any change, so preserve it. If a later
+Revert the configuration and activate it only after approval to remove the restore unit. Tailscale owns the route independently.
+Preserve the incumbent 8445 route. If a later
 approved restore added a previously absent route, compare the saved snapshot
 and obtain approval before removing just its root with
 `tailscale serve --https=8445 off`. Leave every other route in place.

@@ -67,4 +67,4 @@ See the [integration source references](opencode-direnv-design.md#sources).
 
 ## Wiki context
 
-The host enables this integration as a configuration declaration. The per-command hook does not activate the candidate managed OpenCode server. See [host state](../memory/host-state.md).
+The host enables this integration as a configuration declaration. The per-command hook does not activate the candidate managed OpenCode server. See [host declarations](../../modules/00-hosts/).

@@ -6,7 +6,7 @@
       job_name = "t3-control-plane";
       metrics_path = "/probe";
       params.module = ["http_ok"];
-      static_configs = [{targets = ["${config.t3code.endpoint.url}/"];}];
+      static_configs = [{targets = ["${config.networking.hosts.neko7.endpoints.t3code.url}/"];}];
       relabel_configs = [
         {source_labels = ["__address__"]; target_label = "__param_target";}
         {source_labels = ["__param_target"]; target_label = "instance";}
