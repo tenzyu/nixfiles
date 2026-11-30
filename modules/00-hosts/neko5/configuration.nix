@@ -39,7 +39,7 @@
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
-    home-manager.users.tenzyu.local.obsCapture.enable = true;
+    home-manager.users.tenzyu.programs.splitcast-zero.enable = true;
 
     local = {
       context = {

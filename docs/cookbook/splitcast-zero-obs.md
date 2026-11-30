@@ -1,17 +1,33 @@
-# Splitcast Zero OBS (opt-in; physical acceptance open)
+# Splitcast Zero OBS — R10 working baseline
 
-Upstream: https://github.com/tenzyu/splitcast/pull/27
+Upstream source: https://github.com/tenzyu/splitcast/tree/58e054deb1ff9b0d12b05e37737b8c3ac47d179a/splitcast-zero
+Release CI: https://github.com/tenzyu/splitcast/actions/runs/46406719417
 
-Keep `local.obsCapture.enable = true` and the Phase4ms launcher. Do not enable Zero on neko5 until its Rust proxy is reproducibly packaged and the corrected SDR build has been physically tested. The working manual trial used OBS 32.1.2. Home Manager's `programs.obs-studio.package` is the single ABI authority; the Zero plugin is compiled using that exact package, not an independent unstable OBS.
+The R10 wire-v3 retained DMA-BUF capture replaces Phase4ms on neko5. The original
+fallback source and patches are archived upstream, not installed in nixfiles.
+The Splitcast product input and remote production configuration are unchanged.
 
-After the upstream source and proxy package are available through the existing splitcast input:
+This consumer pins the exact Zero source commit using fetchGit until the
+release NAR identity is available. There is no mutable fallback and no new
+system service. Upstream owns packaging and the launcher; Home Manager's
+actual OBS package remains the plugin ABI authority.
 
 ```nix
-local.obsCapture.zero.enable = true;
+programs.splitcast-zero.enable = true;
 ```
 
-The option defaults off. It requires both the upstream source and a package containing `bin/zc-obs-proxy`; no fallback to a mutable local binary, no new input, no system service and no public endpoints. The missing Cargo.lock and vendor hash are upstream blockers.
+Before activating: verify the release CI and nixfiles evaluation/build, close
+osu! and OBS, and uninstall the old manually installed Zero plugin with its
+own uninstall.sh. Duplicate OBS module IDs must not coexist. Use the same
+OBS scene settings and one Splitcast Zero source. Start `osu-lazer-zero`
+in a terminal, start the replay, then press Enter to arm; start recording
+only after the first valid frame.
 
-Before switching, close OBS and remove the manually installed trial module using its own uninstall.sh. Do not load duplicate module IDs. The generated `osu-lazer-zero` launcher keeps the existing native Wayland/OpenGL settings, starts the proxy in one terminal and leaves arm/disarm explicit. In OBS select the Splitcast Zero source in a duplicate scene collection; preserve audio and encoder configuration. Do not initiate public streaming.
+Shutdown: stop recording, press Enter to disarm, close OBS to drain the
+retained pin, then close osu!. R10 may fail closed if the producer destroys
+a still-pinned buffer. This is a known lifecycle defect, not a reason to
+relax the ownership invariant.
 
-Rollback: disarm, close the game and OBS, disable only the Zero option, switch normally and use `OBS_VKCAPTURE_GL_SYNC=1 osu-lazer-capture`. No change to Phase4ms patches.
+Rollback if package, ABI, or gameplay regresses: explicitly boot/select the
+previous working NixOS generation. Do not enable a second capture pipeline.
+No automatic fallback or public broadcast is configured.
