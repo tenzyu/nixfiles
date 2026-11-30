@@ -30,6 +30,25 @@
       allowedDirectories = [home];
       telemetryEnabled = false;
     });
+    runtime = pkgs.writeShellScript "neko7-mcp-start" ''
+      export PATH="${lib.makeBinPath [
+        pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
+        pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
+        pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
+        pkgs.inetutils config.nix.package
+      ]}"
+      export SSL_CERT_FILE="${ca}" NIX_SSL_CERT_FILE="${ca}"
+      export GIT_SSL_CAINFO="${ca}" NODE_EXTRA_CA_CERTS="${ca}"
+      mkdir -p "$HOME/.claude-server-commander"
+      if ! test -e "$HOME/.claude-server-commander/config.json"; then
+        install -m 0600 ${dcConfig} "$HOME/.claude-server-commander/config.json"
+      fi
+      exec ${pkgs.nodejs_24}/bin/npx --yes --package=supergateway@4.3.1 \
+        --package=@wonderwhy-er/desktop-commander@0.3.4 -- \
+        supergateway --stdio desktop-commander --outputTransport streamableHttp \
+        --stateful --sessionTimeout 86400000 --host 127.0.0.1 \
+        --port ${toString port} --streamableHttpPath /mcp --logLevel none
+    '';
     # The pinned native module does not expose originRequest.access.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
       tunnel = tunnel.id;
@@ -70,11 +89,6 @@
             assertion = config.networking.nftables.enable && config.networking.firewall.enable;
             message = "neko7-mcp requires the existing nftables firewall.";
           }
-          {
-            assertion = config.nix.settings.sandbox == true
-              && lib.all (user: lib.elem user ["root" "nixbuilder"]) config.nix.settings.trusted-users;
-            message = "neko7-mcp must use the existing sandboxed Nix daemon as an untrusted client.";
-          }
         ];
 
         users.groups.${name}.gid = uid;
@@ -84,7 +98,17 @@
           group = name;
         };
 
-        systemd.tmpfiles.rules = ["d ${root} 0755 root root -"];
+        # The private store is writable only by this execution identity.
+        # Its parent directories remain root-owned.
+        systemd.tmpfiles.rules = [
+          "d ${root} 0755 root root -"
+          "d ${root}/nix 0755 root root -"
+          "d ${root}/nix/store 0755 ${name} ${name} -"
+          "d ${root}/nix/var 0755 root root -"
+          "d ${root}/nix/var/nix 0700 ${name} ${name} -"
+          "d ${home} 0700 ${name} ${name} -"
+        ];
+        environment.etc."neko7-mcp-runtime".text = "${runtime}\n";
 
         networking.nftables.tables.neko7_mcp = {
           family = "inet";
@@ -108,34 +132,19 @@
 
         systemd.services.${name} = {
           description = "Isolated Desktop Commander MCP (loopback)";
-          after = ["network-online.target" "nftables.service" "nix-daemon.socket"];
-          requires = ["nftables.service" "nix-daemon.socket"];
+          after = ["network-online.target" "nftables.service"];
+          requires = ["nftables.service"];
           wants = ["network-online.target"];
-          path = [
-            pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
-            pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
-            pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
-            config.nix.package
-          ];
           environment = {
             HOME = home;
             SHELL = "/bin/bash";
-            NIX_REMOTE = "daemon";
-            NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false";
-            SSL_CERT_FILE = ca;
-            NIX_SSL_CERT_FILE = ca;
-            GIT_SSL_CAINFO = ca;
-            NODE_EXTRA_CA_CERTS = ca;
+            NIX_REMOTE = "local";
+            # Single-user store inside the OS sandbox; no host daemon socket.
+            NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
             npm_config_update_notifier = "false";
             npm_config_audit = "false";
             npm_config_fund = "false";
           };
-          preStart = ''
-            mkdir -p "$HOME/.claude-server-commander"
-            if ! test -e "$HOME/.claude-server-commander/config.json"; then
-              install -m 0600 ${dcConfig} "$HOME/.claude-server-commander/config.json"
-            fi
-          '';
           serviceConfig = {
             User = name;
             Group = name;
@@ -144,9 +153,8 @@
             RootDirectory = root;
             WorkingDirectory = home;
             MountAPIVFS = true;
+            ReadWritePaths = ["+/nix/store" "+/nix/var/nix"];
             BindReadOnlyPaths = [
-              "/nix/store"
-              "/nix/var/nix/daemon-socket"
               "/etc/passwd"
               "/etc/group"
               "/etc/resolv.conf"
@@ -156,7 +164,7 @@
               "${pkgs.bash}/bin/bash:/bin/sh"
               "${pkgs.coreutils}/bin/env:/usr/bin/env"
             ];
-            ExecStart = "${pkgs.nodejs_24}/bin/npx --yes --package=supergateway@4.3.1 --package=@wonderwhy-er/desktop-commander@0.3.4 -- supergateway --stdio desktop-commander --outputTransport streamableHttp --stateful --sessionTimeout 86400000 --host 127.0.0.1 --port ${toString port} --streamableHttpPath /mcp --logLevel none";
+            ExecStart = "${runtime}";
             Restart = "on-failure";
             RestartSec = 5;
             UMask = "0077";
@@ -203,7 +211,6 @@
           key = "tunnel_credentials";
           owner = "root";
           mode = "0400";
-          restartUnits = ["${tunnelName}.service"];
         };
 
         systemd.services.${tunnelName} = {

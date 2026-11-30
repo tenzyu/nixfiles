@@ -8,24 +8,28 @@ or expose the route until the security and resource acceptance tests pass.
 Desktop Commander 0.3.4 is stdio-only; Supergateway 4.3.1 adapts it to stateful
 Streamable HTTP on 127.0.0.1:18787/mcp. The selected releases are upstream tags
 v0.3.4 and v4.3.1. npm resolves their transitive dependencies on first start:
-this is **not** an independently locked MCP runtime. The Nix client uses the
-existing host daemon as an untrusted user, not a private Nix store.
+this is **not** an independently locked MCP runtime. Nix runs as a single-user local store inside the root directory; no host
+daemon or host store is mounted. Build subprocesses inherit the execution
+UID, mount boundary, nftables policy and cgroup resource ceilings.
 
 The service receives a root-owned empty root directory, a private /dev and
-/tmp, read-only Nix store and selected public configuration files, the Nix
-daemon socket, and its persistent 0700 state directory /var/lib/neko7-mcp.
+/tmp, a private writable Nix store and selected public configuration
+files, and its persistent 0700 state directory /var/lib/neko7-mcp.
+The root directory and store parent directories remain root-owned.
 Do not add host HOME, credentials, admin sockets or trusted Nix user status.
+Nix's inner build sandbox is disabled only in the isolated single-user
+store, because builders already run under the unprivileged service's OS
+sandbox. This is not equivalent to hermetic per-derivation build isolation;
+projects must not share trust within this identity if that is required.
 UIDs 29871/29872 and TCP port 18787 are provisional; check for collisions
 before switching. nftables denies non-loopback access to this port and
 non-root direct loopback clients (except the configured tunnel UID).
 Direct MCP UID traffic to private IPs is blocked except DNS on port 53.
-This is not a claim of full egress isolation: daemon-mediated Nix downloads
-and fixed-output derivations execute outside the MCP service cgroup and UID.
-The host daemon has existing max-jobs/cores controls, but its resource
-consumption is not covered by this unit's MemoryMax/CPUQuota. Resolve these
-boundary gaps before admitting arbitrary remote builds if strict isolation
-is required. An independently isolated Nix daemon/store or existing VM is
-the fallback, not a new platform.
+The same network and resource limits cover Nix builds because they do not
+use the host daemon. DNS port 53 is an explicit exception, and the private
+store/workspace do not yet have a disk quota. Validate these boundaries
+before admitting external execution. The private store duplicates runtime
+and downloaded packages; measure its size and available disk space.
 
 ## Local acceptance (operator)
 
@@ -40,14 +44,28 @@ From the candidate checkout on neko7, do not activate before reviewing:
     nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
 
 Absent UID/GID and port are expected before first activation.
-After approved activation, start only the local service:
+After approved activation, seed the private store while both MCP units
+are stopped. This copies only the closure of the Nix-built launcher, as
+the execution user. Never copy the entire host store or run the copy as root.
+The host daemon is used by this operator-only copy, not by the MCP service.
+
+    sudo systemctl stop neko7-mcp
+    runtime=$(cat /etc/neko7-mcp-runtime)
+    sudo -u neko7-mcp env HOME=/var/lib/neko7-mcp /run/current-system/sw/bin/nix copy --from daemon --to 'local?root=/var/lib/neko7-mcp-root' --no-check-sigs "$runtime"
+    sudo -u neko7-mcp ln -sfn "$runtime" /var/lib/neko7-mcp-root/nix/var/nix/gcroots/neko7-mcp-runtime
+
+Repeat the seed after a host generation changes the launcher path, with
+the tunnel and service stopped. The local Nix store persists between
+restarts and host generations. The no-check-sigs flag applies only to
+copying the operator-selected local closure into this private store.
 
     sudo systemctl start neko7-mcp
     sudo systemctl status neko7-mcp
     sudo ss -ltnp 'sport = :18787'
     sudo nft list table inet neko7_mcp
     sudo journalctl -u neko7-mcp -n 50 --no-pager
-    nix shell nixpkgs#python3 -c sudo python3 scripts/test-neko7-mcp.py
+    python=$(nix build --no-link --print-out-paths nixpkgs#python3)
+    sudo "$python/bin/python3" scripts/test-neko7-mcp.py
 
 Require a loopback-only listener, actual initialization, tools/list, successful
 start_process, negative filesystem/privilege controls, and a persistent marker
@@ -98,7 +116,7 @@ real nonsecret IDs and the encrypted manifest:
       sopsFile = <path to encrypted YAML>;
     };
 
-Do not start the tunnel until the local tests and security admission pass.
+Do not start the tunnel until the local tests and security admission pass. Stop both units before seeding an updated runtime.
 After approval and a successful rebuild, manually start neko7-mcp-tunnel.
 Check the generated ingress config and verify an unauthenticated external
 POST to /mcp returns an auth challenge/denial, not a tool result.

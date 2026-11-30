@@ -75,14 +75,16 @@ def main():
         'test ! -e /home/tenzyu; test ! -e /root/.ssh; '
         'test ! -e /run/secrets; test ! -e /run/docker.sock; '
         'test ! -e /var/lib/sops-nix/key.txt; '
-        'test ! -e /etc/shadow; test ! -w /nix/store; '
+        'test ! -e /etc/shadow; test -w /nix/store; '
+        'test ! -e /nix/var/nix/daemon-socket/socket; '
+        'test "$NIX_REMOTE" = local; '
         'test ! -e /run/wrappers/bin/sudo; '
         'mkdir -p "$HOME/workspace"; '
         f'printf %s {marker} > "$HOME/workspace/.mcp-smoke"; '
         'cat "$HOME/workspace/.mcp-smoke"'
     )
-    assert marker in client.shell(command), "local smoke failed"
-    assert marker in Client().shell('cat "$HOME/workspace/.mcp-smoke"'), "persistence failed"
+    assert marker in client.shell(command).splitlines(), "local smoke failed"
+    assert marker in Client().shell('cat "$HOME/workspace/.mcp-smoke"').splitlines(), "persistence failed"
     print("PASS: local MCP handshake, discovery, invocation and reconnection")
 
 if __name__ == "__main__":
