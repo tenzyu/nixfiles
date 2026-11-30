@@ -1,5 +1,7 @@
 {...}: {
   configurations.nixos.neko7.module = {
+    local.neko7Mcp.privateRouting.enable = true;
+
     # First admission keeps the paths already used by the shell and user services.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       node-history = "intended";
@@ -58,6 +60,7 @@
 
         # Operator telemetry, credentials and control plane
         sops-nix.enable = true;
+        neko7-mcp.enable = true;
         platform-observability.enable = true;
         execution-discovery.enable = true;
         t3code-tailnet.enable = true;
