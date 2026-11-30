@@ -1,4 +1,6 @@
-{...}: {
+{config, ...}: let
+  links = config.networking.hosts.neko7.links;
+in {
   flake.local.featurePolicies.game-rust.unfree = import ./_internal/steam-unfree.nix;
   flake.modules.nixos.game-rust = {
     config,
@@ -7,7 +9,7 @@
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    spec = (import ./_internal/specs.nix).rust;
+    spec = (import ./_internal/specs.nix links).rust;
     inherit (import ./_internal/container.nix {inherit config lib pkgs;}) mkGame;
     mkRustModule = spec: {
       lib,

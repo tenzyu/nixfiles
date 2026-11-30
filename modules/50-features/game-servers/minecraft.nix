@@ -1,5 +1,6 @@
-{inputs, self, ...}: let
-  spec = (import ./_internal/specs.nix).minecraft // {
+{inputs, self, config, ...}: let
+  links = config.networking.hosts.neko7.links;
+  spec = (import ./_internal/specs.nix links).minecraft // {
     extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
   };
 in {

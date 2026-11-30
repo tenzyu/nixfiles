@@ -88,7 +88,7 @@
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
       "framework" "host-policy" "desktop-packages" "docs" "clipboard" "memory-snapshot"
-      "t3-serve" "opencode-direnv" "parsec-activation"
+      "t3-serve" "network-authority" "opencode-direnv" "parsec-activation"
       "rtk-rewrites" "steam-gaming" "safety-python" "safety-shell"
       "game-backup-minecraft" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build"
     ];

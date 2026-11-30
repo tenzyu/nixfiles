@@ -1,12 +1,14 @@
-{...}: {
+{config, ...}: let
+  route = config.networking.hosts.neko7.tailnetHttpsRoutes.t3code;
+in {
   flake.modules.nixos.t3code-tailnet = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    port = "8445";
-    proxy = "http://127.0.0.1:3773";
+    port = toString route.port;
+    proxy = route.target;
   in {
     config = lib.mkIf config.local.features.t3code-tailnet.enable {
       # Serve persists its own state. Run only for an approved route restore.

@@ -1,6 +1,4 @@
-let
-  networks = (import ../../../00-hosts/neko7/_internal/network.nix).games;
-in {
+networks: {
   ark = {
     key = "ark";
     user = "game-ark";

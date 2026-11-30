@@ -18,7 +18,7 @@ CIDR Routing を正式な接続経路とする。
 名前解決に依存しない。Gateway 側の route と policy は Cloudflare の管理対象で、
 NixOS は host-side configuration のみを管理する。
 有効化は `local.features.neko7-mcp.enable` のみ。固定アドレスは
-`modules/00-hosts/neko7/_internal/network.nix`、ポートは MCP feature が所有する。
+`modules/00-hosts/neko7/network.nix` に interface と endpoint を宣言する。
 
 ## 初回セットアップ
 

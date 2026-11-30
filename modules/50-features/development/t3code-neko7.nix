@@ -1,4 +1,6 @@
-{inputs, ...}: {
+{inputs, config, ...}: let
+  endpoint = config.networking.hosts.neko7.endpoints.t3code;
+in {
   perSystem = {system, lib, ...}: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
@@ -40,8 +42,8 @@
           WorkingDirectory = config.home.homeDirectory;
           ExecStart = "${profile}/bin/t3 serve";
           Environment = [
-            "T3CODE_HOST=127.0.0.1"
-            "T3CODE_PORT=3773"
+            "T3CODE_HOST=${endpoint.address}"
+            "T3CODE_PORT=${toString endpoint.port}"
             "T3CODE_TELEMETRY_ENABLED=false"
             # Provider discovery happens in the non-interactive systemd
             # environment, not the user's interactive shell.

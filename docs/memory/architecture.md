@@ -68,3 +68,11 @@ Use the narrowest native option. System services and privileges belong to NixOS.
 Keep host identities in host declarations. Use the matching `local.features.<name>.enable` guard. Cross-feature effects belong under `60-integrations`. Look up options against the locked Nixpkgs and Home Manager versions.
 
 [Previous feature option reference](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/feature-options.md) retains historical examples.
+
+## Host networking
+
+Register static addresses, bridges, private links and shared HTTP endpoints in `modules/00-hosts/<host>/network.nix` under `networking.hosts.<host>`. The typed flake-parts option is defined in `modules/10-foundations/networking.nix`. Consumers reference the named entry; `authority` and `url` derive from the bind target and port. Native options remain authoritative where they already describe the complete listener (for example OpenSSH).
+
+Endpoint registration is not ingress permission. The separate `tailnetHttpsRoutes` entry describes a target for the existing explicitly approved Serve restore; it does not create a route. Keep firewall, service lifecycle and external-provider state with their native owners. Incus/DHCP own dynamic addresses. Do not add a second runtime registry.
+
+`nix build -L --no-link .#checks.x86_64-linux.network-authority` checks the actual evaluated T3 listener, route and probe after changing one port in the flake module graph, and verifies unrelated endpoints remain unchanged.
