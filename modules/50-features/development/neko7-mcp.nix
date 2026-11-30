@@ -209,7 +209,10 @@
           what = hermeticRoot;
           where = root;
           type = "none";
-          options = "bind";
+          # This on-demand mount depends on a regular service (after sysinit).
+          # Do not order it before local-fs.target and close a boot cycle.
+          # The MCP services still explicitly Require this mount.
+          options = "bind,nofail";
           requires = ["${storeInitName}.service"];
           bindsTo = [volumeUnit];
           after = [volumeUnit "${storeInitName}.service"];
