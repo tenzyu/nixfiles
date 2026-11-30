@@ -4,7 +4,7 @@
 packaged operator and writer with inert lifecycle and privilege-transition
 mocks. It injects I/O faults and restores the archive into an isolated
 directory. The same packaged fixture can use the real `setpriv` by
-building `(import ./test.nix { inherit pkgs; root = fixturePath;
+building `(import ./tests/minecraft-backup/fixture.nix { inherit pkgs; root = fixturePath;
 mockIdentity = false; }).runner` and running it in a private user and
 mount namespace with UID/GID 0 and 27009 mapped and a fresh tmpfs at
 `fixturePath`. It still uses inert managers.

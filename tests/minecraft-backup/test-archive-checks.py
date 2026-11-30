@@ -7,7 +7,7 @@ import tarfile
 import tempfile
 import unittest
 
-VALIDATOR = Path(__file__).with_name("archive-checks.py")
+VALIDATOR = Path(sys.argv.pop(1))
 
 
 class ArchiveChecks(unittest.TestCase):
