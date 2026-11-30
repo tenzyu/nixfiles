@@ -1,7 +1,7 @@
 {lib, composition}: let
-  featuresLib = import ../lib/features.nix {inherit lib;};
-  usersLib = import ../lib/users.nix {inherit lib featuresLib;};
-  seedLib = import ../lib/seed.nix {inherit lib featuresLib usersLib composition;};
+  featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
+  usersLib = import ../../modules/_internal/configurations/lib/users.nix {inherit lib featuresLib;};
+  seedLib = import ../../modules/_internal/configurations/lib/seed.nix {inherit lib featuresLib usersLib composition;};
 in {
   testCompactContextDropsNulls = {
     expr = seedLib.dropNullFields {
