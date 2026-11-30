@@ -44,20 +44,13 @@ From the candidate checkout on neko7, do not activate before reviewing:
     nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
 
 Absent UID/GID and port are expected before first activation.
-After approved activation, seed the private store while both MCP units
-are stopped. This copies only the closure of the Nix-built launcher, as
-the execution user. Never copy the entire host store or run the copy as root.
-The host daemon is used by this operator-only copy, not by the MCP service.
-
-    sudo systemctl stop neko7-mcp
-    runtime=$(cat /etc/neko7-mcp-runtime)
-    sudo -u neko7-mcp env HOME=/var/lib/neko7-mcp /run/current-system/sw/bin/nix copy --from daemon --to 'local?root=/var/lib/neko7-mcp-root' --no-check-sigs "$runtime"
-    sudo -u neko7-mcp ln -sfn "$runtime" /var/lib/neko7-mcp-root/nix/var/nix/gcroots/neko7-mcp-runtime
-
-Repeat the seed after a host generation changes the launcher path, with
-the tunnel and service stopped. The local Nix store persists between
-restarts and host generations. The no-check-sigs flag applies only to
-copying the operator-selected local closure into this private store.
+After approved activation, start only the local service. Its ordered
+neko7-mcp-seed dependency copies the launcher closure to the private store
+as the execution UID. It uses the host daemon only for this fixed operator
+selected copy and has no network namespace access. The runtime itself does
+not receive the daemon socket. The seed reruns on subsequent starts;
+the already copied store paths are reused. Stop both units before switching
+to an updated runtime and restart explicitly after the switch.
 
     sudo systemctl start neko7-mcp
     sudo systemctl status neko7-mcp
@@ -116,7 +109,7 @@ real nonsecret IDs and the encrypted manifest:
       sopsFile = <path to encrypted YAML>;
     };
 
-Do not start the tunnel until the local tests and security admission pass. Stop both units before seeding an updated runtime.
+Do not start the tunnel until the local tests and security admission pass. Stop both units before switching to an updated runtime.
 After approval and a successful rebuild, manually start neko7-mcp-tunnel.
 Check the generated ingress config and verify an unauthenticated external
 POST to /mcp returns an auth challenge/denial, not a tool result.
@@ -139,7 +132,7 @@ Verify existing SSH, Tailscale and OBS services are unaffected.
 
 ## Evidence status
 
-Source inspection only. Nix evaluation, build, service start, restart,
+The earlier f4f5a71 candidate passed Nix validation and the operator reported a successful neko7 system build. The automated seed revision still needs evaluation, build, service start, restart,
 nftables behavior, protocol smoke, Rust compilation, and ChatGPT/Access
 authentication are pending. The execution environment used to author this
 candidate did not have Nix or outbound DNS to the npm registry.

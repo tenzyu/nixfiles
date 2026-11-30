@@ -8,6 +8,7 @@
     inherit (lib) mkIf mkOption types;
     name = "neko7-mcp";
     tunnelName = "neko7-mcp-tunnel";
+    seedName = "neko7-mcp-seed";
     uid = 29871;
     tunnelUid = 29872;
     port = 18787;
@@ -108,7 +109,6 @@
           "d ${root}/nix/var/nix 0700 ${name} ${name} -"
           "d ${home} 0700 ${name} ${name} -"
         ];
-        environment.etc."neko7-mcp-runtime".text = "${runtime}\n";
 
         networking.nftables.tables.neko7_mcp = {
           family = "inet";
@@ -130,10 +130,46 @@
           '';
         };
 
+        systemd.services.${seedName} = {
+          description = "Seed the isolated MCP Nix runtime";
+          before = ["${name}.service"];
+          after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"];
+          requires = ["nix-daemon.socket"];
+          path = [config.nix.package pkgs.coreutils];
+          environment = {
+            HOME = "/var/empty";
+            XDG_CONFIG_HOME = "/var/empty";
+            XDG_CACHE_HOME = "${root}/nix/var/nix";
+            NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nbuild-users-group =";
+          };
+          script = ''
+            nix copy --from daemon --to 'local?root=${root}' --no-check-sigs ${runtime}
+            mkdir -p ${root}/nix/var/nix/gcroots
+            ln -sfn ${runtime} ${root}/nix/var/nix/gcroots/neko7-mcp-runtime
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            User = name;
+            Group = name;
+            UMask = "0077";
+            NoNewPrivileges = true;
+            CapabilityBoundingSet = "";
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+            PrivateNetwork = true;
+            ProtectProc = "invisible";
+            ReadWritePaths = ["${root}/nix/store" "${root}/nix/var/nix"];
+            TimeoutStartSec = "15min";
+          };
+        };
+
         systemd.services.${name} = {
           description = "Isolated Desktop Commander MCP (loopback)";
-          after = ["network-online.target" "nftables.service"];
-          requires = ["nftables.service"];
+          restartIfChanged = false;
+          after = ["network-online.target" "nftables.service" "${seedName}.service"];
+          requires = ["nftables.service" "${seedName}.service"];
           wants = ["network-online.target"];
           environment = {
             HOME = home;
@@ -215,6 +251,7 @@
 
         systemd.services.${tunnelName} = {
           description = "Cloudflare Tunnel with mandatory Access JWT verification";
+          restartIfChanged = false;
           after = ["${name}.service" "network-online.target"];
           requires = ["${name}.service"];
           wants = ["network-online.target"];
