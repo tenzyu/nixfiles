@@ -40,6 +40,9 @@ pkgs.testers.runNixOSTest {
     """))
     machine.wait_for_unit("neko7-mcp.service")
     machine.wait_for_unit("neko7-mcp-build.path")
+    # systemd can ignore an overlong PathExistsGlob without failing the unit.
+    watched = machine.succeed("systemctl show -p Paths --value neko7-mcp-build.path")
+    assert "PathExistsGlob" in watched and "/pending/" in watched, watched
     # A regular service initializes this on-demand mount after sysinit.
     # It must not also be ordered before local-fs.target.
     mount = machine.succeed("systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root").strip()
