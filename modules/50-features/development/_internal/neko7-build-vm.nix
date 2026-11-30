@@ -18,6 +18,7 @@ pkgs.testers.runNixOSTest {
   };
   testScript = {nodes, ...}: let
     cli = pkgs.lib.removeSuffix " worker" nodes.machine.systemd.services.neko7-mcp-build.serviceConfig.ExecStart;
+    execCli = pkgs.lib.removeSuffix " worker" nodes.machine.systemd.services.neko7-mcp-exec.serviceConfig.ExecStart;
   in ''
     import json
     import shlex
@@ -64,7 +65,7 @@ pkgs.testers.runNixOSTest {
           };
         in {
           packages.x86_64-linux = {
-            good = mk "sandbox-good" "test ! -e /var/lib/neko7-mcp/fixture/visible; test \\"$$\\" = 1; printf hermetic > \\"$out\\"";
+            good = mk "sandbox-good" "test ! -e /var/lib/neko7-mcp/fixture/visible; test \"$$\" = 1; printf hermetic > \"$out\"";
             bad = mk "sandbox-bad" "exit 7";
             hold = mk "sandbox-hold" "echo started; while :; do :; done";
           };
@@ -117,6 +118,50 @@ pkgs.testers.runNixOSTest {
     machine.succeed("systemctl stop neko7-mcp-build.service")
     phase(interrupted, "interrupted")
     machine.succeed("test ! -e /var/lib/neko7-mcp/.local/state/neko7-build/active")
+
+    machine.wait_for_unit("neko7-mcp-exec.path")
+    watched = machine.succeed("systemctl show -p Paths --value neko7-mcp-exec.path")
+    assert "/neko7-exec/pending/" in watched, watched
+
+    def exec_client(*args):
+        command = " ".join(shlex.quote(arg) for arg in args)
+        return machine.succeed(
+            "cd /var/lib/neko7-mcp/fixture && "
+            "runuser -u neko7-mcp -- env HOME=/var/lib/neko7-mcp "
+            "${execCli} " + command
+        ).strip()
+
+    def exec_phase(job, expected):
+        machine.wait_until_succeeds(
+            "jq -e '.state == \"" + expected + "\"' "
+            "/var/lib/neko7-mcp/.local/state/neko7-exec/jobs/" + job + "/status.json",
+            timeout=90,
+        )
+        return json.loads(exec_client("status", job))
+
+    good_exec = exec_client("submit", "--", "/bin/bash", "-c", "printf '日本語'; printf 'stderr' >&2; exit 17")
+    assert exec_phase(good_exec, "failed")["exitCode"] == 17
+    assert exec_client("logs", good_exec) == "日本語"
+    assert exec_client("logs", good_exec, "--stream", "stderr") == "stderr"
+
+    long_exec = exec_client("submit", "--", "/bin/bash", "-c", "printf ready; sleep 60")
+    exec_phase(long_exec, "running")
+    machine.wait_until_succeeds("grep -q ready /var/lib/neko7-mcp/.local/state/neko7-exec/jobs/" + long_exec + "/stdout.log")
+    machine.succeed("systemctl stop neko7-mcp.service")
+    assert json.loads(exec_client("status", long_exec))["state"] == "running"
+    machine.succeed("systemctl start neko7-mcp.service")
+    exec_client("cancel", long_exec)
+    exec_phase(long_exec, "cancelled")
+    machine.wait_until_succeeds("test $(systemctl show neko7-mcp-exec.service -p ActiveState --value) = inactive")
+    machine.succeed("test $(systemctl show neko7-mcp-exec.service -p MainPID --value) = 0")
+
+    interrupted_exec = exec_client("submit", "--", "/bin/bash", "-c", "sleep 60")
+    exec_phase(interrupted_exec, "running")
+    machine.succeed("systemctl stop neko7-mcp-exec.service")
+    exec_phase(interrupted_exec, "interrupted")
+    machine.succeed("test ! -e /var/lib/neko7-mcp/.local/state/neko7-exec/active")
+    machine.succeed("test $(systemctl show neko7-mcp-exec.service -p Slice --value) = system-neko7mcp.slice")
+    machine.succeed("test $(systemctl show neko7-mcp-exec.service -p RestrictNamespaces --value) = yes")
 
     machine.succeed("test $(systemctl show neko7-mcp.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-build.service -p Slice --value) = system-neko7mcp.slice")
