@@ -6,7 +6,7 @@
     ...
   }: let
     port = "8445";
-    proxy = "http://127.0.0.1:3773";
+    proxy = (import ../../../lib/t3code-endpoint.nix).url;
   in {
     config = lib.mkIf config.local.features.t3code-tailnet.enable {
       # Serve persists its own state. Run only for an approved route restore.

@@ -24,6 +24,7 @@
     # This native Nix profile is updated independently of NixOS/HM. Keep
     # the incumbent unit identity, HOME, port and provider discovery.
     profile = "${config.xdg.stateHome}/nix/profiles/t3-runtime";
+    endpoint = import ../../../lib/t3code-endpoint.nix;
   in {
     config = lib.mkIf config.local.features.t3code-neko7.enable {
       home.sessionPath = ["${profile}/bin"];
@@ -40,8 +41,8 @@
           WorkingDirectory = config.home.homeDirectory;
           ExecStart = "${profile}/bin/t3 serve";
           Environment = [
-            "T3CODE_HOST=127.0.0.1"
-            "T3CODE_PORT=3773"
+            "T3CODE_HOST=${endpoint.host}"
+            "T3CODE_PORT=${toString endpoint.port}"
             "T3CODE_TELEMETRY_ENABLED=false"
             # Provider discovery happens in the non-interactive systemd
             # environment, not the user's interactive shell.
