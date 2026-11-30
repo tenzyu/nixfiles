@@ -7,6 +7,9 @@
   }: let
     inherit (lib) mkIf;
     name = "neko7-mcp";
+    workerName = "neko7-mcp-build";
+    sliceName = "system-neko7mcp.slice";
+    storeInitName = "neko7-mcp-store-init";
     tunnelName = "neko7-mcp-tunnel";
     seedName = "neko7-mcp-seed";
     uid = 29871;
@@ -21,6 +24,7 @@
     root = "/var/lib/${name}-root";
     volume = "/var/lib/${name}-volume";
     image = "/var/lib/${name}-storage.img";
+    hermeticRoot = "${volume}/hermetic-root";
     volumeUnit = "var-lib-neko7\\x2dmcp\\x2dvolume.mount";
     rootUnit = "var-lib-neko7\\x2dmcp\\x2droot.mount";
     homeUnit = "var-lib-neko7\\x2dmcp.mount";
@@ -54,12 +58,65 @@
       # No telemetry installers or unpinned browser downloads.
       derivationArgs.npmRebuildFlags = ["--ignore-scripts"];
     };
+    buildCli = pkgs.writeShellScriptBin "neko7-build" ''
+      export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
+      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} "$@"
+    '';
+    nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
+    executionEnvironment = {
+      HOME = home;
+      SHELL = "/bin/bash";
+      NIX_REMOTE = "local";
+      NIX_LOG_DIR = "/nix/var/nix/log";
+      NIX_CONFIG = nixConfig;
+      SSL_CERT_FILE = ca;
+      NIX_SSL_CERT_FILE = ca;
+      GIT_SSL_CAINFO = ca;
+    };
+    # Only the independent build unit may create the namespaces needed by Nix.
+    # Both units retain the same unprivileged UID and private filesystem.
+    executionSandbox = {
+      User = name;
+      Group = name;
+      Slice = sliceName;
+      RootDirectory = root;
+      WorkingDirectory = home;
+      StateDirectory = name;
+      StateDirectoryMode = "0700";
+      MountAPIVFS = true;
+      ReadWritePaths = ["+/nix/store" "+/nix/var/nix"];
+      BindReadOnlyPaths = [
+        "/etc/passwd"
+        "/etc/group"
+        "/etc/resolv.conf"
+        "${nss}:/etc/nsswitch.conf"
+        "${hosts}:/etc/hosts"
+        "${pkgs.bash}/bin/bash:/bin/bash"
+        "${pkgs.bash}/bin/bash:/bin/sh"
+        "${pkgs.coreutils}/bin/env:/usr/bin/env"
+      ];
+      UMask = "0077";
+      NoNewPrivileges = true;
+      CapabilityBoundingSet = "";
+      PrivateDevices = true;
+      PrivateTmp = "disconnected";
+      PrivateIPC = true;
+      ProtectSystem = "strict";
+      ProtectProc = "invisible";
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+      RestrictSUIDSGID = true;
+      RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
+      SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
+    };
+    jobState = "${home}/.local/state/neko7-build";
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
       export PATH="${lib.makeBinPath [
         pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
         pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
         pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
-        pkgs.inetutils config.nix.package
+        pkgs.inetutils config.nix.package buildCli
       ]}"
       export SSL_CERT_FILE="${ca}" NIX_SSL_CERT_FILE="${ca}"
       export GIT_SSL_CAINFO="${ca}" NODE_EXTRA_CA_CERTS="${ca}"
@@ -149,12 +206,13 @@
           options = "loop,nosuid,nodev";
         }
         {
-          what = "${volume}/root";
+          what = hermeticRoot;
           where = root;
           type = "none";
           options = "bind";
+          requires = ["${storeInitName}.service"];
           bindsTo = [volumeUnit];
-          after = [volumeUnit];
+          after = [volumeUnit "${storeInitName}.service"];
         }
         {
           what = "${volume}/home";
@@ -165,6 +223,51 @@
           after = [volumeUnit];
         }
       ];
+      # Keep the previous single-user store untouched. Reusing its outputs
+      # would silently admit artefacts built with sandbox=false.
+      systemd.services.${storeInitName} = {
+        description = "Prepare a fresh hermetic MCP store on the existing volume";
+        after = [volumeUnit];
+        requires = [volumeUnit];
+        bindsTo = [volumeUnit];
+        before = [rootUnit];
+        path = [pkgs.coreutils pkgs.util-linux];
+        script = ''
+          mountpoint -q ${volume}
+          test "$(stat -c %u ${volume})" = 0
+          for directory in ${hermeticRoot} ${hermeticRoot}/nix ${hermeticRoot}/nix/var; do
+            if test -e "$directory" || test -L "$directory"; then
+              test -d "$directory" && test ! -L "$directory"
+              test "$(stat -c %u "$directory")" = 0
+              test "$(stat -c %a "$directory")" = 755
+            else
+              install -d -m 0755 -o root -g root "$directory"
+            fi
+          done
+          for entry in "store:755" "var/nix:700"; do
+            directory=${hermeticRoot}/nix/''${entry%:*}
+            mode=''${entry#*:}
+            if test -e "$directory" || test -L "$directory"; then
+              test -d "$directory" && test ! -L "$directory"
+              test "$(stat -c %u "$directory")" = ${toString uid}
+              test "$(stat -c %a "$directory")" = "$mode"
+            else
+              install -d -m "$mode" -o ${name} -g ${name} "$directory"
+            fi
+          done
+        '';
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          UMask = "0077";
+          PrivateDevices = true;
+          NoNewPrivileges = true;
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          ReadWritePaths = [volume];
+        };
+      };
+
       systemd.services.${seedName} = {
         description = "Seed the isolated MCP Nix runtime";
         before = ["${name}.service"];
@@ -203,67 +306,67 @@
         };
       };
 
+      # Preserve the aggregate resource budget across the listener and build worker.
+      systemd.slices.system-neko7mcp.sliceConfig = {
+        CPUWeight = 10;
+        CPUQuota = "400%";
+        MemoryHigh = "4G";
+        MemoryMax = "8G";
+        IOWeight = 10;
+        TasksMax = 512;
+      };
+
+      systemd.paths.${workerName} = {
+        description = "Watch persistent MCP build requests";
+        after = ["${seedName}.service"] ++ storageUnits;
+        requires = ["${seedName}.service"] ++ storageUnits;
+        bindsTo = storageUnits;
+        pathConfig = {
+          PathExistsGlob = "${jobState}/pending/${lib.concatStrings (lib.replicate 32 "[0-9a-f]")}";
+          PathExists = "${jobState}/active";
+          Unit = "${workerName}.service";
+        };
+      };
+
+      systemd.services.${workerName} = {
+        description = "Hermetic MCP Nix build worker";
+        restartIfChanged = false;
+        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
+        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
+        bindsTo = storageUnits ++ ["nftables.service"];
+        wants = ["network-online.target"];
+        environment = executionEnvironment;
+        serviceConfig = executionSandbox // {
+          Type = "oneshot";
+          ExecStart = "${buildCli}/bin/neko7-build worker";
+          ExecStopPost = "${buildCli}/bin/neko7-build recover";
+          TimeoutStartSec = "2h";
+          TimeoutStopSec = "30s";
+          KillMode = "control-group";
+          # Nix 2.34 supports sandboxing as a single unprivileged user
+          # by mapping that user inside a fresh user namespace.
+          RestrictNamespaces = "user mnt pid net ipc uts";
+        };
+      };
+
       systemd.services.${name} = {
         description = "Isolated Desktop Commander MCP";
         restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits ++ ["${endpointName}.service"];
-        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits ++ ["${endpointName}.service"];
+        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
+        requires = ["nftables.service" "${seedName}.service" "${workerName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
         bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
         wants = ["network-online.target"];
-        environment = {
-          HOME = home;
-          SHELL = "/bin/bash";
-          NIX_REMOTE = "local";
-          # Single-user store inside the OS sandbox; no host daemon socket.
-          NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
+        environment = executionEnvironment // {
           npm_config_update_notifier = "false";
           npm_config_audit = "false";
           npm_config_fund = "false";
         };
-        serviceConfig = {
-          User = name;
-          Group = name;
-          StateDirectory = name;
-          StateDirectoryMode = "0700";
-          RootDirectory = root;
-          WorkingDirectory = home;
-          MountAPIVFS = true;
-          ReadWritePaths = ["+/nix/store" "+/nix/var/nix"];
-          BindReadOnlyPaths = [
-            "/etc/passwd"
-            "/etc/group"
-            "/etc/resolv.conf"
-            "${nss}:/etc/nsswitch.conf"
-            "${hosts}:/etc/hosts"
-            "${pkgs.bash}/bin/bash:/bin/bash"
-            "${pkgs.bash}/bin/bash:/bin/sh"
-            "${pkgs.coreutils}/bin/env:/usr/bin/env"
-          ];
+        serviceConfig = executionSandbox // {
           ExecStart = "${runtime}";
           Restart = "on-failure";
           RestartSec = 5;
-          UMask = "0077";
-          NoNewPrivileges = true;
-          CapabilityBoundingSet = "";
-          PrivateDevices = true;
-          PrivateTmp = "disconnected";
-          PrivateIPC = true;
-          ProtectSystem = "strict";
-          ProtectProc = "invisible";
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
           RestrictNamespaces = true;
-          RestrictSUIDSGID = true;
-          RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
-          SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
           SocketBindAllow = ["ipv4:tcp:${toString port}"];
-          CPUWeight = 10;
-          CPUQuota = "400%";
-          MemoryHigh = "4G";
-          MemoryMax = "8G";
-          IOWeight = 10;
-          TasksMax = 512;
           LoadCredential = ["bearer:${credentials}/bearer"];
         };
       };

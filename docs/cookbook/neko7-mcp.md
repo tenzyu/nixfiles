@@ -59,7 +59,11 @@ Header name は Authorization、value は上記の出力全体。秘密情報を
 
 初回と構成変更は配信・MCP ジョブを終了してから適用する。
 
+    sudo systemctl stop neko7-mcp-build.path
+    sudo systemctl stop neko7-mcp-build.service
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
+    # Stop only the MCP root bind mount, not the workspace or its volume.
+    sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
     sudo nixos-rebuild switch --flake .#neko7
     sudo systemctl start neko7-mcp-tunnel
 
@@ -86,24 +90,90 @@ Bearer のローテーション時は Portal 側と MCP の再起動も必要。
 直接接続を拒否し、connector 以外の非 root プロセスから private listener に到達させない。
 MCP は独立した RootDirectory と 100 GiB の ext4 image、独立 Nix Store を使用する。
 CPUQuota 400%、MemoryHigh 4G、MemoryMax 8G、TasksMax 512。
+Listener と Build Worker が同じ `system-neko7mcp.slice` を共有する。
+予算を各サービスに重複付与しない。
 Supergateway の stateful session は個別の Desktop Commander 子プロセスを持つ。
 アイドル保持期間は 120 秒。HTTP request/stream が閉じた後の idle cleanup であり、
 同時 Session 数の上限や、実行ジョブの独立した寿命を保証するものではない。
-長時間ジョブの操作では Session を維持し、切断後の PID 再利用を前提にしない。
+長時間 Nix build は次節の永続ジョブを使う。通常の端末プロセスの寿命は引き続き Session に依存する。
 `TasksCurrent` が上限に近い場合は新規操作を止め、実行中のジョブがないことを確認して
 Tunnel と MCP を停止し、Tunnel を起動する。永続データは保持される。
 
-    systemctl show neko7-mcp -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
+    systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
+
+## 永続 Nix Build
+
+MCP のシェルで対象リポジトリへ移動し、次を実行する。
+
+    neko7-build submit .#checks.x86_64-linux.validation
+    neko7-build list
+    neko7-build status <job-id>
+    neko7-build logs <job-id>
+    neko7-build cancel <job-id>
+
+投入は永続ディレクトリへの原子的な request 公開で確定する。
+Job ID は MCP Session や PID に依存しない。応答が失われた場合は list で確認する。
+状態は queued / running / succeeded / failed / cancelled / interrupted。
+ログ、status.json、request.json、成功時の result symlink は
+`~/.local/state/neko7-build/jobs/<job-id>/` に残る。
+`result` は私有 Nix Store 内の出力への GC root となる。
+投入時にソースを snapshot するわけではない。待機中のソース変更を避けるか、
+immutable flake reference を指定する。
+一回の要求は一つの installable。Worker は一つの要求ずつ実行し、Nix 自体の
+並列度は max-jobs=2、cores=4。上限は 2 時間、明示的 cancel は SIGTERM の後
+最大 10 秒で SIGKILL へ進む。サービスの停止時は cgroup 全体を終了し、
+未完了の running 状態を interrupted として記録する。再試行は新しい job ID。
+ホスト再起動後の自動再開は queued のみであり、running を成功扱いしない。
+
+Worker だけに Nix が必要とする User/Mount/PID/Network/IPC/UTS Namespace
+の作成を許す。Listener の RestrictNamespaces=true、NoNewPrivileges、
+空の CapabilityBoundingSet、PrivateDevices、RootDirectory、nftables 制約は保持。
+Nix 2.34 の単一ユーザー sandbox と sandbox-fallback=false を使用する。
+通常 derivation は private network namespace を持つが、fixed-output derivation
+のネットワーク利用は Nix の仕様どおり許容され、既存の UID ベース firewall が適用される。
+直接の nix build / nix develop / nix shell は substitute のない build で失敗し得る。
+その場合は必要な installable を Worker で事前 build する。sandbox=false への
+自動 fallback はない。
+
+旧 `/var/lib/neko7-mcp-volume/root` は変更・削除しない。
+新 `hermetic-root` を同じ 100 GiB image 内に作り、以前の非 sandbox build 出力を
+新しい検証に再利用しない。Workspace は既存の home bind mount を保持する。
+旧 Store のみを参照する result symlink、profile、direnv cache は再生成が必要な場合がある。
+容量は共有されるため、切替前に空き容量を確認する。旧 Store の削除は別途承認が必要。
+
+検証コマンド（ホストを switch せず実行）:
+
+    nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build
+    nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
+
+後者は KVM が利用できる環境で、実際の RootDirectory、Nix sandbox、旧 Store 保持、
+MCP 停止・再起動中の build 継続、cancel、interrupt と共有 slice を試験する。
+VM 成功は neko7 実機 acceptance の代替ではない。
+
+実行中の状態確認:
+
+    systemctl status neko7-mcp-build.path neko7-mcp-build.service --no-pager
+    sudo journalctl -u neko7-mcp-build.service -n 50 --no-pager
+    systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
+
+## 信頼境界
 
 ホストの Nix daemon、HOME、秘密情報や管理ソケットは渡さない。
 Supergateway の upstream bearer は Desktop Commander と同じ UID の信頼境界内にある。
 独立ストアは同 UID から書き込み可能であり、実行されたコード間の相互隔離は保証しない。
+Build sandbox は依存関係の隔離であって、悪意ある MCP 操作者による Store 改変への
+耐タンパー性、キャッシュの来歴証明、ビルドの bit-for-bit reproducibility を保証しない。
 Tunnel credential は別 UID に分離する。HTTP は Tunnel 内の通信であり、
 Origin への独立した end-to-end TLS は提供しない。
 
 停止する場合は以下。Workspace や Image は削除しない。
 
+    sudo systemctl stop neko7-mcp-build.path
+    sudo systemctl stop neko7-mcp-build.service
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
+    sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
 
-構成のロールバックは `sudo nixos-rebuild switch --rollback`。
+構成のロールバックは上記の停止後に `sudo nixos-rebuild switch --rollback`。
+旧 generation は旧 root を再び使う。両 Store と Workspace は保持する。
+切替をまたぐ Store path の解決は各 generation の Store に依存する。
 Cloudflare route、policy、credential の失効は Cloudflare 側で独立して管理する。
