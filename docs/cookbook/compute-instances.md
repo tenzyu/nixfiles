@@ -9,13 +9,13 @@ just status
 just new syncthing sync
 # Immich is deferred: verify it before creating a real workload.
 # just new immich photos
-sudo incus info local:photos --project default
-sudo incus stop local:photos --project default
-sudo incus start local:photos --project default
+sudo incus info local:sync --project default
+sudo incus stop local:sync --project default
+sudo incus start local:sync --project default
 # Existing private parent directory (0700), preferably off-host.
-just backup photos /approved/backup/photos-20261125
+just backup sync /approved/backup/sync-20261125
 # Maintenance window, verified prior restore and schema review required.
-just update photos /approved/backup/photos-before-update
+just update sync /approved/backup/sync-before-update
 ```
 
 New VMs have a native workload annotation, auto-start and deletion protection. Readiness defaults to a five-minute elapsed-time budget (individual requests at most 30 seconds plus termination grace), so an unavailable VM agent cannot silently extend this into an hour-long polling loop. Slow authorized maintenance can set `NEKO7_READINESS_TIMEOUT` in seconds (1–900); nested CI uses 900. Guest execution explicitly uses non-interactive mode and the active NixOS system PATH; only closure import consumes stdin; workload readiness scripts must also work with an empty login environment. The release stays GC-rooted during creation/update. `new` and `update` require guest `/etc/neko7/readiness` to succeed; update additionally checks the active and system profile closures. This is service readiness, not schema rollback or full application acceptance.
