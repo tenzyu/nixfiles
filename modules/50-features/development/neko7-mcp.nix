@@ -352,6 +352,11 @@
           # Nix 2.34 supports sandboxing as a single unprivileged user
           # by mapping that user inside a fresh user namespace.
           RestrictNamespaces = "user mnt pid net ipc uts";
+          # ProtectKernelTunables masks parts of /proc. Nix's unprivileged
+          # mount/PID namespace probe then cannot mount a fresh procfs.
+          # Keep the listener's protection, the worker's empty capability
+          # bounding set, NoNewPrivileges, private root and network policy.
+          ProtectKernelTunables = false;
         };
       };
 
