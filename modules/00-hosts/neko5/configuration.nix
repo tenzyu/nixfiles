@@ -47,16 +47,6 @@ in {
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
-    home-manager.users.tenzyu.imports = [
-      ({config, pkgs, ...}: {
-        programs.obs-studio.plugins = [
-          (pkgs.obs-studio-plugins.splitcast-zero.override {
-            obs-studio = config.programs.obs-studio.package;
-          })
-        ];
-        home.packages = [pkgs.osu-lazer-capture];
-      })
-    ];
 
     local = {
       context = {
