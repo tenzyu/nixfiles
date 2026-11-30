@@ -120,5 +120,104 @@ class Jobs(unittest.TestCase):
         self.assertNotEqual(outside.returncode, 0)
 
 
+class Execution(Jobs):
+    # Exercise the same engine through a different CLI and state directory.
+    def setUp(self):
+        super().setUp()
+        self.root = self.home / ".local/state/neko7-exec"
+
+    def call(self, *args, check=True):
+        return super().call("--exec", *args, check=check)
+
+    def submit(self, *argv):
+        return self.call("submit", "--", *argv).stdout.strip()
+
+    def worker(self):
+        return subprocess.Popen(
+            [sys.executable, str(CLI), "--exec", "worker"], cwd=self.home,
+            env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+    def test_success_failure_and_queue(self):
+        good = self.submit(sys.executable, "-c", "print('日本語')")
+        bad = self.submit(sys.executable, "-c", "import sys; print('err', file=sys.stderr); sys.exit(17)")
+        self.call("worker")
+        self.assertEqual(self.phase(good)["exitCode"], 0)
+        self.assertEqual(self.call("logs", good).stdout, "日本語\n")
+        self.assertEqual(self.phase(bad)["state"], "queued")
+        self.call("worker")
+        self.assertEqual(self.phase(bad)["exitCode"], 17)
+        self.assertEqual(self.call("logs", bad, "--stream", "stderr").stdout, "err\n")
+        self.assertFalse((self.home / ".local/state/neko7-build").exists())
+
+    def test_cancel_queued(self):
+        id = self.submit(sys.executable, "-c", "raise AssertionError('must not run')")
+        self.call("cancel", id)
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "cancelled")
+
+    def test_cancel_running(self):
+        id = self.submit(sys.executable, "-u", "-c", "import time; print('ready'); time.sleep(120)")
+        worker = self.worker()
+        try:
+            deadline = time.monotonic() + 10
+            log = self.root / "jobs" / id / "stdout.log"
+            while not (log.exists() and log.stat().st_size):
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+            self.call("cancel", id)
+            self.assertEqual(worker.wait(timeout=15), 0)
+            self.assertEqual(self.phase(id)["state"], "cancelled")
+            self.assertEqual(self.phase(id)["signal"], 15)
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+                worker.wait()
+
+    def test_recover_interrupted(self):
+        id = self.submit(sys.executable, "-c", "pass")
+        job = self.root / "jobs" / id
+        (job / "status.json").write_text('{"state":"running"}')
+        (self.root / "active").write_text(id)
+        self.call("recover")
+        self.assertEqual(self.phase(id)["state"], "interrupted")
+        self.assertFalse((self.root / "pending" / id).exists())
+
+    def test_recover_before_claim(self):
+        id = self.submit(sys.executable, "-c", "pass")
+        (self.root / "active").write_text(id)
+        self.call("recover")
+        self.assertEqual(self.phase(id)["state"], "queued")
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "succeeded")
+
+    def test_invalid_request(self):
+        self.assertNotEqual(self.call("submit", check=False).returncode, 0)
+        self.assertNotEqual(self.call("status", "../outside", check=False).returncode, 0)
+        self.assertNotEqual(self.call("submit", "--id", "bad", "--", "true", check=False).returncode, 0)
+
+    def test_idempotent_submit_and_repair(self):
+        id = "a" * 32
+        cmd = ("submit", "--id", id, "--", sys.executable, "-c", "print('once')")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        (self.root / "pending" / id).unlink()
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        self.call("worker")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        self.call("worker")
+        self.assertEqual(self.call("logs", id).stdout, "once\n")
+        self.assertNotEqual(self.call("submit", "--id", id, "--", "false", check=False).returncode, 0)
+
+    def test_spawn_failure_and_discovery(self):
+        id = self.submit("/definitely-not-a-neko7-command")
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "failed")
+        self.assertIsNone(self.phase(id)["exitCode"])
+        self.assertTrue(self.call("logs", id, "--stream", "stderr").stdout)
+        caps = json.loads(self.call("capabilities").stdout)
+        self.assertEqual(caps["execution"], "durable-noninteractive")
+        self.assertIn("bun", caps["runtimes"])
+
+
 if __name__ == "__main__":
     unittest.main()
