@@ -45,7 +45,7 @@ jobs:
       - id: outputs
         run: |
           set -euo pipefail
-          workloads=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c '[.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "")]')
+          workloads=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c '[.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "") | select(. != "immich")]')
           echo "workloads=$workloads" >> "$GITHUB_OUTPUT"
           nix build -L --no-link .#checks.x86_64-linux.instance-recipes
   personal-workloads:

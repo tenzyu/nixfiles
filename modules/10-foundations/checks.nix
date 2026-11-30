@@ -90,13 +90,24 @@
       "framework" "host-policy" "desktop-packages" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "opencode-direnv" "parsec-activation"
       "rtk-rewrites" "steam-gaming" "safety-python" "safety-shell"
-      "game-backup-minecraft" "splitcast-cache-cli" "operator-interface"
+      "game-backup-minecraft" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build"
     ];
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       host-policy =
         assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
+
+      neko7-mcp-build = pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
+        python3 ${../50-features/development/_internal/test-neko7-build.py} ${../50-features/development/_internal/neko7-build.py}
+        touch "$out"
+      '';
+
+      neko7-mcp-build-vm = import ../50-features/development/_internal/neko7-build-vm.nix {
+        inherit pkgs;
+        module = self.modules.nixos.neko7-mcp;
+        nixPackage = server.nix.package;
+      };
 
       # Validate the packaged artifacts, not mocked upstream implementation.
       desktop-packages = pkgs.runCommand "desktop-packages" {} ''

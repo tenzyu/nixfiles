@@ -5,6 +5,8 @@
     pkgs,
     ...
   }: let
+    networks = (import ../../00-hosts/neko7/_internal/network.nix).incus;
+    inherit (networks) production lab;
     # Separate operator-owned services from disposable agent environments.
     # Incus owns instance state; NixOS owns only the substrate and bootstrap.
     bridge = name: address: {
@@ -42,7 +44,7 @@
       networking.nftables.enable = true;
       environment.systemPackages = [pkgs.just pkgs.jq pkgs.util-linux];
       systemd.tmpfiles.rules = ["d /run/lock/neko7-instances 0770 root wheel -"];
-      networking.firewall.interfaces = lib.genAttrs ["incusbr0" "incuslab0"] (_: {
+      networking.firewall.interfaces = lib.genAttrs [production.interface lab.interface] (_: {
         allowedTCPPorts = [53];
         allowedUDPPorts = [53 67];
       });
@@ -61,8 +63,8 @@
             driver = "dir";
           }];
           networks = [
-            (bridge "incusbr0" "10.77.40.1/24")
-            (bridge "incuslab0" "10.77.41.1/24")
+            (bridge production.interface production.gateway)
+            (bridge lab.interface lab.gateway)
           ];
           projects = [{
             name = "lab";
@@ -83,7 +85,7 @@
               "limits.cpu" = "8";
               "limits.memory" = "8GiB";
               "restricted" = "true";
-              "restricted.networks.access" = "incuslab0";
+              "restricted.networks.access" = lab.interface;
               "restricted.devices.disk" = "managed";
               "restricted.devices.nic" = "managed";
               "restricted.devices.gpu" = "block";
@@ -93,8 +95,8 @@
             };
           }];
           profiles = [
-            (profile "default" "incusbr0")
-            (profile "lab" "incuslab0")
+            (profile "default" production.interface)
+            (profile "lab" lab.interface)
           ];
         };
       };

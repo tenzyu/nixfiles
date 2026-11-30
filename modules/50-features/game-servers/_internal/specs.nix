@@ -1,4 +1,6 @@
-{
+let
+  networks = (import ../../../00-hosts/neko7/_internal/network.nix).games;
+in {
   ark = {
     key = "ark";
     user = "game-ark";
@@ -9,8 +11,7 @@
     containerName = "neko7-ark";
     guestService = "ark-survival-evolved";
     backupSource = "server/ShooterGame/Saved";
-    hostAddress = "10.77.10.1";
-    localAddress = "10.77.10.2";
+    inherit (networks.ark) hostAddress localAddress;
     tailscaleHostname = "neko7-ark";
 
     udpPorts = [
@@ -38,8 +39,7 @@
     containerName = "neko7-rust";
     guestService = "rust-dedicated";
     backupSource = "server/server";
-    hostAddress = "10.77.20.1";
-    localAddress = "10.77.20.2";
+    inherit (networks.rust) hostAddress localAddress;
     tailscaleHostname = "neko7-rust";
 
     udpPorts = [
@@ -66,8 +66,7 @@
     containerName = "neko7-mc";
     guestService = "minecraft-server-survival";
     backupSource = "survival";
-    hostAddress = "10.77.30.1";
-    localAddress = "10.77.30.2";
+    inherit (networks.minecraft) hostAddress localAddress;
     tailscaleHostname = "neko7-minecraft";
     autoStart = true;
     udpPorts = [];
