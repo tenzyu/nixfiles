@@ -245,6 +245,7 @@
         sops.secrets.neko7-mcp-tunnel = {
           sopsFile = tunnel.sopsFile;
           key = "tunnel_credentials";
+          format = "json";
           owner = "root";
           mode = "0400";
         };

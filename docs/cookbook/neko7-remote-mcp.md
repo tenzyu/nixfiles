@@ -98,16 +98,10 @@ Use the existing neko7 age recipient and SOPS encrypted YAML (key
 tunnel_credentials, value the tunnel credentials JSON as a string). Never
 put plaintext in Git or the Nix store.
 
-Example host module settings, after reviewing the boundary and obtaining
-real nonsecret IDs and the encrypted manifest:
-
-    local.neko7Mcp.tunnel = {
-      id = "<tunnel UUID>";
-      hostname = "<approved MCP hostname>";
-      teamName = "<Access team name>";
-      audience = "<Access application AUD>";
-      sopsFile = <path to encrypted YAML>;
-    };
+The host reads modules/00-hosts/neko7/mcp-tunnel.json automatically when
+present. Use the [Japanese setup guide](neko7-mcp-setup-ja.md) to create a
+SOPS JSON manifest with the existing host age recipient. Do not edit Nix
+code or create a second service configuration for endpoint identity.
 
 Do not start the tunnel until the local tests and security admission pass. Stop both units before switching to an updated runtime.
 After approval and a successful rebuild, manually start neko7-mcp-tunnel.

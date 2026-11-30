@@ -1,5 +1,19 @@
-{...}: {
+{...}: let
+  mcpManifest = ./mcp-tunnel.json;
+  mcpIdentity =
+    if builtins.pathExists mcpManifest
+    then builtins.fromJSON (builtins.readFile mcpManifest)
+    else null;
+in {
   configurations.nixos.neko7.module = {
+    local.neko7Mcp.tunnel =
+      if mcpIdentity == null
+      then null
+      else {
+        inherit (mcpIdentity) id hostname teamName audience;
+        sopsFile = mcpManifest;
+      };
+
     # First admission keeps the paths already used by the shell and user services.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       node-history = "intended";
