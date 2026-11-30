@@ -137,7 +137,7 @@
       exec ${lockedModules}/node_modules/.bin/supergateway \
         --stdio desktop-commander --outputTransport streamableHttp \
         --stateful --sessionTimeout 120000 --host ${address} \
-        --port ${toString port} --streamableHttpPath /mcp --logLevel none \
+        --port ${toString port} --streamableHttpPath /mcp --logLevel info --logFormat json \
         --apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"
     '';
     # Private CIDR routing is controlled by Cloudflare Gateway, not ingress.
