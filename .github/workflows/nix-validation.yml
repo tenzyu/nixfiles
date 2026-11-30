@@ -34,6 +34,30 @@ jobs:
           extra_nix_config: |
             extra-substituters = https://cache.numtide.com
             extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+      - name: Validate optional private MCP configuration
+        run: |
+          bash -n scripts/provision-neko7-mcp.sh scripts/provision-neko7-mcp-storage.sh
+          python3 -m py_compile scripts/test-neko7-mcp.py
+          nix eval --raw --impure --option allow-import-from-derivation false --expr '
+            let
+              flake = builtins.getFlake (toString ./.);
+              test = flake.nixosConfigurations.neko7.extendModules {
+                modules = [({lib, ...}: {
+                  local.neko7Mcp.tunnel = lib.mkForce {
+                    id = "00000000-0000-4000-8000-000000000001";
+                    sopsFile = ./flake.lock;
+                  };
+                  # Evaluation-only fixture. No credentials or activation.
+                  sops.validateSopsFiles = lib.mkForce false;
+                })];
+              };
+              cfg = test.config;
+            in
+              assert builtins.elem "mcp.neko7.internal" cfg.networking.hosts."10.254.0.1";
+              assert cfg.systemd.services.neko7-mcp-tunnel.wantedBy == [];
+              assert cfg.systemd.services.neko7-mcp-proxy.wantedBy == [];
+              cfg.system.build.toplevel.drvPath
+          '
       - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation
 
   stateful:
