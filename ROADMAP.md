@@ -1,23 +1,15 @@
-# Roadmap
+# Outstanding acceptance
 
-This roadmap lists work that still requires verification. Host activation, service changes, destructive cleanup and publication require separate authorization.
+| Work | Completion condition |
+| --- | --- |
+| HOME migration | Verify the incumbent application route, protected writes and recovery on the affected host. Retirement is separate work. [Runbook](assets/home-layout/README.md). |
+| Parsec | Verify decoder, display and controller behavior on neko5. [Runbook](assets/parsec-activation/README.md). |
+| Minecraft backup | Verify native stop, archive validation, restore, and uncertain manager-job recovery in an approved environment. [Runbook](docs/cookbook/minecraft-backup/README.md). |
+| OpenCode | Verify version, offline database backup, single writer, and restore before enabling the candidate service. [Runbook](docs/cookbook/opencode-neko7-migration.md). |
+| SplitCast consumer | Verify deployed binary and upstream acceptance independently. [Runbook](docs/cookbook/splitcast-consumer.md). |
+| neko5 desktop | Preserve Direct Scanout, audio policy and normal interaction; verify physical lifecycle and pacing. [Runbook](docs/cookbook/neko5-desktop.md). |
+| neko7 compute | [PR #87](https://github.com/tenzyu/nixfiles/pull/87): native KVM and restricted guest lifecycle. Immich acceptance is deferred until first use. |
+| neko7 MCP | Verify merged configuration after approved activation, including structured logs, reconnect and durable jobs. [Runbook](docs/cookbook/neko7-mcp.md). |
+| Editor integration | Verify nixd completion and native option provenance in the actual editor. |
 
-| Priority | Work | Current implementation evidence | Acceptance criteria / failure boundary |
-| --- | --- | --- | --- |
-| P2 | HOME migration safety and possible retirement | `neko5` selects `home-layout` and has an unresolved migration TODO. [#65](https://github.com/tenzyu/nixfiles/pull/65) added per-group holding, write admission and journal-based recovery. The earlier head passed [independent source and VM checks](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/adr/0002-invariant-safety.md#home-migration). R4 failed resumed staging capacity at Home `2ecf45d` on 2026-11-20. The repair at `e5b62b4` passed R4's dated capacity recheck and the direct and native VM fixtures. The #65 squash follows #67 on main. | **Host NOT RUN.** Verify the incumbent route, ordinary app read/save/relaunch, protected writes, migration and recovery. Real apply, activation and retirement require separate approval. |
-| P2 | HOME maintenance scope and evidence archival | [ADR-0003](docs/adr/0003-home-layout-reuse-first.md) accepts native-first, low-maintenance HOME management; [#78](https://github.com/tenzyu/nixfiles/pull/78) and [#79](https://github.com/tenzyu/nixfiles/pull/79) preserve research, not an enforcement plan. The old migration engine still exists on `main`. | No global HOME enforcement, automatic new migrations or special cleanup just for tidy names. Any retirement of the installed migration engine requires its **own** safety and recovery regression, user approval for host-side changes, and a fresh PR. |
-| P1 | Parsec workaround acceptance | [#64](https://github.com/tenzyu/nixfiles/pull/64) added missing-file initialization and read-only saved-settings and mapping review. | **NOT RUN:** verify negotiated decoder, overlay/VSync settings, touchpad false controller behavior and unaffected controllers on neko5. |
-| P0 | Minecraft backup and admission recovery | [#63](https://github.com/tenzyu/nixfiles/pull/63) added read-only diagnosis and a guarded recovery path. Packaged restore and inert-manager fault fixtures exercise repository behavior. | **NOT RUN:** separately authorize native lock, clean stop, archive validation + restore, failed post-stop backup, manager-loss diagnosis and explicit recovery on an approved host. |
-| P1 | OpenCode user service migration | `opencode-neko7-service.nix` exists but is not enabled in neko7 host | Confirm running version, backup DB/WAL, prove single writer and restore path, obtain switch approval |
-| P1 | SplitCast consumer acceptance | Separate pinned flake; capture disabled on neko5, production feature enabled on neko7 | Verify cached derivations, consumer config, service activation state and independently tested output; separately authorize capture or publication |
-| P1 | Catppuccin build-cache diagnosis | Catppuccin input and substituter configured in `flake.nix` / `nix.nix` | Compare derivation hashes, lock resolution and substitute queries before changing `follows` or pinning |
-| P1 | neko5 daily desktop acceptance | [PR #81](https://github.com/tenzyu/nixfiles/pull/81) selects Jay, Rofi, cclip, Fileman and scoped audio policy. | **Candidate host NOT RUN:** verify daily UI/IME/clipboard, direct scanout and audio lifecycle/ERR, measured idle memory, native game pacing and approved rollback. [Runbook](docs/cookbook/neko5-desktop.md). |
-| P1 | neko5 kernel resource acceptance | [#86](https://github.com/tenzyu/nixfiles/pull/86) is a separate candidate, not part of the cleanup. | Actual kernel build, boot, matched memory evidence and measured 400 MiB target without regressions. |
-| P1 | neko7 native VM acceptance | [#87](https://github.com/tenzyu/nixfiles/pull/87) is a separate candidate; container/platform and image builds are independent. | Restricted native KVM lifecycle and exact-image creation/update/isolated restore. |
-| P2 | osu! latency studies | [Dated presentation evidence](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md) is historical. | Compare matched physical windows with the native Direct Scanout baseline; do not infer physical latency from compositor telemetry. |
-| P2 | Framework/editor regression tests | Native Nix evaluation tests and nixd | Test real nixd completion and evaluated host-option provenance; static docs validation cannot prove those editor behaviors |
-| P2 | Host declaration ergonomics | Hosts declare concrete features using the typed seed and native Home Manager options for scoped settings | Verify live nixd/Zed completion for the host, user and embedded Home Manager option paths |
-
-## Criteria for closing an item
-
-Close an item only when you have the commit, test evidence, affected host and generation, and evidence that the acceptance criteria pass. Source checks do not verify hardware or runtime behavior. Rollbacks of NixOS generations do not reverse Home Manager data migrations. Document ongoing decisions in [docs/memory/decisions.md](docs/memory/decisions.md) and retain prior evidence in [docs/memory/log.md](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/memory/log.md).
+Close items using evidence appropriate to the outcome. Historical details remain in the [previous roadmap](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/ROADMAP.md).
