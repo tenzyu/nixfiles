@@ -79,8 +79,8 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
-      capture-packages = lib.getVersion capturePlugin == "0.1.1"
-        && lib.getVersion (package "osu-lazer-capture") == "0.1.1"
+      capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
+        && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
       associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
         && desktop.fileAssociation == ["dev.fileman.Files.desktop"];

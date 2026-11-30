@@ -14,7 +14,7 @@
       url = "github:tenzyu/splitcast/main";
     };
     splitcast-zero = {
-      url = "github:tenzyu/splitcast/splitcast-zero-v0.1.1";
+      url = "github:tenzyu/splitcast/splitcast-zero-stable";
       flake = false;
     };
     # -- nixpkgs
