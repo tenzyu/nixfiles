@@ -13,6 +13,10 @@
     splitcast = {
       url = "github:tenzyu/splitcast/main";
     };
+    splitcast-zero = {
+      url = "github:tenzyu/splitcast/splitcast-zero-stable";
+      flake = false;
+    };
     # -- nixpkgs
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";

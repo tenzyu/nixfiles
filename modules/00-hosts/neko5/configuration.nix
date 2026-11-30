@@ -1,5 +1,6 @@
-{
+{inputs, ...}: {
   configurations.nixos.neko5.module = {
+    nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
     # Adopt the paths already used by the installed shell, session and Firefox wrapper.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       bash-history = "intended";
@@ -39,7 +40,6 @@
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
-    home-manager.users.tenzyu.local.obsCapture.enable = true;
 
     local = {
       context = {

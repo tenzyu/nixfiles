@@ -8,6 +8,13 @@
         "waybar/config"
         "waybar/style.css"
       ] (_: {onChange = lib.mkForce "";});
+    }) ({config, pkgs, ...}: {
+      programs.obs-studio.plugins = [
+        (pkgs.obs-studio-plugins.splitcast-zero.override {
+          obs-studio = config.programs.obs-studio.package;
+        })
+      ];
+      home.packages = [pkgs.osu-lazer-capture];
     })];
 
     # Retain inactive Catppuccin/Waybar generated files as disabled entries.
