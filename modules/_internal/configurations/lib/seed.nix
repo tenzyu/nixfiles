@@ -33,12 +33,6 @@
                   context = dropNullFields state.local.context;
                 };
               }
-              {
-                # Feature modules may declare additional local options.
-                # Compact only the seed-owned fields, not their configuration.
-                name = "feature-specific-local-options";
-                attrs = removeAttrs state.local ["features" "users" "context"];
-              }
             ];
           }).merged;
         };

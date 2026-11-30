@@ -12,10 +12,11 @@
     uid = 29871;
     tunnelUid = 29872;
     endpointName = "neko7-mcp-private-interface";
-    privateHost = "mcp.neko7.internal";
-    privateAddress = "10.254.0.1";
-    privatePort = 18788;
-    port = 18787;
+    endpoint = (import ../../00-hosts/neko7/_internal/network.nix).mcp;
+    inherit (endpoint) address interface hostname prefixLength;
+    port = 18788;
+    origin = "http://${address}:${toString port}/mcp";
+    restrictedIPv4 = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4";
     home = "/var/lib/${name}";
     root = "/var/lib/${name}-root";
     volume = "/var/lib/${name}-volume";
@@ -24,10 +25,7 @@
     rootUnit = "var-lib-neko7\\x2dmcp\\x2droot.mount";
     homeUnit = "var-lib-neko7\\x2dmcp.mount";
     storageUnits = [rootUnit homeUnit];
-    privateRouting = config.local.neko7Mcp.privateRouting.enable;
     credentials = "/var/lib/neko7-mcp-credentials";
-    listenAddress = if !privateRouting then "127.0.0.1" else privateAddress;
-    listenPort = if !privateRouting then port else privatePort;
     cloudflared = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.cloudflared;
     ca = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     nss = pkgs.writeText "neko7-mcp-nsswitch" ''
@@ -72,11 +70,11 @@
       export PATH="${lockedModules}/node_modules/.bin:$PATH"
       exec ${lockedModules}/node_modules/.bin/supergateway \
         --stdio desktop-commander --outputTransport streamableHttp \
-        --stateful --sessionTimeout 86400000 --host ${listenAddress} \
-        --port ${toString listenPort} --streamableHttpPath /mcp --logLevel none \
-        ${lib.optionalString (privateRouting) ''--apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"''}
+        --stateful --sessionTimeout 86400000 --host ${address} \
+        --port ${toString port} --streamableHttpPath /mcp --logLevel none \
+        --apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"
     '';
-    # Private hostname routing is controlled by Cloudflare Gateway, not ingress.
+    # Private CIDR routing is controlled by Cloudflare Gateway, not ingress.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
       ingress = [{service = "http_status:404";}];
     });
@@ -87,279 +85,265 @@
       exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
     '';
   in {
-    options.local.neko7Mcp.privateRouting.enable = lib.mkEnableOption "private Cloudflare routing with operator-provisioned systemd credentials";
+    config = mkIf config.local.features.neko7-mcp.enable {
+      assertions = [
+        {
+          assertion = config.networking.nftables.enable && config.networking.firewall.enable;
+          message = "neko7-mcp requires the existing nftables firewall.";
+        }
+      ];
 
-    config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [
-      {
-        assertions = [
-          {
-            assertion = config.networking.nftables.enable && config.networking.firewall.enable;
-            message = "neko7-mcp requires the existing nftables firewall.";
+      users.groups.${name}.gid = uid;
+      users.users.${name} = {
+        inherit uid home;
+        isSystemUser = true;
+        group = name;
+      };
+
+      # The private store is writable only by this execution identity.
+      # Its parent directories remain root-owned.
+      systemd.tmpfiles.rules = [
+        "d ${root} 0755 root root -"
+        "d ${root}/nix 0755 root root -"
+        "d ${root}/nix/store 0755 ${name} ${name} -"
+        "d ${root}/nix/var 0755 root root -"
+        "d ${root}/nix/var/nix 0700 ${name} ${name} -"
+        "d ${home} 0700 ${name} ${name} -"
+        "d ${credentials} 0700 root root -"
+      ];
+
+      networking.nftables.tables.neko7_mcp = {
+        family = "inet";
+        content = ''
+          chain input {
+            type filter hook input priority -20; policy accept;
+            iifname != "lo" ip daddr ${address} drop
+            iifname != "lo" tcp dport ${toString port} drop
           }
-        ];
-
-        users.groups.${name}.gid = uid;
-        users.users.${name} = {
-          inherit uid home;
-          isSystemUser = true;
-          group = name;
-        };
-
-        # The private store is writable only by this execution identity.
-        # Its parent directories remain root-owned.
-        systemd.tmpfiles.rules = [
-          "d ${root} 0755 root root -"
-          "d ${root}/nix 0755 root root -"
-          "d ${root}/nix/store 0755 ${name} ${name} -"
-          "d ${root}/nix/var 0755 root root -"
-          "d ${root}/nix/var/nix 0700 ${name} ${name} -"
-          "d ${home} 0700 ${name} ${name} -"
-        ];
-
-        networking.nftables.tables.neko7_mcp = {
-          family = "inet";
-          content = ''
-            chain input {
-              type filter hook input priority -20; policy accept;
-              iifname != "lo" tcp dport ${toString port} drop
-              ${lib.optionalString (privateRouting) ''
-                iifname != "lo" ip daddr ${privateAddress} drop
-                iifname != "lo" tcp dport ${toString privatePort} drop
-              ''}
-            }
-            chain output {
-              type filter hook output priority -20; policy accept;
-              oifname "lo" tcp dport ${toString port} meta skuid != 0 drop
-              ${lib.optionalString (privateRouting) ''
-                # The private listener is reachable only by the connector and
-                # root for local acceptance, and still requires its API key.
-                ip daddr ${privateAddress} tcp dport ${toString privatePort} meta skuid != { 0, ${toString tunnelUid} } drop
-                meta skuid ${toString tunnelUid} ct state { established, related } accept
-                meta skuid ${toString tunnelUid} ip daddr ${privateAddress} tcp dport ${toString privatePort} accept
-                meta skuid ${toString tunnelUid} udp dport 53 accept
-                meta skuid ${toString tunnelUid} tcp dport 53 accept
-                meta skuid ${toString tunnelUid} fib daddr type local drop
-                meta skuid ${toString tunnelUid} ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 } drop
-                meta skuid ${toString tunnelUid} meta nfproto ipv6 drop
-              ''}
-              meta skuid ${toString uid} ct state { established, related } accept
-              meta skuid ${toString uid} udp dport 53 accept
-              meta skuid ${toString uid} tcp dport 53 accept
-              meta skuid ${toString uid} fib daddr type local drop
-              meta skuid ${toString uid} ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 } drop
-              meta skuid ${toString uid} meta nfproto ipv6 drop
-            }
-          '';
-        };
-
-        # A shared capacity limit for all persistent MCP data, on demand.
-        systemd.mounts = [
-          {
-            what = image;
-            where = volume;
-            type = "ext4";
-            options = "loop,nosuid,nodev";
+          chain output {
+            type filter hook output priority -20; policy accept;
+            ip daddr ${address} tcp dport ${toString port} meta skuid != { 0, ${toString tunnelUid} } drop
+            meta skuid ${toString tunnelUid} ct state { established, related } accept
+            meta skuid ${toString tunnelUid} ip daddr ${address} tcp dport ${toString port} accept
+            meta skuid ${toString tunnelUid} udp dport 53 accept
+            meta skuid ${toString tunnelUid} tcp dport 53 accept
+            meta skuid ${toString tunnelUid} fib daddr type local drop
+            meta skuid ${toString tunnelUid} ip daddr { ${restrictedIPv4} } drop
+            meta skuid ${toString tunnelUid} meta nfproto ipv6 drop
+            meta skuid ${toString uid} ct state { established, related } accept
+            meta skuid ${toString uid} udp dport 53 accept
+            meta skuid ${toString uid} tcp dport 53 accept
+            meta skuid ${toString uid} fib daddr type local drop
+            meta skuid ${toString uid} ip daddr { ${restrictedIPv4} } drop
+            meta skuid ${toString uid} meta nfproto ipv6 drop
           }
-          {
-            what = "${volume}/root";
-            where = root;
-            type = "none";
-            options = "bind";
-            bindsTo = [volumeUnit];
-            after = [volumeUnit];
-          }
-          {
-            what = "${volume}/home";
-            where = home;
-            type = "none";
-            options = "bind";
-            bindsTo = [volumeUnit];
-            after = [volumeUnit];
-          }
-        ];
-        systemd.services.${seedName} = {
-          description = "Seed the isolated MCP Nix runtime";
-          before = ["${name}.service"];
-          after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
-          requires = ["nix-daemon.socket"] ++ storageUnits;
-          path = [config.nix.package pkgs.coreutils];
-          environment = {
-            HOME = "/var/empty";
-            XDG_CONFIG_HOME = "/var/empty";
-            XDG_CACHE_HOME = "${root}/nix/var/nix";
-            NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nbuild-users-group =";
-          };
-          script = ''
-            # Never silently seed the unmounted, previous storage directories.
-            ${pkgs.util-linux}/bin/mountpoint -q ${root}
-            ${pkgs.util-linux}/bin/mountpoint -q ${home}
-            nix copy --from daemon --to 'local?root=${root}' --no-check-sigs ${runtime}
-            mkdir -p ${root}/nix/var/nix/gcroots
-            ln -sfn ${runtime} ${root}/nix/var/nix/gcroots/neko7-mcp-runtime
-          '';
-          serviceConfig = {
-            Type = "oneshot";
-            User = name;
-            Group = name;
-            UMask = "0077";
-            NoNewPrivileges = true;
-            CapabilityBoundingSet = "";
-            ProtectSystem = "strict";
-            ProtectHome = true;
-            PrivateTmp = true;
-            PrivateDevices = true;
-            PrivateNetwork = true;
-            ProtectProc = "invisible";
-            ReadWritePaths = ["${root}/nix/store" "${root}/nix/var/nix"];
-            TimeoutStartSec = "15min";
-          };
+        '';
+      };
+
+      # A shared capacity limit for all persistent MCP data, on demand.
+      systemd.mounts = [
+        {
+          what = image;
+          where = volume;
+          type = "ext4";
+          options = "loop,nosuid,nodev";
+        }
+        {
+          what = "${volume}/root";
+          where = root;
+          type = "none";
+          options = "bind";
+          bindsTo = [volumeUnit];
+          after = [volumeUnit];
+        }
+        {
+          what = "${volume}/home";
+          where = home;
+          type = "none";
+          options = "bind";
+          bindsTo = [volumeUnit];
+          after = [volumeUnit];
+        }
+      ];
+      systemd.services.${seedName} = {
+        description = "Seed the isolated MCP Nix runtime";
+        before = ["${name}.service"];
+        after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
+        requires = ["nix-daemon.socket"] ++ storageUnits;
+        path = [config.nix.package pkgs.coreutils];
+        environment = {
+          HOME = "/var/empty";
+          XDG_CONFIG_HOME = "/var/empty";
+          XDG_CACHE_HOME = "${root}/nix/var/nix";
+          NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nbuild-users-group =";
         };
-
-        systemd.services.${name} = {
-          description = "Isolated Desktop Commander MCP";
-          restartIfChanged = false;
-          after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits ++ lib.optional (privateRouting) "${endpointName}.service";
-          requires = ["nftables.service" "${seedName}.service"] ++ storageUnits ++ lib.optional (privateRouting) "${endpointName}.service";
-          bindsTo = storageUnits ++ lib.optionals (privateRouting) ["${endpointName}.service" "nftables.service"];
-          wants = ["network-online.target"];
-          environment = {
-            HOME = home;
-            SHELL = "/bin/bash";
-            NIX_REMOTE = "local";
-            # Single-user store inside the OS sandbox; no host daemon socket.
-            NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
-            npm_config_update_notifier = "false";
-            npm_config_audit = "false";
-            npm_config_fund = "false";
-          };
-          serviceConfig = {
-            User = name;
-            Group = name;
-            StateDirectory = name;
-            StateDirectoryMode = "0700";
-            RootDirectory = root;
-            WorkingDirectory = home;
-            MountAPIVFS = true;
-            ReadWritePaths = ["+/nix/store" "+/nix/var/nix"];
-            BindReadOnlyPaths = [
-              "/etc/passwd"
-              "/etc/group"
-              "/etc/resolv.conf"
-              "${nss}:/etc/nsswitch.conf"
-              "${hosts}:/etc/hosts"
-              "${pkgs.bash}/bin/bash:/bin/bash"
-              "${pkgs.bash}/bin/bash:/bin/sh"
-              "${pkgs.coreutils}/bin/env:/usr/bin/env"
-            ];
-            ExecStart = "${runtime}";
-            Restart = "on-failure";
-            RestartSec = 5;
-            UMask = "0077";
-            NoNewPrivileges = true;
-            CapabilityBoundingSet = "";
-            PrivateDevices = true;
-            PrivateTmp = "disconnected";
-            PrivateIPC = true;
-            ProtectSystem = "strict";
-            ProtectProc = "invisible";
-            ProtectKernelTunables = true;
-            ProtectKernelModules = true;
-            ProtectControlGroups = true;
-            RestrictNamespaces = true;
-            RestrictSUIDSGID = true;
-            RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
-            SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
-            SocketBindAllow = ["ipv4:tcp:${toString listenPort}"];
-            CPUWeight = 10;
-            CPUQuota = "400%";
-            MemoryHigh = "4G";
-            MemoryMax = "8G";
-            IOWeight = 10;
-            TasksMax = 512;
-          } // lib.optionalAttrs (privateRouting) {
-            LoadCredential = ["bearer:${credentials}/bearer"];
-          };
+        script = ''
+          # Never silently seed the unmounted, previous storage directories.
+          ${pkgs.util-linux}/bin/mountpoint -q ${root}
+          ${pkgs.util-linux}/bin/mountpoint -q ${home}
+          nix copy --from daemon --to 'local?root=${root}' --no-check-sigs ${runtime}
+          mkdir -p ${root}/nix/var/nix/gcroots
+          ln -sfn ${runtime} ${root}/nix/var/nix/gcroots/neko7-mcp-runtime
+        '';
+        serviceConfig = {
+          Type = "oneshot";
+          User = name;
+          Group = name;
+          UMask = "0077";
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = "";
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          PrivateNetwork = true;
+          ProtectProc = "invisible";
+          ReadWritePaths = ["${root}/nix/store" "${root}/nix/var/nix"];
+          TimeoutStartSec = "15min";
         };
-      }
-      (mkIf (privateRouting) {
-        systemd.tmpfiles.rules = ["d ${credentials} 0700 root root -"];
+      };
 
-        users.groups.${tunnelName}.gid = tunnelUid;
-        users.users.${tunnelName} = {
-          uid = tunnelUid;
-          isSystemUser = true;
-          group = tunnelName;
+      systemd.services.${name} = {
+        description = "Isolated Desktop Commander MCP";
+        restartIfChanged = false;
+        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits ++ ["${endpointName}.service"];
+        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits ++ ["${endpointName}.service"];
+        bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
+        wants = ["network-online.target"];
+        environment = {
+          HOME = home;
+          SHELL = "/bin/bash";
+          NIX_REMOTE = "local";
+          # Single-user store inside the OS sandbox; no host daemon socket.
+          NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
+          npm_config_update_notifier = "false";
+          npm_config_audit = "false";
+          npm_config_fund = "false";
         };
-
-        networking.hosts.${privateAddress} = [privateHost];
-        networking.networkmanager.unmanaged = ["interface-name:mcp0"];
-
-        # On-demand ownership of a dedicated dummy link. Never adopt or
-        # delete a pre-existing interface.
-        systemd.services.${endpointName} = {
-          description = "MCP private endpoint address";
-          path = [pkgs.iproute2];
-          before = ["${name}.service"];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            CapabilityBoundingSet = "CAP_NET_ADMIN";
-            NoNewPrivileges = true;
-          };
-          script = ''
-            if ip link show dev mcp0 >/dev/null 2>&1; then
-              echo "Refusing to adopt existing mcp0" >&2
-              exit 1
-            fi
-            ip link add mcp0 type dummy
-            trap 'ip link del mcp0' EXIT
-            ip addr add ${privateAddress}/32 dev mcp0
-            ip link set mcp0 up
-            trap - EXIT
-          '';
-          preStop = "ip link del mcp0";
+        serviceConfig = {
+          User = name;
+          Group = name;
+          StateDirectory = name;
+          StateDirectoryMode = "0700";
+          RootDirectory = root;
+          WorkingDirectory = home;
+          MountAPIVFS = true;
+          ReadWritePaths = ["+/nix/store" "+/nix/var/nix"];
+          BindReadOnlyPaths = [
+            "/etc/passwd"
+            "/etc/group"
+            "/etc/resolv.conf"
+            "${nss}:/etc/nsswitch.conf"
+            "${hosts}:/etc/hosts"
+            "${pkgs.bash}/bin/bash:/bin/bash"
+            "${pkgs.bash}/bin/bash:/bin/sh"
+            "${pkgs.coreutils}/bin/env:/usr/bin/env"
+          ];
+          ExecStart = "${runtime}";
+          Restart = "on-failure";
+          RestartSec = 5;
+          UMask = "0077";
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = "";
+          PrivateDevices = true;
+          PrivateTmp = "disconnected";
+          PrivateIPC = true;
+          ProtectSystem = "strict";
+          ProtectProc = "invisible";
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          RestrictNamespaces = true;
+          RestrictSUIDSGID = true;
+          RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
+          SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
+          SocketBindAllow = ["ipv4:tcp:${toString port}"];
+          CPUWeight = 10;
+          CPUQuota = "400%";
+          MemoryHigh = "4G";
+          MemoryMax = "8G";
+          IOWeight = 10;
+          TasksMax = 512;
+          LoadCredential = ["bearer:${credentials}/bearer"];
         };
+      };
 
-        systemd.services.${tunnelName} = {
-          description = "Cloudflare private-only MCP Tunnel";
-          restartIfChanged = false;
-          after = ["${name}.service" "network-online.target" "nftables.service"];
-          requires = ["${name}.service" "nftables.service"];
-          bindsTo = ["${name}.service" "nftables.service"];
-          wants = ["network-online.target"];
-          wantedBy = ["multi-user.target"];
-          unitConfig.ConditionPathExists = [image "${credentials}/tunnel.json" "${credentials}/bearer"];
-          # Start the connector only after the authenticated listener answers.
-          preStart = ''
-            for attempt in $(seq 1 30); do
-              status=$(${pkgs.curl}/bin/curl --noproxy '*' --max-time 1 -s -o /dev/null -w '%{http_code}' http://${privateAddress}:${toString privatePort}/mcp || true)
-              if [ "$status" = 401 ]; then
-                exit 0
-              fi
-              sleep 1
-            done
-            echo "MCP origin did not return the expected authentication challenge" >&2
+      users.groups.${tunnelName}.gid = tunnelUid;
+      users.users.${tunnelName} = {
+        uid = tunnelUid;
+        isSystemUser = true;
+        group = tunnelName;
+      };
+
+      networking.hosts.${address} = [hostname];
+      networking.networkmanager.unmanaged = ["interface-name:${interface}"];
+
+      # On-demand ownership of a dedicated dummy link. Never adopt or
+      # delete a pre-existing interface.
+      systemd.services.${endpointName} = {
+        description = "MCP private endpoint address";
+        path = [pkgs.iproute2];
+        before = ["${name}.service"];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          CapabilityBoundingSet = "CAP_NET_ADMIN";
+          NoNewPrivileges = true;
+        };
+        script = ''
+          if ip link show dev ${lib.escapeShellArg interface} >/dev/null 2>&1; then
+            echo "Refusing to adopt existing ${interface}" >&2
             exit 1
-          '';
+          fi
+          ip link add ${lib.escapeShellArg interface} type dummy
+          cleanup() { ip link del ${lib.escapeShellArg interface}; }
+          trap cleanup EXIT
+          ip addr add ${lib.escapeShellArg "${address}/${toString prefixLength}"} dev ${lib.escapeShellArg interface}
+          ip link set ${lib.escapeShellArg interface} up
+          trap - EXIT
+        '';
+        preStop = "ip link del ${lib.escapeShellArg interface}";
+      };
 
-          serviceConfig = {
-            User = tunnelName;
-            Group = tunnelName;
-            LoadCredential = ["tunnel.json:${credentials}/tunnel.json"];
-            ExecStart = tunnelStart;
-            TimeoutStartSec = "75s";
-            Restart = "on-failure";
-            RestartSec = 5;
-            UMask = "0077";
-            NoNewPrivileges = true;
-            CapabilityBoundingSet = "";
-            ProtectSystem = "strict";
-            ProtectHome = true;
-            PrivateTmp = true;
-            PrivateDevices = true;
-          };
+      systemd.services.${tunnelName} = {
+        description = "Cloudflare private-only MCP Tunnel";
+        restartIfChanged = false;
+        after = ["${name}.service" "network-online.target" "nftables.service"];
+        requires = ["${name}.service" "nftables.service"];
+        bindsTo = ["${name}.service" "nftables.service"];
+        wants = ["network-online.target"];
+        wantedBy = ["multi-user.target"];
+        unitConfig.ConditionPathExists = [image "${credentials}/tunnel.json" "${credentials}/bearer"];
+        # Start the connector only after the authenticated listener answers.
+        preStart = ''
+          for attempt in $(seq 1 30); do
+            status=$(${pkgs.curl}/bin/curl --noproxy '*' --max-time 1 -s -o /dev/null -w '%{http_code}' ${lib.escapeShellArg origin} || true)
+            if [ "$status" = 401 ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MCP origin did not return the expected authentication challenge" >&2
+          exit 1
+        '';
+
+        serviceConfig = {
+          User = tunnelName;
+          Group = tunnelName;
+          LoadCredential = ["tunnel.json:${credentials}/tunnel.json"];
+          ExecStart = tunnelStart;
+          TimeoutStartSec = "75s";
+          Restart = "on-failure";
+          RestartSec = 5;
+          UMask = "0077";
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = "";
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
         };
-      })
-    ]);
+      };
+    };
   };
 }

@@ -13,10 +13,12 @@ neko7 の Desktop Commander を利用する。Public Origin、Inbound Port 開�
 | Supergateway / Desktop Commander | 4.3.1 / 0.3.4 |
 | Credential directory | `/var/lib/neko7-mcp-credentials` |
 
-Private Hostname の同期に失敗したため、CIDR Routing を正式な接続経路とする。
+CIDR Routing を正式な接続経路とする。
 既存の `mcp.neko7.internal` はローカル alias として維持するが、Cloudflare の
 名前解決に依存しない。Gateway 側の route と policy は Cloudflare の管理対象で、
 NixOS は host-side configuration のみを管理する。
+有効化は `local.features.neko7-mcp.enable` のみ。固定アドレスは
+`modules/00-hosts/neko7/_internal/network.nix`、ポートは MCP feature が所有する。
 
 ## 初回セットアップ
 

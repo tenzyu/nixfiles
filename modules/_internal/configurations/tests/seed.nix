@@ -59,20 +59,6 @@ in {
     };
   };
 
-  testCompactNixosSeedModulePreservesFeatureSpecificLocalOptions = {
-    expr = seedLib.compactNixosSeedModule {
-      local.features.neko7-mcp.enable = true;
-      local.neko7Mcp.privateRouting.enable = true;
-      local.otherFeature.setting = false;
-    };
-    expected = {
-      local.features.neko7-mcp.enable = true;
-      local.users = {};
-      local.neko7Mcp.privateRouting.enable = true;
-      local.otherFeature.setting = false;
-    };
-  };
-
   testCompactHomeSeedModuleDropsNixosOnlyUsers = {
     expr = seedLib.compactHomeSeedModule {
       local.users.alice.enable = true;

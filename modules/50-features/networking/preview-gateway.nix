@@ -5,6 +5,7 @@
     pkgs,
     ...
   }: let
+    lab = (import ../../00-hosts/neko7/_internal/network.nix).incus.lab;
     cfg = pkgs.writeText "preview-gateway.json" (builtins.toJSON {
       admin = {
         listen = "unix//run/neko7-preview/admin.sock|0600";
@@ -50,7 +51,7 @@
           # Bound the proxy's IP reach to the local listener and Incus
           # private bridges. This is not an agent-facing admin API.
           IPAddressDeny = "any";
-          IPAddressAllow = ["localhost" "10.77.41.0/24"];
+          IPAddressAllow = ["localhost" lab.cidr];
           SocketBindDeny = "any";
           SocketBindAllow = ["ipv4:tcp:18080"];
           Restart = "on-failure";

@@ -19,6 +19,7 @@ Start with a read-only procedure. Destructive or service-affecting operations ne
 - [Nix store cleanup](nix-store-clean.md) · [Home Manager data migration](../../assets/home-layout/README.md). Review result roots or inventory Home routes before separately approved mutations.
 - [HOME maintenance decision](../adr/0003-home-layout-reuse-first.md). Prefer native app settings and tolerate harmless drift rather than imposing a global HOME authority. Keep existing migration safeguards until independently retired.
 - [Switch without moving HOME data](home-migration-rollout.md) describes how to run the Home Manager pre-switch check on each host, resolve refusals and switch one host at a time.
+- [neko7 remote MCP](neko7-mcp.md) covers Cloudflare private CIDR routing, host-local credentials, boot and recovery.
 - [OpenCode development shells](opencode-devshells.md) · [OpenCode migration](opencode-neko7-migration.md) · [T3 Code](t3code-neko7.md). These cover remote development and single-writer service migration.
 - [Personal compute platform](compute-host.md) covers dynamic restricted instances, host acceptance and native execution.
 - [Instance operations](compute-instances.md) covers build-only releases, inventory and restricted container lifecycle.
