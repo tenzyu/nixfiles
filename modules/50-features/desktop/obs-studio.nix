@@ -4,7 +4,7 @@
   zero = builtins.fetchGit {
     url = "https://github.com/tenzyu/splitcast";
     ref = "refs/heads/release/splitcast-zero-v0.1.0";
-    rev = "58e054deb1ff9b0d12b05e37737b8c3ac47d179a";
+    rev = "51b24dee7bcea7de75eda27696958a22270c648a";
   };
 in {
   flake.modules.homeManager.obs-studio = {

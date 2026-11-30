@@ -1,7 +1,7 @@
 # Splitcast Zero OBS — R10 working baseline
 
-Upstream source: https://github.com/tenzyu/splitcast/tree/58e054deb1ff9b0d12b05e37737b8c3ac47d179a/splitcast-zero
-Release CI: https://github.com/tenzyu/splitcast/actions/runs/46406719417
+Upstream source: https://github.com/tenzyu/splitcast/tree/51b24dee7bcea7de75eda27696958a22270c648a/splitcast-zero
+Release CI: https://github.com/tenzyu/splitcast/actions/runs/46407705930
 
 The R10 wire-v3 retained DMA-BUF capture replaces Phase4ms on neko5. The original
 fallback source and patches are archived upstream, not installed in nixfiles.
