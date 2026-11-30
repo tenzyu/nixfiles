@@ -51,6 +51,7 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           nix build -L --no-link .#checks.x86_64-linux.home-migration
+      - run: nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
 
   cache-audit:
     name: On-demand signed SplitCast cache verification

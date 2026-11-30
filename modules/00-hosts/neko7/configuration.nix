@@ -58,6 +58,7 @@
 
         # Operator telemetry, credentials and control plane
         sops-nix.enable = true;
+        neko7-mcp.enable = true;
         platform-observability.enable = true;
         execution-discovery.enable = true;
         t3code-tailnet.enable = true;

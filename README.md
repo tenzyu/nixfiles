@@ -44,11 +44,12 @@ flake.nix                 flake-parts entrypoint and pinned inputs
 modules/
   _internal/             typed host-to-module projection, explicitly imported
   00-hosts/              selections for neko5, neko6 and neko7
-  10-foundations/        shared policy and checks
+  10-foundations/        shared policy and check registrations
   40-workloads/          independent NixOS workload release definitions
   50-features/           independently selectable NixOS/Home Manager features
   60-integrations/       conditional cross-feature behavior
 lib/                      pure Nix composition functions
+tests/framework/          Feature API and configuration regression suites
 docs/cookbook/            inspection, change and recovery procedures for humans
 docs/memory/              current decisions, architecture and evidence boundaries
   archive/                immutable links to historical evidence

@@ -1,6 +1,6 @@
 {lib}: let
-  features = import ../../../../lib/features.nix {inherit lib;};
-  policiesLib = import ../../../../lib/policies.nix {inherit lib features;};
+  features = import ../../lib/features.nix {inherit lib;};
+  policiesLib = import ../../lib/policies.nix {inherit lib features;};
   fpConfig = {
     flake.local.featurePolicies = {
       alpha = {

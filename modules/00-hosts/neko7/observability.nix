@@ -1,4 +1,4 @@
-{...}: {
+{config, ...}: {
   configurations.nixos.neko7.module = {
     # Placement-specific endpoint probes belong to the host composition.
     # No credentials, no application-specific gateway implementation.
@@ -6,7 +6,7 @@
       job_name = "t3-control-plane";
       metrics_path = "/probe";
       params.module = ["http_ok"];
-      static_configs = [{targets = ["${(import ../../../lib/t3code-endpoint.nix).url}/"];}];
+      static_configs = [{targets = ["${config.t3code.endpoint.url}/"];}];
       relabel_configs = [
         {source_labels = ["__address__"]; target_label = "__param_target";}
         {source_labels = ["__param_target"]; target_label = "instance";}

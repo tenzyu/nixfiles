@@ -16,16 +16,16 @@
   mock = role: program: pkgs.writeShellScript "minecraft-fixture-${role}" ''
     exec ${pkgs.python3}/bin/python3 -I ${./test-mocks.py} ${role} ${pkgs.lib.escapeShellArg root} ${pkgs.lib.escapeShellArg program} "$@"
   '';
-  native = mock "native" "${../../../../../assets/safety/shell/native.py}";
+  native = mock "native" "${../../assets/safety/shell/native.py}";
   nativeScript = pkgs.writeText "minecraft-test-native.py" ''
     import os, sys
     os.execv("${native}", ["${native}", *sys.argv[1:]])
   '';
-  safety = pkgs.replaceVars ../../../../../assets/safety/shell/operations.sh {
+  safety = pkgs.replaceVars ../../assets/safety/shell/operations.sh {
     inherit (pkgs) coreutils python3 util-linux;
     native = nativeScript;
   };
-  operator = pkgs.callPackage ./. {
+  operator = pkgs.callPackage ../../modules/50-features/game-servers/_internal/minecraft-backup {
     inherit policy;
     fixture = {
       inherit mockIdentity safety;

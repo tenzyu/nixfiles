@@ -67,7 +67,14 @@ in {
           # there, not at the host's own /nix/var/nix/profiles/system.
           # Keep config as the build input, but deploy through a native Nix
           # generation profile (the explicit path wins over the derived path).
-          containers.${spec.containerName}.path = lib.mkForce "/nix/var/nix/profiles/system";
+          containers.${spec.containerName} = {
+            path = lib.mkForce "/nix/var/nix/profiles/system";
+            # NixOS configures the host veth in ExecStartPost. Waiting for
+            # guest boot readiness first deadlocks with tailscaled-autoconnect.
+            # Admit the nspawn init process, then configure networking.
+            # Application readiness remains a separate guest-level check.
+            extraFlags = ["--notify-ready=no"];
+          };
           systemd.services."container@${spec.containerName}".unitConfig.ConditionPathExists = "${profile}/init";
           system.preSwitchChecks.minecraft-workload-profile = ''
             if ! test -L ${profile} || ! test -x ${profile}/init; then

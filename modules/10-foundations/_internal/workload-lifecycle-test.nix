@@ -8,6 +8,21 @@
       system.stateVersion = "26.05";
       documentation.enable = false;
       environment.etc."workload-release".text = version;
+      # Emulate a guest boot dependency that needs the host veth before
+      # multi-user.target can be reached (as Tailscale autoconnect does).
+      systemd.services.wait-for-host-veth = {
+        wantedBy = ["multi-user.target"];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStartSec = "40s";
+        };
+        script = ''
+          until ${pkgs.iputils}/bin/ping -c 1 -W 1 10.77.30.1; do
+            sleep 1
+          done
+        '';
+      };
     }];
   }).config.system.build.toplevel;
   first = guest "v1";
@@ -23,6 +38,10 @@ in pkgs.testers.runNixOSTest {
     containers.fixture = {
       autoStart = false;
       path = "/nix/var/nix/profiles/system";
+      privateNetwork = true;
+      hostAddress = "10.77.30.1";
+      localAddress = "10.77.30.2";
+      extraFlags = ["--notify-ready=no"];
     };
     systemd.services."container@fixture".unitConfig.ConditionPathExists = "${profile}/init";
     systemd.services.incumbent = {
@@ -42,6 +61,7 @@ in pkgs.testers.runNixOSTest {
     machine.succeed("mkdir -p /nix/var/nix/profiles/per-container/fixture")
     machine.succeed("nix-env --profile ${profile} --set ${first}")
     machine.succeed("systemctl start container@fixture.service")
+    machine.wait_until_succeeds("nixos-container run fixture -- systemctl is-active --quiet wait-for-host-veth.service")
     machine.wait_until_succeeds("nixos-container run fixture -- grep -x v1 /etc/workload-release")
     machine.succeed("nixos-container run fixture -- sh -c 'echo persisted > /var/lib/workload-state'")
 
@@ -49,6 +69,7 @@ in pkgs.testers.runNixOSTest {
     machine.succeed("systemctl stop container@fixture.service")
     machine.succeed("nix-env --profile ${profile} --set ${second}")
     machine.succeed("systemctl start container@fixture.service")
+    machine.wait_until_succeeds("nixos-container run fixture -- systemctl is-active --quiet wait-for-host-veth.service")
     machine.wait_until_succeeds("nixos-container run fixture -- grep -x v2 /etc/workload-release")
     machine.succeed("nixos-container run fixture -- grep -x persisted /var/lib/workload-state")
     assert machine.succeed("readlink -e /run/current-system").strip() == system
@@ -58,6 +79,7 @@ in pkgs.testers.runNixOSTest {
     machine.succeed("systemctl stop container@fixture.service")
     machine.succeed("nix-env --profile ${profile} --rollback")
     machine.succeed("systemctl start container@fixture.service")
+    machine.wait_until_succeeds("nixos-container run fixture -- systemctl is-active --quiet wait-for-host-veth.service")
     machine.wait_until_succeeds("nixos-container run fixture -- grep -x v1 /etc/workload-release")
     machine.succeed("nixos-container run fixture -- grep -x persisted /var/lib/workload-state")
     assert machine.succeed("systemctl show -p MainPID --value incumbent.service").strip() == pid
