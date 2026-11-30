@@ -86,6 +86,15 @@ Bearer のローテーション時は Portal 側と MCP の再起動も必要。
 直接接続を拒否し、connector 以外の非 root プロセスから private listener に到達させない。
 MCP は独立した RootDirectory と 100 GiB の ext4 image、独立 Nix Store を使用する。
 CPUQuota 400%、MemoryHigh 4G、MemoryMax 8G、TasksMax 512。
+Supergateway の stateful session は個別の Desktop Commander 子プロセスを持つ。
+アイドル保持期間は 120 秒。HTTP request/stream が閉じた後の idle cleanup であり、
+同時 Session 数の上限や、実行ジョブの独立した寿命を保証するものではない。
+長時間ジョブの操作では Session を維持し、切断後の PID 再利用を前提にしない。
+`TasksCurrent` が上限に近い場合は新規操作を止め、実行中のジョブがないことを確認して
+Tunnel と MCP を停止し、Tunnel を起動する。永続データは保持される。
+
+    systemctl show neko7-mcp -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
+
 ホストの Nix daemon、HOME、秘密情報や管理ソケットは渡さない。
 Supergateway の upstream bearer は Desktop Commander と同じ UID の信頼境界内にある。
 独立ストアは同 UID から書き込み可能であり、実行されたコード間の相互隔離は保証しない。

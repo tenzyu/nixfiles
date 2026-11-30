@@ -70,7 +70,7 @@
       export PATH="${lockedModules}/node_modules/.bin:$PATH"
       exec ${lockedModules}/node_modules/.bin/supergateway \
         --stdio desktop-commander --outputTransport streamableHttp \
-        --stateful --sessionTimeout 86400000 --host ${address} \
+        --stateful --sessionTimeout 120000 --host ${address} \
         --port ${toString port} --streamableHttpPath /mcp --logLevel none \
         --apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"
     '';
