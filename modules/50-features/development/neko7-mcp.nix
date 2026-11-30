@@ -14,6 +14,12 @@
     port = 18787;
     home = "/var/lib/${name}";
     root = "/var/lib/${name}-root";
+    volume = "/var/lib/${name}-volume";
+    image = "/var/lib/${name}-storage.img";
+    volumeUnit = "var-lib-neko7\\x2dmcp\\x2dvolume.mount";
+    rootUnit = "var-lib-neko7\\x2dmcp\\x2droot.mount";
+    homeUnit = "var-lib-neko7\\x2dmcp.mount";
+    storageUnits = [rootUnit homeUnit];
     tunnel = config.local.neko7Mcp.tunnel;
     cloudflared = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.cloudflared;
     ca = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
@@ -142,11 +148,36 @@
           '';
         };
 
+        # A shared capacity limit for all persistent MCP data, on demand.
+        systemd.mounts = [
+          {
+            what = image;
+            where = volume;
+            type = "ext4";
+            options = "loop,nosuid,nodev";
+          }
+          {
+            what = "${volume}/root";
+            where = root;
+            type = "none";
+            options = "bind";
+            bindsTo = [volumeUnit];
+            after = [volumeUnit];
+          }
+          {
+            what = "${volume}/home";
+            where = home;
+            type = "none";
+            options = "bind";
+            bindsTo = [volumeUnit];
+            after = [volumeUnit];
+          }
+        ];
         systemd.services.${seedName} = {
           description = "Seed the isolated MCP Nix runtime";
           before = ["${name}.service"];
-          after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"];
-          requires = ["nix-daemon.socket"];
+          after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
+          requires = ["nix-daemon.socket"] ++ storageUnits;
           path = [config.nix.package pkgs.coreutils];
           environment = {
             HOME = "/var/empty";
@@ -155,6 +186,9 @@
             NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nbuild-users-group =";
           };
           script = ''
+            # Never silently seed the unmounted, previous storage directories.
+            ${pkgs.util-linux}/bin/mountpoint -q ${root}
+            ${pkgs.util-linux}/bin/mountpoint -q ${home}
             nix copy --from daemon --to 'local?root=${root}' --no-check-sigs ${runtime}
             mkdir -p ${root}/nix/var/nix/gcroots
             ln -sfn ${runtime} ${root}/nix/var/nix/gcroots/neko7-mcp-runtime
@@ -180,8 +214,9 @@
         systemd.services.${name} = {
           description = "Isolated Desktop Commander MCP (loopback)";
           restartIfChanged = false;
-          after = ["network-online.target" "nftables.service" "${seedName}.service"];
-          requires = ["nftables.service" "${seedName}.service"];
+          after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
+          requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
+          bindsTo = storageUnits;
           wants = ["network-online.target"];
           environment = {
             HOME = home;
@@ -219,7 +254,7 @@
             NoNewPrivileges = true;
             CapabilityBoundingSet = "";
             PrivateDevices = true;
-            PrivateTmp = true;
+            PrivateTmp = "disconnected";
             PrivateIPC = true;
             ProtectSystem = "strict";
             ProtectProc = "invisible";

@@ -33,18 +33,32 @@ seed 済みであること、UID/GID 29871 と 29872 および TCP 18787 が空�
 再起動、Rust、隔離、容量については [検証契約](neko7-remote-mcp.md) を参照。
 外部公開はそれらの合格と、依存関係固定・容量制限の残課題の解決まで行わない。
 
-## npm 依存関係の固定
+## 固定 Runtime と専用ストレージへの移行
 
-ローカル Smoke Test が成功した既存 npx の Lockfile を採取する。
-通常ユーザーとしてリポジトリ内で実行する。秘密情報を含む npmrc はコピーしない。
+Lockfile は検証済みの原本を Git に登録済み。起動時の npx 依存解決は廃止した。
+既存 ext4 ルートパーティションの feature や mount option は変更しない。
+100 GiB の固定長イメージを新規確保し、既存の MCP データをコピーする。
+この容量予約は本人の承認操作。配信・MCP 作業を終了して実行する。
 
-    python=$(nix build --no-link --print-out-paths nixpkgs#python3)
-    sudo -u neko7-mcp "$python/bin/python3" - < scripts/export-neko7-mcp-lock.py > /tmp/neko7-mcp-package-lock.json
+    sudo systemctl stop neko7-mcp
+    nix shell nixpkgs#e2fsprogs nixpkgs#rsync nixpkgs#util-linux nixpkgs#procps -c bash -c 'sudo env PATH="$PATH" bash scripts/provision-neko7-mcp-storage.sh --allocate-100GiB'
 
-スクリプトが成功した場合だけ生成した JSON をレビューし、modules/50-features/development/_internal/neko7-mcp-package-lock.json として Git に登録する。
-Nix はロックがある場合に固定された node_modules を構築する。
-ロックがない場合、外部 Tunnel の設定は Nix evaluation assertion で拒否される。
-ロック版のビルドとローカル Smoke Test は再実行する。
+既存ディレクトリは元の位置に残る。新構成の bind mount によって隠れる。
+mount が成立しない場合は MCP の seed が失敗し、旧ディレクトリへ fallback しない。
+移行後に生成された新しいデータを旧ディレクトリに自動で上書きしない。
+ロールバック時は MCP を停止し、mount を逆順で停止し、旧構成に戻す。
+切り替え後のデータは専用イメージにも保持される。
+
+    nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
+    sudo nixos-rebuild test --flake .#neko7
+    sudo systemctl start neko7-mcp
+    findmnt -T /var/lib/neko7-mcp
+    findmnt -T /var/lib/neko7-mcp-root/nix/store
+    df -h /var/lib/neko7-mcp /var/lib/neko7-mcp-root/nix/store
+
+両パスが同じ loop device の ext4 であることと、既存 Rust の成果物が利用できることを確認する。
+容量上限を検証するため実際に 100 GiB を書き尽くす必要はない。
+新 Runtime の再ビルド・Smoke Test・Tailnet peer negative test は必須。
 
 ## 2. Cloudflare の準備
 

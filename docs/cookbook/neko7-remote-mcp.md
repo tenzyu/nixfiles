@@ -7,7 +7,7 @@ or expose the route until the security and resource acceptance tests pass.
 
 Desktop Commander 0.3.4 is stdio-only; Supergateway 4.3.1 adapts it to stateful
 Streamable HTTP on 127.0.0.1:18787/mcp. The selected releases are upstream tags
-v0.3.4 and v4.3.1. Before a lock is enrolled, npm resolves their transitive dependencies on first start (local testing only). After enrollment, Nix builds the pinned node_modules closure using importNpmLock; external configuration requires the lock. Nix runs as a single-user local store inside the root directory; no host
+v0.3.4 and v4.3.1. Nix builds the pinned 730-package node_modules closure using importNpmLock. npm lifecycle installers are disabled to prevent telemetry installation and unpinned Chromium downloads; browser/PDF conversion features are not admitted. Revalidate shell and file tools. Nix runs as a single-user local store inside the root directory; no host
 daemon or host store is mounted. Build subprocesses inherit the execution
 UID, mount boundary, nftables policy and cgroup resource ceilings.
 
@@ -25,8 +25,7 @@ before switching. nftables denies non-loopback access to this port and
 non-root direct loopback clients (except the configured tunnel UID).
 Direct MCP UID traffic to private IPs is blocked except DNS on port 53.
 The same network and resource limits cover Nix builds because they do not
-use the host daemon. DNS port 53 is an explicit exception, and the private
-store/workspace do not yet have a disk quota. Validate these boundaries
+use the host daemon. DNS port 53 is an explicit exception. The dedicated 100 GiB image bounds the combined persistent store and workspace; disconnected PrivateTmp uses tmpfs under the service memory ceiling. Verify mounts and capacity before admitting external execution. Validate these boundaries
 before admitting external execution. The private store duplicates runtime
 and downloaded packages; measure its size and available disk space.
 
@@ -43,7 +42,7 @@ From the candidate checkout on neko7, do not activate before reviewing:
     nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
 
 Absent UID/GID and port are expected before first activation.
-After approved activation, start only the local service. Its ordered
+On first migration of the previously tested unbounded runtime, stop MCP and run the storage provisioner documented in the Japanese guide before activation. After approved activation, start only the local service. Its ordered
 neko7-mcp-seed dependency copies the launcher closure to the private store
 as the execution UID. It uses the host daemon only for this fixed operator
 selected copy and has no network namespace access. The runtime itself does
@@ -125,4 +124,4 @@ Verify existing SSH, Tailscale and OBS services are unaffected.
 
 ## Evidence status
 
-Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. Locked-runtime revision, disk capacity enforcement, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.
+Operator evidence (2026-12-01 JST, cd10fdb): Nix validation and Compute host integration passed; actual neko7 test activation, runtime seed (5.617s), loopback listener, protocol/discovery/shell smoke, negative filesystem controls, independent Nix fetch, Rust compile/link/execute, restart persistence of the binary and registered rustc store path, and non-root loopback timeout passed. Store 3.0 GiB, state 577 MiB, root ext4 rw,relatime. The uploaded lock is byte-identical to Git blob 10bf18fde7a546dd76a034451a90bab3c5a769f0. Locked-runtime revision, disk capacity enforcement, Tailnet peer negative test, long-build lifecycle, and real ChatGPT/Access authentication remain unverified.
