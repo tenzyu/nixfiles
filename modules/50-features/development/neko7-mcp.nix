@@ -325,7 +325,10 @@
         requires = ["${seedName}.service"] ++ storageUnits;
         bindsTo = storageUnits;
         pathConfig = {
-          PathExistsGlob = "${jobState}/pending/${lib.concatStrings (lib.replicate 32 "[0-9a-f]")}";
+          # systemd limits the unexpanded path to 255 bytes. Match the 32-byte
+          # job ID without spelling out all 32 character classes; the worker
+          # independently validates the full hexadecimal ID.
+          PathExistsGlob = "${jobState}/pending/[0-9a-f]${lib.concatStrings (lib.replicate 31 "?")}";
           PathExists = "${jobState}/active";
           Unit = "${workerName}.service";
         };
