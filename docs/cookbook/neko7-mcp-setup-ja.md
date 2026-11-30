@@ -64,8 +64,8 @@ mount が成立しない場合は MCP の seed が失敗し、旧ディレクト
 
 Private hostname: `mcp.neko7.internal`、IP: `10.254.0.1/32`、port: `18788`。
 NixOS は mcp0 dummy interface、NetworkManager unmanaged rule、hosts entry、
-UID firewall、SOPS credential、cloudflared private-only service を宣言する。
-未登録時は 127.0.0.1:18787、登録後は Supergateway が直接 10.254.0.1:18788 に bind する。
+UID firewall、systemd LoadCredential、cloudflared private-only service を宣言する。
+neko7 では Private Routing を明示的に有効化し、Supergateway が直接 10.254.0.1:18788 に bind する。Credential 未配置時は起動失敗する。
 Supergateway 4.3.1 の --apiKeyFile で認証し、Caddy は使用しない。Public ingress は全件 404。
 Public DNS record、Published Application、Access AUD は不要。
 Portal の public hostname は mcp.tenzyu.com (既存 Cloudflare zone 必須)。
@@ -82,16 +82,21 @@ Cloudflare 側の Tunnel 名はホスト名と同じ `neko7` に統一する。
 UUID と credential JSON のパスのみ控える。cert.pem と JSON は秘密情報。
 Public DNS route を作成しない。
 
-## 3. SOPS enrollment と local admission
+## 3. Host-local credential enrollment と local admission
 
-    nix shell nixpkgs#sops nixpkgs#age nixpkgs#jq nixpkgs#openssl -c bash scripts/provision-neko7-mcp.sh "$HOME/.cloudflared/<UUID>.json"
+Dashboard の neko7 Tunnel UUID を確認し、同じ UUID の credential JSON を指定する。
+既存 Tunnel の再作成は不要。
 
-既存 age recipient で tunnel JSON と新規256-bit bearer を暗号化する。
-manifest を stage するだけで commit/push しない。公開メタデータは tunnel UUID。
-既存 manifest の上書きは拒否。古い Published Application manifest は再利用しない。
+    sudo systemctl stop neko7-mcp-tunnel
+    nix shell nixpkgs#jq nixpkgs#openssl -c bash -c 'sudo env PATH="$PATH" bash scripts/provision-neko7-mcp.sh "$1" "$2"' _ "$HOME/.cloudflared/<UUID>.json" "<UUID>"
+
+root 専用の /var/lib/neko7-mcp-credentials (0700) に credential (0400) を配置。
+既存 bearer は維持し、旧 SOPS secret が利用可能なら移行する。
+Git / Nix Store に秘密情報を登録しない。SOPS は他用途のため維持する。
+Tunnel UUID は起動時に JSON から取得する。以後の credential 更新は再ビルド不要。
 
     nix build --no-link .#nixosConfigurations.neko7.config.system.build.toplevel
-    sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp || true # old proxy unit may be absent
+    sudo systemctl stop neko7-mcp-tunnel neko7-mcp
     sudo nixos-rebuild test --flake .#neko7
     sudo systemctl start neko7-mcp
     ip -br -4 address show dev mcp0
@@ -127,7 +132,7 @@ Authentication = Bearer token (static), Code Mode = OFF
 Bearer の取得は次のコマンドを本人の端末でのみ実行し、Cloudflare UI に貼り付ける。
 ログ・チャット・Git には貼り付けない。
 
-    nix shell nixpkgs#sops -c bash -c 'sudo env SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt "$(command -v sops)" decrypt --extract "[\"upstream_bearer\"]" modules/00-hosts/neko7/mcp-tunnel.json'
+    sudo cat /var/lib/neko7-mcp-credentials/bearer
 
 Portal mcp.tenzyu.com を作成し、本人の identity のみ許可、neko7 server を追加。
 Portal UI の実際の HTTPS MCP URL を ChatGPT に OAuth で登録。

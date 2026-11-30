@@ -76,7 +76,7 @@ def main():
     url, bearer = URL, None
     if sys.argv[1:]:
         url = "http://mcp.neko7.internal:18788/mcp"
-        bearer = Path("/run/secrets/neko7-mcp-bearer").read_text().strip()
+        bearer = Path("/var/lib/neko7-mcp-credentials/bearer").read_text().strip()
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         for method in ("POST", "GET", "DELETE"):
             for header in ({}, {"Authorization": "Bearer invalid"}):

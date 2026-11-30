@@ -5,7 +5,7 @@
     pkgs,
     ...
   }: let
-    inherit (lib) mkIf mkOption types;
+    inherit (lib) mkIf;
     name = "neko7-mcp";
     tunnelName = "neko7-mcp-tunnel";
     seedName = "neko7-mcp-seed";
@@ -24,9 +24,10 @@
     rootUnit = "var-lib-neko7\\x2dmcp\\x2droot.mount";
     homeUnit = "var-lib-neko7\\x2dmcp.mount";
     storageUnits = [rootUnit homeUnit];
-    tunnel = config.local.neko7Mcp.tunnel;
-    listenAddress = if tunnel == null then "127.0.0.1" else privateAddress;
-    listenPort = if tunnel == null then port else privatePort;
+    privateRouting = config.local.neko7Mcp.privateRouting.enable;
+    credentials = "/var/lib/neko7-mcp-credentials";
+    listenAddress = if !privateRouting then "127.0.0.1" else privateAddress;
+    listenPort = if !privateRouting then port else privatePort;
     cloudflared = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.cloudflared;
     ca = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     nss = pkgs.writeText "neko7-mcp-nsswitch" ''
@@ -73,25 +74,20 @@
         --stdio desktop-commander --outputTransport streamableHttp \
         --stateful --sessionTimeout 86400000 --host ${listenAddress} \
         --port ${toString listenPort} --streamableHttpPath /mcp --logLevel none \
-        ${lib.optionalString (tunnel != null) ''--apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"''}
+        ${lib.optionalString (privateRouting) ''--apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"''}
     '';
     # Private hostname routing is controlled by Cloudflare Gateway, not ingress.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
-      tunnel = tunnel.id;
-      credentials-file = "/run/credentials/${tunnelName}.service/tunnel.json";
       ingress = [{service = "http_status:404";}];
     });
+    tunnelStart = pkgs.writeShellScript "neko7-mcp-tunnel-start" ''
+      set -eu
+      credential="$CREDENTIALS_DIRECTORY/tunnel.json"
+      id="$(${lib.getExe pkgs.jq} -er '.TunnelID | select(type == "string" and test("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"))' "$credential")"
+      exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
+    '';
   in {
-    options.local.neko7Mcp.tunnel = mkOption {
-      default = null;
-      description = "Explicitly provisioned private-only Cloudflare tunnel. Null keeps the MCP listener operator-started and root-only.";
-      type = types.nullOr (types.submodule {
-        options = {
-          id = mkOption {type = types.str;};
-          sopsFile = mkOption {type = types.path;};
-        };
-      });
-    };
+    options.local.neko7Mcp.privateRouting.enable = lib.mkEnableOption "private Cloudflare routing with operator-provisioned systemd credentials";
 
     config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [
       {
@@ -126,7 +122,7 @@
             chain input {
               type filter hook input priority -20; policy accept;
               iifname != "lo" tcp dport ${toString port} drop
-              ${lib.optionalString (tunnel != null) ''
+              ${lib.optionalString (privateRouting) ''
                 iifname != "lo" ip daddr ${privateAddress} drop
                 iifname != "lo" tcp dport ${toString privatePort} drop
               ''}
@@ -134,7 +130,7 @@
             chain output {
               type filter hook output priority -20; policy accept;
               oifname "lo" tcp dport ${toString port} meta skuid != 0 drop
-              ${lib.optionalString (tunnel != null) ''
+              ${lib.optionalString (privateRouting) ''
                 # The private listener is reachable only by the connector and
                 # root for local acceptance, and still requires its API key.
                 ip daddr ${privateAddress} tcp dport ${toString privatePort} meta skuid != { 0, ${toString tunnelUid} } drop
@@ -222,9 +218,9 @@
         systemd.services.${name} = {
           description = "Isolated Desktop Commander MCP";
           restartIfChanged = false;
-          after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits ++ lib.optional (tunnel != null) "${endpointName}.service";
-          requires = ["nftables.service" "${seedName}.service"] ++ storageUnits ++ lib.optional (tunnel != null) "${endpointName}.service";
-          bindsTo = storageUnits ++ lib.optionals (tunnel != null) ["${endpointName}.service" "nftables.service"];
+          after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits ++ lib.optional (privateRouting) "${endpointName}.service";
+          requires = ["nftables.service" "${seedName}.service"] ++ storageUnits ++ lib.optional (privateRouting) "${endpointName}.service";
+          bindsTo = storageUnits ++ lib.optionals (privateRouting) ["${endpointName}.service" "nftables.service"];
           wants = ["network-online.target"];
           environment = {
             HOME = home;
@@ -280,16 +276,13 @@
             MemoryMax = "8G";
             IOWeight = 10;
             TasksMax = 512;
-          } // lib.optionalAttrs (tunnel != null) {
-            LoadCredential = ["bearer:${config.sops.secrets.neko7-mcp-bearer.path}"];
+          } // lib.optionalAttrs (privateRouting) {
+            LoadCredential = ["bearer:${credentials}/bearer"];
           };
         };
       }
-      (mkIf (tunnel != null) {
-        assertions = [{
-          assertion = builtins.match "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" tunnel.id != null;
-          message = "MCP private tunnel requires a valid tunnel UUID.";
-        }];
+      (mkIf (privateRouting) {
+        systemd.tmpfiles.rules = ["d ${credentials} 0700 root root -"];
 
         users.groups.${tunnelName}.gid = tunnelUid;
         users.users.${tunnelName} = {
@@ -327,22 +320,6 @@
           preStop = "ip link del mcp0";
         };
 
-        sops.secrets.neko7-mcp-bearer = {
-          sopsFile = tunnel.sopsFile;
-          key = "upstream_bearer";
-          format = "json";
-          owner = "root";
-          mode = "0400";
-        };
-
-        sops.secrets.neko7-mcp-tunnel = {
-          sopsFile = tunnel.sopsFile;
-          key = "tunnel_credentials";
-          format = "json";
-          owner = "root";
-          mode = "0400";
-        };
-
         systemd.services.${tunnelName} = {
           description = "Cloudflare private-only MCP Tunnel";
           restartIfChanged = false;
@@ -354,8 +331,8 @@
           serviceConfig = {
             User = tunnelName;
             Group = tunnelName;
-            LoadCredential = ["tunnel.json:${config.sops.secrets.neko7-mcp-tunnel.path}"];
-            ExecStart = "${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} run";
+            LoadCredential = ["tunnel.json:${credentials}/tunnel.json"];
+            ExecStart = tunnelStart;
             Restart = "on-failure";
             RestartSec = 5;
             UMask = "0077";

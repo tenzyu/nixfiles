@@ -6,8 +6,8 @@ or expose the route until the security and resource acceptance tests pass.
 ## Design
 
 Desktop Commander 0.3.4 is stdio-only; Supergateway 4.3.1 adapts it to stateful
-Streamable HTTP on 127.0.0.1:18787/mcp before enrollment, or on
-10.254.0.1:18788/mcp with native API-key authentication after enrollment. The selected releases are upstream tags
+Streamable HTTP on 127.0.0.1:18787/mcp when private routing is disabled, or on
+10.254.0.1:18788/mcp with native API-key authentication when private routing is enabled. The selected releases are upstream tags
 v0.3.4 and v4.3.1. Nix builds the pinned 730-package node_modules closure using importNpmLock. npm lifecycle installers are disabled to prevent telemetry installation and unpinned Chromium downloads; browser/PDF conversion features are not admitted. Revalidate shell and file tools. Nix runs as a single-user local store inside the root directory; no host
 daemon or host store is mounted. Build subprocesses inherit the execution
 UID, mount boundary, nftables policy and cgroup resource ceilings.
@@ -81,7 +81,7 @@ service restarts. Files are.
 
 The Cloudflare tunnel is named `neko7` (host identity); the NixOS unit
 `neko7-mcp-tunnel` retains its MCP-specific role name and selects the tunnel
-by UUID from the encrypted credentials. Do not create a second tunnel.
+by UUID read at runtime from root-only host credentials. Do not create a second tunnel.
 The selected architecture is Cloudflare MCP Portal -> Gateway private hostname
 route -> cloudflared -> mcp.neko7.internal (10.254.0.1/32:18788) ->
 Supergateway with native API-key middleware -> Desktop Commander. No reverse proxy.
@@ -96,7 +96,7 @@ The connector's public ingress catch-all is 404. No published origin or public
 DNS route. The private endpoint uses HTTP within the Cloudflare tunnel; no
 independent end-to-end TLS is asserted. Gateway policy restricts source to MCP
 Portal traffic, and static upstream bearer is independent of client OAuth.
-SOPS and systemd credentials keep both credentials out of the Nix store.
+Host-local files (root:root 0400 inside a 0700 directory) and systemd LoadCredential keep both credentials out of Git and the Nix store. They are plaintext at rest; disk-level protection and backup are operator responsibilities. No rebuild is needed for rotation.
 Cloudflare enrollment and policy changes are operator actions, not Nix activation.
 Use the Japanese setup guide for local authenticated origin admission, negative tests, and
 dashboard setup. No tunnel start until those gates pass.
