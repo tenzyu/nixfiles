@@ -22,7 +22,7 @@ sandbox. This is not equivalent to hermetic per-derivation build isolation;
 projects must not share trust within this identity if that is required.
 UIDs 29871/29872 and TCP port 18787 are provisional; check for collisions
 before switching. nftables denies non-loopback access to this port and
-non-root direct loopback clients (except the configured tunnel UID).
+non-root direct loopback clients (except the authenticated proxy UID).
 Direct MCP UID traffic to private IPs is blocked except DNS on port 53.
 The same network and resource limits cover Nix builds because they do not
 use the host daemon. DNS port 53 is an explicit exception. The dedicated 100 GiB image bounds the combined persistent store and workspace; disconnected PrivateTmp uses tmpfs under the service memory ceiling. Verify mounts and capacity before admitting external execution. Validate these boundaries
@@ -78,6 +78,9 @@ service restarts. Files are.
 
 ## External admission — private routing only
 
+The Cloudflare tunnel is named `neko7` (host identity); the NixOS unit
+`neko7-mcp-tunnel` retains its MCP-specific role name and selects the tunnel
+by UUID from the encrypted credentials. Do not create a second tunnel.
 The selected architecture is Cloudflare MCP Portal -> Gateway private hostname
 route -> cloudflared -> mcp.neko7.internal (10.254.0.1/32:18788) ->
 Caddy bearer-authenticated proxy -> 127.0.0.1:18787/mcp.
@@ -100,7 +103,7 @@ dashboard setup. No tunnel start until those gates pass.
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp-proxy neko7-mcp-private-interface neko7-mcp
     sudo nixos-rebuild switch --rollback
 
-Disable the Access route or revoke its tunnel credentials independently as
+Disable the private hostname route or revoke its tunnel credentials independently as
 appropriate. Do not delete the state directory; it is persistent user data.
 Verify existing SSH, Tailscale and OBS services are unaffected.
 

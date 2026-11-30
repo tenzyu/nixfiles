@@ -70,11 +70,13 @@ Public DNS record、Published Application、Access AUD は不要。
 Portal の public hostname は mcp.tenzyu.com (既存 Cloudflare zone 必須)。
 Cloudflare 側の private hostname route と policy はアカウント権限を持つ本人が設定する。
 
-通常ユーザーで、専用 locally-managed tunnel がなければ作成する。
+Cloudflare 側の Tunnel 名はホスト名と同じ `neko7` に統一する。
+既に作成済みなら再作成しない。NixOS の MCP 専用 unit 名 `neko7-mcp-tunnel` は維持し、接続先は credential JSON の TunnelID (UUID) で指定する。
+通常ユーザーで、locally-managed tunnel がなければ作成する。
 
     nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel login
     nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel list
-    nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel create neko7-mcp
+    nix shell github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared -c cloudflared tunnel create neko7
 
 UUID と credential JSON のパスのみ控える。cert.pem と JSON は秘密情報。
 Public DNS route を作成しない。
@@ -104,7 +106,7 @@ session persistence が成功する。一般ユーザーと Tailnet peer から�
 
 ## 4. Cloudflare dashboard
 
-Networking > Tunnels > neko7-mcp > Routes に Private hostname route
+Networking > Tunnels > neko7 > Routes に Private hostname route
 `mcp.neko7.internal` を追加する。CIDR route や public CNAME は追加しない。
 既存の route / virtual network と競合しないことを確認。
 Gateway Network policy で当該 hostname (または対応 initial resolved IP) と port
