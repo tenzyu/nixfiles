@@ -12,16 +12,20 @@
   composition = import ./lib/composition.nix {inherit lib;};
   seedLib = import ./lib/seed.nix {inherit lib featuresLib usersLib composition;};
 
-  nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});
-  homeModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.homeManager or {});
+  registeredNixos = fpConfig.flake.modules.nixos;
+  registeredHome = fpConfig.flake.modules.homeManager;
+  nixosModules = modulesLib.publicModuleAttrs registeredNixos;
+  homeModules = modulesLib.publicModuleAttrs registeredHome;
 
   nixosFeatureNames = lib.attrNames nixosModules;
   homeFeatureNames = lib.attrNames homeModules;
 
   helpers = fpConfig.flake.lib.helpers;
 
-  nixosModuleList = lib.mapAttrsToList (modulesLib.tagModule "nixos") nixosModules;
-  homeModuleList = lib.mapAttrsToList (modulesLib.tagModule "homeManager") homeModules;
+  # WHY: Private registry entries are unconditional native contributions,
+  # not selectable features. Load them without inventing a feature switch.
+  nixosModuleList = lib.mapAttrsToList (modulesLib.tagModule "nixos") registeredNixos;
+  homeModuleList = lib.mapAttrsToList (modulesLib.tagModule "homeManager") registeredHome;
 
   optionsMaterializers = import ./materializers/options.nix {
     inherit lib nixosFeatureNames homeFeatureNames featuresLib composition;
