@@ -19,13 +19,11 @@ action=$1; shift
 
 require_game() {
   game=${1:-}
-  if [[ -z $game || ! -v 'service[$game]' ]]; then
+  if ! load_game "$game"; then
     printf 'Unknown game: %s\n' "$game" >&2
     usage >&2
     exit 2
   fi
-  unit=${service[$game]}
-  node=${nodes[$game]}
 }
 up() { sudo systemctl is-active --quiet "container@${node}.service"; }
 inside() { sudo nixos-container run "$node" -- "$@"; }
@@ -46,7 +44,7 @@ minecraft_operation() {
 
 status_one() {
   require_game "$1"
-  if [[ ${admitted[$game]} != 1 ]]; then
+  if [[ $game_admitted != 1 ]]; then
     printf '%-12s %s\n' "$game" 'disabled in configuration'
   elif [[ $game == minecraft && -n $minecraft_operator ]]; then
     minecraft_operation status
@@ -75,7 +73,7 @@ case "$action" in
   *)
     require_game "${1:-}"
     shift || true
-    if [[ ${admitted[$game]} != 1 ]]; then
+    if [[ $game_admitted != 1 ]]; then
       printf 'Denied: %s is disabled in configuration\n' "$game" >&2
       exit 64
     fi
@@ -123,17 +121,17 @@ case "$action" in
         inside "$@"
         ;;
       update)
-        if [[ ! -v update_service[$game] ]]; then
+        if [[ -z $update_unit ]]; then
           echo "No update unit for $game. Rebuild the NixOS configuration to update Minecraft." >&2
           exit 2
         fi
         ensure_container
         was_running=0
         if running; then was_running=1; inside systemctl stop "$unit"; fi
-        if inside systemctl start "${update_service[$game]}"; then
+        if inside systemctl start "$update_unit"; then
           if ((was_running)); then inside systemctl start "$unit"; fi
         else
-          echo "Update failed. Server left stopped. See: game exec $game journalctl -u ${update_service[$game]}" >&2
+          echo "Update failed. Server left stopped. See: game exec $game journalctl -u $update_unit" >&2
           exit 1
         fi
         ;;
@@ -141,8 +139,8 @@ case "$action" in
         ensure_container
         was_running=0
         if running; then was_running=1; inside systemctl stop "$unit"; fi
-        source=${data[$game]}
-        destination=${backups[$game]}
+        source=$backup_source
+        destination=$backup_directory
         if ! sudo test -d "$source"; then
           echo "Missing backup source: $source" >&2
           if ((was_running)); then inside systemctl start "$unit"; fi
@@ -154,7 +152,7 @@ case "$action" in
           exit 1
         fi
         archive="$destination/${game}-$(date +%Y%m%d-%H%M%S).tar.gz"
-        if sudo -u "${archive_users[$game]}" tar -C "$(dirname "$source")" -czf "$archive" "$(basename "$source")"; then
+        if sudo -u "$archive_user" tar -C "$(dirname "$source")" -czf "$archive" "$(basename "$source")"; then
           echo "Created: $archive"
           if ((was_running)); then inside systemctl start "$unit"; fi
         else
