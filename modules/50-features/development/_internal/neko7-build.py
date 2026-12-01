@@ -71,7 +71,7 @@ def submit(value, id=None):
     # Serialize publication and idempotent retry, not execution.
     with (ROOT / "submit.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        job.mkdir(exist_ok=EXEC)
+        job.mkdir(exist_ok=True)
         req_file = job / "request.json"
         status_file = job / "status.json"
         if req_file.exists():
@@ -179,7 +179,7 @@ def run_one():
 
 def observed_state(job):
     record = json.loads((job / "status.json").read_text())
-    if EXEC and record["state"] == "queued" and not (PENDING / job.name).exists():
+    if record["state"] == "queued" and not (PENDING / job.name).exists():
         # The status file can be published before the queue marker. Re-read
         # because a concurrent claim may have advanced the state.
         try:
@@ -199,8 +199,8 @@ def main():
     parser = argparse.ArgumentParser(prog="neko7-exec" if EXEC else "neko7-build")
     sub = parser.add_subparsers(dest="command", required=True)
     submission = sub.add_parser("submit")
+    submission.add_argument("--id")
     if EXEC:
-        submission.add_argument("--id")
         submission.add_argument("argv", nargs=argparse.REMAINDER)
         sub.add_parser("capabilities")
     else:
@@ -218,7 +218,7 @@ def main():
             argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
             submit(argv, args.id)
         else:
-            submit(args.installable)
+            submit(args.installable, args.id)
     elif args.command == "capabilities":
         print(json.dumps({
             "cwd": str(Path.cwd()), "home": str(HOME),
