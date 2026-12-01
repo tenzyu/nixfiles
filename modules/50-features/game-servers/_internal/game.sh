@@ -17,19 +17,9 @@ HELP
 if (($# < 1)); then usage; exit 2; fi
 action=$1; shift
 
-# Paths are injected from the evaluated Nix game-layout contract at build time.
-declare -A data=(
-  [ark]="$GAME_ARK_DATA"
-  [rust]="$GAME_RUST_DATA"
-)
-declare -A backups=(
-  [ark]="$GAME_ARK_BACKUPS"
-  [rust]="$GAME_RUST_BACKUPS"
-)
-
 require_game() {
   game=${1:-}
-  if [[ ! -v service[$game] ]]; then
+  if [[ -z $game || ! -v 'service[$game]' ]]; then
     printf 'Unknown game: %s\n' "$game" >&2
     usage >&2
     exit 2
@@ -56,7 +46,9 @@ minecraft_operation() {
 
 status_one() {
   require_game "$1"
-  if [[ $game == minecraft && -n $minecraft_operator ]]; then
+  if [[ ${admitted[$game]} != 1 ]]; then
+    printf '%-12s %s\n' "$game" 'disabled in configuration'
+  elif [[ $game == minecraft && -n $minecraft_operator ]]; then
     minecraft_operation status
   elif ! up; then
     printf '%-12s %s\n' "$game" 'container stopped'
@@ -73,7 +65,7 @@ case "$action" in
     target=${1:-all}
     if [[ $target == all ]]; then
       status=0
-      for target in ark rust minecraft; do status_one "$target" || status=$?; done
+      for target in "${game_names[@]}"; do status_one "$target" || status=$?; done
       exit "$status"
     else
       require_game "$target"
@@ -83,6 +75,10 @@ case "$action" in
   *)
     require_game "${1:-}"
     shift || true
+    if [[ ${admitted[$game]} != 1 ]]; then
+      printf 'Denied: %s is disabled in configuration\n' "$game" >&2
+      exit 64
+    fi
     if [[ $game == minecraft ]]; then
       case "$action" in
         start|stop|restart|send|console|exec|update|backup|diagnose)
