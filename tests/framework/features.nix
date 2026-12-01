@@ -1,5 +1,5 @@
 {lib}: let
-  featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
+  featuresLib = import ../../modules/10-foundations/configuration-adapter/feature-options.lib.nix {inherit lib;};
   evaluateEnable = optionsFor: values:
     (lib.evalModules {
       modules = [

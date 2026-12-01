@@ -5,20 +5,11 @@
 
 ### Entry and registry
 
-`flake.nix` explicitly imports `modules/_internal/configurations/default.nix` and `import-tree ./modules`, `import-tree ./tests/checks` and `tools/operator/flake-module.nix` into flake-parts. `import-tree` excludes the `_internal` directory. The module tree contains no separate flake. Checks have their own registration boundary under tests/checks. `modules/50-features/<domain>/*.nix` registers `flake.modules.nixos.<name>`, `flake.modules.homeManager.<name>`, optional `flake.local.featurePolicies.<name>`, and checks. Hosts in `modules/00-hosts/` contribute `configurations.nixos.<host>.module`.
+The [configuration adapter](../modules/10-foundations/configuration-adapter/configurations.nix) is the typed seed-to-native materialization boundary. It cannot import individual features, integrations, hosts, workloads, or operational code.
 
-```text
-import-tree -> flake-parts -> flake.modules registrations
-                            -> typed configurations.*.<name>.module
-                            -> compacted seed + registered modules
-                            -> NixOS (including embedded Home Manager) or standalone Home Manager
-```
+`flake.nix` discovers flake-parts registration modules with import-tree. Files ending in `.lib.nix` or `.package.nix` are ordinary values or package definitions, not registration modules. Keep them with their owner and import only when a value is needed. Register native modules through `flake.modules.nixos` or `flake.modules.homeManager`; the adapter does not enumerate implementation paths. Reserved leading-underscore registry keys are unconditional native contributions, excluded from selectable feature options. They are for invariants such as incumbent admission, not a second feature API.
 
-### Responsibility boundary
-
-`default.nix` imports the flake-parts registry and exposes `debug.options`. `configurations.nix` instantiates NixOS and standalone Home Manager. `materializers/options.nix` shares the common user and context declarations between the typed seed and the target modules. Feature names in both stages come from the public `flake.modules` entries.
-
-The typed `attrsOf` / `submodule` entries expose `local.features`, `local.users` and context fields to nixd through `debug.options`. Plain `types.deferredModule` would forward definitions to the target evaluator directly. Its `getSubOptions` in the pinned Nixpkgs exposes only `_module`, so this adapter retains the typed seed.
+The adapter uses typed `attrsOf` / `submodule` seeds so nixd can discover host and user options through `debug.options`. It forwards the selected values and registered modules to the native evaluators. Native NixOS and Home Manager own option merging.
 
 ### Projection rules
 
@@ -100,7 +91,7 @@ For observability, native Prometheus and exporter ports own their server-side sc
 
 ## Named composition of ordinary Nix values
 
-[Implementation](../modules/_internal/configurations/lib/composition.nix) · [Tests](../tests/framework/shared.nix)
+[Implementation](../modules/10-foundations/composition.lib.nix) · [Tests](../tests/framework/shared.nix)
 
 Nix has three forms of composition:
 - Pure value transformation: `lib.pipe`.
@@ -110,14 +101,14 @@ Nix has three forms of composition:
 These are not equivalent. In particular, Nix attrset `//` is a **shallow
 overwrite**, not NixOS option merging. A shallow overwrite cannot preserve the type and priority rules of NixOS option merging.
 
-`modules/_internal/configurations/lib/composition.nix` defines `namedPipeline {label; steps;}` for ordinary Nix values. The function returns an attribute set with `stageNames` and `run`. Each stage has a distinct, nonempty `name`
+`modules/10-foundations/composition.lib.nix` defines `namedPipeline {label; steps;}` for ordinary Nix values. The function returns an attribute set with `stageNames` and `run`. Each stage has a distinct, nonempty `name`
 and a `run` function. `namedPipeline` uses `lib.pipe` and adds `builtins.addErrorContext` for each stage.
 
 Example:
 
 ```nix
 let
-    composition = import ./modules/_internal/configurations/lib/composition.nix {inherit lib;};
+    composition = import ./modules/10-foundations/composition.lib.nix {inherit lib;};
     projection = composition.namedPipeline {
         label = "example-projection";
         steps = [
@@ -129,7 +120,7 @@ let
 in projection.run source
 ```
 
-The NixOS and Home Manager seed materializers each identify
+The seed projections identify
 the phases `read-typed`, `compact-optional-fields` and
 `emit-native-module`. The materializers retain the previous result, typed options, nixd completion, and definition priority.
 

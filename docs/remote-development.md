@@ -7,8 +7,8 @@ Cloudflare MCP Portal → private CIDR route → cloudflared → Supergateway �
 
 - [NixOS module](../modules/50-features/development/neko7-mcp.nix): systemd、隔離、容量制限。
 - [Network declaration](../modules/00-hosts/neko7/network.nix): private interface と endpoint。
-- [Package lock](../modules/50-features/development/_internal/neko7-mcp-package-lock.json): upstream のバージョン。
-- [Discovery contract](../modules/50-features/development/_internal/neko7-mcp-discovery.mjs): MCP の利用契約。
+- [Package lock](../modules/50-features/development/neko7-mcp/neko7-mcp-package-lock.json): upstream のバージョン。
+- [Discovery contract](../modules/50-features/development/neko7-mcp/neko7-mcp-discovery.mjs): MCP の利用契約。
 
 Cloudflare の Portal は `mcp.tenzyu.com`。Cloudflare が route、Access policy、Managed OAuth を管理する。NixOS の有効化は `local.features.neko7-mcp.enable`。稼働中の設定は別途確認する。
 

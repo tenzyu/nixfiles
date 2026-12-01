@@ -26,7 +26,7 @@
   };
 in {
   perSystem = {system, lib, ...}: let
-    releases = import ./_internal/incus-image.nix {
+    releases = import ./incus-image.lib.nix {
       inherit nixpkgs system module;
       name = "immich";
     };

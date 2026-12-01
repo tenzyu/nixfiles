@@ -101,7 +101,7 @@
     };
 in {
   nixosOptionsModule = {config, ...}: {
-    _file = toString ./options.nix;
+    _file = toString ./options.lib.nix;
     options.local = nixosOptions featuresLib.actualFeatureOptions;
 
     config = lib.mkIf (config.local.context.systemStateVersion != null) {

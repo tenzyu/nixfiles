@@ -7,7 +7,8 @@
     default = {};
   };
 in {
-  # Evaluation-time topology only. Native services own listeners and routes.
+  # WHY: An endpoint name identifies a destination; it cannot authorize ingress.
+  # Native services, firewall rules and provider state own listeners and routes.
   options.networking.hosts = entries ({config, ...}: let
     host = config;
   in {

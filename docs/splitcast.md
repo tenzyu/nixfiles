@@ -16,7 +16,7 @@ The original capture role is disabled. neko7 production uses an independent runt
 
 1. Review the upstream release and run `nix flake update splitcast`.
 2. Keep the upstream Nixpkgs lock. Overriding it changes derivation inputs and can invalidate cache compatibility.
-3. Compare the output store paths with the signed cache. Update [cache policy](../modules/50-features/media/_internal/cache.nix) only after verifying provenance and signatures. The key and URL apply only to selected consumer roles.
+3. Compare the output store paths with the signed cache. Update [cache policy](../modules/50-features/media/splitcast-cache.lib.nix) only after verifying provenance and signatures. The key and URL apply only to selected consumer roles.
 4. Run the [validation](operations.md#validation) checks and the upstream product tests. For a cache audit, dispatch the existing workflow with `cache_strict=true`. It copies and verifies pinned outputs in an isolated store. A cache tag alone is not proof of completeness.
 5. Inspect the generated unit and TOML, peer settings and cgroup teardown before requesting deployment approval.
 

@@ -14,7 +14,6 @@ in {
   config.home-manager = {
     useGlobalPkgs = true;
     useUserPackages = true;
-    backupFileExtension = "hm-backup";
 
     extraSpecialArgs = {
       inherit helpers;
@@ -53,9 +52,6 @@ in {
                 (selectedUsers.${userName}.features or {})
                 user.features;
 
-              programs.home-manager.enable = lib.mkDefault true;
-              xdg.enable = lib.mkDefault true;
-              home.preferXdgDirectories = lib.mkDefault true;
               home.username = lib.mkDefault userName;
               home.homeDirectory = lib.mkDefault user.context.homeDirectory;
               home.stateVersion = lib.mkDefault user.context.homeStateVersion;

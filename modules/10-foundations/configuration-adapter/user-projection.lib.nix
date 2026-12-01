@@ -2,9 +2,9 @@
   lib,
   featuresLib,
 }: rec {
-  inherit (import ./user-selection.nix {
+  inherit (import ../user-selection.lib.nix {
     inherit lib;
-    features = import ./feature-selection.nix {inherit lib;};
+    features = import ../feature-selection.lib.nix {inherit lib;};
   }) enabledUsers;
 
   compactNixosUsers = users:

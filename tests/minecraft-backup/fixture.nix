@@ -25,7 +25,7 @@
     inherit (pkgs) coreutils python3 util-linux;
     native = nativeScript;
   };
-  operator = pkgs.callPackage ../../modules/50-features/game-servers/_internal/minecraft-backup {
+  operator = pkgs.callPackage ../../modules/50-features/game-servers/minecraft-backup/operator.package.nix {
     inherit policy;
     fixture = {
       inherit mockIdentity safety;

@@ -9,7 +9,7 @@
       policies = import (suitesRoot + "/policies.nix") {inherit lib;};
       seed = import (suitesRoot + "/seed.nix") {
         inherit lib;
-        composition = import ../../modules/_internal/configurations/lib/composition.nix {inherit lib;};
+        composition = import ../../modules/10-foundations/composition.lib.nix {inherit lib;};
       };
       modules = import (suitesRoot + "/modules.nix") {inherit lib;};
       steam = import (suitesRoot + "/integrations-steam.nix") {
@@ -41,7 +41,7 @@
     ];
     # Use the adapter's own public registration boundary; internal helpers
     # and misspelled feature names cannot own package admissibility policy.
-    modulesLib = import ../../modules/_internal/configurations/lib/modules.nix {inherit lib;};
+    modulesLib = import ../../modules/10-foundations/configuration-adapter/module-registry.lib.nix {inherit lib;};
     registered = lib.unique (
       lib.attrNames (modulesLib.publicModuleAttrs (self.modules.nixos or {}))
       ++ lib.attrNames (modulesLib.publicModuleAttrs (self.modules.homeManager or {}))

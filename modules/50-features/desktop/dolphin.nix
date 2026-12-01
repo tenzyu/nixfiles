@@ -48,7 +48,7 @@
           qt6.qtimageformats
         ];
       }
-      (import ./_internal/osu-skin-mime.nix {inherit lib pkgs;})
+      (import ./osu-skin-mime.lib.nix {inherit lib pkgs;})
     ]);
   };
 }

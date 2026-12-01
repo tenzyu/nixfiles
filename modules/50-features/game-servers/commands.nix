@@ -31,8 +31,8 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ./_internal/service-layout.nix {inherit lib;};
-    specs = import ./_internal/specs.nix links;
+    layout = import ./container-model/service-layout.lib.nix {inherit lib;};
+    specs = import ./container-model/specs.lib.nix links;
     steamGames = removeAttrs specs ["minecraft"];
     shellMap = name: values: ''
       declare -A ${name}=(
@@ -46,7 +46,7 @@ in {
       if builtins.hasAttr spec.containerName config.containers then "1" else "0"
     ) specs;
     minecraft = config.local.gameOperations.minecraft or null;
-    minecraftOperator = pkgs.callPackage ./_internal/minecraft-backup {policy = minecraft;};
+    minecraftOperator = pkgs.callPackage ./minecraft-backup/operator.package.nix {policy = minecraft;};
   in {
     config = lib.mkIf config.local.features.game-server-tools.enable {
       environment.shellAliases.g = "game";
@@ -66,7 +66,7 @@ in {
           + shellMap "update_service" (lib.mapAttrs (_: spec: "${spec.guestService}-update") steamGames)
           + shellMap "nodes" (lib.mapAttrs (_: spec: spec.containerName) specs)
           + shellMap "archive_users" (lib.mapAttrs (_: spec: spec.user) steamGames)
-          + builtins.readFile ./_internal/game.sh;
+          + builtins.readFile ./operator/game.sh;
         })
       ];
     };

@@ -175,7 +175,7 @@ in {
         definitions =
           map (definition: {
             inherit (definition) value;
-            projected = lib.hasSuffix "/materializers/options.nix" definition.file;
+            projected = lib.hasSuffix "/configuration-adapter/options.lib.nix" definition.file;
           })
           active.options.system.stateVersion.definitionsWithLocations;
       };
@@ -942,12 +942,14 @@ in {
       expr = {
         active = queryPolicy active.config;
         standalone = queryPolicy standalone;
+        embeddedNixpkgsConfig = embedded.nixpkgs.config;
         disabled = queryPolicy disabled;
         overlays = lib.filter (name: builtins.hasAttr name active.pkgs) ["llm-agents" "unstable"];
       };
       expected = {
         active = activePolicy;
         standalone = activePolicy;
+        embeddedNixpkgsConfig = null;
         disabled = {
           permittedInsecurePackages = [];
           allowed = false;

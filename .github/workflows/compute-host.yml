@@ -139,7 +139,7 @@ jobs:
         if: matrix.workload == 'neko7-splitcast-runtime'
         run: |
           set -euo pipefail
-          policy=$(nix eval --json --file modules/50-features/media/_internal/cache.nix)
+          policy=$(nix eval --json --file modules/50-features/media/splitcast-cache.lib.nix)
           jq -er '."extra-substituters" | join(" ") | "extra-substituters = " + .' <<< "$policy" | sudo tee -a /etc/nix/nix.conf
           jq -er '."extra-trusted-public-keys" | join(" ") | "extra-trusted-public-keys = " + .' <<< "$policy" | sudo tee -a /etc/nix/nix.conf
           sudo systemctl restart nix-daemon.service

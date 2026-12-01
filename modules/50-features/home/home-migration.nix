@@ -5,6 +5,7 @@
 }: let
   configModules = config.flake.modules.homeManager;
   admissionModule = config.flake.modules.nixos._home-migration-admission;
+  homeDefaults = config.flake.modules.nixos._home-manager-defaults;
 in {
   flake.modules.homeManager.home-migration = {
     config,
@@ -206,15 +207,15 @@ in {
         user = "hfixture";
         newUser = "hnew";
         home = "/home/${user}";
-        featuresLib = import ../../_internal/configurations/lib/features.nix {inherit lib;};
-        usersLib = import ../../_internal/configurations/lib/users.nix {inherit lib featuresLib;};
-        optionsMaterializers = import ../../_internal/configurations/materializers/options.nix {
+        featuresLib = import ../../10-foundations/configuration-adapter/feature-options.lib.nix {inherit lib;};
+        usersLib = import ../../10-foundations/configuration-adapter/user-projection.lib.nix {inherit lib featuresLib;};
+        optionsMaterializers = import ../../10-foundations/configuration-adapter/options.lib.nix {
           inherit lib featuresLib;
           nixosFeatureNames = [];
           homeFeatureNames = ["home-layout"];
-          composition = import ../../_internal/configurations/lib/composition.nix {inherit lib;};
+          composition = import ../../10-foundations/composition.lib.nix {inherit lib;};
         };
-        userMaterializers = import ../../_internal/configurations/materializers/users.nix {
+        userMaterializers = import ../../10-foundations/configuration-adapter/accounts.lib.nix {
           inherit lib usersLib;
           nixosModules = {};
         };
@@ -263,9 +264,10 @@ in {
           inputs.home-manager.nixosModules.home-manager
           optionsMaterializers.nixosOptionsModule
           userMaterializers.nixosUserAccountsModule
-          (import ../../_internal/configurations/materializers/home-manager.nix {
+          (import ../../10-foundations/configuration-adapter/embedded-home.lib.nix {
             inherit (optionsMaterializers) homeFeatureOptionsModule;
             homeModuleList = [
+              configModules._home-manager-defaults
               configModules.home-migration
               configModules.home-layout
               {
@@ -278,6 +280,7 @@ in {
             inherit (featuresLib) embeddedHomeFeatures;
             inherit (usersLib) enabledUsers;
           } {})
+          homeDefaults
           admissionModule
         ];
         _module.args.helpers = {};
