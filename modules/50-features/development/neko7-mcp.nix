@@ -178,18 +178,18 @@ in {
   in {
     options.local.neko7McpCapacity = lib.mkOption {
       default = {
-        sessions = 8;
-        listenerTasks = 256;
-        listenerMemoryBytes = 4294967296;
-        listenerCpuPercent = 200;
+        sessions = 64;
+        listenerTasks = 2048;
+        listenerMemoryBytes = 8589934592;
+        listenerCpuPercent = 400;
       };
       description = "Emergency listener budget; provisional until physical measurement. Null disables the additional limits.";
       type = lib.types.nullOr (lib.types.submodule {
         options = {
           sessions = lib.mkOption {type = lib.types.ints.positive;};
-          listenerTasks = lib.mkOption {type = lib.types.ints.between 1 511;};
-          listenerMemoryBytes = lib.mkOption {type = lib.types.ints.between 1 8589934591;};
-          listenerCpuPercent = lib.mkOption {type = lib.types.ints.between 1 399;};
+          listenerTasks = lib.mkOption {type = lib.types.ints.between 1 4095;};
+          listenerMemoryBytes = lib.mkOption {type = lib.types.ints.between 1 17179869183;};
+          listenerCpuPercent = lib.mkOption {type = lib.types.ints.between 1 799;};
         };
       });
     };
@@ -363,11 +363,11 @@ in {
       # Preserve the aggregate resource budget across the listener and build worker.
       systemd.slices.system-neko7mcp.sliceConfig = {
         CPUWeight = 10;
-        CPUQuota = "400%";
-        MemoryHigh = "4G";
-        MemoryMax = "8G";
+        CPUQuota = "800%";
+        MemoryHigh = "8G";
+        MemoryMax = "16G";
         IOWeight = 10;
-        TasksMax = 512;
+        TasksMax = 4096;
       };
 
       systemd.paths.${workerName} = watchJobs workerName jobState;
