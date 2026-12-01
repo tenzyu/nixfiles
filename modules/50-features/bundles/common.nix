@@ -109,8 +109,6 @@
       home.sessionVariables =
         builtins.listToAttrs (map (tool: lib.nameValuePair tool.variable (selected tool)) tools)
         // {
-          EDITOR = "nvim";
-          MANPAGER = "nvim +Man!";
           # Scratch has no durable migration root.
           NPM_CONFIG_TMP =
             if held "npm"
