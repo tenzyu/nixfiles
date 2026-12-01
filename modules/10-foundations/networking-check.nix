@@ -14,6 +14,14 @@
     networking.hosts.neko7.endpoints.mcp.port = lib.mkForce 18789;
   };
   baseline = self.nixosConfigurations.neko7.config;
+  sshPorts = host:
+    host.networking.firewall.interfaces.${host.services.tailscale.interfaceName}.allowedTCPPorts or [];
+  noSsh = (self.nixosConfigurations.neko7.extendModules {
+    modules = [{services.openssh.enable = lib.mkForce false;}];
+  }).config;
+  noTailnet = (self.nixosConfigurations.neko7.extendModules {
+    modules = [{services.tailscale.enable = lib.mkForce false;}];
+  }).config;
   mcpChanged = mcpCandidate.config.flake.nixosConfigurations.neko7.config;
   changed = candidate.config.flake.nixosConfigurations.neko7.config;
   t3Env = host: host.home-manager.users.tenzyu.systemd.user.services.t3code-neko7.Service.Environment;
@@ -45,6 +53,11 @@ in {
       network-authority =
         let
           contracts = {
+            ssh-tailnet-native-ports = lib.all (name: let
+              host = self.nixosConfigurations.${name}.config;
+            in lib.all (port: lib.elem port (sshPorts host)) host.services.openssh.ports) ["neko5" "neko7"];
+            ssh-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noSsh))) baseline.services.openssh.ports;
+            tailnet-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noTailnet))) baseline.services.openssh.ports;
             baseline-listener-route-probe = matches baseline 3773;
             changed-listener-route-probe = matches changed 4373;
             old-route-removed = !(lib.hasInfix "http://127.0.0.1:3773" (route changed));
