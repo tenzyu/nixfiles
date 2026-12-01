@@ -4,6 +4,7 @@
   ...
 }: let
   configModules = config.flake.modules.homeManager;
+  admissionModule = config.flake.modules.nixos._home-migration-admission;
 in {
   flake.modules.homeManager.home-migration = {
     config,
@@ -277,9 +278,7 @@ in {
             inherit (featuresLib) embeddedHomeFeatures;
             inherit (usersLib) enabledUsers;
           } {})
-          (import ./_internal/pre-switch-admission.nix {
-            inherit (usersLib) enabledUsers;
-          })
+          admissionModule
         ];
         _module.args.helpers = {};
         local = {
