@@ -12,6 +12,7 @@ in {
     workerName = "neko7-mcp-build";
     execName = "neko7-mcp-exec";
     sliceName = "system-neko7mcp.slice";
+    capacity = config.local.neko7McpCapacity;
     storeInitName = "neko7-mcp-store-init";
     tunnelName = "neko7-mcp-tunnel";
     seedName = "neko7-mcp-seed";
@@ -67,6 +68,9 @@ in {
           server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
           node ${./_internal/neko7-mcp-discovery.mjs} "$server"
           node --check "$server"
+          gateway="$out/node_modules/supergateway"
+          node ${./_internal/neko7-mcp-session-patch.mjs} "$gateway"
+          node ${./_internal/neko7-mcp-session-test.mjs} "$gateway"
         '';
       };
     };
@@ -172,6 +176,23 @@ in {
       exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
     '';
   in {
+    options.local.neko7McpCapacity = lib.mkOption {
+      default = {
+        sessions = 8;
+        listenerTasks = 256;
+        listenerMemoryBytes = 4294967296;
+        listenerCpuPercent = 200;
+      };
+      description = "Emergency listener budget; provisional until physical measurement. Null disables the additional limits.";
+      type = lib.types.nullOr (lib.types.submodule {
+        options = {
+          sessions = lib.mkOption {type = lib.types.ints.positive;};
+          listenerTasks = lib.mkOption {type = lib.types.ints.between 1 511;};
+          listenerMemoryBytes = lib.mkOption {type = lib.types.ints.between 1 8589934591;};
+          listenerCpuPercent = lib.mkOption {type = lib.types.ints.between 1 399;};
+        };
+      });
+    };
     config = mkIf config.local.features.neko7-mcp.enable {
       assertions = [
         {
@@ -408,6 +429,9 @@ in {
           npm_config_update_notifier = "false";
           npm_config_audit = "false";
           npm_config_fund = "false";
+        } // lib.optionalAttrs (capacity != null) {
+          NEKO7_MCP_MAX_SESSIONS = toString capacity.sessions;
+          NEKO7_MCP_SSE_LEASE_MS = "185000";
         };
         serviceConfig = executionSandbox // {
           ExecStart = "${runtime}";
@@ -416,6 +440,10 @@ in {
           RestrictNamespaces = true;
           SocketBindAllow = ["ipv4:tcp:${toString port}"];
           LoadCredential = ["bearer:${credentials}/bearer"];
+        } // lib.optionalAttrs (capacity != null) {
+          TasksMax = capacity.listenerTasks;
+          MemoryMax = capacity.listenerMemoryBytes;
+          CPUQuota = "${toString capacity.listenerCpuPercent}%";
         };
       };
 
