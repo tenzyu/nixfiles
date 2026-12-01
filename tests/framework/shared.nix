@@ -32,6 +32,19 @@ in {
     };
   };
 
+  testNamedPipelineDoesNotForceUnconsumedValues = {
+    expr = let
+      projection = composition.namedPipeline {
+        label = "lazy-projection";
+        steps = [
+          {name = "prepare"; run = _: {visible = 7; deferred = throw "unconsumed";};}
+          {name = "select"; run = value: value.visible;}
+        ];
+      };
+    in projection.run null;
+    expected = 7;
+  };
+
   testNamedPipelineRejectsInvalidStages = {
     expr = {
       duplicate = (builtins.tryEval (

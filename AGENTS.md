@@ -10,7 +10,7 @@ Start with [README.md](README.md) and the relevant [domain guide](docs/README.md
 - Registration modules are discovered by import-tree and contribute to the native `flake.modules` registry. Do not explicitly import another registration file to connect domains. Import pure value functions or package definitions only when a caller needs their value.
 - No catch-all private directories. Use ownership names for support code, `.lib.nix` and `.package.nix` for non-registration Nix expressions under `modules/`, and `tests/` for fixtures/checks.
 - Preserve typed selection, explicit false, native priorities, optional reusable features and standalone Home Manager. `namedPipeline`, `namedDisjoint` and `overrideExisting` guard ordinary value composition; they do not replace the native Module System. [Evaluation contract](docs/architecture.md).
-- Record non-obvious invariants beside their implementation with `WHY:`. Explain the failure the design prevents, not the code's syntax. Do not duplicate architecture rules across guides; update the owning rule or source comment and remove conflicting text in the same change.
+- Encode observable invariants as regression tests, including error diagnostics and rejected inputs. Use `WHY:` only for decisions the tests cannot express. Do not duplicate architecture rules across guides; update the owning rule or source comment and remove conflicting text in the same change.
 
 ## Verification and approval
 
