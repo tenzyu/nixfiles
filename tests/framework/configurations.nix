@@ -850,6 +850,16 @@ in {
       };
     };
 
+    testZshWithoutOptionalProgramsDoesNotShadowCommands = {
+      expr = let
+        hm = (active.extendModules {
+          modules = [{home-manager.users.alice.local.features.zsh.enable = true;}];
+        }).config.home-manager.users.alice;
+        aliases = hm.programs.zsh.shellAliases;
+      in lib.filter (name: builtins.hasAttr name aliases) ["lg" "ta" "tn" "tls" "nf" "cd" "yy" "v" "n"];
+      expected = [];
+    };
+
     testNativeForceOverridesCompactedSeed = {
       expr =
         (active.extendModules {
