@@ -3,6 +3,8 @@
 Start at [README.md](README.md) for host and source locations, then open the relevant [documentation](docs/README.md). Read the native module and its consumers before editing.
 
 - Preserve explicit feature selections, native option priorities and existing behavior. Put shared rules in their owning feature or integration.
+- Target architecture: host `configuration.nix` consumes only the `local.*` API. Define native NixOS/Home Manager options in the responsible feature, integration or materializer; migrate existing boundary violations rather than introducing new ones.
+- Keep reusable feature components and explicit disabled selections, including alternative desktop configurations. A disabled feature or a single caller is not evidence of dead code. Simplify internals; retire an internal API only after its callers have migrated and its reuse contract is no longer needed.
 - Verify in an isolated local checkout on neko7. Do not publish verification-only branches or PRs. Open implementation PRs for review when useful. When integration is authorized, collect the reviewed changes on `develop` and run CI on the integrated tree instead of publishing synthetic validation refs.
 - Use [validation](docs/cookbook/ci-validation.md) to choose checks. Record the revision, command, result and missing gates.
 - Update the owning document when its contract changes. Link source for settings and immutable commits or CI runs for dated observations. Do not duplicate configuration inventories or paste work logs into guides.
