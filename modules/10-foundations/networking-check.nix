@@ -6,7 +6,15 @@
     ];
     networking.hosts.neko7.endpoints.t3code.port = lib.mkForce 4373;
   };
+  mcpCandidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
+    imports = [
+      ../_internal/configurations/default.nix
+      (inputs.import-tree ../../modules)
+    ];
+    networking.hosts.neko7.endpoints.mcp.port = lib.mkForce 18789;
+  };
   baseline = self.nixosConfigurations.neko7.config;
+  mcpChanged = mcpCandidate.config.flake.nixosConfigurations.neko7.config;
   changed = candidate.config.flake.nixosConfigurations.neko7.config;
   t3Env = host: host.home-manager.users.tenzyu.systemd.user.services.t3code-neko7.Service.Environment;
   route = host: host.systemd.services.t3code-tailnet.script;
@@ -19,6 +27,18 @@
     && lib.hasInfix url (route host)
     && lib.hasInfix "--https=8445" (route host)
     && map (group: group.targets) (probe host) == [["${url}/"]];
+  mcpService = host: host.systemd.services.neko7-mcp.serviceConfig;
+  mcpFirewall = host: host.networking.nftables.tables.neko7_mcp.content;
+  mcpMatches = host: port: let
+    number = toString port;
+    firewall = mcpFirewall host;
+    service = mcpService host;
+  in service.SocketBindAllow == ["ipv4:tcp:${number}"]
+    && service.SocketBindDeny == ["ipv4:tcp" "ipv6:tcp"]
+    && lib.hasInfix ''iifname != "lo" ip daddr 10.254.0.1 drop'' firewall
+    && lib.hasInfix ''iifname != "lo" tcp dport ${number} drop'' firewall
+    && lib.hasInfix "ip daddr 10.254.0.1 tcp dport ${number} meta skuid != { 0, 29872 } drop" firewall
+    && lib.hasInfix "meta skuid 29872 ip daddr 10.254.0.1 tcp dport ${number} accept" firewall;
 in {
   perSystem = {pkgs, system, ...}: {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -33,6 +53,15 @@ in {
             preview-unchanged = baseline.systemd.services.preview-gateway.serviceConfig.ExecStart == changed.systemd.services.preview-gateway.serviceConfig.ExecStart;
             mcp-bind-unchanged = baseline.systemd.services.neko7-mcp.serviceConfig.SocketBindAllow == changed.systemd.services.neko7-mcp.serviceConfig.SocketBindAllow;
             mcp-firewall-unchanged = baseline.networking.nftables.tables.neko7_mcp.content == changed.networking.nftables.tables.neko7_mcp.content;
+            mcp-baseline-policy = mcpMatches baseline 18788;
+            mcp-changed-policy = mcpMatches mcpChanged 18789;
+            mcp-old-port-removed = !(lib.hasInfix "tcp dport 18788 " (mcpFirewall mcpChanged));
+            mcp-launcher-changed = (mcpService baseline).ExecStart != (mcpService mcpChanged).ExecStart;
+            mcp-t3-unchanged = t3Env baseline == t3Env mcpChanged
+              && route baseline == route mcpChanged
+              && probe baseline == probe mcpChanged;
+            mcp-incus-unchanged = baseline.virtualisation.incus.preseed == mcpChanged.virtualisation.incus.preseed;
+            mcp-preview-unchanged = baseline.systemd.services.preview-gateway.serviceConfig.ExecStart == mcpChanged.systemd.services.preview-gateway.serviceConfig.ExecStart;
           };
           failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);
         in
