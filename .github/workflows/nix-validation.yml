@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nix-validation-${{ github.ref }}
+  group: nix-validation-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,6 +38,7 @@ jobs:
 
   stateful:
     name: Home Manager migration and recovery
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
