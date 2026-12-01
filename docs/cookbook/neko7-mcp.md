@@ -216,8 +216,11 @@ MCP のシェルで対象リポジトリへ移動し、次を実行する。
     neko7-build cancel <job-id>
 
 投入は永続ディレクトリへの原子的な request 公開で確定する。
-Job ID は MCP Session や PID に依存しない。応答が失われた場合は list で確認する。
-状態は queued / running / succeeded / failed / cancelled / interrupted。
+Job ID は MCP Session や PID に依存しない。応答喪失に備えて呼出側で
+32桁の小文字 hexadecimal ID を生成し、`neko7-build submit --id <id> <installable>` を使う。
+再接続後は status を確認し、unpublished / unknown の場合のみ同一 ID・同一 cwd・
+同一 installable で再投入する。異なる要求には新しい ID が必要。
+状態は unpublished / queued / running / succeeded / failed / cancelled / interrupted。
 ログ、status.json、request.json、成功時の result symlink は
 `~/.local/state/neko7-build/jobs/<job-id>/` に残る。
 `result` は私有 Nix Store 内の出力への GC root となる。
@@ -226,7 +229,7 @@ immutable flake reference を指定する。
 一回の要求は一つの installable。Worker は一つの要求ずつ実行し、Nix 自体の
 並列度は max-jobs=2、cores=4。上限は 2 時間、明示的 cancel は SIGTERM の後
 最大 10 秒で SIGKILL へ進む。サービスの停止時は cgroup 全体を終了し、
-未完了の running 状態を interrupted として記録する。再試行は新しい job ID。
+未完了の running 状態を interrupted として記録する。確定した失敗・中断後の再実行は新しい job ID。
 ホスト再起動後の自動再開は queued のみであり、running を成功扱いしない。
 
 Worker だけに Nix が必要とする User/Mount/PID/Network/IPC/UTS Namespace

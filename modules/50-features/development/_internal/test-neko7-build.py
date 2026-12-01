@@ -110,6 +110,20 @@ class Jobs(unittest.TestCase):
         self.call("worker")
         self.assertEqual(self.phase(id)["state"], "succeeded")
 
+    def test_idempotent_submit_and_repair(self):
+        id = "a" * 32
+        cmd = ("submit", "--id", id, ".#default")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        (self.root / "pending" / id).unlink()
+        self.assertEqual(self.phase(id)["state"], "unpublished")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "succeeded")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        self.call("worker")
+        self.assertEqual(len(self.call("logs", id).stdout.splitlines()), 1)
+        self.assertNotEqual(self.call("submit", "--id", id, ".#fail", check=False).returncode, 0)
+
     def test_invalid_request(self):
         self.assertNotEqual(self.call("submit", "--", "--option", check=False).returncode, 0)
         self.assertNotEqual(self.call("status", "../outside", check=False).returncode, 0)
