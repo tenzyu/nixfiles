@@ -89,7 +89,9 @@ Bearer のローテーション時は Portal 側と MCP の再起動も必要。
 実行 UID 29871、connector UID 29872。nftables は LAN/Tailnet/一般ユーザーからの
 直接接続を拒否し、connector 以外の非 root プロセスから private listener に到達させない。
 MCP は独立した RootDirectory と 100 GiB の ext4 image、独立 Nix Store を使用する。
-CPUQuota 400%、MemoryHigh 4G、MemoryMax 8G、TasksMax 512。
+CPUQuota 800%、MemoryHigh 8G、MemoryMax 16G、TasksMax 4096。
+Listener の既定上限は 64 sessions、TasksMax 2048、MemoryMax 8G、CPUQuota 400%。
+64 sessions は admission ceiling であり、同時稼働の物理受入保証ではない。
 Listener と Build Worker と Command Worker が同じ `system-neko7mcp.slice` を共有する。
 予算を各サービスに重複付与しない。
 Supergateway の stateful session は個別の Desktop Commander 子プロセスを持つ。
