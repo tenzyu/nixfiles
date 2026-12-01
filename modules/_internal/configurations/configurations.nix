@@ -90,6 +90,9 @@ in {
                 nixpkgs.overlays = nixosOverlays;
               }
               (embeddedHome (cfg.module.local.users or {}))
+              (import ../../50-features/home/_internal/pre-switch-admission.nix {
+                inherit (usersLib) enabledUsers;
+              })
               {
                 networking.hostName = lib.mkDefault name;
               }

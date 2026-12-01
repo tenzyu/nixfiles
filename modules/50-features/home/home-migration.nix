@@ -277,6 +277,9 @@ in {
             inherit (featuresLib) embeddedHomeFeatures;
             inherit (usersLib) enabledUsers;
           } {})
+          (import ./_internal/pre-switch-admission.nix {
+            inherit (usersLib) enabledUsers;
+          })
         ];
         _module.args.helpers = {};
         local = {
