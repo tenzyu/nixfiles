@@ -1,13 +1,14 @@
 name: Compute host integration
 on:
   pull_request:
+    branches: [main]
   push:
-    branches: [develop]
+    branches: [develop, main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: compute-host-${{ github.ref }}
+  group: compute-host-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   platform:
