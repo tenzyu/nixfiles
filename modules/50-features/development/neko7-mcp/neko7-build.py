@@ -1,5 +1,9 @@
 """Persistent single-consumer jobs, with separate build and execution policies."""
+from __future__ import annotations
+
 import argparse
+from dataclasses import dataclass
+from enum import StrEnum
 import fcntl
 import json
 import os
@@ -42,7 +46,7 @@ def job_path(id):
     return JOBS / id
 
 
-def state(job, phase, code=None, outcome=None):
+def state(job, phase: Phase, code=None, outcome: Phase | None = None):
     record = {"state": phase, "exitCode": code, "updatedAt": time.time()}
     if outcome is not None:
         record["outcome"] = outcome
@@ -51,21 +55,63 @@ def state(job, phase, code=None, outcome=None):
     atomic(job / "status.json", json.dumps(record) + "\n")
 
 
+@dataclass(frozen=True)
+class BuildRequest:
+    cwd: str
+    installable: str
+
+    def record(self):
+        return {"cwd": self.cwd, "installable": self.installable}
+
+    def command(self, job):
+        return [
+            "nix", "build", "-L", "--print-out-paths",
+            "--out-link", str(job / "result"),
+            "--option", "sandbox", "true",
+            "--option", "sandbox-fallback", "false",
+            "--option", "accept-flake-config", "false",
+            self.installable,
+        ]
+
+
+@dataclass(frozen=True)
+class ExecRequest:
+    cwd: str
+    argv: tuple[str, ...]
+
+    def record(self):
+        return {"cwd": self.cwd, "argv": list(self.argv)}
+
+    def command(self, job):
+        return self.argv
+
+
+class Phase(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    FINISHING = "finishing"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
+    UNPUBLISHED = "unpublished"
+
+
 def request(cwd, installable=None, argv=None):
     cwd = Path(cwd).resolve(strict=True)
     if not cwd.is_dir() or not cwd.is_relative_to(HOME):
         raise ValueError("job directory must be within the MCP home")
     if EXEC:
-        if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and "\0" not in a for a in argv) or not argv[0] or len(json.dumps(argv)) > 65536:
+        if installable is not None or not isinstance(argv, list) or not argv or not all(isinstance(a, str) and "\0" not in a for a in argv) or not argv[0] or len(json.dumps(argv)) > 65536:
             raise ValueError("expected nonempty command argv (max 64 KiB)")
-        return {"cwd": str(cwd), "argv": argv}
-    if not installable or installable.startswith("-") or len(installable) > 4096:
+        return ExecRequest(str(cwd), tuple(argv))
+    if argv is not None or not isinstance(installable, str) or not installable or installable.startswith("-") or len(installable) > 4096:
         raise ValueError("expected one Nix installable, not an option")
-    return {"cwd": str(cwd), "installable": installable}
+    return BuildRequest(str(cwd), installable)
 
 
 def submit(value, id=None):
-    req = request(Path.cwd(), argv=value) if EXEC else request(Path.cwd(), value)
+    req = (request(Path.cwd(), argv=value) if EXEC else request(Path.cwd(), value)).record()
     id = id if id is not None else uuid.uuid4().hex
     job = job_path(id)
     # Serialize publication and idempotent retry, not execution.
@@ -82,8 +128,8 @@ def submit(value, id=None):
                 raise ValueError("job request missing; refusing to overwrite")
             atomic(req_file, json.dumps(req) + "\n")
         if not status_file.exists():
-            state(job, "queued")
-        if json.loads(status_file.read_text())["state"] == "queued":
+            state(job, Phase.QUEUED)
+        if json.loads(status_file.read_text())["state"] == Phase.QUEUED:
             # A retry after an interrupted submit completes publication.
             # A concurrent claim publishes running before removing its marker.
             if not (PENDING / id).exists():
@@ -97,16 +143,23 @@ def recover():
     id = ACTIVE.read_text().strip()
     job = job_path(id)
     record = json.loads((job / "status.json").read_text())
-    phase = record["state"]
-    if phase == "running":
-        state(job, "interrupted")
-    elif EXEC and phase == "finishing":
+    phase = Phase(record["state"])
+    if phase == Phase.RUNNING:
+        state(job, Phase.INTERRUPTED)
+    elif EXEC and phase == Phase.FINISHING:
         # Only invoked after the previous systemd unit has stopped its process tree.
         record.update(state=record.pop("outcome"), updatedAt=time.time())
         atomic(job / "status.json", json.dumps(record) + "\n")
-    if phase != "queued":
+    if phase != Phase.QUEUED:
         (PENDING / id).unlink(missing_ok=True)
     ACTIVE.unlink(missing_ok=True)
+
+
+def finish(job, outcome: Phase, code=None):
+    if EXEC:
+        state(job, Phase.FINISHING, code, outcome)
+    else:
+        state(job, outcome, code)
 
 
 def run_one():
@@ -115,29 +168,22 @@ def run_one():
     markers = [p for p in PENDING.iterdir() if re.fullmatch(r"[0-9a-f]{32}", p.name)]
     for marker in sorted(markers, key=lambda p: p.stat().st_mtime_ns):
         job = job_path(marker.name)
-        if json.loads((job / "status.json").read_text())["state"] != "queued":
+        if json.loads((job / "status.json").read_text())["state"] != Phase.QUEUED:
             marker.unlink()
             continue
         if (job / "cancel").exists():
-            state(job, "cancelled")
+            state(job, Phase.CANCELLED)
             marker.unlink()
             continue
         atomic(ACTIVE, marker.name)
-        state(job, "running")
+        state(job, Phase.RUNNING)
         marker.unlink()
         try:
             req = request(**json.loads((job / "request.json").read_text()))
-            argv = req["argv"] if EXEC else [
-                "nix", "build", "-L", "--print-out-paths",
-                "--out-link", str(job / "result"),
-                "--option", "sandbox", "true",
-                "--option", "sandbox-fallback", "false",
-                "--option", "accept-flake-config", "false",
-                req["installable"],
-            ]
+            argv = req.command(job)
             with (job / ("stdout.log" if EXEC else "build.log")).open("ab", buffering=0) as log, \
                     (job / "stderr.log" if EXEC else Path(os.devnull)).open("ab", buffering=0) as err:
-                proc = subprocess.Popen(argv, cwd=req["cwd"], stdin=subprocess.DEVNULL,
+                proc = subprocess.Popen(argv, cwd=req.cwd, stdin=subprocess.DEVNULL,
                     stdout=log, stderr=err if EXEC else subprocess.STDOUT, start_new_session=True)
                 cancelled = False
                 while proc.poll() is None:
@@ -158,18 +204,12 @@ def run_one():
                         break
                     time.sleep(0.25)
                 rc = proc.wait()
-            outcome = "cancelled" if cancelled else "succeeded" if rc == 0 else "failed"
-            if EXEC:
-                state(job, "finishing", rc, outcome)
-            else:
-                state(job, outcome, rc)
+            outcome = Phase.CANCELLED if cancelled else Phase.SUCCEEDED if rc == 0 else Phase.FAILED
+            finish(job, outcome, rc)
         except (OSError, ValueError, TypeError) as exc:
             with (job / ("stderr.log" if EXEC else "build.log")).open("a") as log:
                 print(exc, file=log)
-            if EXEC:
-                state(job, "finishing", outcome="failed")
-            else:
-                state(job, "failed", 1)
+            finish(job, Phase.FAILED, None if EXEC else 1)
         if not EXEC:
             ACTIVE.unlink(missing_ok=True)
         # One job per invocation. Generic results become terminal in recover,
@@ -179,7 +219,7 @@ def run_one():
 
 def observed_state(job):
     record = json.loads((job / "status.json").read_text())
-    if record["state"] == "queued" and not (PENDING / job.name).exists():
+    if record["state"] == Phase.QUEUED and not (PENDING / job.name).exists():
         # The status file can be published before the queue marker. Re-read
         # because a concurrent claim may have advanced the state.
         try:
@@ -187,8 +227,8 @@ def observed_state(job):
         except FileNotFoundError:
             claimed = False
         record = json.loads((job / "status.json").read_text())
-        if record["state"] == "queued" and not claimed and not (PENDING / job.name).exists():
-            record["state"] = "unpublished"
+        if record["state"] == Phase.QUEUED and not claimed and not (PENDING / job.name).exists():
+            record["state"] = Phase.UNPUBLISHED
     return record
 
 
