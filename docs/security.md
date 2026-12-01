@@ -96,7 +96,7 @@ owner.
 
 The existing guest auth file is `/var/lib/game-containers/minecraft/secrets/tailscale-authkey`. The persistent node identity lives in `/var/lib/game-containers/minecraft/.state/tailscale`. Do not re-enroll a working guest.
 
-The [native guest module](../modules/50-features/game-servers/_internal/tailscale.nix) owns authKeyFile and its autoconnect condition. For a separately approved SOPS migration, change both paths together, use a read-only bind mount and order container startup after secret installation. A single-file bind mount retains its inode across SOPS generation changes; restart only during an approved maintenance window. Verify mount permissions, unchanged node ID and a real client connection.
+The [native guest module](../modules/50-features/game-servers/container-model/tailscale.lib.nix) owns authKeyFile and its autoconnect condition. For a separately approved SOPS migration, change both paths together, use a read-only bind mount and order container startup after secret installation. A single-file bind mount retains its inode across SOPS generation changes; restart only during an approved maintenance window. Verify mount permissions, unchanged node ID and a real client connection.
 
 The [previous example](https://github.com/tenzyu/nixfiles/blob/de67affef86f8556604a1085aba4c092ce5686a5/docs/cookbook/secrets-and-tailscale.md#minecraft-example-on-neko7) is historical, not deployed configuration.
 
@@ -127,7 +127,7 @@ The NixOS `nix` feature sets `nix.settings.accept-flake-config = false`.
 This prevents the machine from silently trusting `nixConfig` supplied by
 an arbitrary Flake. The repository defines shared substituters and signing keys in
 `modules/50-features/nix/nix.nix`. Only the enabled capture or production role adds the SplitCast release
-substituter and key from `modules/50-features/media/_internal/cache.nix`.
+substituter and key from `modules/50-features/media/splitcast-cache.lib.nix`.
 Do not re-enable global auto-accept to repair a cache miss.
 
 The `nix-access` feature grants the enabled human account

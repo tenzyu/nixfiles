@@ -2,14 +2,17 @@
   description = "tenzyu's nixfiles";
 
   outputs = inputs:
-    inputs.flake-parts.lib.mkFlake {inherit inputs;} {
+    inputs.flake-parts.lib.mkFlake {inherit inputs;} ({lib, ...}: {
       imports = [
-        ./modules/_internal/configurations/default.nix
-        (inputs.import-tree ./modules)
+        # WHY: A pure Nix function or package expression is not a flake-parts
+        # module. Discover registration modules only; callers own value imports.
+        (inputs.import-tree.filterNot (path:
+          lib.hasSuffix ".lib.nix" path || lib.hasSuffix ".package.nix" path
+        ) ./modules)
         (inputs.import-tree ./tests/checks)
         ./tools/operator/flake-module.nix
       ];
-    };
+    });
 
   inputs = {
     splitcast = {

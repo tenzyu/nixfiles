@@ -15,8 +15,9 @@
       "namedPipeline '${label}': duplicate stage names";
     steps;
 in {
-  # Names and stage order remain inspectable without running the pipeline.
-  # Delegates value semantics to native lib.pipe; no custom merge logic.
+  # WHY: Nix's lazy value evaluation hides the failing projection stage.
+  # Preserve named stages and add error context without forcing nested thunks.
+  # This delegates to lib.pipe; errors in values forced later may lose context.
   namedPipeline = {label, steps}: let
     validated = checkedSteps label steps;
   in {
@@ -29,9 +30,8 @@ in {
           (step.run value)
       ) validated);
   };
-  # A collision is detected by key membership, not by forcing attribute
-  # values. Unlike unionOfDisjoint, failure is immediate when the merged
-  # attrset is demanded and identifies both contributing layers.
+  # WHY: The shallow // operator silently discards an earlier key.
+  # Check key ownership without forcing values; report both conflicting layers.
   namedDisjoint = {label, layers}: let
     validLayer = layer:
       builtins.isAttrs layer
@@ -72,8 +72,8 @@ in {
     inherit (result) merged owners;
   };
 
-  # Unlike lib.overrideExisting, rejects typoed keys rather than silently
-  # dropping them. Uses the native shallow override operator intentionally.
+  # WHY: lib.overrideExisting silently drops unknown replacement keys.
+  # Reject schema typos before applying an intentional shallow replacement.
   overrideExisting = {label, base, replacements}:
     assert lib.assertMsg (validLabel label)
       "overrideExisting: label must be a nonempty string";

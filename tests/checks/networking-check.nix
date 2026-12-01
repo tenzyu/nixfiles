@@ -1,17 +1,9 @@
-{inputs, self, lib, ...}: let
-  candidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
-    imports = [
-      ../../modules/_internal/configurations/default.nix
-      (inputs.import-tree ../../modules)
-    ];
-    networking.hosts.neko7.endpoints.t3code.port = lib.mkForce 4373;
+{self, lib, ...}: let
+  candidate = self.debug.extendModules {
+    modules = [{networking.hosts.neko7.endpoints.t3code.port = lib.mkForce 4373;}];
   };
-  mcpCandidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
-    imports = [
-      ../../modules/_internal/configurations/default.nix
-      (inputs.import-tree ../../modules)
-    ];
-    networking.hosts.neko7.endpoints.mcp.port = lib.mkForce 18789;
+  mcpCandidate = self.debug.extendModules {
+    modules = [{networking.hosts.neko7.endpoints.mcp.port = lib.mkForce 18789;}];
   };
   baseline = self.nixosConfigurations.neko7.config;
   sshPorts = host:

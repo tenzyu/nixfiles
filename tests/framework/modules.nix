@@ -1,5 +1,5 @@
 {lib}: let
-  modulesLib = import ../../modules/_internal/configurations/lib/modules.nix {inherit lib;};
+  modulesLib = import ../../modules/10-foundations/configuration-adapter/module-registry.lib.nix {inherit lib;};
 in {
   testPublicModuleAttrsDropsPrivate = {
     expr = modulesLib.publicModuleAttrs {

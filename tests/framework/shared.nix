@@ -1,8 +1,8 @@
 {lib}: let
-  features = import ../../modules/_internal/configurations/lib/feature-selection.nix {inherit lib;};
-  users = import ../../modules/_internal/configurations/lib/user-selection.nix {inherit lib features;};
-  composition = import ../../modules/_internal/configurations/lib/composition.nix {inherit lib;};
-  layout = import ../../modules/50-features/game-servers/_internal/service-layout.nix {inherit lib;};
+  features = import ../../modules/10-foundations/feature-selection.lib.nix {inherit lib;};
+  users = import ../../modules/10-foundations/user-selection.lib.nix {inherit lib features;};
+  composition = import ../../modules/10-foundations/composition.lib.nix {inherit lib;};
+  layout = import ../../modules/50-features/game-servers/container-model/service-layout.lib.nix {inherit lib;};
   pipeline = composition.namedPipeline {
     label = "test.normalization";
     steps = [

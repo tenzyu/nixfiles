@@ -4,8 +4,8 @@
       enable = lib.mkEnableOption featureName;
     });
 
-  # Seed options are for the flake-parts-side host declaration surface.
-  # Use null instead of false so "not specified" does not propagate as an explicit disabled feature.
+  # WHY: A seed default of false would overwrite a native feature default.
+  # Null is absence of a definition, not a third native activation state.
   seedFeatureOptions = featureNames:
     lib.genAttrs featureNames (featureName: {
       enable = lib.mkOption {

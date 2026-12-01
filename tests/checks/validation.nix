@@ -99,16 +99,16 @@
         pkgs.runCommand "host-policy" {} "touch $out";
 
       neko7-mcp-build = pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
-        python3 ${../../modules/50-features/development/_internal/test-neko7-build.py} ${../../modules/50-features/development/_internal/neko7-build.py}
+        python3 ${../neko7-mcp/test-neko7-build.py} ${../../modules/50-features/development/neko7-mcp/neko7-build.py}
         touch "$out"
       '';
 
       neko7-mcp-discovery = pkgs.runCommand "neko7-mcp-discovery-syntax" {nativeBuildInputs = [pkgs.nodejs_24];} ''
-        node --check ${../../modules/50-features/development/_internal/neko7-mcp-discovery.mjs}
+        node --check ${../../modules/50-features/development/neko7-mcp/neko7-mcp-discovery.mjs}
         touch "$out"
       '';
 
-      neko7-mcp-build-vm = import ../../modules/50-features/development/_internal/neko7-build-vm.nix {
+      neko7-mcp-build-vm = import ../neko7-mcp/build-vm.nix {
         inherit pkgs;
         module = self.modules.nixos.neko7-mcp;
         nixPackage = server.nix.package;

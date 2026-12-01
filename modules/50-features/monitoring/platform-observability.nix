@@ -10,7 +10,7 @@ in {
     incus = config.local.features.incus.enable or false;
     gpu = config.local.features.nvidia-graphics.enable or false;
     preview = config.local.features.preview-gateway.enable or false;
-    dashboard = import ./_internal/platform-dashboard.nix {inherit pkgs;};
+    dashboard = import ./platform-dashboard.lib.nix {inherit pkgs;};
     prometheus = config.services.prometheus;
     loopback = port: "127.0.0.1:${toString port}";
     prometheusTarget = loopback prometheus.port;

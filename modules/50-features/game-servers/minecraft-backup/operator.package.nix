@@ -15,7 +15,7 @@
   fixture ? null,
 }: let
   inherit (lib) escapeShellArg getExe;
-  safety = if fixture == null then callPackage ../../../../../assets/safety/shell {} else fixture.safety;
+  safety = if fixture == null then callPackage ../../../../assets/safety/shell {} else fixture.safety;
   fixed = name: value: "readonly ${name}=${escapeShellArg (toString value)}";
   bindings = values: lib.concatStringsSep "\n" (lib.mapAttrsToList fixed values) + "\n";
   archiveIds =

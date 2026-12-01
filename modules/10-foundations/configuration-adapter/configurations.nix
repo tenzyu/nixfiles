@@ -6,11 +6,11 @@
 }: let
   fpConfig = config;
 
-  modulesLib = import ./lib/modules.nix {inherit lib;};
-  featuresLib = import ./lib/features.nix {inherit lib;};
-  usersLib = import ./lib/users.nix {inherit lib featuresLib;};
-  composition = import ./lib/composition.nix {inherit lib;};
-  seedLib = import ./lib/seed.nix {inherit lib featuresLib usersLib composition;};
+  modulesLib = import ./module-registry.lib.nix {inherit lib;};
+  featuresLib = import ./feature-options.lib.nix {inherit lib;};
+  usersLib = import ./user-projection.lib.nix {inherit lib featuresLib;};
+  inherit (fpConfig.flake.lib.helpers) composition;
+  seedLib = import ./seed-projection.lib.nix {inherit lib featuresLib usersLib composition;};
 
   registeredNixos = fpConfig.flake.modules.nixos;
   registeredHome = fpConfig.flake.modules.homeManager;
@@ -22,24 +22,21 @@
 
   helpers = fpConfig.flake.lib.helpers;
 
-  # WHY: Private registry entries are unconditional native contributions,
-  # not selectable features. Load them without inventing a feature switch.
+  # WHY: Reserved nonselectable module entries must still participate in
+  # native evaluation; otherwise removing a feature could bypass admission.
   nixosModuleList = lib.mapAttrsToList (modulesLib.tagModule "nixos") registeredNixos;
   homeModuleList = lib.mapAttrsToList (modulesLib.tagModule "homeManager") registeredHome;
 
-  optionsMaterializers = import ./materializers/options.nix {
+  optionsMaterializers = import ./options.lib.nix {
     inherit lib nixosFeatureNames homeFeatureNames featuresLib composition;
   };
 
-  policyMaterializers = import ../../10-foundations/_policy/materializer.nix {
-    inherit lib fpConfig usersLib;
-  };
 
-  userMaterializers = import ./materializers/users.nix {
+  userMaterializers = import ./accounts.lib.nix {
     inherit lib nixosModules usersLib;
   };
 
-  embeddedHome = import ./materializers/home-manager.nix {
+  embeddedHome = import ./embedded-home.lib.nix {
     inherit homeModuleList;
     inherit (optionsMaterializers) homeFeatureOptionsModule;
 
@@ -48,7 +45,8 @@
   };
 
   nixosOverlays = fpConfig.flake.lib.nixfilesOverlays;
-  # Keep attrsOf/submodule so editor tooling can descend into concrete host and user options.
+  # WHY: deferredModule does not expose the concrete seed options to nixd.
+  # Typed submodules preserve editor completion without replacing native merge.
   configurationOptions = moduleType:
     lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
@@ -66,6 +64,17 @@
       default = {};
     };
 in {
+  imports = [inputs.flake-parts.flakeModules.modules];
+
+  options.flake.lib = lib.mkOption {
+    type = lib.types.lazyAttrsOf lib.types.raw;
+    default = {};
+    description = "Shared helpers and overlays.";
+  };
+  # WHY: nixd needs the typed flake-parts seed option tree.
+  config.debug = true;
+  config.flake.modules = {nixos = {}; homeManager = {};};
+
   options.configurations = {
     nixos = configurationOptions optionsMaterializers.nixosConfigurationModuleType;
     homeManager = configurationOptions optionsMaterializers.homeConfigurationModuleType;
@@ -87,8 +96,6 @@ in {
               inputs.home-manager.nixosModules.home-manager
               optionsMaterializers.nixosOptionsModule
               userMaterializers.userSeededNixosFeaturesModule
-              policyMaterializers.nixosPolicyMaterializerModule
-              policyMaterializers.nixpkgsPolicyModule
               userMaterializers.nixosUserAccountsModule
               {
                 nixpkgs.overlays = nixosOverlays;
@@ -129,13 +136,6 @@ in {
           modules =
             [
               optionsMaterializers.homeFeatureOptionsModule
-              policyMaterializers.homePolicyMaterializerModule
-              policyMaterializers.nixpkgsPolicyModule
-              {
-                programs.home-manager.enable = lib.mkDefault true;
-                xdg.enable = lib.mkDefault true;
-                home.preferXdgDirectories = lib.mkDefault true;
-              }
             ]
             ++ homeModuleList
             ++ [

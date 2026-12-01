@@ -50,7 +50,7 @@ in {
       allowedDirectories = [home];
       telemetryEnabled = false;
     });
-    npmLock = builtins.fromJSON (builtins.readFile ./_internal/neko7-mcp-package-lock.json);
+    npmLock = builtins.fromJSON (builtins.readFile ./neko7-mcp/neko7-mcp-package-lock.json);
     lockedModules = pkgs.importNpmLock.buildNodeModules {
       nodejs = pkgs.nodejs_24;
       package = npmLock.packages."" // {
@@ -66,17 +66,17 @@ in {
         # tools/list metadata. No runtime wrapper or new server is needed.
         postInstall = ''
           server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
-          node ${./_internal/neko7-mcp-discovery.mjs} "$server"
+          node ${./neko7-mcp/neko7-mcp-discovery.mjs} "$server"
           node --check "$server"
           gateway="$out/node_modules/supergateway"
-          node ${./_internal/neko7-mcp-session-patch.mjs} "$gateway"
-          node ${./_internal/neko7-mcp-session-test.mjs} "$gateway"
+          node ${./neko7-mcp/neko7-mcp-session-patch.mjs} "$gateway"
+          node ${./neko7-mcp/neko7-mcp-session-test.mjs} "$gateway"
         '';
       };
     };
     buildCli = pkgs.writeShellScriptBin "neko7-build" ''
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
-      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} "$@"
+      exec ${pkgs.python3}/bin/python3 ${./neko7-mcp/neko7-build.py} "$@"
     '';
     runtimePath = lib.makeBinPath [
       pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
@@ -87,7 +87,7 @@ in {
     execCli = pkgs.writeShellScriptBin "neko7-exec" ''
       export PATH="${runtimePath}:${buildCli}/bin"
       export PATH="$(dirname "$0"):$PATH"
-      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} --exec "$@"
+      exec ${pkgs.python3}/bin/python3 ${./neko7-mcp/neko7-build.py} --exec "$@"
     '';
     nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
     executionEnvironment = {

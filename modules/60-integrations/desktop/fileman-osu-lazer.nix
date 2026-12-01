@@ -6,7 +6,7 @@
         # Ark association rather than silently regressing skin management.
         home.packages = [pkgs.kdePackages.ark];
       }
-      (import ../../50-features/desktop/_internal/osu-skin-mime.nix {inherit lib pkgs;})
+      (import ../../50-features/desktop/osu-skin-mime.lib.nix {inherit lib pkgs;})
     ]);
   };
 }

@@ -20,7 +20,7 @@ The selected Minecraft workload is now built as `.#neko7-minecraft-system` and d
 
 If a Minecraft operation has an unconfirmed outcome, run `game diagnose minecraft`. The command shows the admission guard, host and guest unit properties, and current jobs in each manager. Follow the lock-held recovery procedure before clearing a guard. Inspect archive publication separately before deciding whether to resume a stopped server. [Minecraft backup and recovery runbook](#diagnose-and-recover)
 
-ARK and Rust remain disabled on neko7. Their guest units use `SIGINT` for shutdown. A successful systemd stop alone does not establish that each game flushed a restorable save. ARK archives `ShooterGame/Saved`. Rust's guest updater archives the configured identity under `server/`, while the host backup covers the `server/` subtree. Both guest updaters run their own backup and retention before SteamCMD. Reusing the Minecraft admission and publication code would require fixtures for each game's clean stop, archive contents and restore, plus coordination with the independent updater and retention paths. [ARK unit and updater](../modules/50-features/game-servers/ark.nix), [Rust unit and updater](../modules/50-features/game-servers/rust.nix), [host backup path](../modules/50-features/game-servers/_internal/game.sh)
+ARK and Rust remain disabled on neko7. Their guest units use `SIGINT` for shutdown. A successful systemd stop alone does not establish that each game flushed a restorable save. ARK archives `ShooterGame/Saved`. Rust's guest updater archives the configured identity under `server/`, while the host backup covers the `server/` subtree. Both guest updaters run their own backup and retention before SteamCMD. Reusing the Minecraft admission and publication code would require fixtures for each game's clean stop, archive contents and restore, plus coordination with the independent updater and retention paths. [ARK unit and updater](../modules/50-features/game-servers/ark.nix), [Rust unit and updater](../modules/50-features/game-servers/rust.nix), [host backup path](../modules/50-features/game-servers/operator/game.sh)
 
 ### Review
 
@@ -28,7 +28,7 @@ Run `nix build -L --no-link .#checks.x86_64-linux.framework` and evaluate `nixos
 
 ## Service layout and account helpers
 
-`modules/50-features/game-servers/_internal/service-layout.nix` defines pure Nix data contracts. It does not
+`modules/50-features/game-servers/container-model/service-layout.lib.nix` defines pure Nix data contracts. It does not
 invent a second option-merging framework and does not wrap `lib.mkIf`,
 `lib.mkMerge` or native service modules.
 
