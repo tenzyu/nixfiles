@@ -165,6 +165,11 @@ pkgs.testers.runNixOSTest {
 
     machine.succeed("test $(systemctl show neko7-mcp.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-build.service -p Slice --value) = system-neko7mcp.slice")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p TasksMax --value) = 512")
+    machine.succeed("test $(systemctl show system-neko7mcp.slice -p TasksMax --value) = 4096")
+    machine.succeed("test $(systemctl show system-neko7mcp.slice -p MemoryMax --value) = 17179869184")
+    machine.succeed("test $(systemctl show system-neko7mcp.slice -p MemoryHigh --value) = 8589934592")
+    machine.succeed("test $(systemctl show neko7-mcp.service -p TasksMax --value) = 2048")
+    machine.succeed("test $(systemctl show neko7-mcp.service -p MemoryMax --value) = 8589934592")
+    machine.succeed("systemctl show neko7-mcp.service -p Environment --value | grep -w NEKO7_MCP_MAX_SESSIONS=64")
   '';
 }
