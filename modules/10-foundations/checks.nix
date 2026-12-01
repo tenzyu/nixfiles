@@ -90,7 +90,7 @@
       "framework" "host-policy" "desktop-packages" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv" "parsec-activation"
       "rtk-rewrites" "steam-gaming" "safety-python" "safety-shell"
-      "game-backup-minecraft" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build"
+      "game-backup-minecraft" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
     ];
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -100,6 +100,11 @@
 
       neko7-mcp-build = pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
         python3 ${../50-features/development/_internal/test-neko7-build.py} ${../50-features/development/_internal/neko7-build.py}
+        touch "$out"
+      '';
+
+      neko7-mcp-discovery = pkgs.runCommand "neko7-mcp-discovery-syntax" {nativeBuildInputs = [pkgs.nodejs_24];} ''
+        node --check ${../50-features/development/_internal/neko7-mcp-discovery.mjs}
         touch "$out"
       '';
 
