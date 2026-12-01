@@ -15,9 +15,6 @@
       "namedPipeline '${label}': duplicate stage names";
     steps;
 in {
-  # WHY: Nix's lazy value evaluation hides the failing projection stage.
-  # Preserve named stages and add error context without forcing nested thunks.
-  # This delegates to lib.pipe; errors in values forced later may lose context.
   namedPipeline = {label, steps}: let
     validated = checkedSteps label steps;
   in {
@@ -30,8 +27,6 @@ in {
           (step.run value)
       ) validated);
   };
-  # WHY: The shallow // operator silently discards an earlier key.
-  # Check key ownership without forcing values; report both conflicting layers.
   namedDisjoint = {label, layers}: let
     validLayer = layer:
       builtins.isAttrs layer
@@ -72,8 +67,6 @@ in {
     inherit (result) merged owners;
   };
 
-  # WHY: lib.overrideExisting silently drops unknown replacement keys.
-  # Reject schema typos before applying an intentional shallow replacement.
   overrideExisting = {label, base, replacements}:
     assert lib.assertMsg (validLabel label)
       "overrideExisting: label must be a nonempty string";
