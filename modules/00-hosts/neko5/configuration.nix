@@ -74,7 +74,6 @@
         fcitx5.enable = true;
 
         intel-graphics.enable = true;
-        wayland-session.enable = false;
         jay.enable = true;
         hyprland-core.enable = false;
         hyprland-tenzyu.enable = false;
