@@ -75,4 +75,6 @@ Register static addresses, bridges, private links and shared HTTP endpoints in `
 
 Endpoint registration is not ingress permission. The separate `tailnetHttpsRoutes` entry describes a target for the existing explicitly approved Serve restore; it does not create a route. Keep firewall, service lifecycle and external-provider state with their native owners. Incus/DHCP own dynamic addresses. Do not add a second runtime registry.
 
-`nix build -L --no-link .#checks.x86_64-linux.network-authority` checks the actual evaluated T3 listener, route and probe after changing one port in the flake module graph, and verifies unrelated endpoints remain unchanged.
+`nix build -L --no-link .#checks.x86_64-linux.network-authority` changes T3 and MCP ports independently in the flake module graph and verifies their evaluated listeners, routes/probes or bind/firewall policies, plus unrelated endpoint stability.
+
+For observability, native Prometheus and exporter ports own their server-side scrape consumers. Grafana's datasource and whitelist follow the Prometheus port; Incus's native metrics listener owns its scrape target. Keep telemetry on the approved loopback boundary. The dashboard's browser links use the operator's SSH **client-side** forwarding ports, which are separate from remote listener ports. The `framework` check mutates native listener ports and verifies their dependent consumers without altering the preview target.

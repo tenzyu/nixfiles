@@ -11,6 +11,9 @@ in {
     gpu = config.local.features.nvidia-graphics.enable or false;
     preview = config.local.features.preview-gateway.enable or false;
     dashboard = import ./_internal/platform-dashboard.nix {inherit pkgs;};
+    prometheus = config.services.prometheus;
+    loopback = port: "127.0.0.1:${toString port}";
+    prometheusTarget = loopback prometheus.port;
     scrape = name: address: {
       job_name = name;
       static_configs = [{targets = [address];}];
@@ -23,7 +26,7 @@ in {
       relabel_configs = [
         {source_labels = ["__address__"]; target_label = "__param_target";}
         {source_labels = ["__param_target"]; target_label = "instance";}
-        {target_label = "__address__"; replacement = "127.0.0.1:9115";}
+        {target_label = "__address__"; replacement = loopback prometheus.exporters.blackbox.port;}
       ];
     };
   in {
@@ -61,10 +64,10 @@ in {
         };
         scrapeConfigs =
           [
-            (scrape "host" "127.0.0.1:9100")
-            (scrape "prometheus" "127.0.0.1:9090")
+            (scrape "host" (loopback prometheus.exporters.node.port))
+            (scrape "prometheus" prometheusTarget)
           ]
-          ++ lib.optional gpu (scrape "gpu" "127.0.0.1:9835")
+          ++ lib.optional gpu (scrape "gpu" (loopback prometheus.exporters.nvidia-gpu.port))
           ++ lib.optional preview (probe "preview-gateway" "tcp_connect" previewEndpoint.authority)
           ++ lib.optional incus {
             job_name = "incus";
@@ -74,7 +77,7 @@ in {
             # Self-signed metrics transport is local; do not generalize this
             # skip-verification setting to remote scrape targets.
             tls_config.insecure_skip_verify = true;
-            static_configs = [{targets = ["127.0.0.1:8444"];}];
+            static_configs = [{targets = [config.virtualisation.incus.preseed.config."core.metrics_address"];}];
           };
       };
       virtualisation.incus.preseed.config = lib.mkIf incus {
@@ -111,7 +114,7 @@ in {
             disable_initial_admin_creation = true;
             secret_key = "$__file{/var/lib/grafana/.platform-secret-key}";
             disable_gravatar = true;
-            data_source_proxy_whitelist = ["127.0.0.1:9090"];
+            data_source_proxy_whitelist = [prometheusTarget];
           };
           "auth.anonymous" = {enabled = true; org_role = "Viewer";};
           auth.disable_login_form = true;
@@ -127,7 +130,7 @@ in {
             uid = "platform-prometheus";
             type = "prometheus";
             access = "proxy";
-            url = "http://127.0.0.1:9090";
+            url = "http://${prometheusTarget}";
             isDefault = true;
             editable = false;
           }];
