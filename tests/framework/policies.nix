@@ -68,22 +68,23 @@ in {
     };
   };
 
-  testMergePoliciesDeterministic = {
-    expr = let
-      a = policiesLib.mergePolicies [
-        {
-          unfree = ["a"];
-          permittedInsecure = ["b"];
-        }
-      ];
-      b = policiesLib.mergePolicies [
-        {
-          unfree = ["a"];
-          permittedInsecure = ["b"];
-        }
-      ];
-    in
-      a == b;
-    expected = true;
+  testPolicyAggregationPreservesOrderingAndExistingDuplicates = {
+    expr = policiesLib.policyForFeatures {
+      flake.local.featurePolicies = {
+        alpha = {unfree = ["steam"];};
+        gamma = {unfree = ["steam" "minecraft"]; permittedInsecure = ["legacy"];};
+      };
+    } {
+      gamma.enable = true;
+      beta.enable = false;
+      alpha.enable = true;
+      delta = {};
+    };
+    expected = {unfree = ["steam" "steam" "minecraft"]; permittedInsecure = ["legacy"];};
+  };
+
+  testUnknownPolicyIsNeutral = {
+    expr = policiesLib.policyForFeatures fpConfig {unused.enable = true;};
+    expected = {unfree = []; permittedInsecure = [];};
   };
 }

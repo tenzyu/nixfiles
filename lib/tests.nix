@@ -1,7 +1,6 @@
 {lib}: let
   features = import ./features.nix {inherit lib;};
   users = import ./users.nix {inherit lib features;};
-  policies = import ./policies.nix {inherit lib features;};
   composition = import ./composition.nix {inherit lib;};
   layout = import ./service-layout.nix {inherit lib;};
   pipeline = composition.namedPipeline {
@@ -18,10 +17,6 @@
       carol = {features.steam.enable = true;};
       dave = {features = {};};
     };
-  };
-  flakeConfig.flake.local.featurePolicies = {
-    alpha = {unfree = ["steam"];};
-    gamma = {unfree = ["steam" "minecraft"]; permittedInsecure = ["legacy"];};
   };
 in {
   testNamedPipelineNamesAndOrderedEvaluation = {
@@ -269,27 +264,6 @@ in {
       names = ["alice" "carol"];
       mapped = {alice = "selected-alice"; carol = "selected-carol";};
       none = [];
-    };
-  };
-
-  testPolicyAggregationPreservesOrderingAndExistingDuplicates = {
-    expr = policies.policyForFeatures flakeConfig {
-      gamma.enable = true;
-      beta.enable = false;
-      alpha.enable = true;
-      delta = {};
-    };
-    expected = {unfree = ["steam" "steam" "minecraft"]; permittedInsecure = ["legacy"];};
-  };
-
-  testEmptyPolicyAndMissingPolicyStayEmpty = {
-    expr = {
-      empty = policies.mergePolicies [];
-      notRegistered = policies.policyForFeatures flakeConfig {unused.enable = true;};
-    };
-    expected = {
-      empty = {unfree = []; permittedInsecure = [];};
-      notRegistered = {unfree = []; permittedInsecure = [];};
     };
   };
 }
