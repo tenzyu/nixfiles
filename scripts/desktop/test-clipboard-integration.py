@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline clipboard and launcher routing tests; never access a live session."""
+import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -84,6 +85,16 @@ esac""")
         self.assertEqual(self.picker("1\ttext\n", LIST_FAIL="1").returncode, 1)
         self.assertFalse((self.root / "jay-calls").exists())
         self.assertEqual(self.picker("1\ttext\n", RESTORE_FAIL="1").returncode, 1)
+
+    def test_repeated_start_is_noop(self):
+        directory = self.root / "data" / "cclip"
+        directory.mkdir(parents=True)
+        with (directory / "capture.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-start.sh")],
+                                    env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((self.root / "daemon-args").exists())
 
     def test_private_daemon_directory(self):
         result = subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-start.sh")],
