@@ -54,7 +54,7 @@ in {
           # Bound the proxy's IP reach to the local listener and Incus
           # private bridges. This is not an agent-facing admin API.
           IPAddressDeny = "any";
-          IPAddressAllow = ["localhost" lab.cidr];
+          IPAddressAllow = ["localhost" network.bridges.incus-production.cidr lab.cidr];
           SocketBindDeny = "any";
           SocketBindAllow = ["ipv4:tcp:${toString endpoint.port}"];
           Restart = "on-failure";
