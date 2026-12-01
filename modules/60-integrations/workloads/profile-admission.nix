@@ -1,12 +1,8 @@
 {
   flake.modules.nixos.neko7-workload-profiles = {config, lib, ...}: let
-    home = config.home-manager.users.tenzyu;
-    profiles = "${home.xdg.stateHome}/nix/profiles";
-  in {
-    config = lib.mkIf config.local.features.neko7-workload-profiles.enable {
-    # Admission only, not a deployment script. An unseeded profile must
-    # never silently replace the working user service during host activation.
-    system.preSwitchChecks.neko7-workload-profiles = ''
+    admission = home: let
+      profiles = "${home.xdg.stateHome}/nix/profiles";
+    in ''
       ${lib.optionalString home.local.features.t3code-neko7.enable ''
         if ! test -L ${lib.escapeShellArg "${profiles}/t3-runtime"} ||
            ! test -x ${lib.escapeShellArg "${profiles}/t3-runtime/bin/t3"} ||
@@ -23,8 +19,10 @@
           exit 1
         fi
       ''}
-      true
     '';
+  in {
+    config = lib.mkIf config.local.features.neko7-workload-profiles.enable {
+      system.preSwitchChecks.neko7-workload-profiles = lib.concatMapStrings admission (lib.attrValues config.home-manager.users) + "true\n";
     };
   };
 }

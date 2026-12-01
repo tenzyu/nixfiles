@@ -18,6 +18,8 @@ Seed selection is `null | false | true`. Null means no definition. Explicit true
 
 Embedded Home Manager emits a user feature definition when its host seed is non-null or its evaluated NixOS user feature is true. Otherwise Home Manager's own defaults determine the value. The emitted value is the evaluated NixOS boolean. A selected user feature with a same-named NixOS counterpart implies that system feature through `mkDefault true`; a native assertion rejects a disabled counterpart.
 
+Embedded user `local.users.<name>.home` supplies only Home Manager local option values, not native NixOS or Home Manager options. The native Home Manager schema validates them; `user` and `context` cannot be replaced. Home-only feature selections do not imply a same-named system feature.
+
 The adapter retains typed submodules for nixd completion. See [feature options](../modules/10-foundations/configuration-adapter/feature-options.lib.nix), [seed projection](../modules/10-foundations/configuration-adapter/seed-projection.lib.nix) and [account projection](../modules/10-foundations/configuration-adapter/accounts.lib.nix). Native modules, including literal target imports, evaluate against the target config; a seed function sees the seed config. Freeform target definitions pass through the adapter's supported projection boundary.
 
 `local.context.systemStateVersion` projects to regular `system.stateVersion`. Null leaves the Nixpkgs default intact; native `mkDefault` loses, an unequal regular definition conflicts, and `mkForce` wins. Each user's independent `homeStateVersion` controls Home Manager compatibility. Neither option selects the Nixpkgs revision.
@@ -34,7 +36,7 @@ See [network and credentials](security.md), [compute ingress and observability](
 
 [Source](../modules/10-foundations/composition.lib.nix) · [Tests](../tests/framework/shared.nix)
 
-`namedPipeline` adds stage names and error context to `lib.pipe`. `namedDisjoint` rejects shallow key collisions and records ownership. `overrideExisting` rejects unknown replacement keys. Use the native Module System for option-definition wrappers and priorities; use native overlay composition for package fixed points. These are different operations. The source explains why the guards exist and the limits of lazy evaluation.
+`namedPipeline` adds stage names and error context to `lib.pipe`. `namedDisjoint` rejects shallow key collisions and records ownership. `overrideExisting` rejects unknown replacement keys. Use the native Module System for option-definition wrappers and priorities; use native overlay composition for package fixed points. These are different operations. [Diagnostic tests](../tests/framework/test-composition-diagnostics.sh) verify stage names and rejected inputs; the unit tests verify that unconsumed values remain lazy.
 
 ## Configuration decisions
 

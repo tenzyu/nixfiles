@@ -31,6 +31,13 @@ in {
         userName: user: {
           imports = [
             {
+              local =
+                assert lib.assertMsg
+                  (!(user.home ? user) && !(user.home ? context))
+                  "Embedded home settings cannot replace user identity or context";
+                user.home;
+            }
+            {
               local.user = {
                 name = userName;
                 inherit (user.context) email homeDirectory;

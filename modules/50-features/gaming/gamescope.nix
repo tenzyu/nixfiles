@@ -1,4 +1,16 @@
 {
+  flake.modules.nixos.gamescope-specialisation = {config, lib, ...}: let
+    users = lib.filterAttrs (_: user: user.enable && user.features.jay.enable) config.local.users;
+  in {
+    config = lib.mkIf config.local.features.gamescope-specialisation.enable {
+      specialisation."${config.local.context.nixosConfigurationName}-gamescope".configuration = {lib, ...}: {
+        local.features.jay.enable = lib.mkForce false;
+        local.users = lib.mapAttrs (_: _: {features.jay.enable = lib.mkForce false;}) users;
+        local.features.gamescope.enable = true;
+        home-manager.users = lib.mapAttrs (_: _: {local.osuLazer.disableIntelCcs = lib.mkForce false;}) users;
+      };
+    };
+  };
   flake.modules.nixos.gamescope = {
     config,
     lib,

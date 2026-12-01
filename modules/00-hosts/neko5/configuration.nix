@@ -1,46 +1,10 @@
 {
   configurations.nixos.neko5.module = {
-    home-manager.users.tenzyu.services.splitcast.settings.peer.ssh_host = "neko7";
-
-    # Adopt the paths already used by the installed shell, session and Firefox wrapper.
-    home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
-      bash-history = "intended";
-      bun = "intended";
-      claude = "intended";
-      codex = "intended";
-      firefox = "intended";
-      gemini = "intended";
-      node-history = "intended";
-      npm = "intended";
-      rust = "intended";
-      zsh = "intended";
-    };
-
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
     users.users.tenzyu.openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
     ];
-
-    # Physical panel and personal application bindings, not generic Jay defaults.
-    home-manager.users.tenzyu.local.jay = {
-      output = {
-        connector = "eDP-1";
-        width = 1366;
-        height = 768;
-        scale = 1.0;
-        # osu! EGL did not request tearing; variant3 stayed at 60 sync flips/s.
-        # Variant2 + osu!-scoped noccs sustained 480 async flips/s on this panel.
-        # Other fullscreen apps may fall back to sync if their buffers are incompatible.
-        tearingMode = "variant2";
-      };
-      shortcuts = {
-        logo-b = ''{ type = "exec", exec = "firefox" }'';
-        logo-o = ''{ type = "exec", exec = "osu-lazer" }'';
-      };
-    };
-    # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
-    home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
 
     local = {
       context = {
@@ -80,6 +44,7 @@
         hyprland-core.enable = false;
         hyprland-tenzyu.enable = false;
         desktop-performance.enable = true;
+        gamescope-specialisation.enable = true;
         gaming-mouse.enable = true;
         open-tablet-driver.enable = true;
         otd-access.enable = true; # for flash custom firmware
@@ -95,6 +60,41 @@
     };
 
     local.users.tenzyu = {
+      home.splitcast.peerSshHost = "neko7";
+      # Adopt the paths already used by the installed shell, session and Firefox wrapper.
+      home.homeMigration.adoptedRoutes = {
+        bash-history = "intended";
+        bun = "intended";
+        claude = "intended";
+        codex = "intended";
+        firefox = "intended";
+        gemini = "intended";
+        node-history = "intended";
+        npm = "intended";
+        rust = "intended";
+        zsh = "intended";
+      };
+
+      # Physical panel and personal application bindings, not generic Jay defaults.
+      home.jay = {
+        output = {
+          connector = "eDP-1";
+          width = 1366;
+          height = 768;
+          scale = 1.0;
+          # osu! EGL did not request tearing; variant3 stayed at 60 sync flips/s.
+          # Variant2 + osu!-scoped noccs sustained 480 async flips/s on this panel.
+          # Other fullscreen apps may fall back to sync if their buffers are incompatible.
+          tearingMode = "variant2";
+        };
+        shortcuts = {
+          logo-b = ''{ type = "exec", exec = "firefox" }'';
+          logo-o = ''{ type = "exec", exec = "osu-lazer" }'';
+        };
+      };
+      # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
+      home.osuLazer.disableIntelCcs = true;
+
       enable = true;
       context = {
         isAdmin = true;
