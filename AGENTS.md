@@ -1,16 +1,19 @@
 # Working on nixfiles
 
-Start at [README.md](README.md) for host and source locations, then open the relevant [documentation](docs/README.md). Read the native module and its consumers before editing.
+Start with [README.md](README.md) and the relevant [domain guide](docs/README.md). Read the owning native module and its consumers. Current code owns configuration values; these rules own change boundaries. Historical revisions, PRs and dated reports are evidence, not current instructions.
 
-- Preserve explicit feature selections, native option priorities and existing behavior. Put shared rules in their owning feature or integration.
-- The [configuration adapter](modules/10-foundations/configuration-adapter/configurations.nix) only projects typed seeds and registered native modules. It must not know individual domains. No direct domain imports or feature-specific branches there. Register modules through the existing tree and registry instead.
-- Do not create catch-all private directories. Name support code by its domain. Use `.lib.nix` or `.package.nix` for non-module Nix expressions under `modules/`. Keep tests in `tests/`.
-- Put non-obvious design rationale beside the relevant code using `WHY:`: name the constraint and the failure it prevents. Keep documentation for interfaces and operations; remove contradictory or duplicated architecture instructions.
-- Target architecture: host `configuration.nix` consumes only the `local.*` API. Define native NixOS/Home Manager options in the responsible feature, integration or materializer; migrate existing boundary violations rather than introducing new ones.
-- Keep reusable feature components and explicit disabled selections, including alternative desktop configurations. A disabled feature or a single caller is not evidence of dead code. Simplify internals; retire an internal API only after its callers have migrated and its reuse contract is no longer needed.
-- Verify in an isolated local checkout on neko7. Do not publish verification-only branches or PRs. Open implementation PRs for review when useful. When integration is authorized, collect the reviewed changes on `develop` and run CI on the integrated tree instead of publishing synthetic validation refs.
-- Use [validation](docs/operations.md#validation) to choose checks. Record the revision, command, result and missing gates.
-- Update the owning document when its contract changes. Link source for settings and immutable commits or CI runs for dated observations. Do not duplicate configuration inventories or paste work logs into guides.
-- Never activate or reboot hosts, change live data or secrets, publish services, merge without approval, or rewrite shared history without explicit approval.
+## Architecture
 
-[Configuration decisions](docs/architecture.md#configuration-decisions) records durable constraints.
+- `00-hosts/`: host identity, placement and explicit selections. Host `configuration.nix` targets the public `local.*` API; migrate existing native-option exceptions rather than add new ones.
+- `10-foundations/`: shared policy and pure value operations. `configuration-adapter/` only translates typed seeds into native NixOS/Home Manager configurations. It must not import or branch on individual features, integrations, hosts, workloads or operational code.
+- `40-workloads/`: independent workload artifacts and lifecycle. `50-features/`: native feature implementations. `60-integrations/`: behavior that depends on multiple capabilities.
+- Registration modules are discovered by import-tree and contribute to the native `flake.modules` registry. Do not explicitly import another registration file to connect domains. Import pure value functions or package definitions only when a caller needs their value.
+- No catch-all private directories. Use ownership names for support code, `.lib.nix` and `.package.nix` for non-registration Nix expressions under `modules/`, and `tests/` for fixtures/checks.
+- Preserve typed selection, explicit false, native priorities, optional reusable features and standalone Home Manager. `namedPipeline`, `namedDisjoint` and `overrideExisting` guard ordinary value composition; they do not replace the native Module System. [Evaluation contract](docs/architecture.md).
+- Record non-obvious invariants beside their implementation with `WHY:`. Explain the failure the design prevents, not the code's syntax. Do not duplicate architecture rules across guides; update the owning rule or source comment and remove conflicting text in the same change.
+
+## Verification and approval
+
+- Verify in an isolated neko7 checkout. No verification-only remote branches or PRs. Open implementation PRs for review; when integration is authorized, validate the integrated develop tree.
+- Use [validation](docs/operations.md#validation). Record revision, command, result and missing gates. Build/evaluation success is not live acceptance.
+- Never activate/reboot hosts, change live data or secrets, publish services, merge without approval, or rewrite shared history without explicit approval.

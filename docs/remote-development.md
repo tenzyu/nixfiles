@@ -306,56 +306,6 @@ The `opencode-direnv` Home Manager feature loads an approved direnv environment 
 
 ### Execution path
 
-See the [OpenCode direnv execution path](#execution-path).
-
-### Cache and garbage collection
-
-See the [cache and garbage collection behavior](#cache-and-garbage-collection).
-
-### Enable a repository
-
-If the flake defines `devShells.<system>.default`, create `.envrc`:
-
-```sh
-nix_direnv_disallow_fallback
-watch_file nix/*.nix
-use flake . --no-write-lock-file
-```
-
-Omit the `watch_file` line if the project has no `nix/` directory. Add watches for any other files that determine the devShell. Add `.direnv/` to `.gitignore`. Track `.envrc` in Git.
-
-Review `.envrc` before running `direnv allow` in its directory. Do not configure blanket approval for the home directory or automatically approve files from plugins. Approval permits `.envrc` to execute as your user. `use flake` permits the repository's shell hook to execute.
-
-After Home Manager activation, OpenCode discovers `~/.config/opencode/plugins/direnv.ts` globally. Config reload does not require a server restart. Check `/api/plugin` for `nixfiles.direnv` at the target location.
-
-Run commands normally with the shell tool's `workdir` set to the repository or a subdirectory. This also works for other repositories with approved `.envrc` files. Select named shells explicitly. Use `nix develop .#browser-verification -c ...` when a task needs a different shell from the repository's default.
-
-### Limits
-
-Read the [direnv integration limits](#limits).
-
-### Verify
-
-```sh
-nix build .#checks.x86_64-linux.opencode-direnv
-nix build .#checks.x86_64-linux.home-migration
-nix build .#checks.x86_64-linux.rtk-rewrites
-```
-
-The direnv tests use real subprocesses and isolated temporary homes. They cover concurrent repositories, unset values, subdirectories, edited scripts, denied scripts, and failed scripts. To verify the actual child environment, test the installed plugin through OpenCode's shell API.
-
-RTK is enabled separately. Its 1.2.0 rewrite registry maps `biome` to the ESLint-only `rtk lint` command. The `rtk` feature excludes Biome invocation forms and project lint scripts from rewriting. Its check proves that these commands remain native while `git status` still uses RTK. See [the upstream correctness report](https://github.com/rtk-ai/rtk/issues/3117).
-
-To disable the integration, set `local.users.tenzyu.features.opencode-direnv.enable = false` and switch the NixOS configuration. Project `.envrc` files and nix-direnv caches remain on disk.
-
-### Sources
-
-See the [integration source references](#sources).
-
-## OpenCode direnv integration design
-
-### Execution path
-
 ```text
 shell tool: command + workdir
   -> OpenCode Shell.create: session environment or server environment
@@ -378,6 +328,24 @@ Tenzyudotcom's `.envrc` watches `nix/*.nix` in addition to nix-direnv's automati
 
 The first load and a changed devShell can still download packages. Cache logs are captured by the plugin's subprocess rather than appended to every tool result. To inspect an environment failure, run `direnv export json` directly in that repository. Do not publish its JSON: it can contain secrets.
 
+### Enable a repository
+
+If the flake defines `devShells.<system>.default`, create `.envrc`:
+
+```sh
+nix_direnv_disallow_fallback
+watch_file nix/*.nix
+use flake . --no-write-lock-file
+```
+
+Omit the `watch_file` line if the project has no `nix/` directory. Add watches for any other files that determine the devShell. Add `.direnv/` to `.gitignore`. Track `.envrc` in Git.
+
+Review `.envrc` before running `direnv allow` in its directory. Do not configure blanket approval for the home directory or automatically approve files from plugins. Approval permits `.envrc` to execute as your user. `use flake` permits the repository's shell hook to execute.
+
+After Home Manager activation, OpenCode discovers `~/.config/opencode/plugins/direnv.ts` globally. Config reload does not require a server restart. Check `/api/plugin` for `nixfiles.direnv` at the target location.
+
+Run commands normally with the shell tool's `workdir` set to the repository or a subdirectory. This also works for other repositories with approved `.envrc` files. Select named shells explicitly. Use `nix develop .#browser-verification -c ...` when a task needs a different shell from the repository's default.
+
 ### Limits
 
 - The hook applies to OpenCode shell processes. It does not inject environments into MCP servers, LSP processes, or the OpenCode server itself.
@@ -385,6 +353,20 @@ The first load and a changed devShell can still download packages. Cache logs ar
 - Direnv exports environment variables, not Bash aliases or shell functions. Project hooks must export what non-interactive commands need.
 - `.envrc` changes require renewed approval. Watches rebuild the Nix environment, but do not independently require approval for each watched file.
 - Removing `.direnv/` or explicitly cleaning its GC roots requires a cold rebuild. Keep active direnv roots when using `nh clean`.
+
+### Verify
+
+```sh
+nix build .#checks.x86_64-linux.opencode-direnv
+nix build .#checks.x86_64-linux.home-migration
+nix build .#checks.x86_64-linux.rtk-rewrites
+```
+
+The direnv tests use real subprocesses and isolated temporary homes. They cover concurrent repositories, unset values, subdirectories, edited scripts, denied scripts, and failed scripts. To verify the actual child environment, test the installed plugin through OpenCode's shell API.
+
+RTK is enabled separately. Its 1.2.0 rewrite registry maps `biome` to the ESLint-only `rtk lint` command. The `rtk` feature excludes Biome invocation forms and project lint scripts from rewriting. Its check proves that these commands remain native while `git status` still uses RTK. See [the upstream correctness report](https://github.com/rtk-ai/rtk/issues/3117).
+
+To disable the integration, set `local.users.tenzyu.features.opencode-direnv.enable = false` and switch the NixOS configuration. Project `.envrc` files and nix-direnv caches remain on disk.
 
 ### Sources
 
@@ -395,8 +377,6 @@ The first load and a changed devShell can still download packages. Cache logs ar
 - [Direnv 2.37.1 approval states](https://github.com/direnv/direnv/blob/v2.37.1/internal/cmd/rc.go)
 - [Nix-direnv 3.1.2 cache, watches, and GC roots](https://github.com/nix-community/nix-direnv/blob/3.1.2/direnvrc)
 - [Rejected session-start plugin: global process.env mutation](https://github.com/simonwjackson/opencode-direnv/blob/main/src/index.ts)
-
-See the [repository setup and verification procedure](#enable-per-command-development-environments-in-opencode).
 
 ## neko7 の OpenCode user service を移行する
 

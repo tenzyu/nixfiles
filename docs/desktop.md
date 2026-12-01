@@ -12,9 +12,7 @@ official osu! package, HID, audio, thermal, network and SSH policy.
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
 The kernel/resource experiment is intentionally outside this integration.
 
-### Source ownership and fixed settings
-
-Use the [neko5 desktop configuration reference](#source-ownership-and-fixed-settings) to check the expected settings before a build or activation.
+Use the [neko5 desktop configuration reference](#source-ownership-and-fixed-settings) before a build or activation.
 
 ### Build, enter and recover
 
