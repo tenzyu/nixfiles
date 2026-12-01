@@ -4,7 +4,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const contract = [
   "neko7 execution contract (applies to this MCP server):",
-  "- Use start_process for short commands and ordinary workspace operations. Terminal sessions and their PIDs are ephemeral.",
+  "- Use start_process for short commands and interactive terminals. A PID is valid only in the originating Desktop Commander instance; completed records are bounded. No session found or transport timeout means the outcome is unknown, not that the command failed. Never kill an arbitrary PID to recover a lost session.",
+  "- Use neko7-exec capabilities to discover the available runtimes (null means absent from the worker PATH). Use a repository-provided development environment rather than installing every runtime.",
+  "- For noninteractive tests, scripts and long commands use neko7-exec submit -- <program> <args...>. Explicit shell syntax requires bash -c. It returns a persistent job ID. Use neko7-exec status <id>, logs <id> (stdout), logs <id> --stream stderr, list, and cancel <id> in independent short calls.",
+  "- For uncertain submission delivery choose a random 32-character lowercase hexadecimal ID before the call and use neko7-exec submit --id <id> -- <program> <args...>. Reuse that ID only for an identical command and working directory. Check status first after reconnecting. Do not start a second job merely because a response was lost.",
+  "- Noninteractive jobs run in a separate systemd unit with the same namespace restrictions and aggregate limits as the listener. Only foreground execution is supported; no stdin or interactive session. One job runs at a time; output and status remain on disk. Only succeeded with exitCode=0 establishes success. A null exitCode is not a successful exit. Nix builds still use neko7-build.",
   "- For Nix builds, including flake checks and compilation, use the durable hermetic worker instead of a direct long-running nix build.",
   "- In the target repository under /var/lib/neko7-mcp, run: neko7-build submit <installable> (for example, neko7-build submit .#checks.x86_64-linux.validation). It returns a persistent job ID, not a build result.",
   "- Use neko7-build list, neko7-build status <job-id>, neko7-build logs <job-id>, and neko7-build cancel <job-id>. Poll status with bounded short calls; recover the job ID with list after reconnecting. Do not treat an MCP timeout as a job failure or resubmit automatically.",
