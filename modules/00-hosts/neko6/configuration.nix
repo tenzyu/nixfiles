@@ -1,5 +1,12 @@
 {...}: {
   configurations.nixos.neko6.module = {
+    services.openssh.settings.LogLevel = "DEBUG";
+    nix.settings.access-tokens = [];
+    virtualisation.docker = {
+      enableOnBoot = true;
+      autoPrune.enable = true;
+    };
+
     local.features = {
       wsl-integration.enable = true;
       nix.enable = true;
@@ -7,12 +14,8 @@
       locale.enable = true;
       passwordless-sudo.enable = true;
       ssh.enable = true;
-      ssh-debug.enable = true;
-      empty-nix-access-tokens.enable = true;
       nix-ld.enable = true;
       docker-rootful.enable = true;
-      docker-on-boot.enable = true;
-      docker-auto-prune.enable = true;
     };
 
     local.users.tenzyu = {
