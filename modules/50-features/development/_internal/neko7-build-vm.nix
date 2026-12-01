@@ -65,7 +65,7 @@ pkgs.testers.runNixOSTest {
           };
         in {
           packages.x86_64-linux = {
-            good = mk "sandbox-good" "test ! -e /var/lib/neko7-mcp/fixture/visible; test \"$$\" = 1; printf hermetic > \"$out\"";
+            good = mk "sandbox-good" "test ! -e /var/lib/neko7-mcp/fixture/visible; test \\"$\\" = 1; printf hermetic > \\"$out\\"";
             bad = mk "sandbox-bad" "exit 7";
             hold = mk "sandbox-hold" "echo started; while :; do :; done";
           };
@@ -83,13 +83,28 @@ pkgs.testers.runNixOSTest {
             "${cli} " + command
         ).strip()
 
+    def wait_phase(job, expected, kind, read_status):
+        directory = "/var/lib/neko7-mcp/.local/state/neko7-" + kind + "/jobs/" + job
+        predicate = '.state == "' + expected + '" or (.state | IN("succeeded", "failed", "cancelled", "interrupted"))'
+        try:
+            machine.wait_until_succeeds(
+                "jq -e " + shlex.quote(predicate) + " " + shlex.quote(directory + "/status.json"),
+                timeout=90,
+            )
+            record = json.loads(read_status("status", job))
+            assert record["state"] == expected, record
+            return record
+        except Exception:
+            _, diagnostics = machine.execute(
+                "cd " + shlex.quote(directory) +
+                " && for file in status.json build.log stdout.log stderr.log; do "
+                "if test -f \"$file\"; then echo \"=== $file ===\"; tail -n 80 \"$file\"; fi; done"
+            )
+            print(diagnostics)
+            raise
+
     def phase(job, expected):
-        machine.wait_until_succeeds(
-            "jq -e '.state == \"" + expected + "\"' "
-            "/var/lib/neko7-mcp/.local/state/neko7-build/jobs/" + job + "/status.json",
-            timeout=90,
-        )
-        return json.loads(client("status", job))
+        return wait_phase(job, expected, "build", client)
 
     good = client("submit", ".#good")
     phase(good, "succeeded")
@@ -132,12 +147,7 @@ pkgs.testers.runNixOSTest {
         ).strip()
 
     def exec_phase(job, expected):
-        machine.wait_until_succeeds(
-            "jq -e '.state == \"" + expected + "\"' "
-            "/var/lib/neko7-mcp/.local/state/neko7-exec/jobs/" + job + "/status.json",
-            timeout=90,
-        )
-        return json.loads(exec_client("status", job))
+        return wait_phase(job, expected, "exec", exec_client)
 
     good_exec = exec_client("submit", "--", "/bin/bash", "-c", "printf '日本語'; printf 'stderr' >&2; exit 17")
     assert exec_phase(good_exec, "failed")["exitCode"] == 17
