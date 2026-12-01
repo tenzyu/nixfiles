@@ -88,6 +88,11 @@
             };
           };
           features = featureOptions homeFeatureNames;
+          home = mkOption {
+            type = types.attrsOf types.anything;
+            default = {};
+            description = "Explicit Home Manager local options; the native Home Manager module validates domain types.";
+          };
         };
       }));
     };

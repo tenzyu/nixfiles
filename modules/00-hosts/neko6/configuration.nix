@@ -16,6 +16,7 @@
     };
 
     local.users.tenzyu = {
+      home.features.zsh.enable = true;
       enable = true;
       context = {
         isAdmin = true;

@@ -19,10 +19,21 @@
     ...
   }: {
     imports = [inputs.splitcast.homeManagerModules.default];
-    services.splitcast = lib.mkIf config.local.features.splitcast-capture.enable {
-      enable = true;
-      role = "capture";
-      rustCandidate = lib.mkDefault false;
+    options.local.splitcast.peerSshHost = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
     };
+    config = lib.mkMerge [
+      (lib.mkIf (config.local.splitcast.peerSshHost != null) {
+        services.splitcast.settings.peer.ssh_host = config.local.splitcast.peerSshHost;
+      })
+      (lib.mkIf config.local.features.splitcast-capture.enable {
+        services.splitcast = {
+          enable = true;
+          role = "capture";
+          rustCandidate = lib.mkDefault false;
+        };
+      })
+    ];
   };
 }

@@ -575,6 +575,21 @@ in {
       expected = false;
     };
 
+    testEmbeddedHomeLocalDomainSettings = {
+      expr = let
+        cfg = flake.nixosConfigurations.neko5.config;
+        home = cfg.home-manager.users.tenzyu;
+      in {
+        splitcastPeer = home.services.splitcast.settings.peer.ssh_host;
+        panel = home.local.jay.output.connector;
+        tearing = home.local.jay.output.tearingMode;
+        ccs = home.local.osuLazer.disableIntelCcs;
+        route = home.local.homeMigration.adoptedRoutes.firefox;
+        probeCcs = cfg.specialisation.neko5-gamescope.configuration.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs;
+      };
+      expected = {splitcastPeer = "neko7"; panel = "eDP-1"; tearing = "variant2"; ccs = true; route = "intended"; probeCcs = false;};
+    };
+
     testSshAccessKeysAreScopedToTheirTargetHost = {
       expr = lib.mapAttrs (_: host:
         builtins.any (key: lib.hasSuffix "neko7-to-neko5" key)
@@ -620,7 +635,7 @@ in {
       expr =
         lib.mapAttrs (name: host: {
           seed = hostSeeds.${name}.module.local.users.tenzyu.features.zsh.enable;
-          native = hostSeeds.${name}.module.home-manager.users.tenzyu.local.features.zsh.enable or null;
+          native = hostSeeds.${name}.module.local.users.tenzyu.home.features.zsh.enable or null;
           systemFeature = host.config.local.features.zsh.enable;
           systemProgram = host.config.programs.zsh.enable;
           home = host.config.home-manager.users.tenzyu.programs.zsh.enable;

@@ -11,6 +11,8 @@
     lib.mapAttrs (name: user: {
       inherit (user) enable context;
       features = featuresLib.compactFeatureSet user.features;
+    } // lib.optionalAttrs ((user.home or {}) != {}) {
+      inherit (user) home;
     })
     users;
 }
