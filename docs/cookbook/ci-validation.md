@@ -1,6 +1,8 @@
 # Validation
 
-Nix resolves test dependencies. Local operators and GitHub Actions build the same `checks.x86_64-linux` derivations. There is no path-to-test selector or secondary test CLI.
+Local operators and GitHub Actions build the same `checks.x86_64-linux` derivations.
+
+Use a local checkout on neko7 for focused checks: `neko7-build submit .#checks.x86_64-linux.<name>`. Retrieve its status and logs before accepting the result. Keep the queued checkout unchanged. Use implementation PRs for review; do not publish verification-only refs. When integration is authorized, run aggregate CI on the actual `develop` tree. See [MCP](neko7-mcp.md) for job recovery.
 
 | Evidence | Native command |
 | --- | --- |
@@ -8,7 +10,7 @@ Nix resolves test dependencies. Local operators and GitHub Actions build the sam
 | Host evaluation, trust, desktop policy | `nix build -L --no-link .#checks.x86_64-linux.host-policy` |
 | Built desktop packages, clipboard, T3 Serve | `nix build -L --no-link .#checks.x86_64-linux.desktop-packages .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.t3-serve` |
 | Local Markdown links | `nix build -L --no-link .#checks.x86_64-linux.docs` |
-| Ordinary PR gate (all focused checks, including custom runtime safety tests) | `nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation` |
+| Aggregate validation (all focused checks) | `nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation` |
 | Home migration recovery (disposable machine) | `nix build -L --no-link .#checks.x86_64-linux.home-migration` |
 | Compute integration | See [compute host](compute-host.md) and `checks.x86_64-linux` |
 
@@ -28,8 +30,7 @@ Each workflow cancels superseded runs for the same event and ref; a manual audit
 
 When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed SplitCast cache copy audit. The audit verifies the pinned outputs and closure in an isolated store. It does not test the live neko7 daemon. The source-owned substituter and signing key are scoped to the enabled consumer role. No external cache availability probe is an ordinary PR gate; `checks.x86_64-linux.splitcast-cache-cli` checks syntax, help and rejection of invalid arguments offline.
 
-Historical selector, migration comparison and retrieval tests are in the [archive](../archive/README.md). Do not add tests of a deleted compatibility interface. Add tests for local behavioral or privilege contracts that native upstream tests do not establish.
-
+Add regression tests for local behavior or privilege contracts not covered upstream.
 
 ## Catppuccin source updates
 

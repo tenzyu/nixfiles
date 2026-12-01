@@ -12,7 +12,7 @@ Existing declared services have explicit lifecycle boundaries independent of the
 
 ## Tailnet-only ingress (host invariant)
 
-No application listener, public port forward, DMZ, physical NIC passthrough or public reverse tunnel may expose services through neko7's uplink. External access is exclusively authenticated Tailnet access (Serve, SSH forwarding, or a separately approved guest Tailnet identity). Never use Funnel or an Internet-facing reverse tunnel. Obtain operator approval before you publish an endpoint. The existing Proxmox/router port-opening prohibition remains unchanged.
+No application listener, public port forward, DMZ, physical NIC passthrough or public reverse tunnel may expose services through neko7's uplink. External access uses authenticated Tailnet access (Serve, SSH forwarding, or a separately approved guest Tailnet identity). The MCP service has a separately approved Cloudflare private CIDR route; see [MCP](neko7-mcp.md). Neither permits a public origin listener. Never use Funnel or an Internet-facing reverse tunnel. Obtain operator approval before you publish an endpoint. The existing Proxmox/router port-opening prohibition remains unchanged.
 
 The host selects the independent `tailnet-ingress` feature. Its native nftables inet table filters new TCP/UDP input and unsolicited forwarding arriving on the declared NAT uplink (`ens18`), including DNAT to any guest. It leaves loopback, internal interfaces, Tailnet traffic, outgoing connections and their replies unchanged. DHCP client traffic and the existing encrypted Tailscale UDP transport are exceptions to the guard, not new firewall openings; ICMP/control traffic remains governed by the ordinary firewall. The guard is not an outbound filter, and established connections are deliberately preserved. NixOS NAT port forwards and DMZ configuration are rejected at evaluation. Restricted Incus credentials cannot attach a physical NIC, add proxy devices or administer the shared network.
 
@@ -20,4 +20,30 @@ The packet filter blocks direct ingress. It does not protect against host admini
 
 The separate ingress CI test uses real network namespaces with an allowed host listener, a routed guest and DNAT. It checks that the drop counters increase and that host and internal HTTP and outbound NAT still work. It does not substitute for actual Tailscale connectivity, current Tailnet policy or Proxmox firewall evidence.
 
-See the [compute host operation procedure](compute-host.md).
+## Resource ownership
+
+| Resource | Owner |
+| --- | --- |
+| Host configuration, drivers, KVM, firewall, storage mounts and supervision | NixOS and systemd |
+| Dynamic instances, images, volumes and networks | Incus |
+| Immutable workload release pointer | Nix profile |
+| OCI runtime objects | Rootless Docker |
+| Disposable test topology | NixOS tests |
+| Agent sessions and projects | T3 Code |
+| Media transport and peer authentication | Splitcast |
+
+Do not manage an object through two authorities. An authenticated overlay is a transport boundary, not application authorization. FEC does not provide encryption, identity or NAT traversal. A new transport must prove authentication, routing and failure behavior without widening physical ingress. The firewall does not confine egress. A future resource server must validate token issuer, audience, expiry and scope independently of the tunnel or overlay. Public publication requires separate approval.
+
+## Independent workload releases
+
+| Workload | Release | Mutable state |
+| --- | --- | --- |
+| Minecraft | `neko7-minecraft-system` (native nspawn) | World, service identity, Tailnet identity and lifecycle lock |
+| T3 | `neko7-t3-runtime` (user service) | HOME, database, projects and provider credentials |
+| Splitcast | `neko7-splitcast-runtime` (manual user service) | Credentials, peer configuration, GPU and audio |
+
+Preserve existing service identities and endpoints. The host owns stable prerequisites; application releases advance through Nix profiles. T3 stays on the host and operates the restricted Incus lab. Do not move Minecraft into Incus solely to standardize the runtime. llama-cpp is a CLI, not a daemon. Disabled ARK, Rust and OpenCode candidates remain disabled.
+
+CI evaluates host and artifact derivations, checks release independence, builds artifacts, and exercises a native nspawn profile upgrade and rollback with persistent data and an unrelated service unchanged. It does not prove live database rollback, physical media performance or deployment acceptance.
+
+See [compute operations](compute-host.md), [workload migration](compute-workload-migration.md) and [dashboard and preview](compute-platform-operations.md).
