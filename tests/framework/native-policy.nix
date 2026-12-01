@@ -54,6 +54,33 @@ in {
     };
   };
 
+  testWaybarHotplugFollowsEffectiveHomeFeature = {
+    expr = let
+      observe = hardware: seed: effective: let
+        host = (neko5.extendModules {
+          modules = [{
+            local.features.neko5-hardware.enable = lib.mkForce hardware;
+            local.users.tenzyu.features.waybar.enable = lib.mkForce seed;
+            home-manager.users.tenzyu.local.features.waybar.enable = lib.mkForce effective;
+          }];
+        }).config;
+        home = host.home-manager.users.tenzyu;
+      in {
+        inherit (home.programs.waybar) enable;
+        unstable = home.programs.waybar.package.drvPath == neko5.pkgs.unstable.waybar.drvPath;
+      };
+    in {
+      effectiveEnabled = observe true false true;
+      effectiveDisabled = observe true true false;
+      otherHardware = observe false true true;
+    };
+    expected = {
+      effectiveEnabled = {enable = true; unstable = true;};
+      effectiveDisabled = {enable = false; unstable = false;};
+      otherHardware = {enable = true; unstable = false;};
+    };
+  };
+
   testMinecraftNativeOperationIdentity = {
     expr = let
       policy = enabled.local.gameOperations.minecraft;
