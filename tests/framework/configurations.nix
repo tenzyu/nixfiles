@@ -95,6 +95,9 @@
               home.sessionVariables.ADAPTER_EXTRA = "included";
             };
           };
+          flake.modules.nixos._adapter-admission = {
+            environment.variables.ADAPTER_ADMISSION = "registered";
+          };
           configurations.nixos.adapter-active.module.local.users.alice.features.adapter-check.enable =
             lib.mkForce true;
           configurations.nixos.adapter-active.module.local.context.systemStateVersion =
@@ -155,6 +158,14 @@ in {
         nativeDisable = probe true false;
       };
       expected = {nativeEnable = true; nativeDisable = false;};
+    };
+
+    testUnconditionalModuleIsNotASelectableFeature = {
+      expr = {
+        value = active.config.environment.variables.ADAPTER_ADMISSION;
+        selectable = active.config.local.features ? _adapter-admission;
+      };
+      expected = {value = "registered"; selectable = false;};
     };
 
     testSystemStateVersionProjection = {
