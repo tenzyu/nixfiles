@@ -3,8 +3,8 @@
   fpConfig,
   usersLib,
 }: let
-  features = import ../../../lib/features.nix {inherit lib;};
-  policies = import ../../../lib/policies.nix {inherit lib features;};
+  features = import ../../_internal/configurations/lib/feature-selection.nix {inherit lib;};
+  policies = import ../../_internal/configurations/lib/package-policy.nix {inherit lib features;};
   policyForFeatures = policies.policyForFeatures fpConfig;
 in {
   nixpkgsPolicyModule = {

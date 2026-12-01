@@ -8,7 +8,7 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ../../../lib/service-layout.nix {inherit lib;};
+    layout = import ./_internal/service-layout.nix {inherit lib;};
     spec = (import ./_internal/specs.nix links).ark;
     inherit (import ./_internal/container.nix {inherit config lib pkgs;}) mkGame;
     mkArkModule = spec: {

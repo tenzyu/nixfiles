@@ -1,6 +1,7 @@
-{inputs, ...}: {
+{
   configurations.nixos.neko5.module = {
-    nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
+    home-manager.users.tenzyu.services.splitcast.settings.peer.ssh_host = "neko7";
+
     # Adopt the paths already used by the installed shell, session and Firefox wrapper.
     home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
       bash-history = "intended";
@@ -141,6 +142,7 @@
         # Select capability owners independently, not the legacy desktop bundle.
         desktop-tools.enable = true;
         obs-studio.enable = true;
+        splitcast-zero-obs.enable = true;
         easyeffects.enable = true;
         firefox.enable = true;
         chromium.enable = true;

@@ -19,7 +19,7 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ../../../lib/service-layout.nix {inherit lib;};
+    layout = import ./_internal/service-layout.nix {inherit lib;};
     inherit (import ./_internal/container.nix {inherit config lib pkgs;}) mkGame;
     mkMinecraftModule = spec: {
       pkgs,

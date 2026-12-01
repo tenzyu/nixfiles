@@ -21,12 +21,13 @@ nix build -L --no-link .#checks.x86_64-linux.validation
 | Path | Responsibility |
 | --- | --- |
 | `modules/00-hosts/` | Host and user selections |
-| `modules/10-foundations/` | Shared policy and check derivations |
+| `modules/10-foundations/` | Shared system and flake policy |
 | `modules/40-workloads/` | Independent workload releases |
 | `modules/50-features/` | Native feature implementations |
 | `modules/60-integrations/` | Conditional cross-feature effects |
-| `modules/_internal/`, `lib/` | Typed configuration projection and pure values |
-| `tests/` | Framework and workload regression fixtures |
+| `modules/_internal/` | Typed configuration projection and pure values |
+| `tools/` | Operator commands and private helpers |
+| `tests/` | Check registration and regression fixtures |
 
 ## Documentation
 

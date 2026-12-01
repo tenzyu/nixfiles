@@ -18,7 +18,7 @@
       );
   };
 
-  serviceLayout = import ../../../../lib/service-layout.nix {inherit lib;};
+  serviceLayout = import ./service-layout.nix {inherit lib;};
 
   mkHostTmpfiles = spec: let
     d = serviceLayout.mkGameDirectories spec;

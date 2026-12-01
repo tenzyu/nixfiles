@@ -1,10 +1,10 @@
 {lib, ...}: let
-  features = import ../../lib/features.nix {inherit lib;};
-  users = import ../../lib/users.nix {inherit lib features;};
+  features = import ../_internal/configurations/lib/feature-selection.nix {inherit lib;};
+  users = import ../_internal/configurations/lib/user-selection.nix {inherit lib features;};
 in {
   # Preserve the exported flake.lib.helpers and specialArgs.helpers API.
   config.flake.lib.helpers = features // {
     inherit (users) usersWithFeature userNamesWithFeature mapUsersWithFeature;
-    composition = import ../../lib/composition.nix {inherit lib;};
+    composition = import ../_internal/configurations/lib/composition.nix {inherit lib;};
   };
 }

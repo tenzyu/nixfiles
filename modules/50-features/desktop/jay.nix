@@ -6,7 +6,7 @@
     ...
   }: let
     jay = pkgs.unstable.jay;
-    startJay = pkgs.writeShellScriptBin "start-jay" ((import ../../../lib/local-vt-guard.nix) "Jay" + ''
+    startJay = pkgs.writeShellScriptBin "start-jay" ((import ../_internal/local-vt-guard.nix) "Jay" + ''
       export XDG_CURRENT_DESKTOP=jay
       export XDG_SESSION_DESKTOP=jay
       export XDG_SESSION_TYPE=wayland

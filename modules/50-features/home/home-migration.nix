@@ -211,7 +211,7 @@ in {
           inherit lib featuresLib;
           nixosFeatureNames = [];
           homeFeatureNames = ["home-layout"];
-          composition = import ../../../lib/composition.nix {inherit lib;};
+          composition = import ../../_internal/configurations/lib/composition.nix {inherit lib;};
         };
         userMaterializers = import ../../_internal/configurations/materializers/users.nix {
           inherit lib usersLib;
