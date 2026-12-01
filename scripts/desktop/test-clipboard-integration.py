@@ -118,6 +118,9 @@ esac""")
     def test_launcher_modes(self):
         script = self.root / "actions.sh"
         script.write_text((HERE / "rofi-actions.sh").read_text())
+        checkout = self.root / "custom checkout"
+        checkout.mkdir()
+        self.env["NIXFILES_FLAKE_PATH"] = str(checkout)
         for mode, env in [
             ("custom", {}),
             ("desktop", {}),
@@ -125,8 +128,18 @@ esac""")
             result = subprocess.run(["bash", "-euo", "pipefail", str(script), mode],
                                     env=dict(self.env, **env), capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--working-directory", (self.root / "terminal").read_text())
+        self.assertEqual((self.root / "terminal").read_text().splitlines(),
+                         ["--working-directory", str(checkout)])
         self.assertEqual((self.root / "jay-calls").read_text(), "control-center\n")
+        # A nonexistent checkout must not appear as an action.
+        (self.root / "menu").unlink()
+        self.stub("btop", "true")
+        result = subprocess.run(["bash", "-euo", "pipefail", str(script), "custom"],
+                                env=dict(self.env, NIXFILES_FLAKE_PATH=str(self.root / "missing")),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Nixfiles", (self.root / "menu").read_text())
+        self.assertEqual((self.root / "terminal").read_text().splitlines(), ["-e", "btop"])
 
 
 if __name__ == "__main__":
