@@ -9,7 +9,7 @@
 4. **Check before requesting activation.** Use the [inspection commands](#read-only-inspection), the affected framework tests and the [native CI checks](#validation). Compare the evaluated native options and `.drv` changes. Record failing and skipped gates separately.
 5. **Request approval for operational effects.** Explicitly identify restarts, data movement, credentials, public access and rollback preconditions. Obtain approval before you run `nixos-rebuild test` or `nixos-rebuild switch`. A generation rollback does not restore mutable data.
 
-The precise projection semantics are in [Architecture](architecture.md#architecture); permanent non-goals and acceptance constraints in [Decisions](architecture.md#configuration-decisions).
+[Change rules](../AGENTS.md) define ownership; [evaluation semantics](architecture.md#architecture) explain projection. [Roadmap](../ROADMAP.md) tracks missing acceptance.
 
 ## Read-only inspection
 

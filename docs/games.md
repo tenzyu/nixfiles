@@ -173,13 +173,7 @@ expected `survival/world/level.dat`. A readable archive helps recover data.
 It does not prove that publication or the directory flush completed.
 Leave the result unconfirmed until it has been reconciled separately.
 
-### Why keep the guard
-
-See [why the Minecraft job guard is required](#why-the-minecraft-job-guard-is-required).
-
-### Verification
-
-Follow the [Minecraft backup verification procedure](#verify-minecraft-backups) before you claim acceptance.
+See the [job guard rationale](#why-the-minecraft-job-guard-is-required) and [verification procedure](#verify-minecraft-backups).
 
 ## Why the Minecraft job guard is required
 

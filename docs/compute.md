@@ -53,13 +53,7 @@ See [compute operations](#operate-the-personal-compute-platform), [workload migr
 
 ## Operate the personal compute platform
 
-### Contract
-
-Review the [compute host design](#contract) before activation. Before a large experiment, inspect pressure stall information (PSI), available memory, disk space, and OOM logs.
-
-### Tailnet-only ingress (host invariant)
-
-Follow the [Tailnet-only ingress policy](#tailnet-only-ingress-host-invariant). Never use Funnel or an Internet-facing reverse tunnel. Obtain operator approval before publishing an endpoint.
+Review the [compute host contract](#contract) and [ingress policy](#tailnet-only-ingress-host-invariant) before activation.
 
 ### Before approved activation
 
@@ -143,9 +137,7 @@ Syncthing and Immich image/system outputs are **build-only candidates**. Standal
 
 ## Operate the compute platform dashboard and preview gateway
 
-### Resource ownership
-
-See [compute platform resource ownership](#resource-ownership). Do not manage the same live resource with two tools.
+See [resource ownership](#resource-ownership).
 
 ### Dashboard and observability
 
