@@ -8,11 +8,7 @@ choose_feature() {
 }
 
 origin_selector() {
-  jq -r '
-    (if .scope == "system" then ["nixos", .configuration, "system", .feature]
-     elif .scope == "home" then ["nixos", .configuration, "home", .user, .feature]
-     else ["standalone", .configuration, .feature] end)
-    | map(@json) | join(".")'
+  jq -er '.originPath | map(@json) | join(".")'
 }
 
 repo_source() {
