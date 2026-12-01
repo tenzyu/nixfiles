@@ -1,9 +1,34 @@
 # Documentation
 
-- [Cookbook](cookbook/index.md): current operating procedures and acceptance gates.
-- [Architecture and decisions](memory/index.md): current design and evidence boundaries.
-- [Roadmap](../ROADMAP.md): unresolved acceptance only.
-- [Archive](archive/README.md): immutable historical research, experiments, previous contracts and retired interfaces.
-- [Repository overview](../README.md): source structure and entrypoints.
+## Change and inspect
 
-Use Nix source for declarations, native check results for tested contracts and dated receipts for runtime observations. The archive records historical evidence. Use the cookbook for current procedures. Do not add parallel registries, compatibility redirects, or duplicate requirements.
+| Task | Guide |
+| --- | --- |
+| Locate features, native options and generations | [Inspect](cookbook/inspect.md) |
+| Change configuration | [Change a host](cookbook/change-host.md) |
+| Verify locally and in CI | [Validation](cookbook/ci-validation.md) |
+| Nix profiles and GC | [Operator interface](cookbook/operator-interface.md), [store cleanup](cookbook/nix-store-clean.md) |
+| Builders and credentials | [Nix trust](cookbook/nix-trust-boundary.md), [secrets and Tailscale](cookbook/secrets-and-tailscale.md) |
+
+## Operate
+
+| Task | Guide |
+| --- | --- |
+| neko5 desktop, audio and latency | [Desktop](cookbook/neko5-desktop.md), [reference](cookbook/neko5-desktop-reference.md) |
+| OBS capture | [Splitcast Zero](cookbook/splitcast-zero-obs.md) |
+| neko7 remote execution | [MCP](cookbook/neko7-mcp.md) |
+| Agent development | [T3 Code](cookbook/t3code-neko7.md), [OpenCode shells](cookbook/opencode-devshells.md), [OpenCode migration](cookbook/opencode-neko7-migration.md) |
+| Lab containers | [Compute host](cookbook/compute-host.md), [instances](cookbook/compute-instances.md), [dashboard and preview](cookbook/compute-platform-operations.md) |
+| Independent application releases | [Workload migration](cookbook/compute-workload-migration.md), [Splitcast consumer](cookbook/splitcast-consumer.md) |
+| Games | [Game server features](cookbook/game-server-features.md), [Minecraft backup](cookbook/minecraft-backup/README.md), [service layout](cookbook/service-layout.md) |
+| HOME and activation | [Migration](../assets/home-layout/README.md), [pre-switch check](cookbook/home-migration-rollout.md) |
+| Parsec and guest hardware | [Parsec](../assets/parsec-activation/README.md), [QEMU guest](cookbook/qemu-guest.md) |
+
+## Understand
+
+- [Configuration architecture](memory/architecture.md) and [value composition](memory/composition.md).
+- [Compute architecture](cookbook/compute-host-design.md).
+- [Decisions](memory/decisions.md), [evidence criteria](memory/evidence.md), [ADRs](adr/).
+- [Outstanding acceptance](../ROADMAP.md) and [historical evidence](archive/README.md).
+
+Nix source defines settings. A dated receipt records what was observed. Neither proves what is running now.

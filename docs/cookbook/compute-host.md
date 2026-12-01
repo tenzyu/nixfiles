@@ -43,7 +43,7 @@ Do not grant the agent `incus-admin` or `incus` group access, host socket access
 
 ## Native dynamic execution
 
-[Instance operations](compute-instances.md) documents read-only inventory, build-only workload artifacts and ephemeral lab containers. [Flestr ingress](flestr-ingress.md) describes the verified source-level transport boundary; no physical port is opened.
+[Instance operations](compute-instances.md) documents read-only inventory, build-only workload artifacts and ephemeral lab containers. The [ingress contract](compute-host-design.md#tailnet-only-ingress-host-invariant) applies to transport experiments.
 
 Run these as the enrolled user, including from an existing T3 project shell. Select a trusted image and pin its fingerprint for reproducible tests. Names below are examples; choose unique names per session.
 

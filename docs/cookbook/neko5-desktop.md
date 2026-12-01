@@ -15,7 +15,7 @@ Use the [neko5 desktop configuration reference](neko5-desktop-reference.md#sourc
 
 ## Build, enter and recover
 
-Build without activation from the PR checkout:
+Build without activation from the reviewed checkout:
 
 ```sh
 nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
@@ -23,7 +23,7 @@ nix eval --raw .#nixosConfigurations.neko5.config.specialisation.neko5-gamescope
 nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
 ```
 
-Wait for CI, the build, HOME admission review, and separate operator approval.
+Verify the build, required checks and HOME admission. Obtain operator approval.
 Then run `sudo nixos-rebuild boot --flake .#neko5` to stage both profiles.
 Do not switch during a session. After reboot, log in on a local text VT.
 Run `start-jay` on normal neko5 or `start-gamescope` on the research specialisation.
@@ -105,11 +105,7 @@ multiplexers must independently support OSC 52 forwarding.
 
 ## Audio transition and live acceptance
 
-Portal realtime PID-namespace lookup failed with ENOTDIR; direct RTKit
-restored both data-loops to RR/20. H0 trial observed zero ERR across 299
-valid playback samples with Discord VC/video. See the [dated research
-log](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md); these are not fresh runtime
-receipts. No new daemon, RT limit or app patch.
+Direct RTKit avoids the portal PID-namespace lookup failure. The [dated research log](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md) retains the measurements.
 
 Before approved switch, stop osu!/VC/video. Review and remove only the
 temporary trial drop-ins if present, using the actual XDG directory:
@@ -162,9 +158,7 @@ ssh neko5 'python3 /home/tenzyu/.nixfiles/scripts/desktop/memory-snapshot.py'
 
 Use actual checkout path. PSS covers readable processes only; distinguish
 effective used (MemTotal − MemAvailable) from non-cache residual.
-600 MiB is the historical target, 400 MiB exploratory; no cache dropping or
-watermark manipulation. Gamescope lacks an equivalent empty desktop idle
-state. Jay's earlier 480 Hz Draw and direct scanout are dated observations.
+Do not drop caches or manipulate watermarks. Gamescope has no equivalent empty desktop idle state. Compare against a matched baseline.
 
 CI checks both profiles, parsed TOML, audio and identity invariants,
 selected package builds and offline routing. It does not prove KMS,

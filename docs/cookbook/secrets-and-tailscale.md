@@ -13,24 +13,16 @@
   stored ciphertext. Runtime isolation requires a separate trust boundary.
   User services running as the same UID also share that UID's access.
 
-| Priority | Consumer | Boundary |
-| --- | --- | --- |
-| High | neko7 service passwords, API keys, and provisioned TLS keys | Use a native file option or `LoadCredential`. Keep automatically renewed certificates in the certificate manager's runtime state. |
-| High | SplitCast and Twitch | The pinned SplitCast accepts a stream key through `obs.twitch_key_file` and checks its ownership, mode, and size. Use a service-owned private file when the candidate is approved. Treat OAuth access tokens and rotating refresh tokens as application-owned state. Keep automatic restarts off during a broadcast. |
-| High | OpenCode and T3 Code | OpenCode provider configuration supports `{file:/path/to/key}`. Verify the selected provider and pinned version before wiring a real key. The running OpenCode unit is manually managed and uses an environment file for its server password. T3 Code uses the existing Codex CLI login. Scope any new external API key to its actual provider process. |
-| Medium | Game guest enrollment | A new Tailscale auth key can be provided as a read-only bind mount. Preserve the guest's existing node state. |
-| Medium | neko5 user applications | Use Home Manager's native sops-nix module when a specific user application needs it. Keep user credentials in that user's runtime scope. |
-| As needed | NixOS user password hashes | Set `neededForUsers = true` and use the runtime path in `hashedPasswordFile`. |
-| Out of scope | Public configuration, public SSH keys, and persistent application state | Keep public configuration in its normal modules. Back up mutable state through the owning service. |
+| Consumer | Credential owner |
+| --- | --- |
+| MCP | root-only files, [MCP runbook](neko7-mcp.md) |
+| Splitcast | native stream-key file; OAuth refresh tokens belong to the client |
+| T3/OpenCode | provider login or provider-specific key; verify the running unit before migrating |
+| Game guests | existing read-only enrollment file; preserve node identity |
+| NixOS accounts | `neededForUsers`, `hashedPasswordFile` when required |
+| User apps | user-scoped native sops-nix if needed |
 
-The current host declarations select only the decryption identity. Each
-application still needs its own credential declaration and acceptance.
-
-The SplitCast Rust candidate stays gated. Its file input above carries an
-OBS stream key. OAuth refresh belongs in the OAuth client, which must save
-the latest refresh token when Twitch returns a replacement.
-[Twitch token refresh](https://dev.twitch.tv/docs/authentication/refresh-tokens/)
-· [OpenCode config variables](https://opencode.ai/docs/config/#variables)
+A host selecting the age identity does not provision any application credential. Check the actual consumer. [Twitch token refresh](https://dev.twitch.tv/docs/authentication/refresh-tokens/) and [OpenCode config variables](https://opencode.ai/docs/config/#variables) describe provider-specific behavior.
 
 ## Provision and recover a host age identity
 
@@ -97,71 +89,13 @@ If the application reads the secret at startup or systemd must refresh its crede
 provider token expiry, refresh, and revocation with the credential's
 owner.
 
-## Minecraft example on neko7
+## Minecraft enrollment
 
-Minecraft uses its existing Tailscale identity on neko7. Its auth file is
-`/var/lib/game-containers/minecraft/secrets/tailscale-authkey`. The short-lived
-enrollment key in the example below would only help if the guest needed
-to enroll again. The persistent node identity lives in
-`/var/lib/game-containers/minecraft/.state/tailscale` on the host.
+The existing guest auth file is `/var/lib/game-containers/minecraft/secrets/tailscale-authkey`. The persistent node identity lives in `/var/lib/game-containers/minecraft/.state/tailscale`. Do not re-enroll a working guest.
 
-If a future service needs this pattern, use the recipient from the
-target host's provisioned age identity. Create a recipient policy for
-the encrypted file.
+The [native guest module](../../modules/50-features/game-servers/_internal/tailscale.nix) owns authKeyFile and its autoconnect condition. For a separately approved SOPS migration, change both paths together, use a read-only bind mount and order container startup after secret installation. A single-file bind mount retains its inode across SOPS generation changes; restart only during an approved maintenance window. Verify mount permissions, unchanged node ID and a real client connection.
 
-```yaml
-creation_rules:
-  - path_regex: '^secrets/neko7\.yaml$'
-    age: <verified-neko7-age-recipient>
-```
-
-Use the SOPS editor to create `secrets/neko7.yaml` with the
-`minecraft_tailscale_authkey` field. Verify decryption on the target host
-with output suppressed before committing the policy and encrypted YAML.
-On a new host, select `local.features.sops-nix.enable = true;` after
-provisioning its local age identity.
-
-The example assumes the module is beside `secrets/`. In the module that
-owns the guest, replace both existing auth path definitions together.
-
-```nix
-{
-	config,
-	lib,
-	...
-}: let
-	secretName = "game-minecraft-tailscale-authkey";
-	guestPath = "/run/host-game-secrets/minecraft-tailscale-authkey";
-in {
-	sops.secrets.${secretName} = {
-		sopsFile = ./secrets/neko7.yaml;
-		key = "minecraft_tailscale_authkey";
-		owner = "root";
-		mode = "0400";
-		restartUnits = ["container@neko7-mc.service"];
-	};
-
-	containers.neko7-mc = {
-		bindMounts.${guestPath} = {
-			hostPath = config.sops.secrets.${secretName}.path;
-			isReadOnly = true;
-		};
-		config = {
-			services.tailscale.authKeyFile = guestPath;
-			systemd.services.tailscaled-autoconnect.unitConfig.ConditionPathExists = guestPath;
-		};
-	};
-
-	systemd.services."container@neko7-mc" = lib.mkIf config.sops.useSystemdActivation {
-		after = ["sops-install-secrets.service"];
-		requires = ["sops-install-secrets.service"];
-	};
-}
-```
-
-A single-file bind mount holds the inode of the mounted file. SOPS rotates the secret to a new generation. Restart the container to use the rotated credential. Schedule the downtime explicitly. After any approved test
-activation, verify the guest mount is read-only, compare the Tailscale
-node ID, and check Minecraft from neko5 before approving a switch.
+The [previous example](https://github.com/tenzyu/nixfiles/blob/de67affef86f8556604a1085aba4c092ce5686a5/docs/cookbook/secrets-and-tailscale.md#minecraft-example-on-neko7) is historical, not deployed configuration.
 
 ## SSH keys
 

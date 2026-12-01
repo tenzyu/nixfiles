@@ -1,15 +1,6 @@
----
-type: Reference
-title: Named Nix composition
-description: Value composition compared with NixOS module merge semantics.
-status: stable
-sources:
-  - id: composition
-    resource: ../../lib/composition.nix
-    title: Named composition implementation
----
-
 # Named composition of ordinary Nix values
+
+[Implementation](../../lib/composition.nix) · [Tests](../../lib/tests.nix)
 
 Nix has three forms of composition:
 - Pure value transformation: `lib.pipe`.
