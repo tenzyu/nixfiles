@@ -65,7 +65,7 @@ pkgs.testers.runNixOSTest {
           };
         in {
           packages.x86_64-linux = {
-            good = mk "sandbox-good" "test ! -e /var/lib/neko7-mcp/fixture/visible; test \\"$\\" = 1; printf hermetic > \\"$out\\"";
+            good = mk "sandbox-good" "test ! -e /var/lib/neko7-mcp/fixture/visible; test \\"$$\\" = 1; printf hermetic > \\"$out\\"";
             bad = mk "sandbox-bad" "exit 7";
             hold = mk "sandbox-hold" "echo started; while :; do :; done";
           };
