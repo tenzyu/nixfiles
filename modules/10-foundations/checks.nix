@@ -140,8 +140,14 @@
       clipboard = pkgs.runCommand "clipboard-integration" {
         nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
       } ''
-        cp -r ${../../scripts/desktop} desktop
-        chmod -R u+w desktop
+        mkdir desktop
+        cp ${../../scripts/desktop/cclip-picker.sh} desktop/cclip-picker.sh
+        cp ${../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
+        cp ${../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
+        cp ${../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
+        cp ${../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
+        cp ${../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
+        chmod u+w desktop/test-clipboard-integration.py
         # Fixture subprocesses use /bin/bash; the sandbox does not provide it.
         substituteInPlace desktop/test-clipboard-integration.py --replace-fail /bin/bash ${pkgs.bash}/bin/bash
         python3 desktop/test-clipboard-integration.py
@@ -151,7 +157,9 @@
       memory-snapshot = pkgs.runCommand "memory-snapshot-tests" {
         nativeBuildInputs = [pkgs.python3];
       } ''
-        python3 ${../../scripts/desktop}/test-memory-snapshot.py
+        cp ${../../scripts/desktop/memory-snapshot.py} memory-snapshot.py
+        cp ${../../scripts/desktop/test-memory-snapshot.py} test-memory-snapshot.py
+        python3 test-memory-snapshot.py
         touch "$out"
       '';
 
