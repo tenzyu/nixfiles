@@ -47,7 +47,7 @@ acceptance checks.
 | Super+V | cclip history via Rofi |
 | Super+R / Super+Shift+R | Native Rofi run / custom actions |
 | Super+Shift+Space / Super+Ctrl+Shift+R | Desktop actions / native Jay reload |
-| Super+Shift+S / Print | Copy area / full screenshot |
+| Super+Shift+S / Print | Freeze screen, select area and copy / copy full screenshot |
 | Super+1..9,0 / Super+Shift+1..9,0 | Select workspace / move and follow |
 | Super+Tab / Super+Shift+Tab | Cycle forward or backward through workspaces 1 to 10 |
 | Super+H/J/K/L / Super+Shift+V | Focus / vertical split |
@@ -72,6 +72,9 @@ secrets can be captured; upstream payload/queue sizes are not hard-bounded.
 The picker queries previews with a two-second deadline, validates the
 numeric ID against its snapshot, releases the lock FD before restore and
 leaves clipboard unchanged on cancel. No old history migration/deletion.
+Area screenshots freeze the screen with `still` before `slurp` selection so
+hover menus remain visible; `Print` captures immediately without freezing.
+Cancel or capture failure leaves the existing clipboard unchanged.
 
 Herdr 0.9.5 lacks a first-class OSC 52 preference (upstream #6035).
 A private PATH shim rejects only the exact stock Herdr native wl-copy call
@@ -90,6 +93,7 @@ fcitx5-remote -n. Test GTK fallback with GTK_IM_MODULE=fcitx on a new app.
 
 After approved boot, smoke-test launcher modes and reload, 20 clipboard
 open/cancel cycles, multiline Japanese/JSON, long SHA, screenshot restore,
+hover-menu capture with Super+Shift+S and Esc cancellation,
 Fileman copy/move/trash, archive/.osk, USB/network shares, dua i and lg.
 In a focused fresh Alacritty, outside then inside a Herdr pane:
 
