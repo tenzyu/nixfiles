@@ -478,11 +478,11 @@
     "splitcast-zero": {
       "flake": false,
       "locked": {
-        "lastModified": 1796364177,
-        "narHash": "sha256-q7ICYtkR4D4M/EFr+260SFe/r4fCXJNsqK4WT0Tlb9I=",
+        "lastModified": 1796364354,
+        "narHash": "sha256-wMv28EW9OmWISiuEyq4uahLR6I/O2IdD7edPtr0g5BM=",
         "owner": "tenzyu",
         "repo": "splitcast",
-        "rev": "46b83aa50e08275a6d0c8f79e5e1b678012602c4",
+        "rev": "1c11e16d27754e33ae6c1a6d62c228a7c2703d99",
         "type": "github"
       },
       "original": {
