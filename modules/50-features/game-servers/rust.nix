@@ -8,7 +8,7 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ../../../lib/service-layout.nix {inherit lib;};
+    layout = import ./_internal/service-layout.nix {inherit lib;};
     spec = (import ./_internal/specs.nix links).rust;
     inherit (import ./_internal/container.nix {inherit config lib pkgs;}) mkGame;
     mkRustModule = spec: {

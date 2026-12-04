@@ -11,7 +11,7 @@
       : "''${WAYLAND_DISPLAY:?Gamescope did not expose a native Wayland display}"
       exec osu-lazer
     '';
-    startGamescope = pkgs.writeShellScriptBin "start-gamescope" ((import ../../../lib/local-vt-guard.nix) "Gamescope" + ''
+    startGamescope = pkgs.writeShellScriptBin "start-gamescope" ((import ../_internal/local-vt-guard.nix) "Gamescope" + ''
       export XDG_CURRENT_DESKTOP=gamescope
       export XDG_SESSION_DESKTOP=gamescope
       export XDG_SESSION_TYPE=wayland

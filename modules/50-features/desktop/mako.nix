@@ -3,6 +3,7 @@
     config,
     lib,
     pkgs,
+    osConfig ? null,
     ...
   }: let
     # Local single-provider policy: unlike upstream's generic notifier package,
@@ -21,6 +22,8 @@
       # (~/.local/share). Keep exactly one activatable service description.
       # package=null retains HM's Mako settings, but skips both installations.
       home.packages = [managedMako];
+      # neko5 applies changes on next launch, outside protected HOME activation.
+      xdg.configFile."mako/config".onChange = lib.mkIf (osConfig != null && (osConfig.local.features.neko5-hardware.enable or false)) (lib.mkForce "");
       services.mako = {
         enable = true;
         package = null;

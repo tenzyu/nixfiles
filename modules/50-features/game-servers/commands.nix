@@ -31,7 +31,7 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ../../../lib/service-layout.nix {inherit lib;};
+    layout = import ./_internal/service-layout.nix {inherit lib;};
     specs = import ./_internal/specs.nix links;
     steamGames = removeAttrs specs ["minecraft"];
     shellMap = name: values: ''

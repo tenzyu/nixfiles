@@ -6,6 +6,8 @@
       imports = [
         ./modules/_internal/configurations/default.nix
         (inputs.import-tree ./modules)
+        (inputs.import-tree ./tests/checks)
+        ./tools/operator/flake-module.nix
       ];
     };
 

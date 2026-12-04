@@ -9,7 +9,7 @@
   modulesLib = import ./lib/modules.nix {inherit lib;};
   featuresLib = import ./lib/features.nix {inherit lib;};
   usersLib = import ./lib/users.nix {inherit lib featuresLib;};
-  composition = import ../../../lib/composition.nix {inherit lib;};
+  composition = import ./lib/composition.nix {inherit lib;};
   seedLib = import ./lib/seed.nix {inherit lib featuresLib usersLib composition;};
 
   nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});

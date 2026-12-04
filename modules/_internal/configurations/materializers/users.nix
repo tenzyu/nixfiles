@@ -10,7 +10,7 @@
   }: let
     users = usersLib.enabledUsers config.local.users;
 
-    inherit (import ../../../../lib/features.nix {inherit lib;}) enabledFeatureNames;
+    inherit (import ../lib/feature-selection.nix {inherit lib;}) enabledFeatureNames;
     enabledUserFeatureNames = lib.unique (
       lib.concatMap (user: enabledFeatureNames user.features) (lib.attrValues users)
     );

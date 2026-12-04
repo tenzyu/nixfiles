@@ -2,6 +2,7 @@
   flake.modules.homeManager.waybar = {
     config,
     lib,
+    pkgs,
     osConfig ? null,
     ...
   }: let
@@ -11,9 +12,18 @@
     power = config.programs.wlogout.enable;
     neko5 = osConfig != null && (osConfig.local.features.neko5-hardware.enable or false);
   in {
-    config = lib.mkIf config.local.features.waybar.enable {
+    config = lib.mkMerge [
+      (lib.mkIf neko5 {
+        # Keep inactive Catppuccin-generated entries disabled; defer reload to launch.
+        xdg.configFile = lib.genAttrs ["waybar/config" "waybar/style.css"] (_: {
+          onChange = lib.mkForce "";
+          enable = lib.mkIf (!config.local.features.waybar.enable) false;
+        });
+      })
+      (lib.mkIf config.local.features.waybar.enable {
       programs.waybar = {
         enable = true;
+        package = lib.mkIf neko5 pkgs.unstable.waybar;
 
         settings = [
           ({
@@ -152,6 +162,7 @@
           #custom-power { color: @red; border-radius: 0 0.7rem 0.7rem 0; margin-right: 0.6rem; }
         '';
       };
-    };
+      })
+    ];
   };
 }
