@@ -47,6 +47,8 @@
         && sh.local.features.desktop-tools.enable
         && sh.local.features.obs-studio.enable && sh.programs.obs-studio.enable
         && sh.local.features.easyeffects.enable && has "easyeffects"
+        && sh.local.features.chatterino.enable
+        && builtins.any (p: p.drvPath == f.nixosConfigurations.neko5.pkgs.chatterino2.drvPath) pkgs
         && s.services.gvfs.enable && s.services.udisks2.enable
         && builtins.length herdr == 1
         && (if compositor == "jay"
