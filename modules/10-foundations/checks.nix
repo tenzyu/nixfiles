@@ -82,6 +82,12 @@
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
+      neko5-huc = primary.hardware.enableRedistributableFirmware
+        && lib.all (host:
+          let
+            guc = builtins.filter (lib.hasPrefix "i915.enable_guc=") hosts.${host}.config.boot.kernelParams;
+          in guc == (if host == "neko5" then ["i915.enable_guc=2"] else []))
+          (lib.attrNames hosts);
       presentation = jay.direct-scanout && jay.tearing.mode == "variant3"
         && (builtins.head jay.outputs).tearing.mode == "variant2"
         && (builtins.head jay.outputs).match.connector == "eDP-1"
@@ -105,7 +111,7 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "desktop-packages" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
@@ -131,6 +137,16 @@
         module = self.modules.nixos.neko7-mcp;
         nixPackage = server.nix.package;
       };
+
+      # Check the launcher and libva runtime closure without building OBS.
+      phoenix-runtime = pkgs.runCommand "phoenix-runtime" {} ''
+        phoenix=${package "discord-phoenix-native"}/bin/discord-phoenix-native
+        test -x "$phoenix"
+        test -r ${lib.getLib hosts.neko5.pkgs.libva}/lib/libva.so.2
+        grep -F 'export LD_LIBRARY_PATH="${lib.makeLibraryPath [hosts.neko5.pkgs.libva]}:/run/opengl-driver/lib' "$phoenix"
+        grep -F 'export LIBVA_DRIVERS_PATH=' "$phoenix"
+        touch "$out"
+      '';
 
       # Validate the packaged artifacts, not mocked upstream implementation.
       desktop-packages = pkgs.runCommand "desktop-packages" {} ''

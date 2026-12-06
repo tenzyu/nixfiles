@@ -14,7 +14,14 @@
       # PREEMPT_DYNAMIC was confirmed on neko5's 7.3 kernel. Full kernel
       # preemption is a bounded, revertible latency candidate. It is not
       # PREEMPT_RT and does not confer FIFO scheduling on managed .NET tasks.
-      boot.kernelParams = lib.mkAfter ["preempt=full"];
+      # HuC authentication enables VDEnc rate control (CBR/VBR) on Comet
+      # Lake. Phoenix requests H.264 EncSliceLP + VBR; without HuC, iHD
+      # exposes only CQP for that entrypoint. Do not enable GuC submission
+      # or force Low Power in applications; preserve the existing render path.
+      boot.kernelParams = lib.mkAfter [
+        "preempt=full"
+        "i915.enable_guc=2"
+      ];
 
       # HWP active + intel_pstate performance restricts the CPU P-state range
       # to its upper boundary (kernel intel_pstate documentation). On the
