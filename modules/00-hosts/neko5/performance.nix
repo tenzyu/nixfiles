@@ -49,7 +49,11 @@
       # upstream optimiser runs at idle CPU/I/O priority; missed calendar
       # runs must not be replayed when this laptop next starts.
       nix = {
-        settings.auto-optimise-store = lib.mkForce false;
+        settings = {
+          auto-optimise-store = lib.mkForce false;
+          # Offload ordinary builds; Nix still honors preferLocalBuild.
+          max-jobs = 0;
+        };
         gc.persistent = false;
         optimise = {
           automatic = true;
