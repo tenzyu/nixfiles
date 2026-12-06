@@ -129,6 +129,16 @@ activation and fresh login, verify that Phoenix retains login across a
 normal exit and relaunch. Check Japanese glyphs, voice and GPU rendering
 against the manual launch. Global shortcuts portal support is not implied.
 
+## Twitch chat and stream information
+
+The [Chatterino feature](../../modules/50-features/desktop/chatterino.nix)
+installs the stock `chatterino2` package from the locked nixpkgs. Start
+`chatterino` from the application launcher and add the Twitch account in
+its account settings. In your own channel, `/settitle <title>` and
+`/setgame osu!` update stream information without opening the Creator
+Dashboard. Authentication and application preferences remain user-managed;
+no native-messaging registration or autostart is configured by nixfiles.
+
 ## Clipboard, cursor and Japanese input
 
 Only trusted capture/restore, screenshots and Fcitx5 use the privileged

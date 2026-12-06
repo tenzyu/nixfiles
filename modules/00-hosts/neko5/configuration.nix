@@ -144,6 +144,7 @@
         steam.enable = true;
         discord.enable = true;
         discord-phoenix.enable = true;
+        chatterino.enable = true;
         prismlauncher.enable = true;
 
         home-layout.enable = true;
