@@ -121,7 +121,7 @@
         (lib.genAttrs (map (tool: tool.variable) tools ++ ["NPM_CONFIG_TMP" "GOBIN" "GOMODCACHE"]) (_: null))
         vars;
 
-      home.sessionPath = ["${vars.CARGO_HOME}/bin" goBin];
+      home.sessionPath = ["${home}/.local/bin" "${vars.CARGO_HOME}/bin" goBin];
 
       programs.git.settings.user = lib.mkDefault {
         name = config.local.user.name;
