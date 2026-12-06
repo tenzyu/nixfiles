@@ -33,4 +33,28 @@
   Restore stock Rofi 2.0 (native Wayland) after the operator observed slow
   or missing Tofi launches; cclip/Herdr capture remains unchanged. QDirStat and dust remain available.
 
+## Interactive resource policy
+
+- Keep dynamic Intel HWP P-states with performance EPP, thermald, and the
+  existing presentation/audio policy. Do not add forced GPU clocks, permanent
+  CPU latency QoS, or a separate resource governor without evidence.
+- Keep LZ4 zram at 50% logical capacity, priority 100, and swap readahead
+  disabled. Use kernel-default swappiness (60) and VFS cache pressure (100)
+  on neko5; these are reclaim policy choices, not measured frame-time gains.
+- Store deduplication runs through the native low-priority scheduled optimiser
+  instead of on every store import. Neither the optimiser nor GC catches up
+  missed calendar runs on boot. See [store maintenance](nix-store-clean.md).
+  Retain the existing remote builder and local fallback.
+- For the managed Firefox profile, clear the four graphics force-enable
+  preferences so Firefox can make its native capability decisions. Preserve
+  low-memory tab unloading and the existing VA-API preference; its status
+  was not established conclusively. Leave held profiles untouched. Firefox
+  161.0 already trims transient WebRender resources when a renderer pauses
+  (mode 2 by default). Jay 1.15.1 and GTK 3.24.52 support forwarding hidden
+  toplevel state to Firefox's occlusion handling. Forced-active windows and
+  Document Picture-in-Picture can keep a compositor active. This is a source
+  finding, not a measurement of memory saved or hardware acceleration status.
+  See [Firefox visibility policy](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/docshell/base/CanonicalBrowsingContext.cpp#L2077-L2103)
+  and [renderer trimming](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/gfx/webrender_bindings/RendererOGL.cpp#L382-L399).
+
 See the [desktop operation and measurement procedure](neko5-desktop.md).
