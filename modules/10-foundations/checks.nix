@@ -64,7 +64,8 @@
         && lib.elem "nixbuilder" server.nix.settings.trusted-users
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
-        && profilePasses desktop.primary && profilePasses desktop.probe;
+        && profilePasses desktop.primary && profilePasses desktop.probe
+        && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       presentation = jay.direct-scanout && jay.tearing.mode == "variant3"
         && (builtins.head jay.outputs).tearing.mode == "variant2"
         && (builtins.head jay.outputs).match.connector == "eDP-1"
