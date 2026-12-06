@@ -38,23 +38,6 @@
         logo-o = ''{ type = "exec", exec = "osu-lazer" }'';
       };
     };
-    # Let Firefox use its native graphics capability checks on this host.
-    # Explicit false values also clear force-enabled prefs written by an older
-    # managed user.js. Never write settings to a held legacy profile.
-    home-manager.users.tenzyu.imports = [
-      ({config, lib, ...}: {
-        programs.firefox.profiles.default.settings = lib.mkIf (
-          config.local.features.firefox.enable
-          && !(builtins.elem "firefox" config.local.homeMigration.legacyGroups)
-        ) {
-          "gfx.webrender.all" = lib.mkForce false;
-          "layers.acceleration.force-enabled" = lib.mkForce false;
-          "media.hardware-video-decoding.force-enabled" = lib.mkForce false;
-          "widget.dmabuf.force-enabled" = lib.mkForce false;
-        };
-      })
-    ];
-
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
 
