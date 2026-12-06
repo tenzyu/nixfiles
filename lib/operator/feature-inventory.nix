@@ -36,10 +36,11 @@
     config.local.operatorFeatureOrigins = nativeOrigins options.local.features;
   };
 
-  rowsFor = {configuration, user, scope, features, selections, moduleClass}:
+  rowsFor = {configuration, user, scope, features, selections, moduleClass, originPrefix}:
     lib.mapAttrsToList (feature: value: {
       inherit configuration user scope feature moduleClass;
       enabled = value.enable;
+      originPath = originPrefix ++ [feature];
       sources = {
         selection = lib.unique (lib.concatMap (s:
           definedAt s.definitions (s.path ++ [feature "enable"])) selections);
@@ -57,6 +58,7 @@
     features = config.local.features;
     selections = [ (seed ["local" "features"]) ];
     moduleClass = "nixos";
+    originPrefix = ["nixos" configuration "system"];
   } ++ lib.concatLists (lib.mapAttrsToList (user: home: rowsFor {
     inherit configuration user;
     scope = "home";
@@ -66,6 +68,7 @@
       (seed ["home-manager" "users" user "local" "features"])
     ];
     moduleClass = "homeManager";
+    originPrefix = ["nixos" configuration "home" user];
   }) config.home-manager.users)) flake.nixosConfigurations;
 
   standaloneRows = lib.mapAttrsToList (configuration: home: rowsFor {
@@ -75,6 +78,7 @@
     features = home.config.local.features;
     selections = [{definitions = homeDefinitions; path = [configuration "module" "local" "features"];}];
     moduleClass = "homeManager";
+    originPrefix = ["standalone" configuration];
   }) flake.homeConfigurations;
 in {
   features = lib.concatLists (hostRows ++ standaloneRows);

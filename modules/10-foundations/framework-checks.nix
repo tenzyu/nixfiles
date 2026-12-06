@@ -57,6 +57,13 @@
       framework =
       assert lib.assertMsg (failures == []) ("Nix configuration regressions: " + builtins.toJSON failures);
       pkgs.runCommand "framework-check" {} "touch $out";
+      composition-diagnostics = pkgs.runCommand "composition-diagnostics" {
+        nativeBuildInputs = [pkgs.nix pkgs.gnugrep];
+      } ''
+        export NIX_STATE_DIR="$TMPDIR/nix-state"
+        bash ${../../tests/framework/test-composition-diagnostics.sh} ${inputs.nixpkgs}/lib ${../../lib/composition.nix} ${../../tests/framework/composition-diagnostics.nix}
+        touch "$out"
+      '';
     };
   };
 }

@@ -1,6 +1,5 @@
-{inputs, ...}: {
+{
   configurations.nixos.neko5.module = {
-    nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
     users.users.tenzyu.openssh.authorizedKeys.keys = [
@@ -66,6 +65,7 @@
         hyprland-core.enable = false;
         hyprland-tenzyu.enable = false;
         desktop-performance.enable = true;
+        splitcast-zero-obs.enable = true;
         gaming-mouse.enable = true;
         open-tablet-driver.enable = true;
         otd-access.enable = true; # for flash custom firmware
@@ -128,6 +128,7 @@
         # Select capability owners independently, not the legacy desktop bundle.
         desktop-tools.enable = true;
         obs-studio.enable = true;
+        splitcast-zero-obs.enable = true;
         easyeffects.enable = true;
         firefox.enable = true;
         chromium.enable = true;

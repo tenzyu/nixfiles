@@ -89,7 +89,7 @@
     fastChecks = [
       "framework" "host-policy" "desktop-packages" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv" "parsec-activation"
-      "rtk-rewrites" "steam-gaming" "safety-python" "safety-shell"
+      "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
     ];
   in {

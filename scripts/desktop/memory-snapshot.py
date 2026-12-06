@@ -25,32 +25,40 @@ def optional_text(path):
         return None
 
 
+def read_process(pid_directory):
+    fd = os.open(pid_directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        with os.fdopen(os.open("smaps_rollup", os.O_RDONLY, dir_fd=fd)) as stream:
+            fields = dict(re.findall(
+                r"^(Pss(?:_Anon|_File|_Shmem)?):\s+(\d+)", stream.read(), re.M
+            ))
+        if "Pss" not in fields:
+            return None
+        with os.fdopen(os.open("comm", os.O_RDONLY, dir_fd=fd), errors="replace") as stream:
+            comm = stream.read().strip()
+        return {
+            "pid": int(pid_directory.name),
+            "comm": comm,
+            **{f"{key.lower()}_kib": int(value) for key, value in fields.items()},
+        }
+    finally:
+        os.close(fd)
+
+
 def process_pss(proc=Path("/proc")):
     rows = []
     unavailable = 0
-    for p in proc.iterdir():
-        if not p.name.isdigit():
+    for pid_directory in proc.iterdir():
+        if not pid_directory.name.isdigit():
             continue
         try:
-            fd = os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            try:
-                with os.fdopen(os.open("smaps_rollup", os.O_RDONLY, dir_fd=fd)) as stream:
-                    s = stream.read()
-                match = re.search(r"^Pss:\s+(\d+)", s, re.M)
-                if not match:
-                    unavailable += 1
-                    continue
-                with os.fdopen(os.open("comm", os.O_RDONLY, dir_fd=fd), errors="replace") as stream:
-                    comm = stream.read().strip()
-                rows.append({"pid": int(p.name), "comm": comm,
-                             "pss_kib": int(match[1]),
-                             **{key.lower() + "_kib": int(found[1])
-                                for key in ("Pss_Anon", "Pss_File", "Pss_Shmem")
-                                if (found := re.search(rf"^{key}:\s+(\d+)", s, re.M))}})
-            finally:
-                os.close(fd)
+            row = read_process(pid_directory)
         except OSError:
+            row = None
+        if row is None:
             unavailable += 1
+        else:
+            rows.append(row)
     return rows, unavailable
 
 
