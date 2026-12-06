@@ -1,7 +1,7 @@
 # ADR-0003. Native HOME settings and recoverable state
 
-- **Status:** Accepted **maintenance direction** (2026-11-23); implementation cleanup is **not yet accepted**.
-- **Scope:** Future HOME layout work on neko5 and neko7. This ADR changes the product goal, **not** the currently deployed state or the safety guarantees of existing migration code.
+- **Status:** Accepted maintenance direction (2026-11-23); implementation retirement approved 2026-12-06.
+- **Scope:** Future HOME layout work on neko5 and neko7. The original ADR changed the product goal; the retirement change removes the custom safeguards from new generations, not from the already deployed generation.
 - **Provenance:** The reuse-first survey was selectively carried over from [archived PR #78](https://github.com/tenzyu/nixfiles/pull/78). The stricter HOME Authority v1.1 problem statement and the failed admission evidence remain historical research in [PR #79](https://github.com/tenzyu/nixfiles/pull/79). They are not a mandate to implement physical-HOME enforcement.
 - **Objective:** The user should **not have to think about HOME** during ordinary use. Minimize recurring operator intervention, novel mechanisms, surprises after upgrades, and unrecoverable loss; do not maximize purity of directory names.
 
@@ -43,7 +43,7 @@ Allow harmless legacy entries rather than implementing universal process interpo
 
 ## Existing safeguards on main
 
-As of this decision, `main` **still includes** the accepted `home-migration` / `home-layout` mechanism, its pre-switch admission logic, journal and Python runner; see [ADR-0002](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/adr/0002-invariant-safety.md), [rollout runbook](../cookbook/home-migration-rollout.md), and [Home migration README](../../assets/home-layout/README.md). That existing mechanism and its historical tests are real source, not evidence of successful host deployment. This ADR **does not disable, simplify, replace, or certify it**.
+As of this decision, `main` **still includes** the accepted `home-migration` / `home-layout` mechanism, its pre-switch admission logic, journal and Python runner; see [ADR-0002](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/adr/0002-invariant-safety.md), [rollout runbook](../cookbook/home-migration-rollout.md), and [historical Home migration README](https://github.com/tenzyu/nixfiles/blob/277b71cb1e208a1dc910a4580a5ea657dddd4f33/assets/home-layout/README.md). That existing mechanism and its historical tests are real source, not evidence of successful host deployment. This ADR **does not disable, simplify, replace, or certify it**.
 
 Its eventual retirement is a distinct, reviewed implementation change, not part of this documentation-only cherry-pick. Until then:
 - Keep current holding/adopted routes, conservative refusal behavior, and recovery records intact.
@@ -62,3 +62,7 @@ Its eventual retirement is a distinct, reviewed implementation change, not part 
 | Removal of legacy `home-migration` code | Separate PR demonstrates an explicit safety-preserving replacement or proven non-use, with CI and runtime acceptance scope stated | Loss of current refusal/recovery behavior, silent data movement, or assumed host adoption |
 
 The decision does not change a host declaration, deploy software, move files, close a data migration, or authorize a real switch.
+
+## Retirement decision (2026-12-06)
+
+The operator approved removing the custom HOME admission, activation checks, route DSL and VM tests from ordinary configuration. Native application paths and Home Manager collision checks remain. This supersedes the earlier requirement to keep the custom checks in future generations. Existing journals and copies are not moved or deleted; the [historical recovery implementation](https://github.com/tenzyu/nixfiles/tree/277b71cb1e208a1dc910a4580a5ea657dddd4f33/assets/home-layout) remains available at the immutable pre-retirement revision. Before the first activation, inspect any pending journal and verify the actual app routes. No custom check or rollback of mutable data is promised.

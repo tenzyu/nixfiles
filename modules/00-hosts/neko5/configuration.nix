@@ -1,20 +1,6 @@
 {inputs, ...}: {
   configurations.nixos.neko5.module = {
     nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
-    # Adopt the paths already used by the installed shell, session and Firefox wrapper.
-    home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
-      bash-history = "intended";
-      bun = "intended";
-      claude = "intended";
-      codex = "intended";
-      firefox = "intended";
-      gemini = "intended";
-      node-history = "intended";
-      npm = "intended";
-      rust = "intended";
-      zsh = "intended";
-    };
-
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
     users.users.tenzyu.openssh.authorizedKeys.keys = [
@@ -158,7 +144,6 @@
         discord-phoenix.enable = true;
         prismlauncher.enable = true;
 
-        # TODO: migration scripts are buggy right now.
         home-layout.enable = true;
 
         # NOTE: under construction.

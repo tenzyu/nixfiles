@@ -23,22 +23,11 @@
     lib,
     ...
   }: let
-    legacy = "${config.home.homeDirectory}/.zsh_history";
-    intended = "${config.xdg.stateHome}/zsh/history";
     editor = config.home.sessionVariables.EDITOR or null;
     hasGitUI = config.local.features.gitui.enable;
     hasGitTools = config.local.features.git-tools.enable;
   in {
     config = lib.mkIf config.local.features.zsh.enable {
-      local.homeMigration.paths = [
-        {
-          owner = "zsh";
-          source = legacy;
-          target = intended;
-          route = config.programs.zsh.history.path;
-        }
-      ];
-
       xdg.configFile."zsh/zshrc.d".source = ../../../assets/zshrc;
 
       programs.zsh = {
@@ -50,10 +39,7 @@
         syntaxHighlighting.enable = true;
 
         history = {
-          path =
-            if builtins.elem "zsh" config.local.homeMigration.legacyGroups
-            then legacy
-            else intended;
+          path = "${config.xdg.stateHome}/zsh/history";
           save = 1000000;
           size = 1000000;
         };

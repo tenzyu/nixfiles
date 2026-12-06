@@ -38,7 +38,6 @@ Read the [direnv integration limits](opencode-direnv-design.md#limits).
 
 ```sh
 nix build .#checks.x86_64-linux.opencode-direnv
-nix build .#checks.x86_64-linux.home-migration
 nix build .#checks.x86_64-linux.rtk-rewrites
 ```
 

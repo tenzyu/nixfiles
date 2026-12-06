@@ -1,34 +1,24 @@
-# Switch without moving HOME data
+# Native HOME settings and recovery
 
-Use this procedure when a NixOS update changes Home Manager activation or HOME routes. Keep applications on their verified routes for the first switch. Plan any data migration separately using the [Home migration runbook](../../assets/home-layout/README.md). A NixOS rollback does not undo a HOME data move.
+Normal switches use native Home Manager collision checks and the existing
+`hm-backup` policy. The custom pre-switch admission, activation guard and
+migration runner are retired. Native XDG paths are unchanged by retirement.
+No automatic movement, reconciliation or deletion of application data is performed.
 
-## Check the candidate on each host
+Before the first activation of the retirement change, verify the actual
+application paths against the evaluated configuration, check for unfinished
+migration journals, and preserve any ambiguous copies. Do not activate if a
+migration is in progress or if the application uses an unexpected route.
+Home Manager's collision checks do not guarantee the safety of arbitrary
+application data. Do not force links or overwrite backups to bypass a conflict.
 
-Run these commands on the target as the affected HOME owner. Set `candidate` to the flake reference for the exact commit under review. `nh os switch --dry` can build the system and show its diff. It does not establish that the live HOME passes admission.
+For existing recovery records, keep the relevant old generation available
+until recovery is complete. The [historical migration runner and runbook](https://github.com/tenzyu/nixfiles/tree/277b71cb1e208a1dc910a4580a5ea657dddd4f33/assets/home-layout) and
+[pre-retirement rollout instructions](https://github.com/tenzyu/nixfiles/blob/277b71cb1e208a1dc910a4580a5ea657dddd4f33/docs/cookbook/home-migration-rollout.md)
+are retained in Git. Use the matching historical generation and supervised
+offline procedure for an unfinished migration, not an automatic new switch.
+Preserve journals and data; a NixOS generation rollback does not undo moves.
 
-```sh
-host=$(hostname -s)
-owner=$(id -un)
-generation=$(nix build --no-link --no-write-lock-file --print-out-paths \
-	"$candidate#nixosConfigurations.$host.config.home-manager.users.$owner.home.activationPackage") &&
-env -i HOME="$HOME" USER="$owner" LC_ALL=C HOME_MANAGER_BACKUP_EXT=hm-backup \
-	"$generation/home-layout-pre-switch" "$generation" \
-	--incumbent "/run/current-system/etc/home-migration/$owner" --sessions-active
-```
-
-This read-only probe uses the repo's `hm-backup` setting and assumes sessions are active. Leave the incumbent path as shown even if the marker does not exist. If the probe refuses the candidate, stop. The real `nh os switch` still runs the native pre-switch checks with the live session state and candidate configuration.
-
-## Resolve a refusal
-
-For an unexpected journal entry, verify completed moves, application routes and backup coverage. Preserve the journal and retained copies. Do not rename or delete records to make the check pass. For unknown activation writes, inspect the hooks and receiving applications; a signal does not prove absence of writes. Keep the guard enabled.
-
-If the check says `inventory and declare the verified incumbent route`, use the candidate's `home-layout-migrate inventory` and compare it with the running setup. A file at the intended path does not establish that the live app uses it. Verify the active shell, launcher, or service. Set `local.homeMigration.adoptedRoutes.<group>` to `"legacy"` or `"intended"` to match the observed route. Do not move files to resolve missing adoption evidence.
-
-Rerun the probe on both hosts with the corrected candidate. A pass on one host does not cover the other host's routes, journals, or activation hooks.
-
-## Switch one host at a time
-
-1. Confirm that the candidate keeps verified routes in use. If a group still uses its old route, configure a holding generation as described in the runbook. Do not run `home-layout-migrate apply` as part of the switch.
-2. After review and successful pre-switch probes on both hosts, confirm that the merged revision has the tested configuration. Set `candidate` to its pinned flake reference. Record the current system path with `readlink -f /run/current-system` and confirm console access and the rollback plan.
-3. Run `nh os switch --hostname "$host" "$candidate"` on the first host. Keep native checks enabled. Stop if any check or activation fails.
-4. Verify `/run/current-system` points to the expected generation. Check the affected Home Manager unit and confirm the relevant apps still read, save, and reopen data on their incumbent routes. Record the host, revision, generation, and outcome before switching the second host.
+For a new, necessary one-time move, use the application's native export/import
+or a supervised no-overwrite move after backup, writer exclusion, and verification.
+See [ADR-0003](../adr/0003-home-layout-reuse-first.md).

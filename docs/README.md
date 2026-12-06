@@ -21,7 +21,7 @@
 | Lab containers | [Compute host](cookbook/compute-host.md), [instances](cookbook/compute-instances.md), [dashboard and preview](cookbook/compute-platform-operations.md) |
 | Independent application releases | [Workload migration](cookbook/compute-workload-migration.md), [Splitcast consumer](cookbook/splitcast-consumer.md) |
 | Games | [Game server features](cookbook/game-server-features.md), [Minecraft backup](cookbook/minecraft-backup/README.md), [service layout](cookbook/service-layout.md) |
-| HOME and activation | [Migration](../assets/home-layout/README.md), [pre-switch check](cookbook/home-migration-rollout.md) |
+| HOME and activation | [Native HOME settings and recovery](cookbook/home-migration-rollout.md) |
 | Parsec and guest hardware | [Parsec](../assets/parsec-activation/README.md), [QEMU guest](cookbook/qemu-guest.md) |
 
 ## Understand

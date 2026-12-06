@@ -37,7 +37,7 @@ jobs:
       - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation
 
   stateful:
-    name: Home Manager migration and recovery
+    name: MCP lifecycle VM
     if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -51,7 +51,6 @@ jobs:
       - run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          nix build -L --no-link .#checks.x86_64-linux.home-migration
       - run: nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
 
   cache-audit:

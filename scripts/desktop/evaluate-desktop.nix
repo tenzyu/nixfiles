@@ -7,7 +7,12 @@
   clientRtPath = "pipewire/client.conf.d/90-neko5-rtkit.conf";
   rtArgs = { "rtportal.enabled" = false; "rtkit.enabled" = true; };
 
-  routes = home: map (r: { inherit (r) group source target route; }) home.local.homeMigration.paths;
+  routes = home: {
+    inherit (home.home) sessionVariables sessionPath;
+    serviceVariables = home.systemd.user.sessionVariables;
+    firefox = home.programs.firefox.configPath;
+    zsh = home.programs.zsh.history.path;
+  };
   check = compositor: s:
     let
       sh = s.home-manager.users.tenzyu;

@@ -23,7 +23,7 @@ nix eval --raw .#nixosConfigurations.neko5.config.specialisation.neko5-gamescope
 nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
 ```
 
-Verify the build, required checks and HOME admission. Obtain operator approval.
+Verify the build, required checks and unchanged application paths. Obtain operator approval.
 Then run `sudo nixos-rebuild boot --flake .#neko5` to stage both profiles.
 Do not switch during a session. After reboot, log in on a local text VT.
 Run `start-jay` on normal neko5 or `start-gamescope` on the research specialisation.

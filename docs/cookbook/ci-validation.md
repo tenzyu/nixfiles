@@ -11,7 +11,6 @@ Use a local checkout on neko7 for focused checks: `neko7-build submit .#checks.x
 | Built desktop packages, clipboard, T3 Serve | `nix build -L --no-link .#checks.x86_64-linux.desktop-packages .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.t3-serve` |
 | Local Markdown links | `nix build -L --no-link .#checks.x86_64-linux.docs` |
 | Aggregate validation (all focused checks) | `nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation` |
-| Home migration recovery (disposable machine) | `nix build -L --no-link .#checks.x86_64-linux.home-migration` |
 | Compute integration | See [compute host](compute-host.md) and `checks.x86_64-linux` |
 
 Nix derivation dependencies and substitution replace source-diff-based test selection. Use the same checks at different admission boundaries:
@@ -20,7 +19,7 @@ Nix derivation dependencies and substitution replace source-diff-based test sele
 | --- | --- |
 | Local change | Relevant native check on neko7; no verification-only remote ref |
 | PR to develop (or another feature branch) | Aggregate validation |
-| Push to develop | Aggregate validation, stateful Home Manager/MCP VM checks, compute integration |
+| Push to develop | Aggregate validation, stateful MCP VM checks, compute integration |
 | PR to main or push to main | Same integration evidence on that candidate |
 | On demand | Dispatch either workflow on the selected ref; use the relevant native check locally for earlier feedback |
 
