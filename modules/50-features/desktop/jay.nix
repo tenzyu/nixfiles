@@ -60,9 +60,13 @@
   }: let
     screenshot = pkgs.writeShellApplication {
       name = "jay-screenshot";
-      runtimeInputs = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.coreutils];
+      runtimeInputs = [pkgs.still pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.coreutils];
       text = builtins.readFile ../../../scripts/desktop/jay-screenshot.sh;
     };
+    # Application scopes are optional and distinct from Jay's own session.
+    appPrefix = lib.optionals config.local.features.app2unit.enable [
+      (lib.getExe pkgs.app2unit) "-t" "scope" "-s" "app.slice" "-C" "--"
+    ];
     # Native named actions; no resident helper or additional IPC.
     workspaceActions = lib.concatMapStringsSep "\n" (n: let
       name = toString n;
@@ -95,6 +99,11 @@
         type = lib.types.attrsOf lib.types.str;
         default = {};
       };
+      applicationShortcuts = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+        default = {};
+        description = "Non-privileged interactive application argv by shortcut.";
+      };
       output = lib.mkOption {
         type = lib.types.nullOr (lib.types.submodule {
           options = {
@@ -114,10 +123,13 @@
 
     config = lib.mkIf config.local.features.jay.enable {
       home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils];
-      local.jay.shortcuts = {
-        logo-shift-r = lib.mkDefault ''"reload-config-toml"'';
-        logo-ctrl-shift-r = ''"reload-config-toml"'';
-      };
+      local.jay.shortcuts = lib.mkMerge [
+        {
+          logo-shift-r = lib.mkDefault ''"reload-config-toml"'';
+          logo-ctrl-shift-r = ''"reload-config-toml"'';
+        }
+        (lib.mapAttrs (_: argv: ''{ type = "exec", exec = ${builtins.toJSON (appPrefix ++ argv)} }'') config.local.jay.applicationShortcuts)
+      ];
       xdg.configFile."jay/config.toml".text = ''
           # Native Wayland desktop.
           keymap = """

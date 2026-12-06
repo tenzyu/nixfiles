@@ -47,6 +47,22 @@
     packages = hm.home.packages;
     package = name: lib.findFirst (p: lib.getName p == name)
       (throw "Missing selected desktop package: ${name}") packages;
+    appPrefix = [
+      (builtins.unsafeDiscardStringContext (lib.getExe (package "app2unit")))
+      "-t" "scope" "-s" "app.slice" "-C" "--"
+    ];
+    appCommandPrefix = lib.concatStringsSep " " appPrefix;
+    applicationScopes = hm.local.features.app2unit.enable
+      && keys.logo-b.exec == (appPrefix ++ ["firefox"])
+      && keys.logo-o.exec == (appPrefix ++ ["osu-lazer"])
+      && lib.init keys.logo-Return.exec == appPrefix
+      && lib.hasSuffix "/bin/alacritty" (lib.last keys.logo-Return.exec)
+      && lib.all (key:
+        lib.elem "-run-command" keys.${key}.exec
+        && lib.elem "${appCommandPrefix} {cmd}" keys.${key}.exec
+        && lib.elem "-run-shell-command" keys.${key}.exec
+        && lib.elem "${appCommandPrefix} {terminal} -e {cmd}" keys.${key}.exec
+      ) ["logo-space" "logo-r"];
     capturePlugin = lib.findFirst (p: lib.getName p == "splitcast-zero-obs")
       (throw "Missing Splitcast Zero OBS plugin on neko5") hm.programs.obs-studio.plugins;
     profilePasses = p: lib.all (name: p.${name}) [
@@ -64,7 +80,8 @@
         && lib.elem "nixbuilder" server.nix.settings.trusted-users
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
-        && profilePasses desktop.primary && profilePasses desktop.probe;
+        && profilePasses desktop.primary && profilePasses desktop.probe
+        && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
@@ -85,6 +102,7 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
+      application-scopes = applicationScopes;
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
@@ -139,6 +157,9 @@
         test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
+        test -x ${package "app2unit"}/bin/app2unit
+        test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
+        bash ${../../tests/desktop/app-cpu-weight.sh} ${../../scripts/desktop/app-cpu-weight.sh}
         test -f ${capturePlugin}/lib/obs-plugins/splitcast-zero-obs.so
         test -x ${package "osu-lazer-capture"}/bin/osu-lazer-capture
         desktopEntry=${package "osu-lazer-capture"}/share/applications/osu-lazer-capture.desktop

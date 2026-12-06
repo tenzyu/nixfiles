@@ -52,7 +52,7 @@ acceptance checks.
 | Super+V | cclip history via Rofi |
 | Super+R / Super+Shift+R | Native Rofi run / custom actions |
 | Super+Shift+Space / Super+Ctrl+Shift+R | Desktop actions / native Jay reload |
-| Super+Shift+S / Print | Copy area / full screenshot |
+| Super+Shift+S / Print | Freeze screen, select area and copy / copy full screenshot |
 | Super+1..9,0 / Super+Shift+1..9,0 | Select workspace / move and follow |
 | Super+Tab / Super+Shift+Tab | Cycle forward or backward through workspaces 1 to 10 |
 | Super+H/J/K/L / Super+Shift+V | Focus / vertical split |
@@ -62,8 +62,55 @@ acceptance checks.
 
 The native workspace cycle tracks keyboard selections only.
 Changes made with the mouse or bar do not update its state.
-Use a numbered workspace key to resynchronise. Run mode uses Rofi's stock command runner; use an explicit shell or
-terminal for shell operators. Custom and desktop action menus use fixed allowlists.
+Use a numbered workspace key to resynchronise. Rofi retains its native run
+and drun modes; use an explicit shell or terminal for shell operators.
+Custom and desktop action menus use fixed allowlists.
+
+## Application scopes and on-demand CPU weight
+
+Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind
+and [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
+Do not add a second session manager. The [app2unit feature](../../modules/50-features/desktop/app2unit.nix)
+uses the stock package. Jay's non-privileged application shortcuts, Rofi
+command launches and custom terminal actions create transient user scopes
+in `app.slice` with `PartOf=graphical-session.target`. Existing D-Bus
+activation, portal, clipboard, IME and compositor startup are unchanged.
+The Gamescope research generation does not use these Jay integrations.
+
+Use **Super+Shift+Space → Application CPU weight** (or run
+`app-cpu-weight`). Select an active application scope and choose
+Background (25), Normal (100) or Priority (400). The operation is
+user-scoped, runtime-only, and makes no automatic decisions. It is not a
+CPU percentage, reservation, real-time priority, GPU scheduler control,
+or fixed CPU quota. A scope that exits cannot be adjusted; re-launch it
+if needed. Restore Normal (100) when the workload becomes interactive.
+
+Equivalent CLI operations:
+
+```sh
+systemctl --user list-units --type=scope --state=active 'app-*.scope'
+# Set UNIT to an exact application scope from the list.
+systemctl --user show "$UNIT" -p Slice -p ControlGroup -p CPUWeight
+systemctl --user set-property --runtime "$UNIT" CPUWeight=25
+systemctl --user set-property --runtime "$UNIT" CPUWeight=100
+```
+
+For an ad hoc new application, `app2unit -t scope -s app.slice -C -- firefox`
+uses the same mechanism. A single-instance application already running
+outside a scope is not migrated by a new invocation. D-Bus-activated or
+terminal-launched applications can belong to other units; inspect the
+actual cgroup before tuning. No global weight change, freezer, GPU patch,
+permanent quotas or background monitor is introduced.
+
+After an approved activation and a fresh local login, verify that
+`systemctl --user is-active graphical-session.target` reports active.
+Launch Firefox and osu! through their shortcuts, inspect their independent
+scopes and verify the weight menu changes and restores only the selected
+scope. Smoke-test Rofi run/drun (including Terminal=true entries), the
+custom terminal actions, normal exit/relaunch, clipboard and IME. Confirm
+that quitting Jay ends its graphical session and the scoped applications,
+without affecting an unrelated SSH session. These are runtime acceptance
+checks, not performance claims.
 
 ## Discord Phoenix (optional standalone client)
 
@@ -112,6 +159,16 @@ and OBS behaviour against the previous generation. If firmware loading
 fails or presentation regresses, boot the previous generation from
 systemd-boot; do not force GuC submission or modify CCS.
 
+## Twitch chat and stream information
+
+The [Chatterino feature](../../modules/50-features/desktop/chatterino.nix)
+installs the stock `chatterino2` package from the locked nixpkgs. Start
+`chatterino` from the application launcher and add the Twitch account in
+its account settings. In your own channel, `/settitle <title>` and
+`/setgame osu!` update stream information without opening the Creator
+Dashboard. Authentication and application preferences remain user-managed;
+no native-messaging registration or autostart is configured by nixfiles.
+
 ## Clipboard, cursor and Japanese input
 
 Only trusted capture/restore, screenshots and Fcitx5 use the privileged
@@ -124,6 +181,9 @@ secrets can be captured; upstream payload/queue sizes are not hard-bounded.
 The picker queries previews with a two-second deadline, validates the
 numeric ID against its snapshot, releases the lock FD before restore and
 leaves clipboard unchanged on cancel. No old history migration/deletion.
+Area screenshots freeze the screen with `still` before `slurp` selection so
+hover menus remain visible; `Print` captures immediately without freezing.
+Cancel or capture failure leaves the existing clipboard unchanged.
 
 Herdr 0.9.5 lacks a first-class OSC 52 preference (upstream #6035).
 A private PATH shim rejects only the exact stock Herdr native wl-copy call
@@ -142,6 +202,7 @@ fcitx5-remote -n. Test GTK fallback with GTK_IM_MODULE=fcitx on a new app.
 
 After approved boot, smoke-test launcher modes and reload, 20 clipboard
 open/cancel cycles, multiline Japanese/JSON, long SHA, screenshot restore,
+hover-menu capture with Super+Shift+S and Esc cancellation,
 Fileman copy/move/trash, archive/.osk, USB/network shares, dua i and lg.
 In a focused fresh Alacritty, outside then inside a Herdr pane:
 

@@ -31,6 +31,35 @@
       launcher = (builtins.elem "start-jay" names) == (compositor == "jay") && (builtins.elem "start-gamescope" names) == (compositor == "gamescope");
       legacyDesktopDisabled = !s.programs.hyprland.enable && !sh.local.features.waybar.enable && !sh.local.features.hyprpaper.enable;
       systemPolicy = s.local.features.neko5-hardware.enable && (builtins.elem "preempt=full" s.boot.kernelParams) && s.powerManagement.cpuFreqGovernor == "powersave" && (s.systemd.services ? neko5-hwp-epp) && s.services.tailscale.enable && s.services.pipewire.enable && s.services.openssh.enable && s.nix.distributedBuilds;
+      resourcePolicy = let
+        vm = s.boot.kernel.sysctl;
+        held = builtins.elem "firefox" sh.local.homeMigration.legacyGroups;
+        prefs = sh.programs.firefox.profiles.default.settings;
+      in
+        vm."vm.swappiness" == 60
+        && vm."vm.vfs_cache_pressure" == 100
+        && vm."vm.page-cluster" == 0
+        && s.zramSwap.enable
+        && s.zramSwap.algorithm == "lz4"
+        && s.zramSwap.memoryPercent == 50
+        && s.zramSwap.priority == 100
+        && !s.nix.settings.auto-optimise-store
+        && s.nix.settings.max-jobs == 0
+        && s.nix.gc.automatic
+        && !s.nix.gc.persistent
+        && s.nix.optimise.automatic
+        && !s.nix.optimise.persistent
+        && (held || (
+          prefs."browser.tabs.unloadOnLowMemory"
+          && lib.all (name: !(builtins.hasAttr name prefs)) [
+            "dom.ipc.processPriorityManager.enabled"
+            "gfx.webrender.all"
+            "layers.acceleration.force-enabled"
+            "media.ffmpeg.vaapi.enabled"
+            "media.hardware-video-decoding.force-enabled"
+            "widget.dmabuf.force-enabled"
+          ]
+        ));
       identity = s.networking.hostName == c.networking.hostName && s.system.stateVersion == c.system.stateVersion && sh.home.stateVersion == h.home.stateVersion && sh.home.homeDirectory == h.home.homeDirectory && routes sh == routes h;
       audio = rate."default.clock.rate" == 48000 && rate."default.clock.allowed-rates" == [48000] && !(audio.pipewire ? "99-neko5-experiment") && !(audio.client ? "90-neko5-osu-quantum") && rules == { "stream.rules" = [{ matches = [{ "node.name" = "alsa_playback.osu!"; }]; actions.update-props."node.max-latency" = "64/48000"; }]; };
       realtime = s.security.rtkit.enable && clientRt == { "module.rt.args" = rtArgs; } && pulseRt == clientRt && !(audio.pipewire ? "90-neko5-rtkit") && !(audio.client ? "90-neko5-rtkit");
@@ -42,11 +71,15 @@
       in !has "cliphist" && !has "grimblast"
         && has "cclip-picker" == (compositor == "jay")
         && has "jay-rofi-actions" == (compositor == "jay")
+        && has "app2unit"
+        && has "app-cpu-weight" == (compositor == "jay")
         && !has "tofi"
         && sh.programs.rofi.enable && !sh.local.features.tofi.enable
         && sh.local.features.desktop-tools.enable
         && sh.local.features.obs-studio.enable && sh.programs.obs-studio.enable
         && sh.local.features.easyeffects.enable && has "easyeffects"
+        && sh.local.features.chatterino.enable
+        && builtins.any (p: p.drvPath == f.nixosConfigurations.neko5.pkgs.chatterino2.drvPath) pkgs
         && s.services.gvfs.enable && s.services.udisks2.enable
         && builtins.length herdr == 1
         && (if compositor == "jay"
