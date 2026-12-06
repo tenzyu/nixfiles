@@ -18,7 +18,7 @@
 
 - SplitCast owns capture, encoding, transport and product acceptance upstream. nixfiles consumes its pinned artifacts. See [consumer](../cookbook/splitcast-consumer.md).
 - Preserve Jay Direct Scanout and scoped osu! audio policy. Compositor counters do not prove physical latency. See [desktop](../cookbook/neko5-desktop.md).
-- Parsec owns existing saved settings and controller mappings. Seed only missing files. See [Parsec review](../../assets/parsec-activation/README.md).
+- Parsec owns existing saved settings and controller mappings. Never seed or rewrite them during activation. See [Parsec settings](../cookbook/parsec.md).
 - Keep safety operations and tests with actual consumers. Do not create speculative cross-language APIs or reintroduce an automatic HOME migration engine.
 
 [Historical decisions and receipts](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/decisions.md) retain the detailed prior evidence. [Roadmap](../../ROADMAP.md) tracks outstanding acceptance.

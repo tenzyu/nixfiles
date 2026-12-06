@@ -1,9 +1,9 @@
 # Operate and verify the neko5 desktop and Gamescope
 
 Jay is the daily desktop. Gamescope is a separate native DRM research
-specialisation. Hyprland remains selectable in
+output, built only on request. Hyprland remains selectable in
 source but disabled on neko5, with no dedicated fallback. Sway, KWin and
-Weston are retired. Both boot entries preserve HOME, kernel, Mesa/i915,
+Weston are retired. Both configurations preserve HOME, kernel, Mesa/i915,
 official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
@@ -19,14 +19,19 @@ Build without activation from the reviewed checkout:
 
 ```sh
 nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
-nix eval --raw .#nixosConfigurations.neko5.config.specialisation.neko5-gamescope.configuration.system.build.toplevel.drvPath
+nix eval --raw .#packages.x86_64-linux.neko5-gamescope.drvPath
 nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
 ```
 
 Verify the build, required checks and unchanged application paths. Obtain operator approval.
-Then run `sudo nixos-rebuild boot --flake .#neko5` to stage both profiles.
+Then run `sudo nixos-rebuild boot --flake .#neko5` to stage the normal profile only.
+For the research profile, explicitly build `nix build .#neko5-gamescope`.
+After inspection, an operator can stage that result with
+`sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f result)"`
+and `sudo /nix/var/nix/profiles/system/bin/switch-to-configuration boot`.
+Retain the previous normal generation and reboot into it after the experiment.
 Do not switch during a session. After reboot, log in on a local text VT.
-Run `start-jay` on normal neko5 or `start-gamescope` on the research specialisation.
+Run `start-jay` on normal neko5 or `start-gamescope` on the research generation.
 `start-gamescope` launches osu! directly. No nested compositor or shared launcher. Gamescope exits with the
 game, uses native xdg-shell, unsets DISPLAY for osu!, and still needs its
 internal Xwayland server (pinned source accesses server 0). It has no

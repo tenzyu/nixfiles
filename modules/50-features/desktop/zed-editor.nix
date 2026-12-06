@@ -43,36 +43,16 @@
         mutableUserSettings = false;
         installRemoteServer = true;
 
+        # Editor-owned language servers and formatters only. Project shells
+        # supply compilers, SDKs, build tools and project-specific formatters.
         extraPackages = with pkgs; [
-          # JS / TS / React / Tailwind
-          nodejs
-          bun
-          typescript
           vtsls
           tailwindcss-language-server
-          eslint
           prettier
-          biome
-
-          # Rust / Tauri
           rust-analyzer
-          rustfmt
-          clippy
-          cargo
-          rustc
-          cargo-tauri
-
-          # Nix
           nixd
           alejandra
-
-          # Native / Tauri dependencies often needed by projects
-          pkg-config
-          openssl
-          webkitgtk_4_1
-          librsvg
         ];
-
         extensions = [
           "nix"
           "toml"

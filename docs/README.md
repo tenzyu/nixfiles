@@ -22,7 +22,7 @@
 | Independent application releases | [Workload migration](cookbook/compute-workload-migration.md), [Splitcast consumer](cookbook/splitcast-consumer.md) |
 | Games | [Game server features](cookbook/game-server-features.md), [Minecraft backup](cookbook/minecraft-backup/README.md), [service layout](cookbook/service-layout.md) |
 | HOME and activation | [Native HOME settings and recovery](cookbook/home-migration-rollout.md) |
-| Parsec and guest hardware | [Parsec](../assets/parsec-activation/README.md), [QEMU guest](cookbook/qemu-guest.md) |
+| Parsec and guest hardware | [Parsec](cookbook/parsec.md), [QEMU guest](cookbook/qemu-guest.md) |
 
 ## Understand
 

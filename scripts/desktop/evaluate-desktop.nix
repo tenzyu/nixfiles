@@ -3,6 +3,9 @@
   inherit (f.inputs.nixpkgs) lib;
   c = f.nixosConfigurations.neko5.config;
   h = c.home-manager.users.tenzyu;
+  probe = (f.nixosConfigurations.neko5.extendModules {
+    modules = [f.lib.neko5GamescopeModule];
+  }).config;
   audioRulePath = "pipewire/client.conf.d/90-neko5-osu-quantum.conf";
   clientRtPath = "pipewire/client.conf.d/90-neko5-rtkit.conf";
   rtArgs = { "rtportal.enabled" = false; "rtkit.enabled" = true; };
@@ -54,8 +57,8 @@
 in {
   result = {
   primary = check "jay" c;
-  probe = check "gamescope" c.specialisation.neko5-gamescope.configuration;
-  onlyProbe = builtins.attrNames c.specialisation == ["neko5-gamescope"];
+  probe = check "gamescope" probe;
+  onlyProbe = c.specialisation == {} && probe.specialisation == {};
   audioIsolated = lib.all (name: let
     otherSystem = f.nixosConfigurations.${name}.config;
     other = otherSystem.home-manager.users.tenzyu;
@@ -63,7 +66,7 @@ in {
     && !(builtins.hasAttr clientRtPath other.xdg.configFile)
     && !(otherSystem.services.pipewire.extraConfig.pipewire-pulse ? "90-neko5-rtkit")) ["neko6" "neko7"];
   presentationCcsScope = h.local.osuLazer.disableIntelCcs
-    && !c.specialisation.neko5-gamescope.configuration.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs
+    && !probe.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs
     && lib.all (name: !(f.nixosConfigurations.${name}.config.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs or false)) ["neko6" "neko7"];
   jay = h.xdg.configFile."jay/config.toml".text;
   skinAssociation = h.xdg.mimeApps.defaultApplications."application/x-osu-skin";

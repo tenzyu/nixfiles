@@ -18,12 +18,11 @@
     home = host.home-manager.users.tenzyu;
   in {
     enabled = home.local.features.parsec.enable;
-    policy = home.local.parsecActivation;
     actor = home.home.username;
     activationUser = host.systemd.services.home-manager-tenzyu.serviceConfig.User;
     homeDirectory = home.home.homeDirectory;
-    configAfter = home.home.activation.parsecConfig.after or null;
-    mappingAfter = home.home.activation.parsecTouchpadGpmap.after or null;
+    configAfter = home.home.activation ? parsecConfig;
+    mappingAfter = home.home.activation ? parsecTouchpadGpmap;
     launcher = isInstalled "parsec-xwayland" home.home.packages;
     desktopEntry = home.xdg.desktopEntries ? parsec-xwayland;
     userUnit = home.systemd.user.services ? parsec;
@@ -226,7 +225,7 @@ in {
     expected = {override = false; explicitUserMembership = true; wheelGroupMembership = true;};
   };
 
-  testParsecPolicyFollowsEmbeddedHomeManagerAndExistingDAG = {
+  testParsecLauncherFollowsEmbeddedHomeManagerWithoutSeed = {
     expr = let
       disabled = (neko5.extendModules {
         modules = [{
@@ -248,23 +247,15 @@ in {
     in {
       enabled = common // {
         enabled = true;
-        policy = {
-          directory = ".parsec";
-          configFile = "config.json";
-          mappingFile = "gpmap.txt";
-          mappingId = "06cb,83d7";
-          mode = "0600";
-        };
-        configAfter = ["writeBoundary"];
-        mappingAfter = ["writeBoundary"];
+        configAfter = false;
+        mappingAfter = false;
         launcher = true;
         desktopEntry = true;
       };
       disabled = common // {
         enabled = false;
-        policy = null;
-        configAfter = null;
-        mappingAfter = null;
+        configAfter = false;
+        mappingAfter = false;
         launcher = false;
         desktopEntry = false;
       };

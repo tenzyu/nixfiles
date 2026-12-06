@@ -3,7 +3,7 @@
 ## Source ownership and fixed settings
 
 - Host choices and eDP-1 mode: [configuration](../../modules/00-hosts/neko5/configuration.nix);
-  [independent specialisation](../../modules/00-hosts/neko5/specialisations.nix);
+  [opt-in Gamescope output](../../modules/00-hosts/neko5/specialisations.nix);
   [physical performance policy](../../modules/00-hosts/neko5/performance.nix).
 - Jay owns session, portal, native workspace actions and screenshots.
   Selected Alacritty, Rofi, cclip, Fcitx5 and Herdr integrations compose its
