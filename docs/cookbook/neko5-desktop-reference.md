@@ -52,11 +52,13 @@
   can override the limit per Nix invocation with `--max-jobs 1`; no automatic
   local fallback is configured.
   See [Nix max-jobs](https://nix.dev/manual/nix/2.34/command-ref/conf-file#conf-max-jobs).
-- For the managed Firefox profile, clear the four graphics force-enable
-  preferences so Firefox can make its native capability decisions. Preserve
-  low-memory tab unloading and the existing VA-API preference; its status
-  was not established conclusively. Leave held profiles untouched. Firefox
-  161.0 already trims transient WebRender resources when a renderer pauses
+- The shared [Firefox feature](../../modules/50-features/desktop/firefox.nix)
+  leaves graphics capability detection and process priority to upstream
+  defaults, omitting force-enable preferences and the unverified old VA-API
+  preference. Low-memory tab unloading remains enabled. No host override,
+  preference reset or compatibility migration is added; existing profile
+  values are not rewritten by this removal. Firefox 161.0 already trims
+  transient WebRender resources when a renderer pauses
   (mode 2 by default). Jay 1.15.1 and GTK 3.24.52 support forwarding hidden
   toplevel state to Firefox's occlusion handling. Forced-active windows and
   Document Picture-in-Picture can keep a compositor active. This is a source
