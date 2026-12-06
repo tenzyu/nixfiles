@@ -57,13 +57,7 @@
             "browser.sessionstore.idleDelay" = 60000;
             "browser.sessionstore.interval" = 60000;
             "browser.tabs.unloadOnLowMemory" = true;
-            "dom.ipc.processPriorityManager.enabled" = true;
             "extensions.pocket.enabled" = false;
-            "gfx.webrender.all" = true;
-            "layers.acceleration.force-enabled" = true;
-            "media.ffmpeg.vaapi.enabled" = true;
-            "media.hardware-video-decoding.force-enabled" = true;
-            "widget.dmabuf.force-enabled" = true;
           };
         };
       };
