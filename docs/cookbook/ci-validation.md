@@ -9,6 +9,7 @@ Use a local checkout on neko7 for focused checks: `neko7-build submit .#checks.x
 | Typed adapter and pure Nix functions | `nix build -L --no-link .#checks.x86_64-linux.framework` |
 | Host evaluation, trust, desktop policy | `nix build -L --no-link .#checks.x86_64-linux.host-policy` |
 | Built desktop packages, clipboard, T3 Serve | `nix build -L --no-link .#checks.x86_64-linux.desktop-packages .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.t3-serve` |
+| Discord Phoenix launcher and VA-API runtime | `nix build -L --no-link .#checks.x86_64-linux.phoenix-runtime` |
 | Local Markdown links | `nix build -L --no-link .#checks.x86_64-linux.docs` |
 | Aggregate validation (all focused checks) | `nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation` |
 | Compute integration | See [compute host](compute-host.md) and `checks.x86_64-linux` |

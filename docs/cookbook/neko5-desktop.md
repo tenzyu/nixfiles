@@ -82,6 +82,12 @@ activation and fresh login, verify that Phoenix retains login across a
 normal exit and relaunch. Check Japanese glyphs, voice and GPU rendering
 against the manual launch. Global shortcuts portal support is not implied.
 
+The launcher exposes libva to Phoenix and its codec probe and defaults
+VA-API driver discovery to the active system graphics closure. For Go Live,
+verify that the Intel H.264 encoder probe succeeds, PipeWire captures
+frames, and a viewer receives encoded video. Probe success or an active
+stream indicator alone does not establish successful encoding.
+
 ## Clipboard, cursor and Japanese input
 
 Only trusted capture/restore, screenshots and Fcitx5 use the privileged
