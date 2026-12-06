@@ -44,7 +44,14 @@
 - Store deduplication runs through the native low-priority scheduled optimiser
   instead of on every store import. Neither the optimiser nor GC catches up
   missed calendar runs on boot. See [store maintenance](nix-store-clean.md).
-  Retain the existing remote builder and local fallback.
+- Set `nix.settings.max-jobs = 0` on neko5 to send ordinary builds to
+  the existing neko7 remote builder instead of running them locally. Nix
+  still evaluates locally, substitutes/imports store paths, and may build
+  derivations marked `preferLocalBuild` locally. An uncached build requiring
+  an unavailable remote builder can fail. For explicit recovery, an operator
+  can override the limit per Nix invocation with `--max-jobs 1`; no automatic
+  local fallback is configured.
+  See [Nix max-jobs](https://nix.dev/manual/nix/2.34/command-ref/conf-file#conf-max-jobs).
 - For the managed Firefox profile, clear the four graphics force-enable
   preferences so Firefox can make its native capability decisions. Preserve
   low-memory tab unloading and the existing VA-API preference; its status
