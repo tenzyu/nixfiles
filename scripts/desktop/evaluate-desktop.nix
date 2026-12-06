@@ -36,6 +36,7 @@
         && s.zramSwap.memoryPercent == 50
         && s.zramSwap.priority == 100
         && !s.nix.settings.auto-optimise-store
+        && s.nix.settings.max-jobs == 0
         && s.nix.gc.automatic
         && !s.nix.gc.persistent
         && s.nix.optimise.automatic
