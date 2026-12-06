@@ -43,10 +43,14 @@
         && !s.nix.optimise.persistent
         && (held || (
           prefs."browser.tabs.unloadOnLowMemory"
-          && !prefs."gfx.webrender.all"
-          && !prefs."layers.acceleration.force-enabled"
-          && !prefs."media.hardware-video-decoding.force-enabled"
-          && !prefs."widget.dmabuf.force-enabled"
+          && lib.all (name: !(builtins.hasAttr name prefs)) [
+            "dom.ipc.processPriorityManager.enabled"
+            "gfx.webrender.all"
+            "layers.acceleration.force-enabled"
+            "media.ffmpeg.vaapi.enabled"
+            "media.hardware-video-decoding.force-enabled"
+            "widget.dmabuf.force-enabled"
+          ]
         ));
       identity = s.networking.hostName == c.networking.hostName && s.system.stateVersion == c.system.stateVersion && sh.home.stateVersion == h.home.stateVersion && sh.home.homeDirectory == h.home.homeDirectory && routes sh == routes h;
       audio = rate."default.clock.rate" == 48000 && rate."default.clock.allowed-rates" == [48000] && !(audio.pipewire ? "99-neko5-experiment") && !(audio.client ? "90-neko5-osu-quantum") && rules == { "stream.rules" = [{ matches = [{ "node.name" = "alsa_playback.osu!"; }]; actions.update-props."node.max-latency" = "64/48000"; }]; };
