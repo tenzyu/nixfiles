@@ -18,9 +18,9 @@
         # Other fullscreen apps may fall back to sync if their buffers are incompatible.
         tearingMode = "variant2";
       };
-      shortcuts = {
-        logo-b = ''{ type = "exec", exec = "firefox" }'';
-        logo-o = ''{ type = "exec", exec = "osu-lazer" }'';
+      applicationShortcuts = {
+        logo-b = ["firefox"];
+        logo-o = ["osu-lazer"];
       };
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
@@ -119,6 +119,7 @@
         alacritty.enable = true;
         # Restore the stock Wayland-capable launcher after intermittent Tofi startup.
         rofi.enable = true;
+        app2unit.enable = true;
         tofi.enable = false;
         cclip.enable = true;
         waybar.enable = false;

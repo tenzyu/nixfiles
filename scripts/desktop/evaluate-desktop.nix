@@ -71,6 +71,8 @@
       in !has "cliphist" && !has "grimblast"
         && has "cclip-picker" == (compositor == "jay")
         && has "jay-rofi-actions" == (compositor == "jay")
+        && has "app2unit"
+        && has "app-cpu-weight" == (compositor == "jay")
         && !has "tofi"
         && sh.programs.rofi.enable && !sh.local.features.tofi.enable
         && sh.local.features.desktop-tools.enable

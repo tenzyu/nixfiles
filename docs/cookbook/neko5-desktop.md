@@ -62,8 +62,55 @@ acceptance checks.
 
 The native workspace cycle tracks keyboard selections only.
 Changes made with the mouse or bar do not update its state.
-Use a numbered workspace key to resynchronise. Run mode uses Rofi's stock command runner; use an explicit shell or
-terminal for shell operators. Custom and desktop action menus use fixed allowlists.
+Use a numbered workspace key to resynchronise. Rofi retains its native run
+and drun modes; use an explicit shell or terminal for shell operators.
+Custom and desktop action menus use fixed allowlists.
+
+## Application scopes and on-demand CPU weight
+
+Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind
+and [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
+Do not add a second session manager. The [app2unit feature](../../modules/50-features/desktop/app2unit.nix)
+uses the stock package. Jay's non-privileged application shortcuts, Rofi
+command launches and custom terminal actions create transient user scopes
+in `app.slice` with `PartOf=graphical-session.target`. Existing D-Bus
+activation, portal, clipboard, IME and compositor startup are unchanged.
+The Gamescope research generation does not use these Jay integrations.
+
+Use **Super+Shift+Space → Application CPU weight** (or run
+`app-cpu-weight`). Select an active application scope and choose
+Background (25), Normal (100) or Priority (400). The operation is
+user-scoped, runtime-only, and makes no automatic decisions. It is not a
+CPU percentage, reservation, real-time priority, GPU scheduler control,
+or fixed CPU quota. A scope that exits cannot be adjusted; re-launch it
+if needed. Restore Normal (100) when the workload becomes interactive.
+
+Equivalent CLI operations:
+
+```sh
+systemctl --user list-units --type=scope --state=active 'app-*.scope'
+# Set UNIT to an exact application scope from the list.
+systemctl --user show "$UNIT" -p Slice -p ControlGroup -p CPUWeight
+systemctl --user set-property --runtime "$UNIT" CPUWeight=25
+systemctl --user set-property --runtime "$UNIT" CPUWeight=100
+```
+
+For an ad hoc new application, `app2unit -t scope -s app.slice -C -- firefox`
+uses the same mechanism. A single-instance application already running
+outside a scope is not migrated by a new invocation. D-Bus-activated or
+terminal-launched applications can belong to other units; inspect the
+actual cgroup before tuning. No global weight change, freezer, GPU patch,
+permanent quotas or background monitor is introduced.
+
+After an approved activation and a fresh local login, verify that
+`systemctl --user is-active graphical-session.target` reports active.
+Launch Firefox and osu! through their shortcuts, inspect their independent
+scopes and verify the weight menu changes and restores only the selected
+scope. Smoke-test Rofi run/drun (including Terminal=true entries), the
+custom terminal actions, normal exit/relaunch, clipboard and IME. Confirm
+that quitting Jay ends its graphical session and the scoped applications,
+without affecting an unrelated SSH session. These are runtime acceptance
+checks, not performance claims.
 
 ## Discord Phoenix (optional standalone client)
 
