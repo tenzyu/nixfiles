@@ -17,11 +17,11 @@ stub() {
   chmod +x "$scratch/bin/$1"
 }
 stub nix 'case "$*" in
-  *operator.features) printf "%s\n" '"'"'[{"configuration":"host","scope":"system","feature":"fixture","moduleClass":"nixos","enabled":true,"sources":{"selection":["modules/valid.nix","modules/external.nix","modules/untracked.nix"]}}]'"'"' ;;
-  *) printf "%s\n" '"'"'{"locations":[],"files":[]}'"'"' ;;
+  *operator.features) printf "%s\n" '"'"'[{"configuration":"host","scope":"system","originPath":["nixos","host","system","fixture"],"feature":"fixture","moduleClass":"nixos","enabled":true,"sources":{"selection":["modules/valid.nix","modules/external.nix","modules/untracked.nix"]}}]'"'"' ;;
+  *operator.origins*) printf "%s\n" "$*" > "$FIXTURE/origin-query"; printf "%s\n" '"'"'{"locations":[],"files":[]}'"'"' ;;
 esac'
 stub fzf 'case "$*" in
-  *Source*) cat > "$FIXTURE/candidates"; head -n 1 "$FIXTURE/candidates" ;;
+  *Source*) cat > "$FIXTURE/candidates"; [ "${CANCEL_SOURCE:-0}" = 0 ] || exit 130; head -n 1 "$FIXTURE/candidates" ;;
   *) head -n 1 ;;
 esac'
 stub rg 'exit 1'
@@ -32,3 +32,17 @@ printf 'selection\tmodules/valid.nix\n' > "$scratch/expected"
 cmp "$scratch/expected" "$scratch/candidates"
 printf '+1\n--\nmodules/valid.nix\n' > "$scratch/expected-editor"
 cmp "$scratch/expected-editor" "$scratch/editor"
+printf 'eval --no-update-lock-file --json .#operator.origins."nixos"."host"."system"."fixture"\n' > "$scratch/expected-query"
+cmp "$scratch/expected-query" "$scratch/origin-query"
+
+# Cancellation must not reach the editor, and a search error is not a no-match.
+rm "$scratch/editor"
+status=0
+CANCEL_SOURCE=1 bash -euo pipefail "$browser" || status=$?
+test "$status" = 130
+test ! -e "$scratch/editor"
+stub rg 'exit 2'
+status=0
+bash -euo pipefail "$browser" || status=$?
+test "$status" = 2
+test ! -e "$scratch/editor"

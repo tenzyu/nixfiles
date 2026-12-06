@@ -14,7 +14,14 @@
       # PREEMPT_DYNAMIC was confirmed on neko5's 7.3 kernel. Full kernel
       # preemption is a bounded, revertible latency candidate. It is not
       # PREEMPT_RT and does not confer FIFO scheduling on managed .NET tasks.
-      boot.kernelParams = lib.mkAfter ["preempt=full"];
+      # HuC authentication enables VDEnc rate control (CBR/VBR) on Comet
+      # Lake. Phoenix requests H.264 EncSliceLP + VBR; without HuC, iHD
+      # exposes only CQP for that entrypoint. Do not enable GuC submission
+      # or force Low Power in applications; preserve the existing render path.
+      boot.kernelParams = lib.mkAfter [
+        "preempt=full"
+        "i915.enable_guc=2"
+      ];
 
       # HWP active + intel_pstate performance restricts the CPU P-state range
       # to its upper boundary (kernel intel_pstate documentation). On the
@@ -38,8 +45,31 @@
         '';
       };
 
+      # Keep compressed swap, but do not bias reclaim toward file pages or
+      # directory/inode retention without workload-specific evidence.
+      boot.kernel.sysctl = {
+        "vm.swappiness" = 60;
+        "vm.vfs_cache_pressure" = 100;
+      };
+
+      # Keep native store maintenance off the interactive import path. The
+      # upstream optimiser runs at idle CPU/I/O priority; missed calendar
+      # runs must not be replayed when this laptop next starts.
+      nix = {
+        settings = {
+          auto-optimise-store = lib.mkForce false;
+          # Offload ordinary builds; Nix still honors preferLocalBuild.
+          max-jobs = 0;
+        };
+        gc.persistent = false;
+        optimise = {
+          automatic = true;
+          persistent = false;
+        };
+      };
+
       # Keep thermald and Intel microcode for platform correctness/thermal
-      # safety; LZ4 zram and VM tuning are not draw-path latency optimizers.
+      # safety; LZ4 zram is not a draw-path latency optimizer.
       # No manual RT promotion, IRQ pinning, i915 forced max freq or thermal
       # protections off. Audio RT admission remains under existing RTKit policy.
     };

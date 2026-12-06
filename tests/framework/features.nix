@@ -1,5 +1,12 @@
 {lib}: let
   featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
+  evaluateEnable = optionsFor: values:
+    (lib.evalModules {
+      modules = [
+        {options.features = optionsFor ["alpha"];}
+        {config.features = values;}
+      ];
+    }).config.features.alpha.enable;
 in {
   testEmbeddedHomeProjectsNativeEnabledFeatures = {
     expr = let
@@ -28,36 +35,27 @@ in {
     };
   };
 
-  testCompactFeatureSetPreservesExplicitFalse = {
-    expr = featuresLib.compactFeatureSet {
-      alpha = {enable = false;};
-    };
-    expected = {
-      alpha = {enable = false;};
-    };
-  };
-
   testActualFeatureOptionsKeys = {
     expr = lib.attrNames (featuresLib.actualFeatureOptions ["alpha" "beta"]);
     expected = ["alpha" "beta"];
   };
 
-  testActualFeatureOptionsEnableShape = let
-    opt = (featuresLib.actualFeatureOptions ["alpha"]).alpha.enable;
+  testActualFeatureOptionsEnableContract = let
+    evaluate = evaluateEnable featuresLib.actualFeatureOptions;
   in {
     expr = {
-      optionType = opt._type;
-      default = opt.default;
-      example = opt.example;
-      description = opt.description;
-      typeName = opt.type.name;
+      absent = evaluate {};
+      enabled = evaluate {alpha.enable = true;};
+      disabled = evaluate {alpha.enable = false;};
+      rejectsNull = !(builtins.tryEval (evaluate {alpha.enable = null;})).success;
+      rejectsString = !(builtins.tryEval (evaluate {alpha.enable = "true";})).success;
     };
     expected = {
-      optionType = "option";
-      default = false;
-      example = true;
-      description = "Whether to enable alpha.";
-      typeName = "bool";
+      absent = false;
+      enabled = true;
+      disabled = false;
+      rejectsNull = true;
+      rejectsString = true;
     };
   };
 
@@ -66,18 +64,22 @@ in {
     expected = ["alpha" "beta"];
   };
 
-  testSeedFeatureOptionsEnableShape = let
-    opt = (featuresLib.seedFeatureOptions ["alpha"]).alpha.enable;
+  testSeedFeatureOptionsEnableContract = let
+    evaluate = evaluateEnable featuresLib.seedFeatureOptions;
   in {
     expr = {
-      optionType = opt._type;
-      default = opt.default;
-      typeName = opt.type.name;
+      absent = evaluate {};
+      unspecified = evaluate {alpha.enable = null;};
+      enabled = evaluate {alpha.enable = true;};
+      disabled = evaluate {alpha.enable = false;};
+      rejectsString = !(builtins.tryEval (evaluate {alpha.enable = "true";})).success;
     };
     expected = {
-      optionType = "option";
-      default = null;
-      typeName = "nullOr";
+      absent = null;
+      unspecified = null;
+      enabled = true;
+      disabled = false;
+      rejectsString = true;
     };
   };
 

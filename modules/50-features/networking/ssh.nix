@@ -13,7 +13,9 @@
           KbdInteractiveAuthentication = lib.mkDefault false;
         };
       };
-      networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = config.services.openssh.ports;
+      networking.firewall.interfaces = lib.mkIf
+        (config.services.openssh.enable && config.services.tailscale.enable)
+        {${config.services.tailscale.interfaceName}.allowedTCPPorts = config.services.openssh.ports;};
     };
   };
 }

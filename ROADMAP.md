@@ -2,8 +2,8 @@
 
 | Work | Completion condition |
 | --- | --- |
-| HOME migration | Verify the incumbent application route, protected writes and recovery on the affected host. Retirement is separate work. [Runbook](assets/home-layout/README.md). |
-| Parsec | Verify decoder, display and controller behavior on neko5. [Runbook](assets/parsec-activation/README.md). |
+| HOME retirement | Verify current application routes and retained recovery records before the first activation without the custom admission mechanism. [Runbook](docs/cookbook/home-migration-rollout.md). |
+| Parsec | Verify decoder, display and controller behavior on neko5. [Runbook](docs/cookbook/parsec.md). |
 | Minecraft backup | Verify native stop, archive validation, restore, and uncertain manager-job recovery in an approved environment. [Runbook](docs/cookbook/minecraft-backup/README.md). |
 | OpenCode | Verify version, offline database backup, single writer, and restore before enabling the candidate service. [Runbook](docs/cookbook/opencode-neko7-migration.md). |
 | SplitCast consumer | Verify deployed binary and upstream acceptance independently. [Runbook](docs/cookbook/splitcast-consumer.md). |

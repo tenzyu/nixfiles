@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline clipboard and launcher routing tests; never access a live session."""
+import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -85,6 +86,16 @@ esac""")
         self.assertFalse((self.root / "jay-calls").exists())
         self.assertEqual(self.picker("1\ttext\n", RESTORE_FAIL="1").returncode, 1)
 
+    def test_repeated_start_is_noop(self):
+        directory = self.root / "data" / "cclip"
+        directory.mkdir(parents=True)
+        with (directory / "capture.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-start.sh")],
+                                    env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((self.root / "daemon-args").exists())
+
     def test_private_daemon_directory(self):
         result = subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-start.sh")],
                                 env=self.env, capture_output=True, text=True)
@@ -141,6 +152,9 @@ printf "image"
     def test_launcher_modes(self):
         script = self.root / "actions.sh"
         script.write_text((HERE / "rofi-actions.sh").read_text())
+        checkout = self.root / "custom checkout"
+        checkout.mkdir()
+        self.env["NIXFILES_FLAKE_PATH"] = str(checkout)
         for mode, env in [
             ("custom", {}),
             ("desktop", {}),
@@ -148,8 +162,18 @@ printf "image"
             result = subprocess.run(["bash", "-euo", "pipefail", str(script), mode],
                                     env=dict(self.env, **env), capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--working-directory", (self.root / "terminal").read_text())
+        self.assertEqual((self.root / "terminal").read_text().splitlines(),
+                         ["--working-directory", str(checkout)])
         self.assertEqual((self.root / "jay-calls").read_text(), "control-center\n")
+        # A nonexistent checkout must not appear as an action.
+        (self.root / "menu").unlink()
+        self.stub("btop", "true")
+        result = subprocess.run(["bash", "-euo", "pipefail", str(script), "custom"],
+                                env=dict(self.env, NIXFILES_FLAKE_PATH=str(self.root / "missing")),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Nixfiles", (self.root / "menu").read_text())
+        self.assertEqual((self.root / "terminal").read_text().splitlines(), ["-e", "btop"])
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 ## Configuration and state
 
 - Preserve the explicit typed feature interface and native NixOS/Home Manager merging. See [architecture](architecture.md) and [ADR-0001](../adr/0001-canonical-feature-semantics.md).
-- Prefer native application settings and on-demand inspection. Do not enforce a global HOME layout or migrate data for naming alone. The existing migration engine remains in place. Its retirement requires separate review. See [ADR-0003](../adr/0003-home-layout-reuse-first.md) and [HOME migration](../../assets/home-layout/README.md).
+- Prefer native application settings and on-demand inspection. Do not enforce a global HOME layout or migrate data for naming alone. The custom migration engine and its activation hooks are retired; preserve native routes and use explicit, reviewed recovery when necessary. See [ADR-0003](../adr/0003-home-layout-reuse-first.md) and [HOME recovery](../cookbook/home-migration-rollout.md).
 - Preserve ambiguous copies and journal state. A generation rollback does not reverse data movement or application schema changes.
 - Use native Nix GC. Do not add another reachability or generation-pruning system. See [store maintenance](../cookbook/nix-store-clean.md).
 
@@ -18,7 +18,7 @@
 
 - SplitCast owns capture, encoding, transport and product acceptance upstream. nixfiles consumes its pinned artifacts. See [consumer](../cookbook/splitcast-consumer.md).
 - Preserve Jay Direct Scanout and scoped osu! audio policy. Compositor counters do not prove physical latency. See [desktop](../cookbook/neko5-desktop.md).
-- Parsec owns existing saved settings and controller mappings. Seed only missing files. See [Parsec review](../../assets/parsec-activation/README.md).
-- Keep safety operations and tests with actual consumers. Do not create speculative cross-language APIs or replace the HOME migration engine in unrelated cleanup.
+- Parsec owns existing saved settings and controller mappings. Never seed or rewrite them during activation. See [Parsec settings](../cookbook/parsec.md).
+- Keep safety operations and tests with actual consumers. Do not create speculative cross-language APIs or reintroduce an automatic HOME migration engine.
 
 [Historical decisions and receipts](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/decisions.md) retain the detailed prior evidence. [Roadmap](../../ROADMAP.md) tracks outstanding acceptance.

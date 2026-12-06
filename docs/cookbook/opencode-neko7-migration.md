@@ -1,19 +1,6 @@
----
-type: Playbook
-title: "opencode-neko7-migration.md"
-description: "OpenCode service migration candidate"
-status: draft
-source_revision: 22191670806242933bc156e4a5e0cd9ad3ea14f1
-sources:
-  - id: source-1
-    resource: https://github.com/tenzyu/nixfiles/blob/22191670806242933bc156e4a5e0cd9ad3ea14f1/modules/50-features/opencode-neko7-service.nix
-    title: "modules/50-features/opencode-neko7-service.nix"
-  - id: source-2
-    resource: https://github.com/tenzyu/nixfiles/blob/22191670806242933bc156e4a5e0cd9ad3ea14f1/modules/00-hosts/neko7/configuration.nix
-    title: "modules/00-hosts/neko7/configuration.nix"
----
-
 # neko7 の OpenCode user service を移行する
+
+[Module](../../modules/50-features/development/opencode-neko7-service.nix) · [Host selection](../../modules/00-hosts/neko7/configuration.nix)
 
 この手順はレビュー用です。OS の適用、unit の変更、停止、起動の前に、それぞれ承認を得てください。`opencode-neko7-service` は無効のままにしてください。既存の手動管理 unit と候補は同じ名前、ポート、データを使います。両方を同時に起動しないでください。別のポートでも同じ DB に同時書込してはいけません。
 
@@ -21,10 +8,10 @@ sources:
 
 1. 既存の接続を停止できる時間帯を決めてください。切り戻しの担当者も決めてください。移行時に既存セッションが切断されます。
 2. 現行 unit ファイルと有効化状態を、秘密値を公開しない安全な場所にバックアップしてください。環境ファイルは表示せず、別途バックアップしてください。
-3. 稼働中の実行ファイルと候補のバージョンとストアパスを確認します。候補は実行中の 2.2.1 と同じ nixpkgs revision を `nixpkgs-opencode` input に固定します。feature の assertion は別バージョンを拒否します。将来バージョンを変更する場合は、データ互換性を検証し、承認を受けたうえで assertion を見直します。
+3. 稼働中の実行ファイルと候補のバージョンとストアパスを確認します。候補は 2.2.1 の nixpkgs revision を `nixpkgs-opencode` input に固定します。feature の assertion は別バージョンを拒否します。将来バージョンを変更する場合は、データ互換性を検証し、承認を受けたうえで assertion を見直します。
 4. 現行と候補の `WorkingDirectory`、`EnvironmentFile`、待受アドレス、PATH、必要なコマンドを比較します。候補は `nix develop` を実行しません。PATH の先頭は引き続きユーザープロファイルなので、エージェントが呼ぶコマンドはそのプロファイルに依存します。`EnvironmentFile` に PATH があれば systemd はそちらを優先します。秘密値を出力せずに確認してください。
 5. 現行 unit の依存関係、再起動設定、リソース制限、環境と候補を比較します。特にログイン後の user manager と linger の状態を確認します。候補は linger を変更しません。
-6. 十分な観測期間と通常のピーク負荷でメモリとタスク数を確認します。2026-11-02 の一時点では `MemoryPeak` は 4,102,746,112 bytes、`TasksCurrent` は 135 でした。候補の `TasksMax=38450` と `LimitNOFILE=524288` はその時点の現行値です。メモリには上限を設定していません。たとえば `MemoryHigh=12G`、`MemoryMax=16G` は計測後の検討候補であり、承認済みの安全値ではありません。子プロセスを含むピーク、ホストの空きメモリ、他サービス、余裕を確認してから決めてください。低すぎる `MemoryMax` は稼働中のセッションを kill します。
+6. 通常のピーク負荷で子プロセスを含むメモリ、タスク数、ホストの余力を測定し、候補 unit の制限と比較してください。上限に達するとセッションが終了するため、観測値を根拠に設定します。
 7. 候補を有効にした Nix 構成を評価、ビルドし、生成された unit を確認します。ビルドや評価では OpenCode を起動しません。通常の無効構成にも同名 unit が生成されないことを確認します。
 
 ## 承認後に移行する
@@ -45,6 +32,4 @@ sources:
 4. バックアップした手動 unit と有効化状態を復元し、user manager に変更を読み込ませます。
 5. 手動 unit だけを起動し、クライアント接続とセッションを確認します。復旧できなければ新しいサーバーを追加起動せず、停止した状態で調査します。
 
-## Configuration status
-
-The candidate user service is **not enabled** in neko7's host declaration. The documented version comes from the package assertion. The current running version requires a separate check. See [host declarations](../../modules/00-hosts/) and [roadmap](../../ROADMAP.md).
+候補はホスト宣言で無効です。実行中のバージョンは別途確認してください。[未完了の受入条件](../../ROADMAP.md)。

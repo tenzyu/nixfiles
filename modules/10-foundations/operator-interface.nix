@@ -11,6 +11,7 @@
   # navigable. Native origins are read from a real NixOS/HM evaluation.
   matches = scope: lib.any (row:
     row.configuration == "neko5" && row.scope == scope && row.feature == "jay"
+    && row.originPath == (if scope == "system" then ["nixos" "neko5" "system" "jay"] else ["nixos" "neko5" "home" "tenzyu" "jay"])
     && row.enabled
     && lib.elem "modules/00-hosts/neko5/configuration.nix" row.sources.selection
     && lib.elem "modules/50-features/desktop/jay.nix" row.sources.registration

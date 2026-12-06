@@ -2,22 +2,27 @@
   flake.modules.homeManager.waybar = {
     config,
     lib,
+    osConfig ? null,
     ...
-  }: {
+  }: let
+    hyprland = config.wayland.windowManager.hyprland.enable;
+    lock = config.programs.hyprlock.enable
+      || (osConfig != null && osConfig.programs.hyprlock.enable);
+    power = config.programs.wlogout.enable;
+    neko5 = osConfig != null && (osConfig.local.features.neko5-hardware.enable or false);
+  in {
     config = lib.mkIf config.local.features.waybar.enable {
       programs.waybar = {
         enable = true;
 
         settings = [
-          {
+          ({
             layer = "top";
             position = "top";
             height = 28;
             spacing = 8;
 
-            modules-left = [
-              "hyprland/workspaces"
-            ];
+            modules-left = lib.optional hyprland "hyprland/workspaces";
             modules-center = [];
             modules-right = [
               "pulseaudio"
@@ -25,10 +30,8 @@
               "battery"
               "clock"
               "tray"
-              "custom/lock"
-              "custom/power"
-            ];
-
+            ] ++ lib.optional lock "custom/lock" ++ lib.optional power "custom/power";
+          } // lib.optionalAttrs hyprland {
             "hyprland/workspaces" = {
               on-scroll-up = "hyprctl dispatch workspace e-1";
               on-scroll-down = "hyprctl dispatch workspace e+1";
@@ -40,7 +43,7 @@
                 "*" = 5;
               };
             };
-
+          } // {
             pulseaudio = {
               format = "{icon} {volume}%";
               format-muted = "";
@@ -49,10 +52,9 @@
             };
 
             backlight = {
-              device = "intel_backlight";
               format = "{icon}";
               format-icons = ["" "" "" "" "" "" "" "" ""];
-            };
+            } // lib.optionalAttrs neko5 {device = "intel_backlight";};
 
             battery = {
               states = {
@@ -76,18 +78,20 @@
               spacing = 8;
             };
 
+          } // lib.optionalAttrs lock {
             "custom/lock" = {
               tooltip = false;
               on-click = "hyprlock &";
               format = "";
             };
 
+          } // lib.optionalAttrs power {
             "custom/power" = {
               tooltip = false;
               on-click = "wlogout &";
               format = "";
             };
-          }
+          })
         ];
 
         style = ''

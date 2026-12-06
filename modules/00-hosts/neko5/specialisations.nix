@@ -1,14 +1,14 @@
-{
-  # Jay is the normal generation; Gamescope is a separate native DRM probe.
-  configurations.nixos.neko5.module.imports = [
-    ({...}: {
-      specialisation.neko5-gamescope.configuration = {lib, ...}: {
-        local.features.jay.enable = lib.mkForce false;
-        local.users.tenzyu.features.jay.enable = lib.mkForce false;
-        local.features.gamescope.enable = true;
-        # Independent native DRM reference; do not inherit the Jay-specific workaround.
-        home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = lib.mkForce false;
-      };
-    })
-  ];
+{self, lib, ...}: {
+  perSystem = {system, ...}: lib.mkIf (system == "x86_64-linux") {
+    packages.neko5-gamescope = (self.nixosConfigurations.neko5.extendModules {
+      modules = [self.lib.neko5GamescopeModule];
+    }).config.system.build.toplevel;
+  };
+
+  flake.lib.neko5GamescopeModule = {lib, ...}: {
+    local.features.jay.enable = lib.mkForce false;
+    local.users.tenzyu.features.jay.enable = lib.mkForce false;
+    local.features.gamescope.enable = true;
+    home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = lib.mkForce false;
+  };
 }

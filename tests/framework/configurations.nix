@@ -298,121 +298,71 @@ in {
       };
     };
 
-    testHomeMigrationIsReadOnlyBeforeNativeChecks = {
+    testNativeHomeActivationWithoutMigration = {
       expr = lib.mapAttrs (_: host: let
         user = host.config.home-manager.users.tenzyu;
         activation = user.home.activation;
         names = map (entry: entry.name) (user.lib.dag.topoSort activation).result;
-        relevant = ["checkHomeMigration" "checkLinkTargets" "writeBoundary" "linkGeneration"];
+        relevant = ["checkLinkTargets" "writeBoundary" "linkGeneration"];
       in {
         order = builtins.filter (name: builtins.elem name relevant) names;
-        usesActivationCheck = lib.hasInfix " check --activation" activation.checkHomeMigration.data;
-        hasAutomaticMigration = activation ? migrateHomeLayout;
+        migrationCheck = activation ? checkHomeMigration;
+        automaticMigration = activation ? migrateHomeLayout;
+        migrationPreSwitch = lib.any (lib.hasPrefix "home-migration") (builtins.attrNames host.config.system.preSwitchChecks);
+        backup = host.config.home-manager.backupFileExtension;
       }) flake.nixosConfigurations;
       expected = lib.genAttrs ["neko5" "neko6" "neko7"] (_: {
-        order = ["checkHomeMigration" "checkLinkTargets" "writeBoundary" "linkGeneration"];
-        usesActivationCheck = true;
-        hasAutomaticMigration = false;
+        order = ["checkLinkTargets" "writeBoundary" "linkGeneration"];
+        migrationCheck = false;
+        automaticMigration = false;
+        migrationPreSwitch = false;
+        backup = "hm-backup";
       });
     };
 
-    testMigrationRulesFollowFeatureOwners = {
+    testNativeHomeRoutes = {
       expr = let
-        projection = selections: let
-          user =
-            (active.extendModules {
-              modules = [{local.users.alice.features = selections;}];
-            }).config.home-manager.users.alice;
-        in {
-          owners = lib.unique (map (rule: rule.owner) user.local.homeMigration.paths);
-          hasCheck = user.home.activation ? checkHomeMigration;
-          androidHome = user.home.sessionVariables ? ANDROID_USER_HOME;
-        };
+        user = (active.extendModules {
+          modules = [{
+            local.users.alice.features = {
+              common.enable = true;
+              home-layout.enable = true;
+              firefox.enable = true;
+              zsh.enable = true;
+              android-mic.enable = true;
+            };
+            home-manager.users.alice = {
+              xdg = {
+                configHome = "/fixture/alice/settings";
+                dataHome = "/fixture/alice/data";
+                stateHome = "/fixture/alice/history";
+              };
+              home.sessionVariables.GOBIN = "/fixture/alice/go/custom-bin";
+              home.sessionVariables.GOMODCACHE = "/fixture/alice/go/custom-mod";
+            };
+          }];
+        }).config.home-manager.users.alice;
+        vars = user.home.sessionVariables;
       in {
-        disabled = projection {firefox.enable = false;};
-        layout = projection {home-layout.enable = true;};
-        android = projection {
-          home-layout.enable = true;
-          android-mic.enable = true;
-        };
+        inherit (vars) CODEX_HOME CLAUDE_CONFIG_DIR GOPATH ANDROID_USER_HOME;
+        firefox = user.programs.firefox.configPath;
+        zsh = user.programs.zsh.history.path;
+        goBinInPath = builtins.elem vars.GOBIN user.home.sessionPath;
+        codexService = user.systemd.user.sessionVariables.CODEX_HOME;
+        goService = user.systemd.user.sessionVariables.GOMODCACHE;
       };
       expected = {
-        disabled = {owners = []; hasCheck = false; androidHome = false;};
-        layout = {owners = ["home-layout"]; hasCheck = true; androidHome = false;};
-        android = {owners = ["home-layout" "android-mic"]; hasCheck = true; androidHome = true;};
+        CODEX_HOME = "/fixture/alice/data/codex";
+        CLAUDE_CONFIG_DIR = "/fixture/alice/settings/claude";
+        GOPATH = "/fixture/alice/data/go";
+        ANDROID_USER_HOME = "/fixture/alice/data/android";
+        firefox = "/fixture/alice/settings/mozilla/firefox";
+        zsh = "/fixture/alice/history/zsh/history";
+        goBinInPath = true;
+        codexService = "/fixture/alice/data/codex";
+        goService = "/fixture/alice/go/custom-mod";
       };
     };
-
-    testHeldHomeRoutesKeepIntendedTargets = {
-        expr = let
-          routed =
-            (active.extendModules {
-              modules = [
-                {
-                  local.users.alice.features = {
-                    common.enable = true;
-                    home-layout.enable = true;
-                    codex.enable = false;
-                    firefox.enable = true;
-                    zsh.enable = true;
-                    android-mic.enable = true;
-                  };
-                  home-manager.users.alice = {
-                    xdg = {
-                      configHome = "/fixture/alice/settings";
-                      dataHome = "/fixture/alice/data";
-                      stateHome = "/fixture/alice/history";
-                    };
-                    local.homeMigration.legacyGroups = ["codex" "claude" "go" "zsh" "android-mic"];
-                    home.sessionVariables.GOBIN = "/fixture/alice/go/custom-bin";
-                    home.sessionVariables.GOMODCACHE = "/fixture/alice/go/custom-mod";
-                  };
-                }
-              ];
-            }).config;
-          user = routed.home-manager.users.alice;
-          rules = user.local.homeMigration.paths;
-          rule = group: lib.findFirst (item: item.group == group) null rules;
-          route = group: [(rule group).route (rule group).target];
-          vars = user.home.sessionVariables;
-        in {
-          codex = route "codex";
-          manualCodex = !user.local.features.codex.enable && vars.CODEX_HOME == "/fixture/alice/.codex";
-          claude = route "claude";
-          claudeExports = vars ? CLAUDE_CONFIG_DIR || user.systemd.user.sessionVariables ? CLAUDE_CONFIG_DIR;
-          go = route "go";
-          goConsumers = (rule "go").independentRoutes;
-          goBinInPath = builtins.elem vars.GOBIN user.home.sessionPath;
-          firefox = route "firefox";
-          zsh = route "zsh";
-          android = route "android-mic";
-          adbHome = vars.ANDROID_USER_HOME;
-          codexService = user.systemd.user.sessionVariables.CODEX_HOME;
-          hasPreSwitch = routed.system.preSwitchChecks ? home-migration-alice;
-          useUserPackages = routed.home-manager.useUserPackages;
-          backup = routed.home-manager.backupFileExtension;
-        };
-        expected = {
-          codex = ["/fixture/alice/.codex" "/fixture/alice/data/codex"];
-          manualCodex = true;
-          claude = ["/fixture/alice/.claude" "/fixture/alice/settings/claude"];
-          claudeExports = false;
-          go = ["/fixture/alice/go" "/fixture/alice/data/go"];
-          goConsumers = {
-            GOBIN = "/fixture/alice/go/custom-bin";
-            GOMODCACHE = "/fixture/alice/go/custom-mod";
-          };
-          goBinInPath = true;
-          firefox = ["/fixture/alice/settings/mozilla/firefox" "/fixture/alice/settings/mozilla/firefox"];
-          zsh = ["/fixture/alice/.zsh_history" "/fixture/alice/history/zsh/history"];
-          android = ["/fixture/alice/.android" "/fixture/alice/data/android/.android"];
-          adbHome = "/fixture/alice";
-          codexService = "/fixture/alice/.codex";
-          hasPreSwitch = true;
-          useUserPackages = true;
-          backup = "hm-backup";
-        };
-      };
 
       testNhFlakePathFollowsUserFeature = {
       expr = let
@@ -807,6 +757,28 @@ in {
       });
     };
 
+    testWaybarDoesNotAdvertiseDisabledProviders = {
+      expr = let
+        hm = (flake.nixosConfigurations.neko5.extendModules {
+          modules = [{home-manager.users.tenzyu.local.features.waybar.enable = lib.mkForce true;}];
+        }).config.home-manager.users.tenzyu;
+        bar = lib.head hm.programs.waybar.settings;
+      in {
+        workspaces = bar.modules-left;
+        hasWorkspaceConfig = bar ? "hyprland/workspaces";
+        hasLock = lib.elem "custom/lock" bar.modules-right;
+        hasPower = lib.elem "custom/power" bar.modules-right;
+        backlight = bar.backlight.device;
+      };
+      expected = {
+        workspaces = [];
+        hasWorkspaceConfig = false;
+        hasLock = false;
+        hasPower = true;
+        backlight = "intel_backlight";
+      };
+    };
+
     testMinecraftCanonicalDataAndProtection = {
       expr = let
         host = flake.nixosConfigurations.neko7.config;
@@ -848,6 +820,16 @@ in {
         minecraftVethPresent = true;
         disabledVethsAbsent = true;
       };
+    };
+
+    testZshWithoutOptionalProgramsDoesNotShadowCommands = {
+      expr = let
+        hm = (active.extendModules {
+          modules = [{home-manager.users.alice.local.features.zsh.enable = true;}];
+        }).config.home-manager.users.alice;
+        aliases = hm.programs.zsh.shellAliases;
+      in lib.filter (name: builtins.hasAttr name aliases) ["lg" "ta" "tn" "tls" "nf" "cd" "yy" "v" "n"];
+      expected = [];
     };
 
     testNativeForceOverridesCompactedSeed = {

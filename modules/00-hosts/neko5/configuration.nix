@@ -1,20 +1,5 @@
-{inputs, ...}: {
+{
   configurations.nixos.neko5.module = {
-    nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
-    # Adopt the paths already used by the installed shell, session and Firefox wrapper.
-    home-manager.users.tenzyu.local.homeMigration.adoptedRoutes = {
-      bash-history = "intended";
-      bun = "intended";
-      claude = "intended";
-      codex = "intended";
-      firefox = "intended";
-      gemini = "intended";
-      node-history = "intended";
-      npm = "intended";
-      rust = "intended";
-      zsh = "intended";
-    };
-
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
     users.users.tenzyu.openssh.authorizedKeys.keys = [
@@ -33,9 +18,9 @@
         # Other fullscreen apps may fall back to sync if their buffers are incompatible.
         tearingMode = "variant2";
       };
-      shortcuts = {
-        logo-b = ''{ type = "exec", exec = "firefox" }'';
-        logo-o = ''{ type = "exec", exec = "osu-lazer" }'';
+      applicationShortcuts = {
+        logo-b = ["firefox"];
+        logo-o = ["osu-lazer"];
       };
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
@@ -57,6 +42,7 @@
         time.enable = true;
         locale.enable = true;
         fonts.enable = true;
+        gnome-keyring.enable = true;
 
         nix.enable = true;
         nix-remote-client.enable = true;
@@ -79,6 +65,7 @@
         hyprland-core.enable = false;
         hyprland-tenzyu.enable = false;
         desktop-performance.enable = true;
+        splitcast-zero-obs.enable = true;
         gaming-mouse.enable = true;
         open-tablet-driver.enable = true;
         otd-access.enable = true; # for flash custom firmware
@@ -132,6 +119,7 @@
         alacritty.enable = true;
         # Restore the stock Wayland-capable launcher after intermittent Tofi startup.
         rofi.enable = true;
+        app2unit.enable = true;
         tofi.enable = false;
         cclip.enable = true;
         waybar.enable = false;
@@ -141,6 +129,7 @@
         # Select capability owners independently, not the legacy desktop bundle.
         desktop-tools.enable = true;
         obs-studio.enable = true;
+        splitcast-zero-obs.enable = true;
         easyeffects.enable = true;
         firefox.enable = true;
         chromium.enable = true;
@@ -154,9 +143,10 @@
         fileman.enable = true;
         steam.enable = true;
         discord.enable = true;
+        discord-phoenix.enable = true;
+        chatterino.enable = true;
         prismlauncher.enable = true;
 
-        # TODO: migration scripts are buggy right now.
         home-layout.enable = true;
 
         # NOTE: under construction.

@@ -30,6 +30,6 @@ nix build -L --no-link .#checks.x86_64-linux.validation
 
 ## Documentation
 
-Start with the [cookbook](docs/cookbook/index.md) for operations, [architecture](docs/memory/architecture.md) for configuration design, or [roadmap](ROADMAP.md) for unresolved acceptance. [AGENTS.md](AGENTS.md) defines change and approval rules. [Archive](docs/archive/README.md) links to historical evidence.
+Use [documentation](docs/README.md) for operations and design, [roadmap](ROADMAP.md) for unresolved acceptance, and [AGENTS.md](AGENTS.md) for contribution rules.
 
 Builds do not activate services. Obtain approval before switching hosts or changing persistent data, credentials, or network exposure.

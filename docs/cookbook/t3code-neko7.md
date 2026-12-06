@@ -63,33 +63,11 @@ fails for inspection. Review the before/after snapshots and repeat the client GE
 For a daemon-free rehearsal run `bash scripts/test-t3code-tailnet.sh` from the
 nixfiles root.
 
-## Run or resume a development request
+## Run a development request
 
-1. Start at each repository's `MEMORY.md`. Inspect the selected host module or
-   product entry point, current branch, worktrees and open PRs. Use a clean
-   worktree from `origin/main` for a new slice. Resume the existing branch for
-   an interrupted one.
-2. Name one observable contract and the permitted fixture. Review the worktree's
-   `.envrc`, allow it once, and use the loaded shell. In a non-interactive agent
-   shell use `direnv exec . <command>` from that worktree. Record the base SHA,
-   focused command and failing observation under the repository's ignored
-   `artifacts/` directory when available.
-3. Apply the smallest repair. Count attempts for each failure in the worktree record or PR description. Record the last observation and next command
-   before switching contexts. After three unsuccessful repairs, retain the
-   failure and stop that path. Use an independent observable at the normal
-   entry point, including a positive control.
-4. Review the diff and its side effects, commit and open a PR. In its body
-   keep the source SHA, replay commands, mechanism of the failure, independent
-   result, untested gates and rollback. Add the durable conclusion to the
-   relevant Wiki evidence register. Hosted status is available from the PR.
-5. To recover with only the PR, use a clean clone, `gh pr checkout NUMBER --detach`,
-   compare `git rev-parse HEAD` with `gh pr view NUMBER --json headRefOid`, then
-   replay the first outstanding check. Before publication, use `git worktree list`,
-   `git status --short --branch`, the branch log and saved receipts to recover
-   uncommitted work and the retry count. Repeat a full verifier only when its
-   evidence or source is no longer applicable.
+Inspect the repository and existing worktrees. Select a clean local checkout, review its `.envrc`, and use `direnv exec . <command>` for approved project environments. Keep the base revision, replay command and observed result in the work record. For nixfiles, follow [AGENTS.md](../../AGENTS.md) and the [validation guide](ci-validation.md). Do not create a remote branch or PR solely to run checks.
 
-### Troubleshoot provider probes
+## Troubleshoot provider probes
 
 If a Codex sign-in or provider probe fails, inspect the local provider status
 before modifying authentication state. If `Codex app-server` probes time out

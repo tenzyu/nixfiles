@@ -54,20 +54,11 @@ Value transformations (`lib.pipe`), overlay fixed points (`lib.composeManyExtens
 
 See [host declarations](../../modules/00-hosts/), [decisions](decisions.md), and [roadmap](../../ROADMAP.md).
 
-## Feature source layout
-
-Feature modules remain under the numbered `50-features/` tree, grouped by domain. Directory names identify ownership and help locate modules. The explicit `flake.modules.*` declarations determine configuration semantics, independent of directory ordering. The `50-features/bundles/` category holds the shared defaults and package collections. Conditional multi-feature contributions belong under `60-integrations/`, using the existing feature aspect rather than a separate activation switch.
-
-Use `nix eval`/`nix repl` for evaluated values and native `options.<path>.definitionsWithLocations` for surviving definitions; use `rg` for source navigation. See [inspection](../cookbook/inspect.md).
-
-
 ## Native option ownership
 
 Use the narrowest native option. System services and privileges belong to NixOS. User configuration belongs to Home Manager. Use `xdg.configFile` for XDG files, `programs.<name>` for application settings, and `services.udev.packages` when an early udev rule must precede the seat rules. Scope package exceptions through `flake.local.featurePolicies.<feature>`.
 
 Keep host identities in host declarations. Use the matching `local.features.<name>.enable` guard. Cross-feature effects belong under `60-integrations`. Look up options against the locked Nixpkgs and Home Manager versions.
-
-[Previous feature option reference](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/memory/feature-options.md) retains historical examples.
 
 ## Host networking
 

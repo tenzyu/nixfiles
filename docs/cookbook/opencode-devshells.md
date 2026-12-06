@@ -1,19 +1,6 @@
----
-type: Playbook
-title: "opencode-devshells.md"
-description: "Direnv integration for OpenCode shell invocations"
-status: stable
-source_revision: 22191670806242933bc156e4a5e0cd9ad3ea14f1
-sources:
-  - id: source-1
-    resource: https://github.com/tenzyu/nixfiles/blob/22191670806242933bc156e4a5e0cd9ad3ea14f1/assets/opencode/direnv.ts
-    title: "assets/opencode/direnv.ts"
-  - id: source-2
-    resource: https://github.com/tenzyu/nixfiles/blob/22191670806242933bc156e4a5e0cd9ad3ea14f1/modules/50-features/opencode-direnv.nix
-    title: "modules/50-features/opencode-direnv.nix"
----
-
 # Enable per-command development environments in OpenCode
+
+[Module](../../modules/50-features/development/opencode-direnv.nix) · [Plugin](../../assets/opencode/direnv.ts)
 
 The `opencode-direnv` Home Manager feature loads an approved direnv environment into each OpenCode shell invocation. It does not start the shared server inside a project's devShell or change `process.env`.
 
@@ -51,7 +38,6 @@ Read the [direnv integration limits](opencode-direnv-design.md#limits).
 
 ```sh
 nix build .#checks.x86_64-linux.opencode-direnv
-nix build .#checks.x86_64-linux.home-migration
 nix build .#checks.x86_64-linux.rtk-rewrites
 ```
 
@@ -64,7 +50,3 @@ To disable the integration, set `local.users.tenzyu.features.opencode-direnv.ena
 ## Sources
 
 See the [integration source references](opencode-direnv-design.md#sources).
-
-## Wiki context
-
-The host enables this integration as a configuration declaration. The per-command hook does not activate the candidate managed OpenCode server. See [host declarations](../../modules/00-hosts/).

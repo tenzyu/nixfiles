@@ -1,9 +1,9 @@
 # Operate and verify the neko5 desktop and Gamescope
 
 Jay is the daily desktop. Gamescope is a separate native DRM research
-specialisation. Hyprland remains selectable in
+output, built only on request. Hyprland remains selectable in
 source but disabled on neko5, with no dedicated fallback. Sway, KWin and
-Weston are retired. Both boot entries preserve HOME, kernel, Mesa/i915,
+Weston are retired. Both configurations preserve HOME, kernel, Mesa/i915,
 official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
@@ -15,18 +15,23 @@ Use the [neko5 desktop configuration reference](neko5-desktop-reference.md#sourc
 
 ## Build, enter and recover
 
-Build without activation from the PR checkout:
+Build without activation from the reviewed checkout:
 
 ```sh
 nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
-nix eval --raw .#nixosConfigurations.neko5.config.specialisation.neko5-gamescope.configuration.system.build.toplevel.drvPath
+nix eval --raw .#packages.x86_64-linux.neko5-gamescope.drvPath
 nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
 ```
 
-Wait for CI, the build, HOME admission review, and separate operator approval.
-Then run `sudo nixos-rebuild boot --flake .#neko5` to stage both profiles.
+Verify the build, required checks and unchanged application paths. Obtain operator approval.
+Then run `sudo nixos-rebuild boot --flake .#neko5` to stage the normal profile only.
+For the research profile, explicitly build `nix build .#neko5-gamescope`.
+After inspection, an operator can stage that result with
+`sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f result)"`
+and `sudo /nix/var/nix/profiles/system/bin/switch-to-configuration boot`.
+Retain the previous normal generation and reboot into it after the experiment.
 Do not switch during a session. After reboot, log in on a local text VT.
-Run `start-jay` on normal neko5 or `start-gamescope` on the research specialisation.
+Run `start-jay` on normal neko5 or `start-gamescope` on the research generation.
 `start-gamescope` launches osu! directly. No nested compositor or shared launcher. Gamescope exits with the
 game, uses native xdg-shell, unsets DISPLAY for osu!, and still needs its
 internal Xwayland server (pinned source accesses server 0). It has no
@@ -57,8 +62,112 @@ acceptance checks.
 
 The native workspace cycle tracks keyboard selections only.
 Changes made with the mouse or bar do not update its state.
-Use a numbered workspace key to resynchronise. Run mode uses Rofi's stock command runner; use an explicit shell or
-terminal for shell operators. Custom and desktop action menus use fixed allowlists.
+Use a numbered workspace key to resynchronise. Rofi retains its native run
+and drun modes; use an explicit shell or terminal for shell operators.
+Custom and desktop action menus use fixed allowlists.
+
+## Application scopes and on-demand CPU weight
+
+Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind
+and [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
+Do not add a second session manager. The [app2unit feature](../../modules/50-features/desktop/app2unit.nix)
+uses the stock package. Jay's non-privileged application shortcuts, Rofi
+command launches and custom terminal actions create transient user scopes
+in `app.slice` with `PartOf=graphical-session.target`. Existing D-Bus
+activation, portal, clipboard, IME and compositor startup are unchanged.
+The Gamescope research generation does not use these Jay integrations.
+
+Use **Super+Shift+Space → Application CPU weight** (or run
+`app-cpu-weight`). Select an active application scope and choose
+Background (25), Normal (100) or Priority (400). The operation is
+user-scoped, runtime-only, and makes no automatic decisions. It is not a
+CPU percentage, reservation, real-time priority, GPU scheduler control,
+or fixed CPU quota. A scope that exits cannot be adjusted; re-launch it
+if needed. Restore Normal (100) when the workload becomes interactive.
+
+Equivalent CLI operations:
+
+```sh
+systemctl --user list-units --type=scope --state=active 'app-*.scope'
+# Set UNIT to an exact application scope from the list.
+systemctl --user show "$UNIT" -p Slice -p ControlGroup -p CPUWeight
+systemctl --user set-property --runtime "$UNIT" CPUWeight=25
+systemctl --user set-property --runtime "$UNIT" CPUWeight=100
+```
+
+For an ad hoc new application, `app2unit -t scope -s app.slice -C -- firefox`
+uses the same mechanism. A single-instance application already running
+outside a scope is not migrated by a new invocation. D-Bus-activated or
+terminal-launched applications can belong to other units; inspect the
+actual cgroup before tuning. No global weight change, freezer, GPU patch,
+permanent quotas or background monitor is introduced.
+
+After an approved activation and a fresh local login, verify that
+`systemctl --user is-active graphical-session.target` reports active.
+Launch Firefox and osu! through their shortcuts, inspect their independent
+scopes and verify the weight menu changes and restores only the selected
+scope. Smoke-test Rofi run/drun (including Terminal=true entries), the
+custom terminal actions, normal exit/relaunch, clipboard and IME. Confirm
+that quitting Jay ends its graphical session and the scoped applications,
+without affecting an unrelated SSH session. These are runtime acceptance
+checks, not performance claims.
+
+## Discord Phoenix (optional standalone client)
+
+The [Phoenix feature](../../modules/50-features/desktop/discord-phoenix.nix)
+launches the manually installed binary at
+`~/.local/opt/discord-phoenix/bin/discord-phoenix` through
+`discord-phoenix-native` or the **Discord Phoenix (native)** application
+entry. It scopes nix-ld libraries and the static CJK font workaround to
+that process. The system variable fonts, existing Discord package and
+manual launchers remain unchanged. Obtain and update the standalone
+binary manually; this feature does not download or patch Discord.
+
+The independent [GNOME Keyring feature](../../modules/50-features/desktop/gnome-keyring.nix)
+provides Secret Service with native login PAM integration. After an approved
+activation and fresh login, verify that Phoenix retains login across a
+normal exit and relaunch. Check Japanese glyphs, voice and GPU rendering
+against the manual launch. Global shortcuts portal support is not implied.
+
+The launcher exposes libva to Phoenix and its codec probe and defaults
+VA-API driver discovery to the active system graphics closure. For Go Live,
+verify that the Intel H.264 encoder probe succeeds, PipeWire captures
+frames, and a viewer receives encoded video. Probe success or an active
+stream indicator alone does not establish successful encoding.
+
+Phoenix requests H.264 High / EncSliceLP / VBR. On neko5 the operator
+observed disabled HuC, CQP-only Low Power rate control, and
+`vaCreateConfig` returning `VA_STATUS_ERROR_INVALID_VALUE`.
+After an approved boot into the new generation, check:
+
+    sudo cat /sys/module/i915/parameters/enable_guc
+    sudo find /sys/kernel/debug/dri -name huc_info -exec cat {} \;
+    sudo journalctl -k -b --no-pager | grep -Ei 'i915.*(guc|huc|firmware)'
+
+Expect parameter 2 and authenticated/running HuC. GuC submission is not
+enabled. Repeat the 720p30 H.264 High Low Power VBR test with the installed
+iHD driver (or use already available FFmpeg):
+
+    ffmpeg -hide_banner -loglevel warning -stats -vaapi_device /dev/dri/renderD128 \
+      -f lavfi -i testsrc2=size=1280x720:rate=30 -vf format=nv12,hwupload \
+      -c:v h264_vaapi -profile:v high -low_power 1 -rc_mode VBR \
+      -b:v 2500k -maxrate 3000k -bufsize 3000k -bf 0 -frames:v 90 -f null -
+
+Then start Phoenix with a viewer and verify H264, encoderIsHardware=true,
+and increasing framesEncoded and packetsSent. Compare osu! presentation
+and OBS behaviour against the previous generation. If firmware loading
+fails or presentation regresses, boot the previous generation from
+systemd-boot; do not force GuC submission or modify CCS.
+
+## Twitch chat and stream information
+
+The [Chatterino feature](../../modules/50-features/desktop/chatterino.nix)
+installs the stock `chatterino2` package from the locked nixpkgs. Start
+`chatterino` from the application launcher and add the Twitch account in
+its account settings. In your own channel, `/settitle <title>` and
+`/setgame osu!` update stream information without opening the Creator
+Dashboard. Authentication and application preferences remain user-managed;
+no native-messaging registration or autostart is configured by nixfiles.
 
 ## Clipboard, cursor and Japanese input
 
@@ -109,11 +218,7 @@ multiplexers must independently support OSC 52 forwarding.
 
 ## Audio transition and live acceptance
 
-Portal realtime PID-namespace lookup failed with ENOTDIR; direct RTKit
-restored both data-loops to RR/20. H0 trial observed zero ERR across 299
-valid playback samples with Discord VC/video. See the [dated research
-log](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md); these are not fresh runtime
-receipts. No new daemon, RT limit or app patch.
+Direct RTKit avoids the portal PID-namespace lookup failure. The [dated research log](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md) retains the measurements.
 
 Before approved switch, stop osu!/VC/video. Review and remove only the
 temporary trial drop-ins if present, using the actual XDG directory:
@@ -166,9 +271,7 @@ ssh neko5 'python3 /home/tenzyu/.nixfiles/scripts/desktop/memory-snapshot.py'
 
 Use actual checkout path. PSS covers readable processes only; distinguish
 effective used (MemTotal − MemAvailable) from non-cache residual.
-600 MiB is the historical target, 400 MiB exploratory; no cache dropping or
-watermark manipulation. Gamescope lacks an equivalent empty desktop idle
-state. Jay's earlier 480 Hz Draw and direct scanout are dated observations.
+Do not drop caches or manipulate watermarks. Gamescope has no equivalent empty desktop idle state. Compare against a matched baseline.
 
 CI checks both profiles, parsed TOML, audio and identity invariants,
 selected package builds and offline routing. It does not prove KMS,

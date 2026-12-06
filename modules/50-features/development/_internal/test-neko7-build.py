@@ -110,6 +110,31 @@ class Jobs(unittest.TestCase):
         self.call("worker")
         self.assertEqual(self.phase(id)["state"], "succeeded")
 
+    def test_idempotent_submit_and_repair(self):
+        id = "a" * 32
+        cmd = ("submit", "--id", id, ".#default")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        (self.root / "pending" / id).unlink()
+        self.assertEqual(self.phase(id)["state"], "unpublished")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "succeeded")
+        self.assertEqual(self.call(*cmd).stdout.strip(), id)
+        self.call("worker")
+        self.assertEqual(len(self.call("logs", id).stdout.splitlines()), 1)
+        self.assertNotEqual(self.call("submit", "--id", id, ".#fail", check=False).returncode, 0)
+
+    def test_persisted_request_rejects_mixed_modes(self):
+        id = self.submit()
+        request = self.root / "jobs" / id / "request.json"
+        record = json.loads(request.read_text())
+        record["argv"] = ["true"]
+        request.write_text(json.dumps(record))
+        self.call("worker")
+        self.assertEqual(self.phase(id)["state"], "failed")
+        self.assertEqual(self.phase(id)["exitCode"], 1)
+        self.assertIn("expected one Nix installable", self.call("logs", id).stdout)
+
     def test_invalid_request(self):
         self.assertNotEqual(self.call("submit", "--", "--option", check=False).returncode, 0)
         self.assertNotEqual(self.call("status", "../outside", check=False).returncode, 0)
@@ -197,6 +222,18 @@ class Execution(Jobs):
         self.complete()
         self.assertEqual(self.phase(id)["state"], "succeeded")
 
+    def test_persisted_request_rejects_mixed_modes(self):
+        id = self.submit(sys.executable, "-c", "print('unexpected execution')")
+        request = self.root / "jobs" / id / "request.json"
+        record = json.loads(request.read_text())
+        record["installable"] = ".#default"
+        request.write_text(json.dumps(record))
+        self.complete()
+        self.assertEqual(self.phase(id)["state"], "failed")
+        self.assertIsNone(self.phase(id)["exitCode"])
+        self.assertIn("expected nonempty command argv", self.call("logs", id, "--stream", "stderr").stdout)
+        self.assertFalse((self.root / "jobs" / id / "stdout.log").exists())
+
     def test_invalid_request(self):
         self.assertNotEqual(self.call("submit", check=False).returncode, 0)
         self.assertNotEqual(self.call("status", "../outside", check=False).returncode, 0)
@@ -219,9 +256,11 @@ class Execution(Jobs):
         id = self.submit(sys.executable, "-c", "print('done')")
         self.call("worker")
         self.assertEqual(self.phase(id)["state"], "finishing")
+        self.assertEqual(self.phase(id)["outcome"], "succeeded")
         self.assertTrue((self.root / "active").exists())
         self.call("recover")
         self.assertEqual(self.phase(id)["state"], "succeeded")
+        self.assertNotIn("outcome", self.phase(id))
         self.assertFalse((self.root / "active").exists())
         self.call("recover")
         self.assertEqual(self.phase(id)["state"], "succeeded")

@@ -13,7 +13,7 @@
       assertions = [
         {
           assertion = opencode.version == "2.2.1";
-          message = "opencode-neko7-service requires the reviewed OpenCode 2.2.1 package; see docs/opencode-neko7-migration.md";
+          message = "opencode-neko7-service requires the reviewed OpenCode 2.2.1 package; see docs/cookbook/opencode-neko7-migration.md";
         }
       ];
       systemd.user.services.opencode-neko7-persistent = {

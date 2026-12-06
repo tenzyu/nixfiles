@@ -8,6 +8,7 @@
     imports = [inputs.lazyvim.homeManagerModules.default];
 
     config = lib.mkIf config.local.features.neovim.enable {
+      home.sessionVariables.MANPAGER = lib.mkDefault "nvim +Man!";
       programs.neovim = {
         enable = true;
         defaultEditor = true;

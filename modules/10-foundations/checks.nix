@@ -47,6 +47,22 @@
     packages = hm.home.packages;
     package = name: lib.findFirst (p: lib.getName p == name)
       (throw "Missing selected desktop package: ${name}") packages;
+    appPrefix = [
+      (builtins.unsafeDiscardStringContext (lib.getExe (package "app2unit")))
+      "-t" "scope" "-s" "app.slice" "-C" "--"
+    ];
+    appCommandPrefix = lib.concatStringsSep " " appPrefix;
+    applicationScopes = hm.local.features.app2unit.enable
+      && keys.logo-b.exec == (appPrefix ++ ["firefox"])
+      && keys.logo-o.exec == (appPrefix ++ ["osu-lazer"])
+      && lib.init keys.logo-Return.exec == appPrefix
+      && lib.hasSuffix "/bin/alacritty" (lib.last keys.logo-Return.exec)
+      && lib.all (key:
+        lib.elem "-run-command" keys.${key}.exec
+        && lib.elem "${appCommandPrefix} {cmd}" keys.${key}.exec
+        && lib.elem "-run-shell-command" keys.${key}.exec
+        && lib.elem "${appCommandPrefix} {terminal} -e {cmd}" keys.${key}.exec
+      ) ["logo-space" "logo-r"];
     capturePlugin = lib.findFirst (p: lib.getName p == "splitcast-zero-obs")
       (throw "Missing Splitcast Zero OBS plugin on neko5") hm.programs.obs-studio.plugins;
     profilePasses = p: lib.all (name: p.${name}) [
@@ -64,7 +80,14 @@
         && lib.elem "nixbuilder" server.nix.settings.trusted-users
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
-        && profilePasses desktop.primary && profilePasses desktop.probe;
+        && profilePasses desktop.primary && profilePasses desktop.probe
+        && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
+      neko5-huc = primary.hardware.enableRedistributableFirmware
+        && lib.all (host:
+          let
+            guc = builtins.filter (lib.hasPrefix "i915.enable_guc=") hosts.${host}.config.boot.kernelParams;
+          in guc == (if host == "neko5" then ["i915.enable_guc=2"] else []))
+          (lib.attrNames hosts);
       presentation = jay.direct-scanout && jay.tearing.mode == "variant3"
         && (builtins.head jay.outputs).tearing.mode == "variant2"
         && (builtins.head jay.outputs).match.connector == "eDP-1"
@@ -79,6 +102,7 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
+      application-scopes = applicationScopes;
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
@@ -87,10 +111,10 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "desktop-packages" "docs" "clipboard" "memory-snapshot"
-      "t3-serve" "network-authority" "opencode-direnv" "parsec-activation"
-      "rtk-rewrites" "steam-gaming" "safety-python" "safety-shell"
-      "game-backup-minecraft" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
+      "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "t3-serve" "network-authority" "opencode-direnv"
+      "rtk-rewrites" "steam-gaming" "safety-shell"
+      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
     ];
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -114,6 +138,16 @@
         nixPackage = server.nix.package;
       };
 
+      # Check the launcher and libva runtime closure without building OBS.
+      phoenix-runtime = pkgs.runCommand "phoenix-runtime" {} ''
+        phoenix=${package "discord-phoenix-native"}/bin/discord-phoenix-native
+        test -x "$phoenix"
+        test -r ${lib.getLib hosts.neko5.pkgs.libva}/lib/libva.so.2
+        grep -F 'export LD_LIBRARY_PATH="${lib.makeLibraryPath [hosts.neko5.pkgs.libva]}:/run/opengl-driver/lib' "$phoenix"
+        grep -F 'export LIBVA_DRIVERS_PATH=' "$phoenix"
+        touch "$out"
+      '';
+
       # Validate the packaged artifacts, not mocked upstream implementation.
       desktop-packages = pkgs.runCommand "desktop-packages" {} ''
         test -x ${package "cclip"}/bin/cclip
@@ -123,6 +157,9 @@
         test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
+        test -x ${package "app2unit"}/bin/app2unit
+        test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
+        bash ${../../tests/desktop/app-cpu-weight.sh} ${../../scripts/desktop/app-cpu-weight.sh}
         test -f ${capturePlugin}/lib/obs-plugins/splitcast-zero-obs.so
         test -x ${package "osu-lazer-capture"}/bin/osu-lazer-capture
         desktopEntry=${package "osu-lazer-capture"}/share/applications/osu-lazer-capture.desktop
@@ -140,8 +177,14 @@
       clipboard = pkgs.runCommand "clipboard-integration" {
         nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
       } ''
-        cp -r ${../../scripts/desktop} desktop
-        chmod -R u+w desktop
+        mkdir desktop
+        cp ${../../scripts/desktop/cclip-picker.sh} desktop/cclip-picker.sh
+        cp ${../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
+        cp ${../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
+        cp ${../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
+        cp ${../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
+        cp ${../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
+        chmod u+w desktop/test-clipboard-integration.py
         # Fixture subprocesses use /bin/bash; the sandbox does not provide it.
         substituteInPlace desktop/test-clipboard-integration.py --replace-fail /bin/bash ${pkgs.bash}/bin/bash
         python3 desktop/test-clipboard-integration.py
@@ -151,7 +194,9 @@
       memory-snapshot = pkgs.runCommand "memory-snapshot-tests" {
         nativeBuildInputs = [pkgs.python3];
       } ''
-        python3 ${../../scripts/desktop}/test-memory-snapshot.py
+        cp ${../../scripts/desktop/memory-snapshot.py} memory-snapshot.py
+        cp ${../../scripts/desktop/test-memory-snapshot.py} test-memory-snapshot.py
+        python3 test-memory-snapshot.py
         touch "$out"
       '';
 
@@ -187,7 +232,7 @@
         SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
       } ''
         cd ${self}
-        lychee --offline --root-dir "$PWD" README.md AGENTS.md MEMORY.md ROADMAP.md 'docs/**/*.md'
+        lychee --offline --root-dir "$PWD" README.md AGENTS.md MEMORY.md ROADMAP.md 'docs/**/*.md' 'assets/**/*.md' 'modules/**/*.md' 'fixtures/**/*.md'
         touch "$out"
       '';
 

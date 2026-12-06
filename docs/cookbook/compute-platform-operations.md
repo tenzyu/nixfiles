@@ -2,7 +2,7 @@
 
 ## Resource ownership
 
-See [compute platform resource ownership](compute-platform-design.md#resource-ownership). Do not manage the same live resource with two tools.
+See [compute platform resource ownership](compute-host-design.md#resource-ownership). Do not manage the same live resource with two tools.
 
 ## Dashboard and observability
 
@@ -50,11 +50,3 @@ A gateway restart discards all ephemeral routes. Without a matching route, Caddy
 ## Personal data workloads (independent Incus VM artifacts)
 
 Syncthing and Immich have independent pinned build-only image/system outputs and standalone NixOS service tests. Immich uses the reviewed existing unstable pin rather than permitting insecure stable packages. Run `just images` to list the images. Build them with `nix build --no-link .#neko7-syncthing-image .#neko7-immich-image`. Do not import/launch these images with real data, enroll guest identities, or perform VM updates/backups/restores until the exact-image lifecycle and hardware gates in the follow-up pass. No live migration or publication is approved.
-
-## Future identity and transport boundaries
-
-The [identity and transport design](compute-platform-design.md#future-identity-and-transport-boundaries) describes the requirements for future changes.
-
-## Repository organization
-
-See the [repository layout for the compute platform](compute-platform-design.md#repository-organization).

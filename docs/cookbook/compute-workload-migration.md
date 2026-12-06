@@ -2,7 +2,7 @@
 
 ## Target and authority
 
-Review the [workload ownership and release design](compute-workload-design.md#target-and-authority) before you change a profile.
+Review the [workload ownership and release design](compute-host-design.md#independent-workload-releases) before you change a profile.
 
 ## First cutover with operator approval
 
@@ -98,4 +98,4 @@ Native profile updates are performed by the operator, not automatically by arbit
 
 ## Evidence
 
-See the [workload migration test scope](compute-workload-design.md#evidence). Complete the approved first cutover before you claim production acceptance.
+See the [workload migration test scope](compute-host-design.md#independent-workload-releases). Complete the approved first cutover before you claim production acceptance.
