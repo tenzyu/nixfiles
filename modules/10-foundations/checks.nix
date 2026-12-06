@@ -65,6 +65,12 @@
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe;
+      neko5-huc = primary.hardware.enableRedistributableFirmware
+        && lib.all (host:
+          let
+            guc = builtins.filter (lib.hasPrefix "i915.enable_guc=") hosts.${host}.config.boot.kernelParams;
+          in guc == (if host == "neko5" then ["i915.enable_guc=2"] else []))
+          (lib.attrNames hosts);
       presentation = jay.direct-scanout && jay.tearing.mode == "variant3"
         && (builtins.head jay.outputs).tearing.mode == "variant2"
         && (builtins.head jay.outputs).match.connector == "eDP-1"

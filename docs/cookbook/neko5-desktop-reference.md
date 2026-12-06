@@ -26,6 +26,11 @@
   hosts retain defaults. Nix does not overwrite mutable in-game settings.
   Keep the default 1.5 ms flip margin and i915 FBC/PSR/DC/DDB policies.
   See [dated presentation evidence](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md).
+- The physical performance policy enables HuC authentication only
+  (`i915.enable_guc=2`) on neko5. GuC submission stays disabled; applications
+  still choose their own VA-API entrypoint. This is intended to enable
+  VDEnc CBR/VBR on Comet Lake, not to change osu! presentation or force
+  OBS Low Power Encoding. Verify firmware authentication after reboot.
 - Fileman v0.5.2 uses pinned official x86_64 binary; Ark remains for .osk
   because Fileman cannot handle that archive path. GTK FileChooser portal
   unchanged. cclip 3.3.1 builds pinned C/Meson source (no official binary

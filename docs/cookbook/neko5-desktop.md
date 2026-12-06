@@ -88,6 +88,30 @@ verify that the Intel H.264 encoder probe succeeds, PipeWire captures
 frames, and a viewer receives encoded video. Probe success or an active
 stream indicator alone does not establish successful encoding.
 
+Phoenix requests H.264 High / EncSliceLP / VBR. On neko5 the operator
+observed disabled HuC, CQP-only Low Power rate control, and
+`vaCreateConfig` returning `VA_STATUS_ERROR_INVALID_VALUE`.
+After an approved boot into the new generation, check:
+
+    sudo cat /sys/module/i915/parameters/enable_guc
+    sudo find /sys/kernel/debug/dri -name huc_info -exec cat {} \;
+    sudo journalctl -k -b --no-pager | grep -Ei 'i915.*(guc|huc|firmware)'
+
+Expect parameter 2 and authenticated/running HuC. GuC submission is not
+enabled. Repeat the 720p30 H.264 High Low Power VBR test with the installed
+iHD driver (or use already available FFmpeg):
+
+    ffmpeg -hide_banner -loglevel warning -stats -vaapi_device /dev/dri/renderD128 \
+      -f lavfi -i testsrc2=size=1280x720:rate=30 -vf format=nv12,hwupload \
+      -c:v h264_vaapi -profile:v high -low_power 1 -rc_mode VBR \
+      -b:v 2500k -maxrate 3000k -bufsize 3000k -bf 0 -frames:v 90 -f null -
+
+Then start Phoenix with a viewer and verify H264, encoderIsHardware=true,
+and increasing framesEncoded and packetsSent. Compare osu! presentation
+and OBS behaviour against the previous generation. If firmware loading
+fails or presentation regresses, boot the previous generation from
+systemd-boot; do not force GuC submission or modify CCS.
+
 ## Clipboard, cursor and Japanese input
 
 Only trusted capture/restore, screenshots and Fcitx5 use the privileged
