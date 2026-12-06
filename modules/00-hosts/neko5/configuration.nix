@@ -57,6 +57,7 @@
         time.enable = true;
         locale.enable = true;
         fonts.enable = true;
+        gnome-keyring.enable = true;
 
         nix.enable = true;
         nix-remote-client.enable = true;
@@ -154,6 +155,7 @@
         fileman.enable = true;
         steam.enable = true;
         discord.enable = true;
+        discord-phoenix.enable = true;
         prismlauncher.enable = true;
 
         # TODO: migration scripts are buggy right now.

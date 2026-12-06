@@ -60,6 +60,23 @@ Changes made with the mouse or bar do not update its state.
 Use a numbered workspace key to resynchronise. Run mode uses Rofi's stock command runner; use an explicit shell or
 terminal for shell operators. Custom and desktop action menus use fixed allowlists.
 
+## Discord Phoenix (optional standalone client)
+
+The [Phoenix feature](../../modules/50-features/desktop/discord-phoenix.nix)
+launches the manually installed binary at
+`~/.local/opt/discord-phoenix/bin/discord-phoenix` through
+`discord-phoenix-native` or the **Discord Phoenix (native)** application
+entry. It scopes nix-ld libraries and the static CJK font workaround to
+that process. The system variable fonts, existing Discord package and
+manual launchers remain unchanged. Obtain and update the standalone
+binary manually; this feature does not download or patch Discord.
+
+The independent [GNOME Keyring feature](../../modules/50-features/desktop/gnome-keyring.nix)
+provides Secret Service with native login PAM integration. After an approved
+activation and fresh login, verify that Phoenix retains login across a
+normal exit and relaunch. Check Japanese glyphs, voice and GPU rendering
+against the manual launch. Global shortcuts portal support is not implied.
+
 ## Clipboard, cursor and Japanese input
 
 Only trusted capture/restore, screenshots and Fcitx5 use the privileged
