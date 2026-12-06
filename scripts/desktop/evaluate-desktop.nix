@@ -23,6 +23,30 @@
       launcher = (builtins.elem "start-jay" names) == (compositor == "jay") && (builtins.elem "start-gamescope" names) == (compositor == "gamescope");
       legacyDesktopDisabled = !s.programs.hyprland.enable && !sh.local.features.waybar.enable && !sh.local.features.hyprpaper.enable;
       systemPolicy = s.local.features.neko5-hardware.enable && (builtins.elem "preempt=full" s.boot.kernelParams) && s.powerManagement.cpuFreqGovernor == "powersave" && (s.systemd.services ? neko5-hwp-epp) && s.services.tailscale.enable && s.services.pipewire.enable && s.services.openssh.enable && s.nix.distributedBuilds;
+      resourcePolicy = let
+        vm = s.boot.kernel.sysctl;
+        held = builtins.elem "firefox" sh.local.homeMigration.legacyGroups;
+        prefs = sh.programs.firefox.profiles.default.settings;
+      in
+        vm."vm.swappiness" == 60
+        && vm."vm.vfs_cache_pressure" == 100
+        && vm."vm.page-cluster" == 0
+        && s.zramSwap.enable
+        && s.zramSwap.algorithm == "lz4"
+        && s.zramSwap.memoryPercent == 50
+        && s.zramSwap.priority == 100
+        && !s.nix.settings.auto-optimise-store
+        && s.nix.gc.automatic
+        && !s.nix.gc.persistent
+        && s.nix.optimise.automatic
+        && !s.nix.optimise.persistent
+        && (held || (
+          prefs."browser.tabs.unloadOnLowMemory"
+          && !prefs."gfx.webrender.all"
+          && !prefs."layers.acceleration.force-enabled"
+          && !prefs."media.hardware-video-decoding.force-enabled"
+          && !prefs."widget.dmabuf.force-enabled"
+        ));
       identity = s.networking.hostName == c.networking.hostName && s.system.stateVersion == c.system.stateVersion && sh.home.stateVersion == h.home.stateVersion && sh.home.homeDirectory == h.home.homeDirectory && routes sh == routes h;
       audio = rate."default.clock.rate" == 48000 && rate."default.clock.allowed-rates" == [48000] && !(audio.pipewire ? "99-neko5-experiment") && !(audio.client ? "90-neko5-osu-quantum") && rules == { "stream.rules" = [{ matches = [{ "node.name" = "alsa_playback.osu!"; }]; actions.update-props."node.max-latency" = "64/48000"; }]; };
       realtime = s.security.rtkit.enable && clientRt == { "module.rt.args" = rtArgs; } && pulseRt == clientRt && !(audio.pipewire ? "90-neko5-rtkit") && !(audio.client ? "90-neko5-rtkit");
