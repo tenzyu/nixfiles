@@ -106,12 +106,21 @@
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
+      gpui-trial-policy =
+        lib.all (name: hm.local.features.${name}.enable && lib.getName (package name) == name)
+          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman"]
+        && hm.local.features.fileman.enable && hm.local.features.cclip.enable
+        && hm.local.features.alacritty.enable && hm.local.features.herdr.enable
+        && hm.local.features.obsidian.enable
+        && (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
+        && !(hm.systemd.user.services ? clpd)
+        && !(primary.systemd.services ? sysman-helper);
       associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
         && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "desktop-packages" "gpui-trial" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
@@ -171,6 +180,36 @@
         grep -Fx 'SystemdService=mako.service' "$service"
         grep -Fx 'Type=dbus' ${package "mako"}/lib/systemd/user/mako.service
         grep -Fx 'BusName=org.freedesktop.Notifications' ${package "mako"}/lib/systemd/user/mako.service
+        touch "$out"
+      '';
+
+      gpui-trial = pkgs.runCommand "gpui-trial" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+      } ''
+        check_app() {
+          local root="$1" bin="$2" desktop="$3"
+          test -x "$root/bin/$bin"
+          test -f "$root/share/applications/$desktop"
+          desktop-file-validate "$root/share/applications/$desktop"
+          ! grep -q '^MimeType=' "$root/share/applications/$desktop"
+          test ! -e "$root/share/xdg-desktop-portal"
+          test ! -e "$root/share/dbus-1"
+          test ! -e "$root/share/autostart"
+          test ! -e "$root/lib/systemd"
+        }
+        check_app ${package "skwir"} skwir org.skwir.skwir.desktop
+        test -x ${package "skwir"}/lib/skwir/skwir-archive-worker
+        test -x ${package "skwir"}/bin/skw
+        check_app ${package "zex"} zex zex.desktop
+        check_app ${package "tty7"} tty7-app tty7.desktop
+        test -x ${package "tty7"}/bin/tty7
+        test -d ${package "tty7"}/bin/completions
+        check_app ${package "quiet-md"} quiet_md com.s1dashu.quietmd.desktop
+        test -x ${package "quiet-md"}/bin/quiet
+        check_app ${package "aviary"} aviary aviary.desktop
+        check_app ${package "sysman"} sysman sysman.desktop
+        test -x ${package "sysman"}/bin/sysmand
+        test ! -e ${package "sysman"}/bin/sysman-helper
         touch "$out"
       '';
 

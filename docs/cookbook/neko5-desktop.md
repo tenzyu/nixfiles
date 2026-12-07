@@ -276,3 +276,54 @@ Do not drop caches or manipulate watermarks. Gamescope has no equivalent empty d
 CI checks both profiles, parsed TOML, audio and identity invariants,
 selected package builds and offline routing. It does not prove KMS,
 physical latency, audio, IME, permission delivery, memory or host acceptance.
+
+## Native GUI trial
+
+Skwir (minimal, including its archive worker), zex, tty7, Quiet.md,
+Aviary and Sysman are parallel, independently selectable Home Manager
+features on neko5. The packages pin upstream Linux release artifacts;
+zex uses the extracted executable, not an AppImage/FHS runtime.
+No upstream installer or FileChooser portal is installed. Launch from
+Rofi or run the executables directly (`skwir`, `zex`, `tty7-app`,
+`quiet_md`, `aviary`, `sysman`). The existing Fileman, Ark, Alacritty,
+Herdr, cclip, Rofi, Obsidian and their keybindings remain in place.
+The trial desktop entries do not register MIME handlers: file, Markdown,
+mailto and osu! skin associations stay with their existing owners.
+
+Sysman records nothing until explicitly started. Run
+`systemctl --user start sysmand.service` before opening Sysman, and
+`systemctl --user stop sysmand.service` when finished. Use that unit as
+the sole collector; do not launch a second sysmand or enable the upstream
+service. The unit is not pulled in by a target and does not use the root
+helper. It samples at a five-second base interval, process/cgroup data
+every 15 seconds, and hwmon every 30 seconds, without forced crash-log
+fsync. Inspect the journal for permission errors. No new privileged Jay
+client or system service is granted. tty7 manages its own session server
+on demand; do not run the same agent workload in Herdr and tty7 during
+comparative measurements. Disable in-app updates where offered; use Nix
+generations to update the immutable packages.
+
+Acceptance before replacing any existing component:
+
+- Verify each GUI launches under native Jay with Xwayland disabled,
+  including Japanese fonts, Fcitx5, clipboard and reopen/close behavior.
+- Skwir/zex: use a disposable directory to test copies, moves, trash,
+  archive extraction, hidden files, symlinks and opening a file.
+  Check `xdg-mime query default inode/directory` and the existing skin
+  association are unchanged; verify FileChooser still uses the old portal.
+- tty7: verify shell, agent state, keybindings, OSC 52, detach/reconnect,
+  SSH host verification and session recovery. Do not migrate live sessions.
+- Quiet.md: use a disposable Markdown vault for round-trip and IME testing;
+  do not import the production vault yet. Aviary: use a test account to
+  check IMAP/SMTP, keyring, offline mail, send/retry and OAuth as required.
+- Sysman: verify Intel i915 metrics against procfs/DRM fdinfo; compare
+  idle CPU, PSS, PSI, I/O and GPU usage with the collector stopped versus
+  running. Confirm it remains stopped on a fresh login until requested.
+- Compare the old and new app with the same workload before replacement;
+  count associated server processes and GPU allocations, not GUI RSS alone.
+
+Build the focused package/desktop checks:
+`nix build --no-link .#checks.x86_64-linux.gpui-trial .#checks.x86_64-linux.host-policy .#checks.x86_64-linux.clipboard`.
+To roll back, stop sysmand, close trial GUIs and end tty7 trial sessions,
+disable the six features or boot the previous generation; preserve user
+data and do not delete databases or keyring entries automatically.
