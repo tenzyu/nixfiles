@@ -208,6 +208,16 @@ def assert_diff(target):
     run("git", "diff", "--check", "HEAD")
 
 
+def replace_hash(text, old_hash, new_hash):
+    if not all(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", value)
+               for value in (old_hash, new_hash)):
+        raise ValueError("expected SHA-256 SRI hashes")
+    old = f'hash = "{old_hash}";'
+    if text.count(old) != 1:
+        raise ValueError("expected one exact source hash")
+    return text.replace(old, f'hash = "{new_hash}";')
+
+
 def apply(target):
     policy = checked_target(target)
     name, old, version = (target[k] for k in ("name", "old", "version"))
@@ -229,20 +239,36 @@ def apply(target):
         if not unchanged_inputs(before, json.loads(lock.read_text()), name):
             raise ValueError("unrelated lock graph changed")
     else:
-        # Use the updater from the repository's pinned nixpkgs, never a
-        # floating updater or a fake hash in a committed package.
-        run("nix", "shell", "--inputs-from", ".", "nixpkgs-unstable#nix-update",
-            "-c", "nix-update", "--flake", "--version", version,
-            "--override-filename", f"pkgs/{name}/package.nix", name)
+        # Native release assets have flat byte hashes; source trees may use
+        # recursive hashes and specialized fetchers. Do not deliberately
+        # fail a derivation merely to discover a release file's hash.
+        command = ["nix", "shell", "--inputs-from", ".", "nixpkgs-unstable#nix-update",
+                   "-c", "nix-update", "--flake", "--version", version,
+                   "--override-filename", f"pkgs/{name}/package.nix"]
         if policy["kind"] == "binary":
+            old_hash = nix_eval(f".#{name}.src.outputHash", raw=True)
+            run(*command, "--no-src", name)
             actual = nix_eval(f".#{name}.src.url", raw=True)
             if actual != release_url(policy, version):
                 raise ValueError(f"unexpected updated URL: {actual}")
+            expected = None
             if "digest" in target:
                 expected = "sha256-" + base64.b64encode(
                     bytes.fromhex(target["digest"].split(":")[1])).decode()
-                if nix_eval(f".#{name}.src.outputHash", raw=True) != expected:
-                    raise ValueError("download hash disagrees with release digest")
+            prefetch = ["nix", "store", "prefetch-file", "--json", "--hash-type", "sha256"]
+            if expected:
+                prefetch += ["--expected-hash", expected]
+            new_hash = json.loads(run(*prefetch, actual))["hash"]
+            if expected and new_hash != expected:
+                raise ValueError("download hash disagrees with release digest")
+            package = ROOT / "pkgs" / name / "package.nix"
+            package.write_text(replace_hash(package.read_text(), old_hash, new_hash))
+            if nix_eval(f".#{name}.src.outputHash", raw=True) != new_hash:
+                raise ValueError("evaluated source hash did not change as expected")
+        else:
+            # Let nix-update handle the actual source fetcher, including its
+            # recursive NAR hash. Never substitute a flat release-file digest.
+            run(*command, name)
     if nix_eval(f".#{name}.version", raw=True) != version:
         raise ValueError("evaluated version did not advance")
     assert_diff(target)

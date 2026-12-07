@@ -73,8 +73,11 @@ An existing PR for the exact version is not rebuilt or reopened.
 No change means no package build. Each changed package independently
 uses nix-update from the pinned nixpkgs, or updates only its explicitly
 tagged flake input; unrelated lock graph changes are rejected.
-For release files, compare the computed hash to the GitHub asset
-digest when supplied. This authenticates no publisher signature:
+For release files, use nix-update for the version edit and Nix's
+store prefetch-file for the flat SHA-256. This avoids an intentional
+failed fixed-output build just to discover a hash. Compare it to the
+GitHub asset digest when supplied. Source-tree fetchers keep their
+recursive hash semantics and use nix-update's standard source update. This authenticates no publisher signature:
 reviewed upstream identity and the fixed content hash still matter.
 
 The validation job has read-only permissions and checks the exact

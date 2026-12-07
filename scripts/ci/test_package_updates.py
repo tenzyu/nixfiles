@@ -2,7 +2,7 @@ import copy
 import unittest
 
 from package_updates import (POLICY, allowed_paths, branch, checked_target, choose,
-                             release_url, tag_version, unchanged_inputs, version_key)
+                             release_url, replace_hash, tag_version, unchanged_inputs, version_key)
 
 
 class UpdatePolicyTests(unittest.TestCase):
@@ -42,6 +42,17 @@ class UpdatePolicyTests(unittest.TestCase):
         release["assets"][0]["browser_download_url"] = "https://example.invalid/file"
         with self.assertRaises(ValueError):
             choose("zex", POLICY["zex"], "1.4.0", release)
+
+    def test_flat_hash_rewrite(self):
+        old = "sha256-" + "A" * 43 + "="
+        new = "sha256-" + "B" * 43 + "="
+        line = f'hash = "{old}";'
+        self.assertEqual(replace_hash(line, old, new), f'hash = "{new}";')
+        for text in ("", line + line):
+            with self.assertRaises(ValueError):
+                replace_hash(text, old, new)
+        with self.assertRaises(ValueError):
+            replace_hash(line, old, "not-a-hash")
 
     def test_flake_and_source(self):
         target = choose("skwir", POLICY["skwir"], "0.9.1", self.release("skwir", "0.9.2"))
