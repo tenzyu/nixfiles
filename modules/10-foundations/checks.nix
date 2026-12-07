@@ -79,6 +79,10 @@
           server.users.users.nixbuilder.openssh.authorizedKeys.keys
         && lib.elem "nixbuilder" server.nix.settings.trusted-users
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
+      remote-builder-capacity =
+        primary.nix.settings.max-jobs == 0
+        && lib.any (m: m.hostName == "neko7"
+          && m.maxJobs == server.nix.settings.max-jobs) primary.nix.buildMachines;
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;

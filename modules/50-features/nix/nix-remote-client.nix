@@ -14,7 +14,7 @@
           sshKey = "/root/.ssh/neko7-nixbuilder";
           protocol = "ssh-ng";
           system = "x86_64-linux";
-          maxJobs = 2;
+          maxJobs = 4;
           speedFactor = 1;
           supportedFeatures = ["big-parallel"];
         }
