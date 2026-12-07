@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   flake.modules.nixos.fileman = {
     config,
     lib,
@@ -17,7 +17,7 @@
     pkgs,
     ...
   }: let
-    fileman = pkgs.unstable.callPackage ../../../assets/packages/fileman.nix {};
+    fileman = self.packages.${pkgs.stdenv.hostPlatform.system}.fileman;
   in {
     config = lib.mkIf config.local.features.fileman.enable {
       home.packages = [fileman];

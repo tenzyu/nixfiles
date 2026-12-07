@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  nix-update-script,
   fetchurl,
   autoPatchelfHook,
   wrapGAppsHook4,
@@ -26,7 +27,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   src = fetchurl {
     url = "https://github.com/0znio/fileman/releases/download/v${finalAttrs.version}/fileman-${finalAttrs.version}-x86_64-linux.tar.gz";
-    sha256 = "fc26ad2acdff21cb45ac94b81ee025fffe0b04cfc2518f8fc76f35155451d733";
+    hash = "sha256-/CatKs3/IctFrJS4HuAl//4LBM/CUY+Px281FVRR1zM=";
   };
 
   nativeBuildInputs = [autoPatchelfHook wrapGAppsHook4];
@@ -62,6 +63,8 @@ stdenv.mkDerivation (finalAttrs: {
   preFixup = ''
     gappsWrapperArgs+=(--prefix PATH : "${lib.makeBinPath [(lib.getBin libarchive) pigz ffmpeg poppler-utils rclone fuse3 ntfs3g]}")
   '';
+
+  passthru.updateScript = nix-update-script { extraArgs = ["--flake" "fileman"]; };
 
   meta = {
     description = "GTK4 file manager (official release binary)";

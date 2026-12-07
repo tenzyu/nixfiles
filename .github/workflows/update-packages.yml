@@ -1,0 +1,93 @@
+name: Local package updates
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: local-package-updates
+  cancel-in-progress: false
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      updates: ${{ steps.plan.outputs.updates }}
+      candidates: ${{ steps.plan.outputs.candidates }}
+      errors: ${{ steps.plan.outputs.errors }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nix-package-ci
+        with:
+          github-token: ${{ github.token }}
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          args=(--weekly)
+          if [[ "$EVENT" == workflow_dispatch ]]; then args=(--check-nixpkgs); fi
+          python3 scripts/ci/package_updates.py plan "${args[@]}" > "$RUNNER_TEMP/plan.json"
+          jq -c . "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "updates=$(jq -c '.updates' "$RUNNER_TEMP/plan.json")"
+            echo "candidates=$(jq -c '.nixpkgs' "$RUNNER_TEMP/plan.json")"
+            echo "errors=$(jq -c '.errors' "$RUNNER_TEMP/plan.json")"
+          } >> "$GITHUB_OUTPUT"
+
+  update:
+    needs: discover
+    if: needs.discover.outputs.updates != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.discover.outputs.updates) }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/update-package-one.yml
+    with:
+      target: ${{ toJSON(matrix.target) }}
+
+  nixpkgs-review:
+    needs: discover
+    if: needs.discover.outputs.candidates != '[]'
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report upstream package candidates once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATES: ${{ needs.discover.outputs.candidates }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r candidate; do
+            name=$(jq -er '.name | select(test("^[a-z0-9-]+$"))' <<< "$candidate")
+            title="nixpkgs migration candidate: $name"
+            # Do not auto-retire local derivations on a coincidentally matching name.
+            if gh issue list -R "$REPO" --state all --search "\"$title\" in:title" --json title --limit 100 | jq -e --arg t "$title" 'any(.[]; .title == $t)' >/dev/null; then
+              continue
+            fi
+            body=$(printf 'The current nixpkgs-unstable package set contains this attribute.\nVerify upstream identity, feature parity, MIME/portal policy and runtime behavior before retiring the local package.\n\n%s\n\nNo package has been switched automatically.' "$(jq . <<< "$candidate")")
+            gh issue create -R "$REPO" --title "$title" --body "$body"
+          done < <(jq -c '.[]' <<< "$CANDIDATES")
+
+  discovery-errors:
+    needs: discover
+    if: needs.discover.outputs.errors != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ERRORS: ${{ needs.discover.outputs.errors }}
+        run: |
+          jq -r '.[]' <<< "$ERRORS" >&2
+          exit 1

@@ -1,0 +1,47 @@
+{
+  "zex": {
+    "kind": "binary",
+    "repo": "ejalxndr/zex",
+    "prefix": "v",
+    "asset": "zex-{version}-linux-x86_64.AppImage"
+  },
+  "tty7": {
+    "kind": "binary",
+    "repo": "l0ng-ai/tty7",
+    "prefix": "v",
+    "asset": "tty7-{version}-linux-x86_64.tar.gz"
+  },
+  "quiet-md": {
+    "kind": "binary",
+    "repo": "s1dashu/quiet-md",
+    "prefix": "v",
+    "asset": "quiet-md-bin-{version}-1-x86_64.pkg.tar.zst"
+  },
+  "sysman": {
+    "kind": "binary",
+    "repo": "mah3uz/sysman",
+    "prefix": "v",
+    "asset": "sysman-{version}-x86_64.tar.gz"
+  },
+  "fileman": {
+    "kind": "binary",
+    "repo": "0znio/fileman",
+    "prefix": "v",
+    "asset": "fileman-{version}-x86_64-linux.tar.gz"
+  },
+  "cclip": {
+    "kind": "source",
+    "repo": "heather7283/cclip",
+    "prefix": ""
+  },
+  "skwir": {
+    "kind": "flake",
+    "repo": "skwir-org/skwir",
+    "prefix": "v"
+  },
+  "aviary": {
+    "kind": "flake",
+    "repo": "Catvert/aviary",
+    "prefix": "v"
+  }
+}

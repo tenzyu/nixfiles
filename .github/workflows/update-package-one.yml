@@ -1,0 +1,117 @@
+name: Validate and publish a package update
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: Validate ${{ fromJSON(inputs.target).name }} ${{ fromJSON(inputs.target).version }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TARGET: ${{ inputs.target }}
+      PACKAGE: ${{ fromJSON(inputs.target).name }}
+      VERSION: ${{ fromJSON(inputs.target).version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nix-package-ci
+        with:
+          github-token: ${{ github.token }}
+      - name: Apply only the admitted version and hash
+        run: python3 scripts/ci/package_updates.py apply "$TARGET"
+      - id: skwir-cache
+        if: env.PACKAGE == 'skwir'
+        run: echo "key=source-linux-$(basename "$(nix eval --raw .#skwir.upstream.drvPath)")" >> "$GITHUB_OUTPUT"
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
+        if: env.PACKAGE == 'skwir'
+        with:
+          primary-key: ${{ steps.skwir-cache.outputs.key }}
+          gc-max-store-size-linux: 3G
+      - name: Build and test only the changed package and host policy
+        run: |
+          set -euo pipefail
+          nix build -L --no-link --option allow-import-from-derivation false ".#checks.x86_64-linux.package-$PACKAGE" .#checks.x86_64-linux.host-policy
+          if [[ "$PACKAGE" == cclip ]]; then
+            nix build -L --no-link .#checks.x86_64-linux.clipboard
+          fi
+          if [[ "$PACKAGE" == skwir ]]; then
+            nix build --out-link "$RUNNER_TEMP/skwir-result" .#skwir
+          fi
+          python3 scripts/ci/package_updates.py verify-patch "$TARGET"
+          mkdir -p "$RUNNER_TEMP/update"
+          git diff --binary HEAD > "$RUNNER_TEMP/update/changes.patch"
+          test -s "$RUNNER_TEMP/update/changes.patch"
+          printf '%s\n' "$TARGET" > "$RUNNER_TEMP/update/target.json"
+          git rev-parse HEAD > "$RUNNER_TEMP/update/base"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-update-${{ env.PACKAGE }}-${{ env.VERSION }}
+          path: ${{ runner.temp }}/update/
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: validate
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.target }}
+      PACKAGE: ${{ fromJSON(inputs.target).name }}
+      VERSION: ${{ fromJSON(inputs.target).version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: package-update-${{ env.PACKAGE }}-${{ env.VERSION }}
+          path: ${{ runner.temp }}/update
+      - name: Create a reviewable PR without executing updated code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$PACKAGE" =~ ^[a-z0-9-]+$ && "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
+          test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/update/base")"
+          test "$(jq -cS . <<< "$TARGET")" = "$(jq -cS . "$RUNNER_TEMP/update/target.json")"
+          branch="automation/package-$PACKAGE-$VERSION"
+          if [[ "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" != "$(git rev-parse HEAD)" ]]; then
+            echo "main advanced during validation; retry discovery on the next run" >&2
+            exit 1
+          fi
+          if gh pr list -R "$REPO" --head "$branch" --state all --json number | jq -e 'length > 0' >/dev/null; then
+            exit 0
+          fi
+          # The patch is data. Enforce the package-specific path allowlist before
+          # applying it, and never execute any modified Nix or Python in this job.
+          expected=$(python3 -c 'import sys,json;sys.path.insert(0,"scripts/ci");from package_updates import allowed_paths;print("\n".join(sorted(allowed_paths(json.loads(sys.argv[1])))))' "$TARGET")
+          actual=$(git apply --numstat "$RUNNER_TEMP/update/changes.patch" | cut -f3 | sort)
+          test "$expected" = "$actual"
+          git apply --index "$RUNNER_TEMP/update/changes.patch"
+          test "$expected" = "$(git diff --cached --name-only | sort)"
+          git diff --cached --check
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$PACKAGE: update to $VERSION"
+          gh auth setup-git
+          # No force-push; reuse an orphaned branch only if the trees match.
+          if remote=$(git ls-remote --exit-code --heads origin "refs/heads/$branch"); then
+            sha=$(cut -f1 <<< "$remote")
+            git fetch --depth 1 origin "$sha"
+            test "$(git rev-parse "FETCH_HEAD^{tree}")" = "$(git rev-parse "HEAD^{tree}")"
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create -R "$REPO" --head "$branch" --base main \
+            --title "$PACKAGE: update to $VERSION" \
+            --body "Stable upstream release. Exact package build, focused regression and host policy passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. No activation or automatic merge."

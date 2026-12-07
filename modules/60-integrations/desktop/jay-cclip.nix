@@ -1,6 +1,6 @@
-{
+{self, ...}: {
   flake.modules.homeManager.jay = {config, lib, pkgs, ...}: let
-    cclip = pkgs.unstable.callPackage ../../../assets/packages/cclip.nix {};
+    cclip = self.packages.${pkgs.stdenv.hostPlatform.system}.cclip;
     picker = pkgs.writeShellApplication {
       name = "cclip-picker";
       runtimeInputs = [cclip pkgs.unstable.jay config.programs.rofi.package pkgs.coreutils pkgs.util-linux pkgs.libnotify];

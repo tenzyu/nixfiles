@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  nix-update-script,
   fetchFromGitHub,
   meson,
   ninja,
@@ -18,12 +19,14 @@ stdenv.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "heather7283";
     repo = "cclip";
-    rev = "4286de1c8407ccba51060764e82c6b425b4ca3dd";
+    tag = finalAttrs.version;
     hash = "sha256-rjDCYag0aG9mZuwzWNS5z/CzeEtpdjc9iMypKqIZK60=";
   };
 
   nativeBuildInputs = [meson ninja pkg-config git wayland-scanner];
   buildInputs = [wayland sqlite xxhash];
+
+  passthru.updateScript = nix-update-script { extraArgs = ["--flake" "cclip"]; };
 
   meta = {
     description = "Event-driven Wayland clipboard history manager";

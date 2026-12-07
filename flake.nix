@@ -80,6 +80,8 @@
     # -- Other flake
     # Preserve upstream's tested Rust toolchain and package dependency pins.
     skwir.url = "github:skwir-org/skwir/v0.9.1";
+    # Keep the upstream pin to preserve its public signed cache.
+    aviary.url = "github:Catvert/aviary/v0.3.0";
     llm-agents = {
       url = "github:numtide/llm-agents.nix";
       # Keep upstream's nixpkgs lock for its signed cache and tested toolchain.

@@ -120,13 +120,17 @@
         && !(hm.xdg.dataFile ? "dbus-1/services/org.freedesktop.impl.portal.desktop.skwir.service")
         && (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
         && !(hm.systemd.user.services ? clpd)
-        && !(primary.systemd.services ? sysman-helper);
+        && !(primary.systemd.services ? sysman-helper)
+        && lib.elem "https://catvert.cachix.org" primary.nix.settings.extra-substituters
+        && !(lib.elem "https://catvert.cachix.org" server.nix.settings.extra-substituters)
+        && lib.all (name: (package name).outPath == self.packages.${system}.${name}.outPath)
+          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "fileman" "cclip"];
       associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
         && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "desktop-packages" "gpui-trial" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "desktop-packages" "gpui-trial" "package-updater" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
@@ -189,41 +193,99 @@
         touch "$out"
       '';
 
-      gpui-trial = pkgs.runCommand "gpui-trial" {
+      gpui-trial = pkgs.linkFarm "gpui-trial" (map (name: {
+        inherit name;
+        path = config.checks."package-${name}";
+      }) ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman"]);
+
+      gpui-binaries = pkgs.linkFarm "gpui-binaries" (map (name: {
+        inherit name;
+        path = config.checks."package-${name}";
+      }) ["zex" "tty7" "quiet-md" "sysman"]);
+
+      package-skwir = pkgs.runCommand "package-skwir" {
         nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "skwir";
       } ''
-        check_app() {
-          local root="$1" bin="$2" desktop="$3"
-          test -x "$root/bin/$bin"
-          test -f "$root/share/applications/$desktop"
-          desktop-file-validate "$root/share/applications/$desktop"
-          if grep -q '^MimeType=' "$root/share/applications/$desktop"; then
-            echo "Unexpected MIME registration: $desktop" >&2
-            return 1
-          fi
-          test ! -e "$root/share/xdg-desktop-portal"
-          test ! -e "$root/share/dbus-1"
-          test ! -e "$root/share/autostart"
-          test ! -e "$root/lib/systemd"
-        }
-        check_app ${package "skwir"} skwir org.skwir.skwir.desktop
-        test -x ${package "skwir"}/libexec/skwir/skwir-archive-worker
-        test -x ${package "skwir"}/bin/skw
-        test ! -e ${package "skwir"}/share/applications/org.skwir.skwir.view.desktop
+        source ${../../scripts/ci/check-trial-desktop.sh}
+        check_app "$root" skwir org.skwir.skwir.desktop
+        test -x "$root/libexec/skwir/skwir-archive-worker"
+        test -x "$root/bin/skw"
+        test ! -e "$root/share/applications/org.skwir.skwir.view.desktop"
         export HOME="$TMPDIR/skwir-home" XDG_RUNTIME_DIR="$TMPDIR/skwir-run"
         mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+        chmod 700 "$XDG_RUNTIME_DIR"
         printf '[core]\nstartup = "last"\n' > "$TMPDIR/skwir-settings.toml"
-        ${package "skwir"}/bin/skwir cmd settings.check "$(printf '{"file":"%s"}' "$TMPDIR/skwir-settings.toml")"
-        check_app ${package "zex"} zex zex.desktop
-        check_app ${package "tty7"} tty7-app tty7.desktop
-        test -x ${package "tty7"}/bin/tty7
-        test -d ${package "tty7"}/bin/completions
-        check_app ${package "quiet-md"} quiet_md com.s1dashu.quietmd.desktop
-        test -x ${package "quiet-md"}/bin/quiet
-        check_app ${package "aviary"} aviary aviary.desktop
-        check_app ${package "sysman"} sysman sysman.desktop
-        test -x ${package "sysman"}/bin/sysmand
-        test ! -e ${package "sysman"}/bin/sysman-helper
+        "$root/bin/skwir" cmd settings.check "$(printf '{"file":"%s"}' "$TMPDIR/skwir-settings.toml")"
+        "$root/libexec/skwir/skwir-archive-worker" --probe
+        touch "$out"
+      '';
+
+      package-zex = pkgs.runCommand "package-zex" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "zex";
+      } ''
+        source ${../../scripts/ci/check-trial-desktop.sh}
+        check_app "$root" zex zex.desktop
+        touch "$out"
+      '';
+
+      package-tty7 = pkgs.runCommand "package-tty7" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "tty7";
+      } ''
+        source ${../../scripts/ci/check-trial-desktop.sh}
+        check_app "$root" tty7-app tty7.desktop
+        test -x "$root/bin/tty7"
+        test -d "$root/bin/completions"
+        touch "$out"
+      '';
+
+      package-quiet-md = pkgs.runCommand "package-quiet-md" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "quiet-md";
+      } ''
+        source ${../../scripts/ci/check-trial-desktop.sh}
+        check_app "$root" quiet_md com.s1dashu.quietmd.desktop
+        test -x "$root/bin/quiet"
+        touch "$out"
+      '';
+
+      package-aviary = pkgs.runCommand "package-aviary" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "aviary";
+      } ''
+        source ${../../scripts/ci/check-trial-desktop.sh}
+        check_app "$root" aviary aviary.desktop
+        touch "$out"
+      '';
+
+      package-sysman = pkgs.runCommand "package-sysman" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "sysman";
+      } ''
+        source ${../../scripts/ci/check-trial-desktop.sh}
+        check_app "$root" sysman sysman.desktop
+        test -x "$root/bin/sysmand"
+        test ! -e "$root/bin/sysman-helper"
+        touch "$out"
+      '';
+
+      package-cclip = pkgs.runCommand "package-cclip" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "cclip";
+      } ''
+        test -x "$root/bin/cclip"
+        test -x "$root/bin/cclipd"
+        touch "$out"
+      '';
+
+      package-fileman = pkgs.runCommand "package-fileman" {
+        nativeBuildInputs = [pkgs.desktop-file-utils];
+        root = package "fileman";
+      } ''
+        test -x "$root/bin/fileman"
+        desktop-file-validate "$root/share/applications/dev.fileman.Files.desktop"
         touch "$out"
       '';
 
@@ -291,6 +353,18 @@
 
       # Nix tracks actual derivation inputs and substitution; no source-path
       # selector, test-of-selector or branch-name-dependent policy.
+      # CI separates expensive source builds from ordinary package/host checks.
+      validation-core = pkgs.linkFarm "nixfiles-validation-core" (map (name: {
+        inherit name;
+        path = config.checks.${name};
+      }) ((lib.remove "gpui-trial" fastChecks) ++ ["gpui-binaries"]));
+
+      package-updater = pkgs.runCommand "package-updater-tests" {nativeBuildInputs = [pkgs.python3];} ''
+        cd ${../../scripts/ci}
+        python3 -m unittest -v test_package_updates
+        touch "$out"
+      '';
+
       validation = pkgs.linkFarm "nixfiles-validation" (map (name: {
         inherit name;
         path = config.checks.${name};
