@@ -2,7 +2,8 @@
 
 Local packages are defined in pkgs/NAME/package.nix and exported as
 flake packages using nixpkgs' packagesFromDirectoryRecursive.
-Host modules select packages and own services, permissions and
+The existing host overlay exposes the same derivations as pkgs.NAME;
+perSystem selects input packages with inputs'. Host modules select packages and own services, permissions and
 default handlers. Package checks live in tests/packages and do not
 evaluate a host.
 

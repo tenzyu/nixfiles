@@ -1,4 +1,4 @@
-{self, ...}: {
+{...}: {
   flake.modules.nixos.aviary = {
     config,
     lib,
@@ -15,7 +15,7 @@
     ...
   }: {
     config = lib.mkIf config.local.features.aviary.enable {
-      home.packages = [self.packages.${pkgs.stdenv.hostPlatform.system}.aviary];
+      home.packages = [pkgs.aviary];
     };
   };
 }

@@ -1,11 +1,11 @@
-{self, ...}: {
+{...}: {
   flake.modules.homeManager.cclip = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    cclip = self.packages.${pkgs.stdenv.hostPlatform.system}.cclip;
+    cclip = pkgs.cclip;
     # The upstream database bootstrap creates a 0644 file. A private data
     # directory prevents other local users from traversing clipboard history.
     start = pkgs.writeShellApplication {

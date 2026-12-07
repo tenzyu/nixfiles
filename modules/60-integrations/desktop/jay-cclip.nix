@@ -1,6 +1,11 @@
-{self, ...}: {
-  flake.modules.homeManager.jay = {config, lib, pkgs, ...}: let
-    cclip = self.packages.${pkgs.stdenv.hostPlatform.system}.cclip;
+{...}: {
+  flake.modules.homeManager.jay = {
+    config,
+    lib,
+    pkgs,
+    ...
+  }: let
+    cclip = pkgs.cclip;
     picker = pkgs.writeShellApplication {
       name = "cclip-picker";
       runtimeInputs = [cclip pkgs.unstable.jay config.programs.rofi.package pkgs.coreutils pkgs.util-linux pkgs.libnotify];
@@ -12,7 +17,8 @@
         ''{ type = "exec", exec = { prog = "cclip-start", args = [], privileged = true } }''
       ];
       home.packages = lib.optional config.local.features.rofi.enable picker;
-      local.jay.shortcuts.logo-v = lib.mkIf config.local.features.rofi.enable
+      local.jay.shortcuts.logo-v =
+        lib.mkIf config.local.features.rofi.enable
         ''{ type = "exec", exec = ["cclip-picker"] }'';
     };
   };

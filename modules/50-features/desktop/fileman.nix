@@ -1,4 +1,4 @@
-{self, ...}: {
+{...}: {
   flake.modules.nixos.fileman = {
     config,
     lib,
@@ -16,11 +16,9 @@
     lib,
     pkgs,
     ...
-  }: let
-    fileman = self.packages.${pkgs.stdenv.hostPlatform.system}.fileman;
-  in {
+  }: {
     config = lib.mkIf config.local.features.fileman.enable {
-      home.packages = [fileman];
+      home.packages = [pkgs.fileman];
       xdg.mimeApps = {
         enable = true;
         defaultApplications."inode/directory" = ["dev.fileman.Files.desktop"];

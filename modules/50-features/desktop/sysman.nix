@@ -1,6 +1,11 @@
-{self, ...}: {
-  flake.modules.homeManager.sysman = {config, lib, pkgs, ...}: let
-    package = self.packages.${pkgs.stdenv.hostPlatform.system}.sysman;
+{...}: {
+  flake.modules.homeManager.sysman = {
+    config,
+    lib,
+    pkgs,
+    ...
+  }: let
+    package = pkgs.sysman;
   in {
     config = lib.mkIf config.local.features.sysman.enable {
       home.packages = [package];

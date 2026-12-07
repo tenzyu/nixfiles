@@ -1,4 +1,4 @@
-{inputs, self, ...}: {
+{inputs, ...}: {
   flake.modules.homeManager.skwir = {
     config,
     lib,
@@ -6,7 +6,7 @@
     ...
   }: let
     cfg = config.programs.skwir;
-    package = self.packages.${pkgs.stdenv.hostPlatform.system}.skwir.override {
+    package = pkgs.skwir.override {
       fileChooser = cfg.fileChooser.enable;
       inherit (cfg) defaultFileManager;
     };

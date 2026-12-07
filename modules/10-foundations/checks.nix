@@ -112,7 +112,8 @@
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
       local-package-selection =
         lib.all (name: hm.local.features.${name}.enable
-          && (package name).outPath == self.packages.${system}.${name}.outPath)
+          && (package name).outPath == config.packages.${name}.outPath
+          && hosts.neko5.pkgs.${name}.outPath == config.packages.${name}.outPath)
           ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "fileman" "cclip"]
         && hm.local.features.alacritty.enable
         && hm.local.features.herdr.enable
