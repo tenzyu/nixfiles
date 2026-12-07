@@ -81,29 +81,6 @@
     cp -r usr/share/icons "$out/share/"
   '';
 in {
-  skwir = mkApp {
-    pname = "skwir";
-    version = "0.9.1";
-    repo = "skwir-org/skwir";
-    artifact = "skwir-minimal_0.9.1-1_amd64.deb";
-    hash = "7c2251b8999b9d37521e3be4ca81b0d60f9a70c7121aa18ebb4ccdac0f964738";
-    license = lib.licenses.asl20;
-    inputs = [pkgs.libarchive pkgs.sqlite];
-    tools = [pkgs.dpkg pkgs.xz];
-    runtime = [pkgs.xdg-utils];
-    unpack = ''
-      dpkg-deb -x "$src" .
-    '';
-    install = ''
-      install -Dm755 usr/bin/skwir "$out/bin/skwir"
-      ln -s skwir "$out/bin/skw"
-      install -Dm755 usr/lib/skwir/skwir-archive-worker "$out/lib/skwir/skwir-archive-worker"
-      cp -r usr/share/skwir "$out/share/"
-      ${copyIcons}
-      install -Dm644 usr/share/applications/org.skwir.skwir.desktop "$out/share/applications/org.skwir.skwir.desktop"
-      # Never expose the optional D-Bus FileChooser portal or generic viewer.
-    '';
-  };
   zex = mkApp {
     pname = "zex";
     version = zexVersion;

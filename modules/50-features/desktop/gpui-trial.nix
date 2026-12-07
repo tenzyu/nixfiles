@@ -1,6 +1,5 @@
 {lib, ...}: {
   flake.modules.homeManager = lib.genAttrs [
-    "skwir"
     "zex"
     "tty7"
     "quiet-md"

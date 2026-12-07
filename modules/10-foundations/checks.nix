@@ -112,6 +112,12 @@
         && hm.local.features.fileman.enable && hm.local.features.cclip.enable
         && hm.local.features.alacritty.enable && hm.local.features.herdr.enable
         && hm.local.features.obsidian.enable
+        && hm.programs.skwir.enable
+        && !hm.programs.skwir.fileChooser.enable
+        && !hm.programs.skwir.defaultFileManager
+        && hm.programs.skwir.checkSettings
+        && !(hm.xdg.dataFile ? "xdg-desktop-portal/portals/skwir.portal")
+        && !(hm.xdg.dataFile ? "dbus-1/services/org.freedesktop.impl.portal.desktop.skwir.service")
         && (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
         && !(hm.systemd.user.services ? clpd)
         && !(primary.systemd.services ? sysman-helper);
@@ -191,15 +197,23 @@
           test -x "$root/bin/$bin"
           test -f "$root/share/applications/$desktop"
           desktop-file-validate "$root/share/applications/$desktop"
-          ! grep -q '^MimeType=' "$root/share/applications/$desktop"
+          if grep -q '^MimeType=' "$root/share/applications/$desktop"; then
+            echo "Unexpected MIME registration: $desktop" >&2
+            return 1
+          fi
           test ! -e "$root/share/xdg-desktop-portal"
           test ! -e "$root/share/dbus-1"
           test ! -e "$root/share/autostart"
           test ! -e "$root/lib/systemd"
         }
         check_app ${package "skwir"} skwir org.skwir.skwir.desktop
-        test -x ${package "skwir"}/lib/skwir/skwir-archive-worker
+        test -x ${package "skwir"}/libexec/skwir/skwir-archive-worker
         test -x ${package "skwir"}/bin/skw
+        test ! -e ${package "skwir"}/share/applications/org.skwir.skwir.view.desktop
+        export HOME="$TMPDIR/skwir-home" XDG_RUNTIME_DIR="$TMPDIR/skwir-run"
+        mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+        printf '[core]\nstartup = "last"\n' > "$TMPDIR/skwir-settings.toml"
+        ${package "skwir"}/bin/skwir cmd settings.check "$(printf '{"file":"%s"}' "$TMPDIR/skwir-settings.toml")"
         check_app ${package "zex"} zex zex.desktop
         check_app ${package "tty7"} tty7-app tty7.desktop
         test -x ${package "tty7"}/bin/tty7
