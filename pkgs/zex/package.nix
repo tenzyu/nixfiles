@@ -1,9 +1,9 @@
 {
   lib,
+  stdenvNoCC,
   stdenv,
   fetchurl,
   autoPatchelfHook,
-  nix-update-script,
   wayland,
   libxkbcommon,
   vulkan-loader,
@@ -19,7 +19,7 @@
   makeWrapper,
   xdg-utils,
 }:
-stdenv.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "zex";
   version = "1.4.0";
   src = fetchurl {
@@ -28,8 +28,7 @@ stdenv.mkDerivation (finalAttrs: {
   };
   nativeBuildInputs = [autoPatchelfHook makeWrapper];
   buildInputs = [stdenv.cc.cc.lib libxkbcommon libxcb];
-  # GPUI resolves display/graphics libraries via dlopen. Keep search paths
-  # in the executable, not LD_LIBRARY_PATH inherited by launched programs.
+  # Libraries loaded with dlopen, not listed in DT_NEEDED.
   runtimeDependencies = map lib.getLib [
     wayland
     libxkbcommon
@@ -43,6 +42,7 @@ stdenv.mkDerivation (finalAttrs: {
     libxrandr
     libxcb
   ];
+  strictDeps = true;
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;
@@ -60,9 +60,6 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.updateScript = nix-update-script {
-    extraArgs = ["--flake" "zex"];
-  };
   meta = {
     description = "Native file manager";
     homepage = "https://github.com/ejalxndr/zex";

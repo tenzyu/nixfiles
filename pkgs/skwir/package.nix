@@ -1,5 +1,6 @@
 {
   lib,
+  stdenvNoCC,
   stdenv,
   fetchurl,
   dpkg,
@@ -23,7 +24,7 @@
   fileChooser ? false,
   defaultFileManager ? false,
 }:
-stdenv.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "skwir";
   version = "0.9.1";
   src = fetchurl {
@@ -31,18 +32,27 @@ stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-fCJRuJmbnTdSHjvkyoGw1g+acMcSGqGOu0zNrA+WRzg=";
   };
   nativeBuildInputs = [dpkg xz autoPatchelfHook makeWrapper];
+  sourceRoot = "root";
   buildInputs = [stdenv.cc.cc.lib libxkbcommon libxcb sqlite libarchive];
   runtimeDependencies = map lib.getLib [
-    wayland libxkbcommon libxcb libx11 libxcursor libxi libxrandr
-    vulkan-loader libGL fontconfig freetype
+    wayland
+    libxkbcommon
+    libxcb
+    libx11
+    libxcursor
+    libxi
+    libxrandr
+    vulkan-loader
+    libGL
+    fontconfig
+    freetype
   ];
-  dontUnpack = true;
+  strictDeps = true;
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;
   installPhase = ''
     runHook preInstall
-    dpkg-deb -x "$src" .
     install -Dm755 usr/bin/skwir "$out/bin/skwir"
     ln -s skwir "$out/bin/skw"
     install -Dm755 usr/lib/skwir/skwir-archive-worker "$out/lib/skwir/skwir-archive-worker"

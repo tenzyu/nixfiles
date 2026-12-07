@@ -27,23 +27,21 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: ./.github/actions/nix-package-ci
+      - uses: cachix/install-nix-action@v31
         with:
-          github-token: ${{ github.token }}
-      - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation-core
-
-  aviary:
-    name: Aviary package
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/nix-package-ci
-        with:
-          github-token: ${{ github.token }}
-      - run: nix build -L --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.package-aviary
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          # Same signed upstream cache used by the compute artifact workflow.
+          extra_nix_config: |
+            accept-flake-config = false
+            extra-substituters = https://cache.numtide.com
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+      - run: |
+          set -euo pipefail
+          cache=$(nix eval --json --file pkgs/aviary/cache.nix)
+          nix build -L --keep-going --no-link --option allow-import-from-derivation false \
+            --option extra-substituters "$(jq -r '."extra-substituters" | join(" ")' <<< "$cache")" \
+            --option extra-trusted-public-keys "$(jq -r '."extra-trusted-public-keys" | join(" ")' <<< "$cache")" \
+            .#checks.x86_64-linux.validation
 
   stateful:
     name: MCP lifecycle VM

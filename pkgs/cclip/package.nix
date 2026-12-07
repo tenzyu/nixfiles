@@ -1,7 +1,6 @@
 {
   lib,
   stdenv,
-  nix-update-script,
   fetchFromGitHub,
   meson,
   ninja,
@@ -25,8 +24,6 @@ stdenv.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [meson ninja pkg-config git wayland-scanner];
   buildInputs = [wayland sqlite xxhash];
-
-  passthru.updateScript = nix-update-script { extraArgs = ["--flake" "cclip"]; };
 
   meta = {
     description = "Event-driven Wayland clipboard history manager";

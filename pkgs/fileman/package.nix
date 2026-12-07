@@ -1,7 +1,7 @@
 {
   lib,
+  stdenvNoCC,
   stdenv,
-  nix-update-script,
   fetchurl,
   autoPatchelfHook,
   wrapGAppsHook4,
@@ -21,7 +21,7 @@
   fuse3,
   ntfs3g,
 }:
-stdenv.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "fileman";
   version = "0.5.2";
 
@@ -44,6 +44,7 @@ stdenv.mkDerivation (finalAttrs: {
     harfbuzz
   ];
 
+  strictDeps = true;
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;
@@ -63,8 +64,6 @@ stdenv.mkDerivation (finalAttrs: {
   preFixup = ''
     gappsWrapperArgs+=(--prefix PATH : "${lib.makeBinPath [(lib.getBin libarchive) pigz ffmpeg poppler-utils rclone fuse3 ntfs3g]}")
   '';
-
-  passthru.updateScript = nix-update-script { extraArgs = ["--flake" "fileman"]; };
 
   meta = {
     description = "GTK4 file manager (official release binary)";

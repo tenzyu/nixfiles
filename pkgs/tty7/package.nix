@@ -1,9 +1,9 @@
 {
   lib,
+  stdenvNoCC,
   stdenv,
   fetchurl,
   autoPatchelfHook,
-  nix-update-script,
   wayland,
   libxkbcommon,
   vulkan-loader,
@@ -24,7 +24,7 @@
   openssh,
   xdg-utils,
 }:
-stdenv.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "tty7";
   version = "26.10.0";
   src = fetchurl {
@@ -33,8 +33,7 @@ stdenv.mkDerivation (finalAttrs: {
   };
   nativeBuildInputs = [autoPatchelfHook makeWrapper copyDesktopItems];
   buildInputs = [stdenv.cc.cc.lib libxkbcommon libxcb krb5 openssl];
-  # GPUI resolves display/graphics libraries via dlopen. Keep search paths
-  # in the executable, not LD_LIBRARY_PATH inherited by launched programs.
+  # Libraries loaded with dlopen, not listed in DT_NEEDED.
   runtimeDependencies = map lib.getLib [
     wayland
     libxkbcommon
@@ -48,6 +47,7 @@ stdenv.mkDerivation (finalAttrs: {
     libxrandr
     libxcb
   ];
+  strictDeps = true;
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;
@@ -72,9 +72,6 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.updateScript = nix-update-script {
-    extraArgs = ["--flake" "tty7"];
-  };
   meta = {
     description = "Native terminal workspace";
     homepage = "https://github.com/l0ng-ai/tty7";

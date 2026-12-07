@@ -1,9 +1,9 @@
 {
   lib,
+  stdenvNoCC,
   stdenv,
   fetchurl,
   autoPatchelfHook,
-  nix-update-script,
   wayland,
   libxkbcommon,
   vulkan-loader,
@@ -15,9 +15,8 @@
   libxi,
   libxrandr,
   libxcb,
-
 }:
-stdenv.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "sysman";
   version = "0.3.0";
   src = fetchurl {
@@ -26,8 +25,7 @@ stdenv.mkDerivation (finalAttrs: {
   };
   nativeBuildInputs = [autoPatchelfHook];
   buildInputs = [stdenv.cc.cc.lib libxkbcommon libxcb];
-  # GPUI resolves display/graphics libraries via dlopen. Keep search paths
-  # in the executable, not LD_LIBRARY_PATH inherited by launched programs.
+  # Libraries loaded with dlopen, not listed in DT_NEEDED.
   runtimeDependencies = map lib.getLib [
     wayland
     libxkbcommon
@@ -41,6 +39,7 @@ stdenv.mkDerivation (finalAttrs: {
     libxrandr
     libxcb
   ];
+  strictDeps = true;
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;
@@ -57,9 +56,6 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.updateScript = nix-update-script {
-    extraArgs = ["--flake" "sysman"];
-  };
   meta = {
     description = "Linux system monitor and opt-in collector";
     homepage = "https://github.com/mah3uz/sysman";

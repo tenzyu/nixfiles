@@ -330,7 +330,7 @@ Acceptance before replacing any existing component:
   count associated server processes and GPU allocations, not GUI RSS alone.
 
 Build the focused package/desktop checks:
-`nix build --no-link .#checks.x86_64-linux.gpui-trial .#checks.x86_64-linux.host-policy .#checks.x86_64-linux.clipboard`.
+`nix build --no-link .#checks.x86_64-linux.validation`.
 To roll back, stop sysmand, close trial GUIs and end tty7 trial sessions,
 disable the six features or boot the previous generation; preserve user
 data and do not delete databases or keyring entries automatically.

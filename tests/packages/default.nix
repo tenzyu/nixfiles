@@ -1,0 +1,60 @@
+{
+  pkgs,
+  packages,
+}: let
+  check = name: nativeBuildInputs: script:
+    pkgs.runCommand "package-${name}" {
+      inherit nativeBuildInputs;
+      root = packages.${name};
+    } ''
+      ${script}
+      touch "$out"
+    '';
+
+  desktop = name: bin: desktopId: extra:
+    check name [pkgs.desktop-file-utils] ''
+      test -x "$root/bin/${bin}"
+      desktopFile="$root/share/applications/${desktopId}"
+      desktop-file-validate "$desktopFile"
+      if grep -q '^MimeType=' "$desktopFile"; then
+        echo "Unexpected MIME registration: $desktopFile" >&2
+        exit 1
+      fi
+      for path in share/xdg-desktop-portal share/dbus-1 share/autostart lib/systemd; do
+        test ! -e "$root/$path"
+      done
+      ${extra}
+    '';
+in {
+  package-skwir = desktop "skwir" "skwir" "org.skwir.skwir.desktop" ''
+    test -x "$root/bin/skw"
+    test ! -e "$root/share/applications/org.skwir.skwir.view.desktop"
+    export HOME="$TMPDIR/skwir-home" XDG_RUNTIME_DIR="$TMPDIR/skwir-run"
+    mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
+    printf '[core]\nstartup = "last"\n' > "$TMPDIR/skwir-settings.toml"
+    "$root/bin/skwir" cmd settings.check "$(printf '{"file":"%s"}' "$TMPDIR/skwir-settings.toml")"
+    "$root/lib/skwir/skwir-archive-worker" --probe
+  '';
+  package-zex = desktop "zex" "zex" "zex.desktop" "";
+  package-tty7 = desktop "tty7" "tty7-app" "tty7.desktop" ''
+    test -x "$root/bin/tty7"
+    test -d "$root/bin/completions"
+  '';
+  package-quiet-md = desktop "quiet-md" "quiet_md" "com.s1dashu.quietmd.desktop" ''
+    test -x "$root/bin/quiet"
+  '';
+  package-aviary = desktop "aviary" "aviary" "aviary.desktop" "";
+  package-sysman = desktop "sysman" "sysman" "sysman.desktop" ''
+    test -x "$root/bin/sysmand"
+    test ! -e "$root/bin/sysman-helper"
+  '';
+  package-cclip = check "cclip" [] ''
+    test -x "$root/bin/cclip"
+    test -x "$root/bin/cclipd"
+  '';
+  package-fileman = check "fileman" [pkgs.desktop-file-utils] ''
+    test -x "$root/bin/fileman"
+    desktop-file-validate "$root/share/applications/dev.fileman.Files.desktop"
+  '';
+}

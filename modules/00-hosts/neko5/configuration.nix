@@ -137,7 +137,6 @@
         hyprland-tenzyu.enable = false;
         hyprland-core.enable = false;
         obsidian.enable = true;
-        # Parallel native GUI trials; keep existing capability owners.
         skwir.enable = true;
         zex.enable = true;
         tty7.enable = true;
