@@ -116,6 +116,9 @@
         && !hm.programs.skwir.fileChooser.enable
         && !hm.programs.skwir.defaultFileManager
         && hm.programs.skwir.checkSettings
+        && (let lock = builtins.fromJSON (builtins.readFile ../../flake.lock);
+          in lock.nodes.${lock.nodes.${lock.root}.inputs.skwir}.original.ref == "v${(package "skwir").version}"
+          && lock.nodes.${lock.nodes.${lock.root}.inputs.skwir}.flake == false)
         && !(hm.xdg.dataFile ? "xdg-desktop-portal/portals/skwir.portal")
         && !(hm.xdg.dataFile ? "dbus-1/services/org.freedesktop.impl.portal.desktop.skwir.service")
         && (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
@@ -201,7 +204,7 @@
       gpui-binaries = pkgs.linkFarm "gpui-binaries" (map (name: {
         inherit name;
         path = config.checks."package-${name}";
-      }) ["zex" "tty7" "quiet-md" "sysman"]);
+      }) ["skwir" "zex" "tty7" "quiet-md" "sysman"]);
 
       package-skwir = pkgs.runCommand "package-skwir" {
         nativeBuildInputs = [pkgs.desktop-file-utils];
@@ -209,7 +212,7 @@
       } ''
         source ${../../scripts/ci/check-trial-desktop.sh}
         check_app "$root" skwir org.skwir.skwir.desktop
-        test -x "$root/libexec/skwir/skwir-archive-worker"
+        test -x "$root/lib/skwir/skwir-archive-worker"
         test -x "$root/bin/skw"
         test ! -e "$root/share/applications/org.skwir.skwir.view.desktop"
         export HOME="$TMPDIR/skwir-home" XDG_RUNTIME_DIR="$TMPDIR/skwir-run"
@@ -217,7 +220,7 @@
         chmod 700 "$XDG_RUNTIME_DIR"
         printf '[core]\nstartup = "last"\n' > "$TMPDIR/skwir-settings.toml"
         "$root/bin/skwir" cmd settings.check "$(printf '{"file":"%s"}' "$TMPDIR/skwir-settings.toml")"
-        "$root/libexec/skwir/skwir-archive-worker" --probe
+        "$root/lib/skwir/skwir-archive-worker" --probe
         touch "$out"
       '';
 

@@ -27,23 +27,12 @@ jobs:
           github-token: ${{ github.token }}
       - name: Apply only the admitted version and hash
         run: python3 scripts/ci/package_updates.py apply "$TARGET"
-      - id: skwir-cache
-        if: env.PACKAGE == 'skwir'
-        run: echo "key=source-linux-$(basename "$(nix eval --raw .#skwir.upstream.drvPath)")" >> "$GITHUB_OUTPUT"
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
-        if: env.PACKAGE == 'skwir'
-        with:
-          primary-key: ${{ steps.skwir-cache.outputs.key }}
-          gc-max-store-size-linux: 3G
       - name: Build and test only the changed package and host policy
         run: |
           set -euo pipefail
           nix build -L --no-link --option allow-import-from-derivation false ".#checks.x86_64-linux.package-$PACKAGE" .#checks.x86_64-linux.host-policy
           if [[ "$PACKAGE" == cclip ]]; then
             nix build -L --no-link .#checks.x86_64-linux.clipboard
-          fi
-          if [[ "$PACKAGE" == skwir ]]; then
-            nix build --out-link "$RUNNER_TEMP/skwir-result" .#skwir
           fi
           python3 scripts/ci/package_updates.py verify-patch "$TARGET"
           mkdir -p "$RUNNER_TEMP/update"

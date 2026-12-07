@@ -35,9 +35,11 @@
     "prefix": ""
   },
   "skwir": {
-    "kind": "flake",
+    "kind": "binary",
     "repo": "skwir-org/skwir",
-    "prefix": "v"
+    "prefix": "v",
+    "asset": "skwir-minimal_{version}-1_amd64.deb",
+    "moduleInput": true
   },
   "aviary": {
     "kind": "flake",

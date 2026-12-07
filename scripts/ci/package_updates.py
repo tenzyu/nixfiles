@@ -198,7 +198,10 @@ def allowed_paths(target):
     policy = checked_target(target)
     if policy["kind"] == "flake":
         return {"flake.nix", "flake.lock"}
-    return {f"pkgs/{target['name']}/package.nix"}
+    paths = {f"pkgs/{target['name']}/package.nix"}
+    if policy.get("moduleInput"):
+        paths |= {"flake.nix", "flake.lock"}
+    return paths
 
 
 def assert_diff(target):
@@ -225,20 +228,7 @@ def apply(target):
         raise ValueError("update requires an isolated clean checkout")
     if local_versions()[name] != old:
         raise ValueError("candidate is stale")
-    if policy["kind"] == "flake":
-        flake = ROOT / "flake.nix"
-        lock = ROOT / "flake.lock"
-        text = flake.read_text()
-        base = f'{name}.url = "github:{policy["repo"]}/{policy["prefix"]}'
-        before = json.loads(lock.read_text())
-        needle = base + old + '";'
-        if text.count(needle) != 1:
-            raise ValueError("pinned input URL changed")
-        flake.write_text(text.replace(needle, base + version + '";'))
-        run("nix", "flake", "update", name, "--no-accept-flake-config")
-        if not unchanged_inputs(before, json.loads(lock.read_text()), name):
-            raise ValueError("unrelated lock graph changed")
-    else:
+    if policy["kind"] != "flake":
         # Native release assets have flat byte hashes; source trees may use
         # recursive hashes and specialized fetchers. Do not deliberately
         # fail a derivation merely to discover a release file's hash.
@@ -269,6 +259,19 @@ def apply(target):
             # Let nix-update handle the actual source fetcher, including its
             # recursive NAR hash. Never substitute a flat release-file digest.
             run(*command, name)
+    if policy["kind"] == "flake" or policy.get("moduleInput"):
+        flake = ROOT / "flake.nix"
+        lock = ROOT / "flake.lock"
+        text = flake.read_text()
+        base = f'{name}.url = "github:{policy["repo"]}/{policy["prefix"]}'
+        before = json.loads(lock.read_text())
+        needle = base + old + '";'
+        if text.count(needle) != 1:
+            raise ValueError("pinned input URL changed")
+        flake.write_text(text.replace(needle, base + version + '";'))
+        run("nix", "flake", "update", name, "--no-accept-flake-config")
+        if not unchanged_inputs(before, json.loads(lock.read_text()), name):
+            raise ValueError("unrelated lock graph changed")
     if nix_eval(f".#{name}.version", raw=True) != version:
         raise ValueError("evaluated version did not advance")
     assert_diff(target)

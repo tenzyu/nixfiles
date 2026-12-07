@@ -9,10 +9,6 @@
         directory = ../../pkgs;
       }
       // {
-        skwir = import ../../lib/skwir-package.nix {
-          inherit pkgs;
-          upstream = inputs.skwir.packages.${system}.minimal;
-        };
         # Do not override the upstream Rust derivation: its signed Cachix
         # object must remain substitutable. Adapt only the desktop entry.
         aviary = pkgs.symlinkJoin {

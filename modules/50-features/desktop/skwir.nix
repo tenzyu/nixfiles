@@ -1,4 +1,4 @@
-{inputs, ...}: {
+{inputs, self, ...}: {
   flake.modules.homeManager.skwir = {
     config,
     lib,
@@ -6,14 +6,12 @@
     ...
   }: let
     cfg = config.programs.skwir;
-    package = import ../../../lib/skwir-package.nix {
-      pkgs = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-      upstream = inputs.skwir.packages.${pkgs.stdenv.hostPlatform.system}.minimal;
+    package = self.packages.${pkgs.stdenv.hostPlatform.system}.skwir.override {
       fileChooser = cfg.fileChooser.enable;
       inherit (cfg) defaultFileManager;
     };
   in {
-    imports = [inputs.skwir.homeManagerModules.default];
+    imports = [(import "${inputs.skwir}/tools/package/nix/home-manager.nix" {packages = {};})];
     config = lib.mkIf config.local.features.skwir.enable {
       programs.skwir = {
         enable = true;

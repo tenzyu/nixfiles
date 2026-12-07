@@ -37,27 +37,19 @@ and hash live only in the package definition or flake lock.
 
 ## Build and cache identity
 
-Skwir's official minimal package uses a shared Cargo.lock and
-importCargoLock: dependency fetch/unpack derivations can be shared across
-packages, but the whole workspace vendor closure must be realized on a
-cold build. Minimal selects fewer compilation targets, not a smaller
-lockfile. This is a build-time cost, not a runtime footprint. Changing
-to fetchCargoVendor alone would group fetching but would not eliminate
-the workspace dependency graph. Do not fork the lockfile/toolchain to
-reduce an isolated benchmark.
+Skwir uses its official minimal Linux release binary, with native ELF
+fixup and the archive worker. Its release-matched upstream Home Manager
+module is imported from a non-flake source input: no Rust toolchain,
+Cargo vendor closure or source build is required. Both the release
+artifact and module input advance together; host policy rejects a
+version mismatch. Use the normal guarded updater for Skwir, not a
+standalone package-only version edit.
 
-Use upstream substitution when it exists. Aviary's cache URL and key
-are explicitly declared in its feature and consumed by CI; never accept
-arbitrary flake nixConfig. Both Aviary and Skwir retain their exact
-upstream derivations underneath integration packages. Skwir has no
-public binary cache confirmed. CI retains its runtime closure in the
-GitHub Actions cache keyed by upstream derivation; only trusted
-non-PR jobs save that cache. It is ephemeral, not a signed public
-substituter. On the hosts, the existing distributed builder handles
-unsubstitutable work; a first source build or a cache eviction can
-still require compiling. Publishing a signed shared cache to hosts
-would require a separately reviewed signing key and distribution
-policy; do not disable signature checking or reuse unrelated keys.
+Aviary retains the exact upstream derivation beneath its desktop
+integration output. Use upstream substitution when it exists. Aviary's
+cache URL and key are explicitly declared in its feature and consumed
+by CI; never accept arbitrary flake nixConfig. If a cached upstream
+output is missing, the normal Nix build may still be needed.
 
 ## Update automation
 

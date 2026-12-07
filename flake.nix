@@ -78,8 +78,9 @@
     };
 
     # -- Other flake
-    # Preserve upstream's tested Rust toolchain and package dependency pins.
+    # Import only the release-matched Home Manager module; no Rust build graph.
     skwir.url = "github:skwir-org/skwir/v0.9.1";
+    skwir.flake = false;
     # Keep the upstream pin to preserve its public signed cache.
     aviary.url = "github:Catvert/aviary/v0.3.0";
     llm-agents = {

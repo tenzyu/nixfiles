@@ -32,14 +32,10 @@ jobs:
           github-token: ${{ github.token }}
       - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation-core
 
-  source-packages:
-    name: Source package ${{ matrix.package }}
+  aviary:
+    name: Aviary package
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [skwir, aviary]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,23 +43,7 @@ jobs:
       - uses: ./.github/actions/nix-package-ci
         with:
           github-token: ${{ github.token }}
-      - id: skwir-cache
-        if: matrix.package == 'skwir'
-        run: echo "key=source-linux-$(basename "$(nix eval --raw .#skwir.upstream.drvPath)")" >> "$GITHUB_OUTPUT"
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
-        if: matrix.package == 'skwir'
-        with:
-          primary-key: ${{ steps.skwir-cache.outputs.key }}
-          gc-max-store-size-linux: 3G
-          save: ${{ github.event_name != 'pull_request' }}
-      - env:
-          PACKAGE: ${{ matrix.package }}
-        run: |
-          set -euo pipefail
-          nix build -L --no-link --option allow-import-from-derivation false ".#checks.x86_64-linux.package-$PACKAGE"
-          if [[ "$PACKAGE" == skwir ]]; then
-            nix build --out-link "$RUNNER_TEMP/skwir-result" .#skwir
-          fi
+      - run: nix build -L --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.package-aviary
 
   stateful:
     name: MCP lifecycle VM

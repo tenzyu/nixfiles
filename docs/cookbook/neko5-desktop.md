@@ -281,14 +281,14 @@ physical latency, audio, IME, permission delivery, memory or host acceptance.
 
 Skwir (minimal, including its archive worker), zex, tty7, Quiet.md,
 Aviary and Sysman are parallel, independently selectable Home Manager
-features on neko5. Skwir and Aviary use their pinned upstream flakes.
-Skwir uses source-built minimal and its Home Manager module; Aviary
-uses the upstream signed Cachix build (bring your own Google OAuth
-registration if required). Thin symlink-based integration packages
-preserve the upstream build identity and remove unselected portal/MIME
-registration. Other packages use official release artifacts, with
-zex extracted as a native executable. The package definitions and
-update procedure are described in [Local package lifecycle](local-packages.md).
+features on neko5. Skwir uses its official minimal release binary and
+the matching upstream Home Manager module (settings, checkSettings,
+mutableSettings, defaultFileManager and fileChooser). No Cargo build
+is required. Aviary uses the upstream signed Cachix build (bring your
+own Google OAuth registration if required). Portal/MIME registrations
+are filtered until explicitly enabled. Other packages use official
+release artifacts, with zex extracted as a native executable. See
+[Local package lifecycle](local-packages.md).
 No skwird indexer is enabled.
 No upstream installer or FileChooser portal is installed. Launch from
 Rofi or run the executables directly (`skwir`, `zex`, `tty7-app`,

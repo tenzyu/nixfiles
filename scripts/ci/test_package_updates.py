@@ -56,7 +56,9 @@ class UpdatePolicyTests(unittest.TestCase):
 
     def test_flake_and_source(self):
         target = choose("skwir", POLICY["skwir"], "0.9.1", self.release("skwir", "0.9.2"))
-        self.assertEqual(allowed_paths(target), {"flake.nix", "flake.lock"})
+        self.assertEqual(allowed_paths(target), {"flake.nix", "flake.lock", "pkgs/skwir/package.nix"})
+        aviary = choose("aviary", POLICY["aviary"], "0.3.0", self.release("aviary", "0.4.0"))
+        self.assertEqual(allowed_paths(aviary), {"flake.nix", "flake.lock"})
         self.assertEqual(tag_version("3.3.2", POLICY["cclip"]), "3.3.2")
         self.assertEqual(choose("cclip", POLICY["cclip"], "3.3.1",
                                 self.release("cclip", "3.3.2"))["version"], "3.3.2")
