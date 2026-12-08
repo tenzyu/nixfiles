@@ -8,7 +8,6 @@
     config = lib.mkIf config.local.features.alacritty.enable {
       programs.alacritty = {
         enable = true;
-        package = pkgs.unstable.alacritty;
         settings = {
           font = {
             normal.family = "FiraCode Nerd Font";

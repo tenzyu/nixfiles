@@ -48,6 +48,10 @@ to the same release, then run:
 
 Updating a fixed tag in flake.lock alone does not select a newer tag.
 
+Herdr ships the upstream static Linux release binary and the matching
+source archive's integration assets and skill. Update both hashes for
+its new tag; no Rust or Zig compilation is required.
+
 Review and test the change before activation. For example:
 
     git diff

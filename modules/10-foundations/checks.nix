@@ -117,7 +117,7 @@
           ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "fileman" "cclip"]
         && hm.local.features.alacritty.enable
         && hm.local.features.herdr.enable
-        && hm.local.features.obsidian.enable;
+        && !hm.local.features.obsidian.enable;
       skwir-integration =
         hm.programs.skwir.enable
         && !hm.programs.skwir.fileChooser.enable

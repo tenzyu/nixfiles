@@ -80,8 +80,8 @@
         && s.services.gvfs.enable && s.services.udisks2.enable
         && builtins.length herdr == 1
         && (if compositor == "jay"
-          then (builtins.head herdr).unwrapped.drvPath == f.nixosConfigurations.neko5.pkgs.llm-agents.herdr.drvPath
-          else (builtins.head herdr).drvPath == f.nixosConfigurations.neko5.pkgs.llm-agents.herdr.drvPath);
+          then (builtins.head herdr).unwrapped.drvPath == f.nixosConfigurations.neko5.pkgs.herdr.drvPath
+          else (builtins.head herdr).drvPath == f.nixosConfigurations.neko5.pkgs.herdr.drvPath);
       drv = s.system.build.toplevel.drvPath;
     };
 in {
@@ -104,7 +104,7 @@ in {
   alacrittyOsc52 = h.programs.alacritty.settings.terminal.osc52;
   herdrReusesStock = let
     packages = builtins.filter (p: (p.pname or "") == "herdr") h.home.packages;
-    stock = f.nixosConfigurations.neko5.pkgs.llm-agents.herdr;
+    stock = f.nixosConfigurations.neko5.pkgs.herdr;
   in builtins.length packages == 1 && (builtins.head packages).unwrapped.drvPath == stock.drvPath;
   };
 }

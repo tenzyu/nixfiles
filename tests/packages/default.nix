@@ -62,6 +62,14 @@ in {
     "$root/bin/sysmand" --help >/dev/null
     test ! -e "$root/bin/sysman-helper"
   '';
+  package-herdr = check "herdr" [] ''
+    export HOME="$TMPDIR/herdr-home"
+    mkdir -p "$HOME"
+    "$root/bin/herdr" --version | grep -Fx "herdr ${packages.herdr.version}"
+    test -s "$root/share/zsh/site-functions/_herdr"
+    test -s "$root/share/skills/herdr/herdr/SKILL.md"
+    test -d "$root/share/herdr/integrations"
+  '';
   package-cclip = check "cclip" [] ''
     test -x "$root/bin/cclip"
     test -x "$root/bin/cclipd"
