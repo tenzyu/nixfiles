@@ -6,12 +6,10 @@
   }:
     if system == "x86_64-linux"
     then let
-      pkgs = inputs'.nixpkgs-unstable.legacyPackages;
+      pkgs = inputs'.nixpkgs.legacyPackages;
     in
       pkgs.lib.filesystem.packagesFromDirectoryRecursive {
-        callPackage = pkgs.newScope {
-          aviaryUpstream = inputs'.aviary.packages.default;
-        };
+        inherit (pkgs) callPackage;
         directory = ../../pkgs;
       }
     else {};
@@ -31,7 +29,7 @@ in {
     packages = localPackages {inherit inputs' system;};
     checks = lib.optionalAttrs (system == "x86_64-linux") (
       import ../../tests/packages {
-        pkgs = inputs'.nixpkgs-unstable.legacyPackages;
+        pkgs = inputs'.nixpkgs.legacyPackages;
         inherit (config) packages;
       }
     );

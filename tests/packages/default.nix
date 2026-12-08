@@ -4,9 +4,19 @@
 }: let
   check = name: nativeBuildInputs: script:
     pkgs.runCommand "package-${name}" {
-      inherit nativeBuildInputs;
+      nativeBuildInputs = nativeBuildInputs ++ [pkgs.patchelf pkgs.glibc.bin];
       root = packages.${name};
     } ''
+      while IFS= read -r -d "" binary; do
+        if ! patchelf --print-interpreter "$binary" >/dev/null 2>&1; then
+          continue
+        fi
+        if ! links=$(env -u LD_LIBRARY_PATH -u LD_PRELOAD ldd -r "$binary" 2>&1) ||
+          grep -Eq 'not found|undefined symbol' <<< "$links"; then
+          printf '%s\n%s\n' "$binary" "$links" >&2
+          exit 1
+        fi
+      done < <(find "$root" -type f -executable -print0)
       ${script}
       touch "$out"
     '';
@@ -39,14 +49,17 @@ in {
   package-zex = desktop "zex" "zex" "zex.desktop" "";
   package-tty7 = desktop "tty7" "tty7-app" "tty7.desktop" ''
     test -x "$root/bin/tty7"
+    "$root/bin/tty7" --version
     test -d "$root/bin/completions"
   '';
   package-quiet-md = desktop "quiet-md" "quiet_md" "com.s1dashu.quietmd.desktop" ''
     test -x "$root/bin/quiet"
+    "$root/bin/quiet" --help >/dev/null
   '';
   package-aviary = desktop "aviary" "aviary" "aviary.desktop" "";
   package-sysman = desktop "sysman" "sysman" "sysman.desktop" ''
     test -x "$root/bin/sysmand"
+    "$root/bin/sysmand" --help >/dev/null
     test ! -e "$root/bin/sysman-helper"
   '';
   package-cclip = check "cclip" [] ''

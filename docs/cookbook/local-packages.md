@@ -3,7 +3,9 @@
 Local packages are defined in pkgs/NAME/package.nix and exported as
 flake packages using nixpkgs' packagesFromDirectoryRecursive.
 The existing host overlay exposes the same derivations as pkgs.NAME;
-perSystem selects input packages with inputs'. Host modules select packages and own services, permissions and
+Local packages use the host's stable nixpkgs pin by default, so
+libraries and subprocess tools share store paths with the system.
+Host modules select packages and own services, permissions and
 default handlers. Package checks live in tests/packages and do not
 evaluate a host.
 
@@ -13,9 +15,9 @@ output. Use standard nixpkgs builders and hooks; keep build dependencies
 out of binary-only packages. Source pins and hashes are committed.
 
 Skwir uses its minimal release binary and a matching upstream Home
-Manager module, imported as a non-flake input. Aviary uses its exact
-upstream derivation, with a thin desktop-registration adapter and
-the signed cache declared in pkgs/aviary/cache.nix. Do not enable
+Manager module, imported as a non-flake input. Aviary uses the
+official Linux release binary, repackaged against the same stable
+runtime libraries as the other local applications. Do not enable
 accept-flake-config or disable signature verification.
 
 ## Update on demand
@@ -31,7 +33,7 @@ root:
       nix-update --flake --use-github-releases \
         --override-filename pkgs/zex/package.nix zex
 
-Replace zex with cclip, fileman, quiet-md, sysman or tty7 as appropriate.
+Replace zex with aviary, cclip, fileman, quiet-md, sysman or tty7 as appropriate.
 Check the resulting version, hash and release artifact. If the updater
 cannot prefetch a release-file hash in an isolated build environment,
 use the new URL with nix store prefetch-file --json URL and enter the
@@ -44,12 +46,7 @@ to the same release, then run:
 
     nix flake update skwir
 
-For Aviary, change the release tag in flake.nix, then:
-
-    nix flake update aviary
-
 Updating a fixed tag in flake.lock alone does not select a newer tag.
-Keep the upstream Aviary nixpkgs pin to preserve its cache identity.
 
 Review and test the change before activation. For example:
 

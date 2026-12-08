@@ -1,13 +1,4 @@
 {...}: {
-  flake.modules.nixos.aviary = {
-    config,
-    lib,
-    ...
-  }: {
-    config = lib.mkIf config.local.features.aviary.enable {
-      nix.settings = import ../../../pkgs/aviary/cache.nix;
-    };
-  };
   flake.modules.homeManager.aviary = {
     config,
     lib,

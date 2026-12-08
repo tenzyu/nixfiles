@@ -68,7 +68,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm755 tty7 "$out/bin/tty7"
     cp -r completions "$out/bin/"
     install -Dm644 LICENSE "$out/share/licenses/tty7/LICENSE"
-    wrapProgram "$out/bin/tty7-app" --prefix PATH : "${lib.makeBinPath [git openssh xdg-utils]}"
+    wrapProgram "$out/bin/tty7-app" --suffix PATH : "${lib.makeBinPath [git openssh xdg-utils]}"
     runHook postInstall
   '';
 

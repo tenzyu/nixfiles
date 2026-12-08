@@ -7,8 +7,6 @@ This prevents the machine from silently trusting `nixConfig` supplied by
 an arbitrary Flake. The repository defines shared substituters and signing keys in
 `modules/50-features/nix/nix.nix`. Only the enabled capture or production role adds the SplitCast release
 substituter and key from `modules/50-features/media/_internal/cache.nix`.
-The enabled Aviary feature adds its explicit signed Cachix key from
-[pkgs/aviary/cache.nix](../../pkgs/aviary/cache.nix).
 Do not re-enable global auto-accept to repair a cache miss.
 
 The `nix-access` feature grants the enabled human account

@@ -132,12 +132,6 @@
       sysman-integration =
         (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
         && !(primary.systemd.services ? sysman-helper);
-      aviary-cache = let
-        cache = import ../../pkgs/aviary/cache.nix;
-      in lib.all (setting:
-        lib.all (value: lib.elem value primary.nix.settings.${setting}
-          && !(lib.elem value server.nix.settings.${setting})) cache.${setting})
-        (lib.attrNames cache);
       associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
         && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
     };

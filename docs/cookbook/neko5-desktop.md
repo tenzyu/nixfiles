@@ -284,8 +284,8 @@ Aviary and Sysman are parallel, independently selectable Home Manager
 features on neko5. Skwir uses its official minimal release binary and
 the matching upstream Home Manager module (settings, checkSettings,
 mutableSettings, defaultFileManager and fileChooser). No Cargo build
-is required. Aviary uses the upstream signed Cachix build (bring your
-own Google OAuth registration if required). Portal/MIME registrations
+is required. Aviary uses the official Linux release binary, with the
+upstream Google OAuth registration when supplied by its release CI. Portal/MIME registrations
 are filtered until explicitly enabled. Other packages use official
 release artifacts, with zex extracted as a native executable. See
 [Local package lifecycle](local-packages.md).

@@ -35,13 +35,7 @@ jobs:
             accept-flake-config = false
             extra-substituters = https://cache.numtide.com
             extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-      - run: |
-          set -euo pipefail
-          cache=$(nix eval --json --file pkgs/aviary/cache.nix)
-          nix build -L --keep-going --no-link --option allow-import-from-derivation false \
-            --option extra-substituters "$(jq -r '."extra-substituters" | join(" ")' <<< "$cache")" \
-            --option extra-trusted-public-keys "$(jq -r '."extra-trusted-public-keys" | join(" ")' <<< "$cache")" \
-            .#checks.x86_64-linux.validation
+      - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation
 
   stateful:
     name: MCP lifecycle VM

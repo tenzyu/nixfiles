@@ -82,8 +82,6 @@
       url = "github:skwir-org/skwir/v0.9.1";
       flake = false; # Home Manager module only; use the release binary.
     };
-    # Keep the upstream pin to preserve its public signed cache.
-    aviary.url = "github:Catvert/aviary/v0.3.0";
     llm-agents = {
       url = "github:numtide/llm-agents.nix";
       # Keep upstream's nixpkgs lock for its signed cache and tested toolchain.
