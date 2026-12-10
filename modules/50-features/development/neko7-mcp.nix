@@ -11,6 +11,9 @@ in {
     name = "neko7-mcp";
     workerName = "neko7-mcp-build";
     execName = "neko7-mcp-exec";
+    profiles = ["loopback" "benchmark"];
+    profileUnit = profile: "${execName}-${profile}";
+    profileState = profile: "${execState}-${profile}";
     sliceName = "system-neko7mcp.slice";
     capacity = config.local.neko7McpCapacity;
     storeInitName = "neko7-mcp-store-init";
@@ -83,6 +86,8 @@ in {
       pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
       pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
       pkgs.inetutils pkgs.python3 config.nix.package
+      pkgs.jq pkgs.util-linux pkgs.time pkgs.hyperfine pkgs.strace
+      pkgs.file pkgs.iproute2 pkgs.tlaplus
     ];
     execCli = pkgs.writeShellScriptBin "neko7-exec" ''
       export PATH="${runtimePath}:${buildCli}/bin"
@@ -148,6 +153,27 @@ in {
         PathExistsGlob = "${state}/pending/[0-9a-f]${lib.concatStrings (lib.replicate 31 "?")}";
         PathExists = "${state}/active";
         Unit = "${unit}.service";
+      };
+    };
+    isolatedWorker = profile: {
+      description = "Persistent MCP ${profile} execution worker";
+      restartIfChanged = false;
+      after = ["${seedName}.service" "nftables.service"] ++ storageUnits;
+      requires = ["${seedName}.service" "nftables.service"] ++ storageUnits;
+      bindsTo = storageUnits ++ ["nftables.service"];
+      environment = executionEnvironment;
+      serviceConfig = executionSandbox // {
+        Type = "oneshot";
+        ExecStart = "${execCli}/bin/neko7-exec --profile ${profile} worker";
+        ExecStopPost = "${execCli}/bin/neko7-exec --profile ${profile} recover";
+        TimeoutStartSec = "2h";
+        TimeoutStopSec = "30s";
+        KillMode = "control-group";
+        RestrictNamespaces = true;
+        # A private network namespace with only lo. Never relax the
+        # listener, ordinary exec worker, or build worker.
+        PrivateNetwork = true;
+        SocketBindDeny = [];
       };
     };
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
@@ -372,6 +398,10 @@ in {
 
       systemd.paths.${workerName} = watchJobs workerName jobState;
       systemd.paths.${execName} = watchJobs execName execState;
+      systemd.paths.${profileUnit "loopback"} = watchJobs (profileUnit "loopback") (profileState "loopback");
+      systemd.paths.${profileUnit "benchmark"} = watchJobs (profileUnit "benchmark") (profileState "benchmark");
+      systemd.services.${profileUnit "loopback"} = isolatedWorker "loopback";
+      systemd.services.${profileUnit "benchmark"} = isolatedWorker "benchmark";
 
       systemd.services.${execName} = {
         description = "Persistent noninteractive MCP command worker";
@@ -421,8 +451,8 @@ in {
       systemd.services.${name} = {
         description = "Isolated Desktop Commander MCP";
         restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
-        requires = ["nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
+        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ map (profile: "${profileUnit profile}.path") profiles ++ storageUnits ++ ["${endpointName}.service"];
+        requires = ["nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ map (profile: "${profileUnit profile}.path") profiles ++ storageUnits ++ ["${endpointName}.service"];
         bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
         wants = ["network-online.target"];
         environment = executionEnvironment // {
