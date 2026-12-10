@@ -172,11 +172,14 @@ ptrace、perf event、GPU、KVM へのアクセス可否を証明しない。
 
 TLC は例えば以下のように実行する。
 
-    neko7-exec submit -- tlc -workers 2 -config Model.cfg Model.tla
+    neko7-exec --profile loopback submit -- env JAVA_TOOL_OPTIONS=-Xmx1g tlc -workers 2 -config Model.cfg Model.tla
 
 [Admission.tla](../../modules/50-features/development/_internal/Admission.tla)
 は抽象的な admission の safety invariant を検査する小さなモデル。
-実 Python engine と systemd の refinement proof ではない。
+実 Python engine と systemd の refinement proof ではない。固定版 TLC 1.7.4 は
+単一 worker でも RMI 用 TCP bind を行うため、通常の Worker の禁止設定では
+実行できない。通常の Nix Check は SANY の解析まで、完全な TLC 実行は
+Loopback Profile を使う VM Test で検証する。
 
 ## 検証
 
@@ -247,7 +250,7 @@ Build Worker だけが Nix に必要な User/Mount/PID/Network/IPC/UTS namespace
 停止・ロールバック時は上記の停止手順を使い、別途承認を得る。構成を戻すには `sudo nixos-rebuild switch --rollback` を実行する。両 store、workspace、volume は保持する。Cloudflare route/policy/credential の失効は Cloudflare 側で管理する。
 
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build
-    nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-admission-model
+    nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-admission-syntax
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
 
 VM は実際の root、Nix sandbox、旧 store の保持、Listener 再起動中の build、cancel、interrupt、共有 slice に加え、IPv4/IPv6 TCP/UDP loopback、host loopback の遮断、TLC の実行、benchmark の排他と affinity、batch recovery を検証する。KVM が必要。実機の acceptance とは別の証拠。

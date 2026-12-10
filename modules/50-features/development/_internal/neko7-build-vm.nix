@@ -253,7 +253,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed("cp ${admissionModel} /var/lib/neko7-mcp/fixture/Admission.tla; "
                     "cp ${admissionCfg} /var/lib/neko7-mcp/fixture/Admission.cfg; "
                     "chown neko7-mcp:neko7-mcp /var/lib/neko7-mcp/fixture/Admission.*")
-    formal = profile_client("loopback", "submit", "--", "tlc", "-workers", "1", "-config", "Admission.cfg", "Admission.tla")
+    formal = profile_client("loopback", "submit", "--", "env", "JAVA_TOOL_OPTIONS=-Xmx512m", "tlc", "-workers", "1", "-config", "Admission.cfg", "Admission.tla")
     assert profile_phase("loopback", formal, "succeeded")["exitCode"] == 0
     assert "No error has been found" in profile_client("loopback", "logs", formal)
     caps = json.loads(exec_client("capabilities"))
