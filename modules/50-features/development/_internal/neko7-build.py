@@ -5,6 +5,7 @@ import argparse
 from dataclasses import dataclass
 from enum import StrEnum
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,23 @@ HOME = Path.home().resolve()
 EXEC = len(sys.argv) > 1 and sys.argv[1] == "--exec"
 if EXEC:
     del sys.argv[1]
-ROOT = HOME / (".local/state/neko7-exec" if EXEC else ".local/state/neko7-build")
+# Profile selection is a fixed CLI namespace. Requests cannot select a
+# service's privileges or override its systemd isolation.
+PROFILES = ("default", "loopback", "benchmark")
+PROFILE = "default"
+if EXEC and sys.argv[1:2] == ["--profile"]:
+    if len(sys.argv) < 3 or sys.argv[2] not in PROFILES:
+        sys.exit("unknown execution profile")
+    PROFILE = sys.argv[2]
+    del sys.argv[1:3]
+STATE = HOME / ".local/state"
+QUEUE = "neko7-exec" if EXEC else "neko7-build"
+if PROFILE != "default":
+    QUEUE += "-" + PROFILE
+ROOT = STATE / QUEUE
+BENCHMARK = "neko7-exec-benchmark"
+QUEUES = ("neko7-build", "neko7-exec", "neko7-exec-loopback", BENCHMARK)
+MAX_BATCH = 64
 JOBS = ROOT / "jobs"
 PENDING = ROOT / "pending"
 ACTIVE = ROOT / "active"
@@ -110,9 +127,7 @@ def request(cwd, installable=None, argv=None):
     return BuildRequest(str(cwd), installable)
 
 
-def submit(value, id=None):
-    req = (request(Path.cwd(), argv=value) if EXEC else request(Path.cwd(), value)).record()
-    id = id if id is not None else uuid.uuid4().hex
+def publish(req, id):
     job = job_path(id)
     # Serialize publication and idempotent retry, not execution.
     with (ROOT / "submit.lock").open("a") as lock:
@@ -134,7 +149,66 @@ def submit(value, id=None):
             # A concurrent claim publishes running before removing its marker.
             if not (PENDING / id).exists():
                 atomic(PENDING / id, "")
-    print(id)
+    return id
+
+
+def submit(value, id=None):
+    req = (request(Path.cwd(), argv=value) if EXEC else request(Path.cwd(), value)).record()
+    print(publish(req, id if id is not None else uuid.uuid4().hex))
+
+
+def submit_batch(values, batch_id):
+    # Validate the entire input before publishing any child. A batch is an
+    # ordered client-side group of independent jobs, not an atomic build.
+    if not 1 <= len(values) <= MAX_BATCH:
+        raise ValueError("expected 1..64 installables")
+    if not re.fullmatch(r"[0-9a-f]{32}", batch_id):
+        raise ValueError("invalid batch ID")
+    requests = [request(Path.cwd(), value).record() for value in values]
+    directory = ROOT / "batches"
+    directory.mkdir(exist_ok=True)
+    manifest = directory / (batch_id + ".json")
+    jobs = [hashlib.sha256(f"neko7-build:{batch_id}:{i}".encode()).hexdigest()[:32]
+            for i in range(len(requests))]
+    record = {"id": batch_id, "jobs": jobs, "requests": requests}
+    with (ROOT / "batch.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if manifest.exists():
+            if json.loads(manifest.read_text()) != record:
+                raise ValueError("batch ID already belongs to another request")
+        else:
+            atomic(manifest, json.dumps(record) + "\n")
+        for req, id in zip(requests, jobs):
+            publish(req, id)
+    print(json.dumps({"id": batch_id, "jobs": jobs}))
+
+
+def read_batch(id):
+    job_path(id)  # validate identifier before accessing a filename
+    record = json.loads((ROOT / "batches" / (id + ".json")).read_text())
+    return record["jobs"]
+
+
+def claim(marker):
+    # Cooperating workers share admission, including the cleanup interval
+    # after the foreground command exits. This is scheduling, NOT a new
+    # security boundary against code running as the shared MCP UID.
+    while True:
+        with (STATE / "neko7-admission.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            job = job_path(marker.name)
+            if (job / "cancel").exists():
+                state(job, Phase.CANCELLED)
+                marker.unlink(missing_ok=True)
+                return False
+            others = (q for q in QUEUES if q != QUEUE
+                      and (QUEUE == BENCHMARK or q == BENCHMARK))
+            if not any((STATE / q / "active").exists() for q in others):
+                atomic(ACTIVE, marker.name)
+                state(job, Phase.RUNNING)
+                marker.unlink()
+                return True
+        time.sleep(0.25)
 
 
 def recover():
@@ -146,7 +220,7 @@ def recover():
     phase = Phase(record["state"])
     if phase == Phase.RUNNING:
         state(job, Phase.INTERRUPTED)
-    elif EXEC and phase == Phase.FINISHING:
+    elif phase == Phase.FINISHING:
         # Only invoked after the previous systemd unit has stopped its process tree.
         record.update(state=record.pop("outcome"), updatedAt=time.time())
         atomic(job / "status.json", json.dumps(record) + "\n")
@@ -156,10 +230,7 @@ def recover():
 
 
 def finish(job, outcome: Phase, code=None):
-    if EXEC:
-        state(job, Phase.FINISHING, code, outcome)
-    else:
-        state(job, outcome, code)
+    state(job, Phase.FINISHING, code, outcome)
 
 
 def run_one():
@@ -171,16 +242,17 @@ def run_one():
         if json.loads((job / "status.json").read_text())["state"] != Phase.QUEUED:
             marker.unlink()
             continue
-        if (job / "cancel").exists():
-            state(job, Phase.CANCELLED)
-            marker.unlink()
+        if not claim(marker):
             continue
-        atomic(ACTIVE, marker.name)
-        state(job, Phase.RUNNING)
-        marker.unlink()
         try:
             req = request(**json.loads((job / "request.json").read_text()))
             argv = req.command(job)
+            if PROFILE == "benchmark":
+                # Pin the worker before spawning; every ordinary descendant
+                # inherits the affinity. This does not reserve a host core.
+                cpu = min(os.sched_getaffinity(0))
+                os.sched_setaffinity(0, {cpu})
+                atomic(job / "affinity.json", json.dumps({"cpu": cpu}) + "\n")
             with (job / ("stdout.log" if EXEC else "build.log")).open("ab", buffering=0) as log, \
                     (job / "stderr.log" if EXEC else Path(os.devnull)).open("ab", buffering=0) as err:
                 proc = subprocess.Popen(argv, cwd=req.cwd, stdin=subprocess.DEVNULL,
@@ -210,9 +282,7 @@ def run_one():
             with (job / ("stderr.log" if EXEC else "build.log")).open("a") as log:
                 print(exc, file=log)
             finish(job, Phase.FAILED, None if EXEC else 1)
-        if not EXEC:
-            ACTIVE.unlink(missing_ok=True)
-        # One job per invocation. Generic results become terminal in recover,
+        # One job per invocation. Results become terminal in recover,
         # after systemd has stopped remaining processes and closed their logs.
         return
 
@@ -245,9 +315,14 @@ def main():
         sub.add_parser("capabilities")
     else:
         submission.add_argument("installable")
+        batch = sub.add_parser("submit-batch")
+        batch.add_argument("--id", required=True)
+        batch.add_argument("installables", nargs="+")
+        batch_status = sub.add_parser("batch-status")
+        batch_status.add_argument("id")
     for command in ("status", "logs", "cancel"):
         operation = sub.add_parser(command)
-        operation.add_argument("id")
+        operation.add_argument("id", nargs="+" if command == "status" else None)
         if EXEC and command == "logs":
             operation.add_argument("--stream", choices=("stdout", "stderr"), default="stdout")
     for command in ("worker", "recover", "list"):
@@ -259,11 +334,32 @@ def main():
             submit(argv, args.id)
         else:
             submit(args.installable, args.id)
+    elif args.command == "submit-batch":
+        submit_batch(args.installables, args.id)
+    elif args.command == "batch-status":
+        jobs = read_batch(args.id)
+        print(json.dumps({"id": args.id, "jobs": [
+            {"id": id, **(observed_state(job_path(id))
+              if (job_path(id) / "status.json").is_file() else {"state": "unpublished", "exitCode": None})}
+            for id in jobs]}))
     elif args.command == "capabilities":
         print(json.dumps({
             "cwd": str(Path.cwd()), "home": str(HOME),
             "runtimes": {name: shutil.which(name) for name in
-                         ("bash", "node", "bun", "git", "python3", "nix", "neko7-build", "neko7-exec")},
+                         ("bash", "node", "bun", "git", "python3", "nix", "neko7-build", "neko7-exec",
+                          "jq", "taskset", "time", "hyperfine", "strace", "file", "ip",
+                          "tlc", "tlaplus", "java", "rustc", "cargo", "rustfmt", "cargo-clippy",
+                          "ffmpeg", "perf", "gdb")},
+            "profile": PROFILE,
+            "profiles": {
+                "default": {"network": "existing UID policy"},
+                "loopback": {"network": "private namespace, loopback only"},
+                "benchmark": {"network": "private namespace, loopback only",
+                              "affinity": "one allowed CPU",
+                              "excludes": list(q for q in QUEUES if q != BENCHMARK)},
+            },
+            "batch": {"submit": "neko7-build submit-batch --id ID INSTALLABLE...",
+                      "status": "neko7-build batch-status ID", "maxJobs": MAX_BATCH},
             "execution": "durable-noninteractive", "nixBuild": "neko7-build",
             "retention": "persistent; no automatic eviction",
         }))
@@ -275,13 +371,23 @@ def main():
         for job in sorted(JOBS.iterdir()):
             if (job / "status.json").is_file():
                 print(job.name, observed_state(job)["state"])
+    elif args.command == "status":
+        records = []
+        for id in args.id:
+            job = job_path(id)
+            if not (job / "status.json").is_file():
+                if len(args.id) == 1:
+                    raise ValueError("unknown job ID")
+                records.append({"id": id, "state": "unknown", "exitCode": None})
+            else:
+                record = observed_state(job)
+                records.append({"id": id, **record} if len(args.id) > 1 else record)
+        print(json.dumps(records[0] if len(records) == 1 else records))
     else:
         job = job_path(args.id)
         if not (job / "status.json").is_file():
             raise ValueError("unknown job ID")
-        if args.command == "status":
-            print(json.dumps(observed_state(job)))
-        elif args.command == "logs":
+        if args.command == "logs":
             with (job / (args.stream + ".log" if EXEC else "build.log")).open("rb") as log:
                 while chunk := log.read(65536):
                     sys.stdout.buffer.write(chunk)

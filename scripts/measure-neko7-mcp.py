@@ -12,7 +12,8 @@ import time
 CGROUP = pathlib.Path("/sys/fs/cgroup")
 PROC = pathlib.Path("/proc")
 UNITS = ("neko7-mcp.service", "neko7-mcp-build.service",
-         "neko7-mcp-exec.service", "system-neko7mcp.slice")
+         "neko7-mcp-exec.service", "neko7-mcp-exec-loopback.service",
+         "neko7-mcp-exec-benchmark.service", "system-neko7mcp.slice")
 PROPERTIES = ("MainPID", "ControlGroup", "TasksMax", "MemoryMax", "MemoryHigh",
               "CPUQuotaPerSecUSec", "NeedDaemonReload", "ExecStart",
               "ActiveState", "SubState")

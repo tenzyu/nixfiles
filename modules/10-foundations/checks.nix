@@ -114,7 +114,7 @@
       "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
-      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
+      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery" "neko7-mcp-admission-model"
     ];
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -130,6 +130,16 @@
       neko7-mcp-discovery = pkgs.runCommand "neko7-mcp-discovery-syntax" {nativeBuildInputs = [pkgs.nodejs_24];} ''
         node --check ${../50-features/development/_internal/neko7-mcp-discovery.mjs}
         touch "$out"
+      '';
+
+      neko7-mcp-admission-model = pkgs.runCommand "neko7-mcp-admission-model" {
+        nativeBuildInputs = [pkgs.tlaplus];
+      } ''
+        cp ${../50-features/development/_internal/Admission.tla} Admission.tla
+        cp ${../50-features/development/_internal/Admission.cfg} Admission.cfg
+        tlc -workers 1 -config Admission.cfg Admission.tla > tlc.log
+        grep -F "No error has been found" tlc.log
+        cp tlc.log "$out"
       '';
 
       neko7-mcp-build-vm = import ../50-features/development/_internal/neko7-build-vm.nix {
