@@ -140,7 +140,7 @@
       "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
-      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
+      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
     ] ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames config.checks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -156,6 +156,23 @@
       neko7-mcp-discovery = pkgs.runCommand "neko7-mcp-discovery-syntax" {nativeBuildInputs = [pkgs.nodejs_24];} ''
         node --check ${../50-features/development/_internal/neko7-mcp-discovery.mjs}
         touch "$out"
+      '';
+
+      neko7-mcp-admission-syntax = pkgs.runCommand "neko7-mcp-admission-syntax" {
+        nativeBuildInputs = [pkgs.tlaplus];
+      } ''
+        cp ${../50-features/development/_internal/Admission.tla} Admission.tla
+        cp ${../50-features/development/_internal/Admission.cfg} Admission.cfg
+        # TLC 1.7.4 exports a local RMI object even for one worker. The
+        # hermetic build unit forbids TCP bind; check SANY here and run
+        # actual TLC in the private-network NixOS VM fixture instead.
+        tlasany Admission.tla > sany.log 2>&1 || { cat sany.log; exit 1; }
+        cat sany.log
+        grep -F "Semantic processing of module Admission" sany.log
+        if grep -Eq "Parse Error|Semantic errors|Fatal errors" sany.log; then
+          exit 1
+        fi
+        cp sany.log "$out"
       '';
 
       neko7-mcp-build-vm = import ../50-features/development/_internal/neko7-build-vm.nix {

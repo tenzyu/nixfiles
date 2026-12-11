@@ -11,12 +11,15 @@ pkgs.testers.runNixOSTest {
       nix.package = nixPackage;
       virtualisation.memorySize = 4096;
       virtualisation.cores = 2;
-      virtualisation.diskSize = 8192;
+      virtualisation.diskSize = 12288;
       environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps];
       system.stateVersion = "26.05";
     };
   };
   testScript = {nodes, ...}: let
+    python = pkgs.python3;
+    admissionModel = ./Admission.tla;
+    admissionCfg = ./Admission.cfg;
     cli = pkgs.lib.removeSuffix " worker" nodes.machine.systemd.services.neko7-mcp-build.serviceConfig.ExecStart;
     execCli = pkgs.lib.removeSuffix " worker" nodes.machine.systemd.services.neko7-mcp-exec.serviceConfig.ExecStart;
   in ''
@@ -26,7 +29,7 @@ pkgs.testers.runNixOSTest {
 
     machine.wait_for_unit("multi-user.target")
     machine.succeed(textwrap.dedent("""
-      truncate -s 4G /var/lib/neko7-mcp-storage.img
+      truncate -s 6G /var/lib/neko7-mcp-storage.img
       mkfs.ext4 -q -F /var/lib/neko7-mcp-storage.img
       mkdir -p /mnt/mcp-fixture
       mount -o loop,nosuid,nodev /var/lib/neko7-mcp-storage.img /mnt/mcp-fixture
@@ -172,6 +175,119 @@ pkgs.testers.runNixOSTest {
     machine.succeed("test ! -e /var/lib/neko7-mcp/.local/state/neko7-exec/active")
     machine.succeed("test $(systemctl show neko7-mcp-exec.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-exec.service -p RestrictNamespaces --value) = yes")
+
+    # These jobs execute in newly created systemd network namespaces, not
+    # the host or the existing listener namespace.
+    def profile_client(profile, *args):
+        command = " ".join(shlex.quote(arg) for arg in ( "--profile", profile, *args))
+        return machine.succeed(
+            "cd /var/lib/neko7-mcp/fixture && "
+            "runuser -u neko7-mcp -- env HOME=/var/lib/neko7-mcp "
+            "${execCli} " + command
+        ).strip()
+
+    def profile_phase(profile, job, expected):
+        return wait_phase(job, expected, "exec-" + profile,
+                          lambda *args: profile_client(profile, *args))
+
+    for profile in ("loopback", "benchmark"):
+        unit = "neko7-mcp-exec-" + profile
+        machine.wait_for_unit(unit + ".path")
+        for property, expected in (
+            ("PrivateNetwork", "yes"), ("PrivateDevices", "yes"),
+            ("RestrictNamespaces", "yes"), ("NoNewPrivileges", "yes"),
+            ("CapabilityBoundingSet", ""), ("Slice", "system-neko7mcp.slice"),
+            ("SocketBindDeny", ""),
+        ):
+            actual = machine.succeed("systemctl show -p " + property + " --value " + unit + ".service").strip()
+            assert actual == expected, (unit, property, actual)
+    # Host-local TCP listener is deliberately NOT reachable from the
+    # loopback namespace, even though its own loopback TCP bind succeeds.
+    machine.succeed("systemd-run --unit=fixture-host-listener ${python}/bin/python3 -u -c " +
+                    shlex.quote("import socket,time; s=socket.socket(); s.bind(('127.0.0.1',39093)); s.listen(); print('ready'); time.sleep(180)"))
+    machine.wait_until_succeeds("journalctl -u fixture-host-listener --no-pager | grep -w ready")
+    probe = textwrap.dedent("""
+        import errno, socket
+        assert {name for _, name in socket.if_nameindex()} == {'lo'}, socket.if_nameindex()
+        for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
+            for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+                with socket.socket(family, kind) as server, socket.socket(family, kind) as client:
+                    server.settimeout(2)
+                    client.settimeout(2)
+                    server.bind((address, 0))
+                    if kind == socket.SOCK_STREAM:
+                        server.listen()
+                        client.connect(server.getsockname())
+                        conn, _ = server.accept()
+                        with conn:
+                            client.sendall(b'ping')
+                            assert conn.recv(4) == b'ping'
+                            conn.sendall(b'pong')
+                            assert client.recv(4) == b'pong'
+                    else:
+                        client.sendto(b'ping', server.getsockname())
+                        data, peer = server.recvfrom(4)
+                        assert data == b'ping'
+                        server.sendto(b'pong', peer)
+                        assert client.recvfrom(4)[0] == b'pong'
+        try:
+            socket.create_connection(('127.0.0.1', 39093), timeout=1)
+        except OSError as e:
+            assert e.errno == errno.ECONNREFUSED, e
+        else:
+            raise AssertionError('host loopback reached')
+        print('tcp udp v4 v6 isolated')
+    """)
+    loop = profile_client("loopback", "submit", "--", "python3", "-c", probe)
+    assert profile_phase("loopback", loop, "succeeded")["exitCode"] == 0
+    assert profile_client("loopback", "logs", loop) == "tcp udp v4 v6 isolated"
+    machine.succeed("systemctl stop fixture-host-listener")
+
+    # Existing worker policy is unchanged. The isolated profile is not
+    # a way to make the ordinary listener's socket bind succeed.
+    blocked = exec_client("submit", "--", "python3", "-c",
+                          "import socket; socket.socket().bind(('127.0.0.1',0))")
+    assert exec_phase(blocked, "failed")["exitCode"] != 0
+
+    # Run the pinned TLC wrapper inside the actual seeded runtime.
+    machine.succeed("cp ${admissionModel} /var/lib/neko7-mcp/fixture/Admission.tla; "
+                    "cp ${admissionCfg} /var/lib/neko7-mcp/fixture/Admission.cfg; "
+                    "chown neko7-mcp:neko7-mcp /var/lib/neko7-mcp/fixture/Admission.*")
+    formal = profile_client("loopback", "submit", "--", "env", "JAVA_TOOL_OPTIONS=-Xmx512m", "tlc", "-workers", "1", "-config", "Admission.cfg", "Admission.tla")
+    assert profile_phase("loopback", formal, "succeeded")["exitCode"] == 0
+    assert "No error has been found" in profile_client("loopback", "logs", formal)
+    caps = json.loads(exec_client("capabilities"))
+    for name in ("jq", "taskset", "time", "hyperfine", "strace", "file", "ip", "tlc"):
+        assert caps["runtimes"][name] is not None, (name, caps)
+
+    # Build and benchmark exclude one another even across cancellation and
+    # the systemd process-tree cleanup interval.
+    hold = client("submit", ".#hold")
+    phase(hold, "running")
+    machine.wait_until_succeeds("grep -q started /var/lib/neko7-mcp/.local/state/neko7-build/jobs/" + hold + "/build.log")
+    bench = profile_client("benchmark", "submit", "--", "python3", "-u", "-c",
+                           "import os,time; print(sorted(os.sched_getaffinity(0)),flush=True); time.sleep(60)")
+    machine.wait_until_succeeds("systemctl is-active neko7-mcp-exec-benchmark.service || test $(systemctl show neko7-mcp-exec-benchmark.service -p ActiveState --value) = activating")
+    assert json.loads(profile_client("benchmark", "status", bench))["state"] == "queued"
+    client("cancel", hold)
+    phase(hold, "cancelled")
+    profile_phase("benchmark", bench, "running")
+    machine.wait_until_succeeds("test -s /var/lib/neko7-mcp/.local/state/neko7-exec-benchmark/jobs/" + bench + "/stdout.log")
+    cpus = json.loads(profile_client("benchmark", "logs", bench))
+    assert len(cpus) == 1, cpus
+    affinity = json.loads(machine.succeed("cat /var/lib/neko7-mcp/.local/state/neko7-exec-benchmark/jobs/" + bench + "/affinity.json"))
+    assert cpus == [affinity["cpu"]]
+    batch = json.loads(client("submit-batch", "--id", "a"*32, ".#good", ".#bad"))
+    assert len(batch["jobs"]) == 2
+    assert all(j["state"] == "queued" for j in json.loads(client("batch-status", batch["id"]))["jobs"])
+    # Stop benchmark worker, not the host MCP service. Its cleanup must
+    # unblock build admission and record interruption rather than success.
+    machine.succeed("systemctl stop neko7-mcp-exec-benchmark.service")
+    profile_phase("benchmark", bench, "interrupted")
+    phase(batch["jobs"][0], "succeeded")
+    phase(batch["jobs"][1], "failed")
+    assert json.loads(client("submit-batch", "--id", "a"*32, ".#good", ".#bad")) == batch
+    assert [j["state"] for j in json.loads(client("batch-status", batch["id"]))["jobs"]] == ["succeeded", "failed"]
 
     machine.succeed("test $(systemctl show neko7-mcp.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-build.service -p Slice --value) = system-neko7mcp.slice")

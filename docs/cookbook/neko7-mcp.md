@@ -48,8 +48,10 @@ Managed OAuth を設定する。
 
 初回・構成変更時は承認を得て、配信とジョブを終了してから適用する。別の SSH セッションを確保する。
 
-    sudo systemctl stop neko7-mcp-build.path neko7-mcp-exec.path
-    sudo systemctl stop neko7-mcp-build.service neko7-mcp-exec.service
+    sudo systemctl stop neko7-mcp-build.path neko7-mcp-exec.path \
+      neko7-mcp-exec-loopback.path neko7-mcp-exec-benchmark.path
+    sudo systemctl stop neko7-mcp-build.service neko7-mcp-exec.service \
+      neko7-mcp-exec-loopback.service neko7-mcp-exec-benchmark.service
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
     # Stop only the MCP root bind mount, not the workspace or its volume.
     sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
@@ -77,12 +79,15 @@ private endpoint の listen、Tunnel Healthy、Portal Capability Sync を確認�
 
 共有 slice の MemoryHigh は 8 GiB。64 は admission ceiling であり物理的な同時稼働保証ではない。idle timeout 120 秒は HTTP stream/request 終了後の cleanup であり、永続 job の寿命とは独立する。
 
-Listener と2種類の Worker は同じ slice と100 GiB volumeを共有する。Worker はそれぞれ1件ずつ処理する。MCP UID 29871 と tunnel UID 29872 を分離する。nftables は private listener への直接アクセスを connector/root に限定する。host HOME、Nix daemon、管理ソケットは渡さない。
+Listener と4種類の Worker（build、default exec、loopback、benchmark）は同じ slice と100 GiB volumeを共有する。Worker はそれぞれ1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。MCP UID 29871 と tunnel UID 29872 を分離する。nftables は private listener への直接アクセスを connector/root に限定する。host HOME、Nix daemon、管理ソケットは渡さない。
 
 同 UID の実行コード間の隔離や store の耐タンパー性は保証しない。MCP bearer は同 UID の信頼境界内にあり、Tunnel credential は別 UID。origin までの独立した end-to-end TLS はない。資格情報は root-only の host file（directory 0700、files 0400）で管理する。
 
     systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
-    systemctl status neko7-mcp-build.path neko7-mcp-build.service neko7-mcp-exec.path neko7-mcp-exec.service --no-pager
+    systemctl status neko7-mcp-build.path neko7-mcp-build.service \
+      neko7-mcp-exec.path neko7-mcp-exec.service \
+      neko7-mcp-exec-loopback.path neko7-mcp-exec-loopback.service \
+      neko7-mcp-exec-benchmark.path neko7-mcp-exec-benchmark.service --no-pager
 
 上限に近づいた場合は新規操作を止める。稼働中のジョブを終了し、必要なら承認を得て MCP と Tunnel を停止・再起動する。永続データは削除しない。
 
@@ -92,6 +97,8 @@ Listener と2種類の Worker は同じ slice と100 GiB volumeを共有する�
 | --- | --- | --- |
 | 短いコマンド・対話端末 | Desktop Commander | 元の論理 session、完了記録は最大100件 |
 | 非対話テスト・スクリプト | `neko7-exec` | 永続 Job ID |
+| ローカル TCP/UDP 結合試験 | `neko7-exec --profile loopback` | 永続 Job ID、独立した network namespace |
+| CPU benchmark | `neko7-exec --profile benchmark` | 永続 Job ID、排他 admission・CPU affinity |
 | Nix build | `neko7-build` | 永続 Job ID、私有 store の result |
 
 PID は元の Desktop Commander instance 内だけで有効。Timeout や registry miss は結果不明であり、実行失敗ではない。PID を推測して kill しない。HTTP connection と MCP logical session は別物。
@@ -126,6 +133,54 @@ cwd と argv を保存する。stdin は閉じる。シェル構文には明示�
 
 spawn failure は exitCode=null、signal は独立した数値。finishing は systemd の ExecStopPost 後に確定する。結果は `~/.local/state/neko7-exec/jobs/<job-id>/` の status.json、stdout.log、stderr.log に残る。自動 eviction はない。大きなログは pagination や tail で読む。
 
+### Execution profiles
+
+各 profile の queue は独立する。default の既存 ID、保存先、コマンドは
+変更しない。profile の submit/status/logs/cancel では同じ profile を指定する。
+
+    neko7-exec --profile loopback submit -- python3 integration_test.py
+    neko7-exec --profile loopback status <job-id>
+    neko7-exec --profile loopback logs <job-id>
+    neko7-exec --profile benchmark submit -- hyperfine --warmup 3 ./bench
+    neko7-exec --profile benchmark status <job-id>
+
+Loopback と Benchmark の unit は PrivateNetwork=true、PrivateDevices=true、
+RestrictNamespaces=true、空の CapabilityBoundingSet、既存の private root と
+共有 slice を使用する。SocketBindDeny の TCP 制約を解除するのはこの2 unit のみ。
+namespace は systemd が unit ごとに作成し、lo のみを持つ。Host の loopback、
+LAN、Tailnet、Internet、DNS へは接続しない。2つの別 job の間にも通信経路はない。
+TCP/UDP の両端（ICE や FFmpeg NUT の sender/receiver 等）は同じ foreground
+test job 内で起動・終了する。依存パッケージは事前に通常の Build Worker
+で realize しておく。外部の STUN/TURN や Remote OBS の実機通信は別ゲート。
+
+Benchmark の admission は他の永続 Worker の active marker と排他である。
+foreground 終了後も ExecStopPost の recover が cleanup を確定するまで
+marker を保持する。停止・中断時の回収も同じ経路を使う。待機中の cancel は
+process を spawn せずに確定する。Benchmark は許可された CPU の最小番号に
+worker を pin し、子へ継承する。選択値は affinity.json に記録する。
+これは shared UID 内の協調的スケジューリングであり、敵対的コードの隔離や
+CPU core の予約ではない。Listener の対話操作、直接 build、他の host workload、
+SMT sibling、周波数変動の影響を排除しない。厳密な性能比較には別途 idle/CPU
+測定と繰返し試験が必要。手動で active marker を消して排他を迂回しない。
+worker の cleanup が完了しない場合は管理者が unit の状態を確認する。
+
+`neko7-exec capabilities` は profile、利用可能な PATH と batch contract を返す。
+基底 PATH には jq、taskset、time、hyperfine、strace、file、ip、および
+固定 nixpkgs の tlc/tlasany/pcal を追加する。perf、FFmpeg、Rust toolchain 等は
+必要に応じてプロジェクトの DevShell で用意する。capabilities は PATH 検出であり、
+ptrace、perf event、GPU、KVM へのアクセス可否を証明しない。
+
+TLC は例えば以下のように実行する。
+
+    neko7-exec --profile loopback submit -- env JAVA_TOOL_OPTIONS=-Xmx1g tlc -workers 2 -config Model.cfg Model.tla
+
+[Admission.tla](../../modules/50-features/development/_internal/Admission.tla)
+は抽象的な admission の safety invariant を検査する小さなモデル。
+実 Python engine と systemd の refinement proof ではない。固定版 TLC 1.7.4 は
+単一 worker でも RMI 用 TCP bind を行うため、通常の Worker の禁止設定では
+実行できない。通常の Nix Check は SANY の解析まで、完全な TLC 実行は
+Loopback Profile を使う VM Test で検証する。
+
 ## 検証
 
 Host を停止せず、管理者が private origin へ直接接続する。Bearer を引数やログに展開しない。
@@ -154,19 +209,29 @@ MCP のシェルで対象リポジトリへ移動し、次を実行する。
     neko7-build status <job-id>
     neko7-build logs <job-id>
     neko7-build cancel <job-id>
+    neko7-build submit-batch --id <batch-id> .#checks.x86_64-linux.framework .#checks.x86_64-linux.host-policy
+    neko7-build batch-status <batch-id>
+    neko7-build status <job-id-1> <job-id-2>
 
 投入は永続ディレクトリへの原子的な request 公開で確定する。
 Job ID は MCP Session や PID に依存しない。応答喪失に備えて呼出側で
 32桁の小文字 hexadecimal ID を生成し、`neko7-build submit --id <id> <installable>` を使う。
 再接続後は status を確認し、unpublished / unknown の場合のみ同一 ID・同一 cwd・
 同一 installable で再投入する。異なる要求には新しい ID が必要。
-状態は unpublished / queued / running / succeeded / failed / cancelled / interrupted。
+状態は unpublished / queued / running / finishing / succeeded / failed / cancelled / interrupted。finishing は foreground 結果が記録済みだが unit cleanup 未完了。
 ログ、status.json、request.json、成功時の result symlink は
 `~/.local/state/neko7-build/jobs/<job-id>/` に残る。
 `result` は私有 Nix Store 内の出力への GC root となる。
 投入時にソースを snapshot するわけではない。待機中のソース変更を避けるか、
 immutable flake reference を指定する。
-一回の要求は一つの installable。Worker は一つの要求ずつ実行し、Nix 自体の
+単一 submit は一つの installable。submit-batch は最大64件の独立 job を
+順序付き manifest にまとめる。32桁小文字 hexadecimal の batch ID と同一 cwd・
+同一 installable 列で再送すれば、不完全な公開を修復する。子 ID は batch ID と
+index から決定する。異なる要求での ID 再利用は拒否する。Batch は原子的な
+Nix transaction ではなく、一部成功・一部失敗を個別に報告する。
+batch-status は manifest の全 child status を返す（未公開も含む）。
+複数 ID の status は配列を返し、単一 ID の既存 JSON 形式を維持する。
+ログと cancel は child ID 単位。Worker は一つの要求ずつ実行し、Nix 自体の
 並列度は max-jobs=2、cores=4。上限は 2 時間、明示的 cancel は SIGTERM の後
 最大 10 秒で SIGKILL へ進む。サービスの停止時は cgroup 全体を終了し、
 未完了の running 状態を interrupted として記録する。確定した失敗・中断後の再実行は新しい job ID。
@@ -185,8 +250,9 @@ Build Worker だけが Nix に必要な User/Mount/PID/Network/IPC/UTS namespace
 停止・ロールバック時は上記の停止手順を使い、別途承認を得る。構成を戻すには `sudo nixos-rebuild switch --rollback` を実行する。両 store、workspace、volume は保持する。Cloudflare route/policy/credential の失効は Cloudflare 側で管理する。
 
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build
+    nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-admission-syntax
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
 
-VM は実際の root、Nix sandbox、旧 store の保持、Listener 再起動中の build、cancel、interrupt、共有 slice を検証する。KVM が必要。実機の acceptance とは別の証拠。
+VM は実際の root、Nix sandbox、旧 store の保持、Listener 再起動中の build、cancel、interrupt、共有 slice に加え、IPv4/IPv6 TCP/UDP loopback、host loopback の遮断、TLC の実行、benchmark の排他と affinity、batch recovery を検証する。KVM が必要。実機の acceptance とは別の証拠。
 
 [過去の実験・障害観測](../archive/README.md) は現行手順と分離する。
