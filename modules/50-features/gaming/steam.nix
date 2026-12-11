@@ -43,7 +43,10 @@ in {
       programs.steam = {
         enable = true;
         package = steamPackage pkgs;
-        protontricks.enable = true;
+        protontricks = {
+          enable = true;
+          package = pkgs.protontricks.override {steam = pkgs.unstable.steam;};
+        };
 
         extraCompatPackages = with pkgs; [
           proton-ge-bin

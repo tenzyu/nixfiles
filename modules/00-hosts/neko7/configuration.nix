@@ -3,6 +3,12 @@
     # Keep the T3 user service running after logout and across reboots.
     users.users.tenzyu.linger = true;
 
+    # 16 available CPUs; four parallel derivations with four build threads each.
+    nix.settings = {
+      max-jobs = 4;
+      cores = 4;
+    };
+
     # Host-specific uplink belongs to the host, not to a game bundle.
     networking.nat = {
       enable = true;
