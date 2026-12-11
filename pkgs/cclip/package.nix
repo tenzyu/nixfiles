@@ -18,7 +18,7 @@ stdenv.mkDerivation (finalAttrs: {
   src = fetchFromGitHub {
     owner = "heather7283";
     repo = "cclip";
-    rev = "4286de1c8407ccba51060764e82c6b425b4ca3dd";
+    tag = finalAttrs.version;
     hash = "sha256-rjDCYag0aG9mZuwzWNS5z/CzeEtpdjc9iMypKqIZK60=";
   };
 

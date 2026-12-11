@@ -1,5 +1,6 @@
 {
   lib,
+  stdenvNoCC,
   stdenv,
   fetchurl,
   autoPatchelfHook,
@@ -20,13 +21,13 @@
   fuse3,
   ntfs3g,
 }:
-stdenv.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "fileman";
   version = "0.5.2";
 
   src = fetchurl {
     url = "https://github.com/0znio/fileman/releases/download/v${finalAttrs.version}/fileman-${finalAttrs.version}-x86_64-linux.tar.gz";
-    sha256 = "fc26ad2acdff21cb45ac94b81ee025fffe0b04cfc2518f8fc76f35155451d733";
+    hash = "sha256-/CatKs3/IctFrJS4HuAl//4LBM/CUY+Px281FVRR1zM=";
   };
 
   nativeBuildInputs = [autoPatchelfHook wrapGAppsHook4];
@@ -43,6 +44,7 @@ stdenv.mkDerivation (finalAttrs: {
     harfbuzz
   ];
 
+  strictDeps = true;
   dontConfigure = true;
   dontBuild = true;
   dontStrip = true;

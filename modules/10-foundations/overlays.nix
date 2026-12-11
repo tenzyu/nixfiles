@@ -1,6 +1,10 @@
 # Host package overlays live with flake fundamentals, not in the
 # framework's feature/user projection machinery.
-{inputs, ...}: {
+{
+  inputs,
+  self,
+  ...
+}: {
   flake.lib.nixfilesOverlays = [
     (final: prev: {
       # Use the upstream package outputs and their pinned signed-cache toolchain.
@@ -12,5 +16,6 @@
         config = prev.config;
       };
     })
+    self.overlays.local-packages
   ];
 }

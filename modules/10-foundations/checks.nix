@@ -79,6 +79,10 @@
           server.users.users.nixbuilder.openssh.authorizedKeys.keys
         && lib.elem "nixbuilder" server.nix.settings.trusted-users
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
+      remote-builder-capacity =
+        primary.nix.settings.max-jobs == 0
+        && lib.any (m: m.hostName == "neko7"
+          && m.maxJobs == server.nix.settings.max-jobs) primary.nix.buildMachines;
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
@@ -106,6 +110,28 @@
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
+      local-package-selection =
+        lib.all (name: hm.local.features.${name}.enable
+          && (package name).outPath == config.packages.${name}.outPath
+          && hosts.neko5.pkgs.${name}.outPath == config.packages.${name}.outPath)
+          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "fileman" "cclip"]
+        && hm.local.features.alacritty.enable
+        && hm.local.features.herdr.enable
+        && !hm.local.features.obsidian.enable;
+      skwir-integration =
+        hm.programs.skwir.enable
+        && !hm.programs.skwir.fileChooser.enable
+        && !hm.programs.skwir.defaultFileManager
+        && hm.programs.skwir.checkSettings
+        && (let
+          lock = builtins.fromJSON (builtins.readFile ../../flake.lock);
+          source = lock.nodes.${lock.nodes.${lock.root}.inputs.skwir};
+        in source.original.ref == "v${(package "skwir").version}" && source.flake == false)
+        && !(hm.xdg.dataFile ? "xdg-desktop-portal/portals/skwir.portal")
+        && !(hm.xdg.dataFile ? "dbus-1/services/org.freedesktop.impl.portal.desktop.skwir.service");
+      sysman-integration =
+        (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
+        && !(primary.systemd.services ? sysman-helper);
       associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
         && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
     };
@@ -115,7 +141,7 @@
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
-    ];
+    ] ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames config.checks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       host-policy =

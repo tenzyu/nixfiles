@@ -429,11 +429,29 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "onair": "onair",
         "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
+        "skwir": "skwir",
         "sops-nix": "sops-nix",
         "splitcast": "splitcast",
         "splitcast-zero": "splitcast-zero",
         "systems": "systems_2",
         "treefmt-nix": "treefmt-nix"
+      }
+    },
+    "skwir": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796521308,
+        "narHash": "sha256-nIBUdjdlce0EbaP+An9Yh/D8kHRdt9HC98Fh2Pzwl5w=",
+        "owner": "skwir-org",
+        "repo": "skwir",
+        "rev": "54531f3d33bafb5633e720e0669c9c11b092a23c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "skwir-org",
+        "ref": "v0.9.1",
+        "repo": "skwir",
+        "type": "github"
       }
     },
     "sops-nix": {

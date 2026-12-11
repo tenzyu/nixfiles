@@ -22,8 +22,6 @@
         # manual. Restrict access at the authorized key; do not drop trust
         # without independently proving the distributed build path.
         trusted-users = ["nixbuilder"];
-        max-jobs = 2;
-        cores = 6;
       };
     };
   };

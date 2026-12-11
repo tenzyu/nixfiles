@@ -136,7 +136,12 @@
         zed-editor.enable = false;
         hyprland-tenzyu.enable = false;
         hyprland-core.enable = false;
-        obsidian.enable = true;
+        skwir.enable = true;
+        zex.enable = true;
+        tty7.enable = true;
+        quiet-md.enable = true;
+        aviary.enable = true;
+        sysman.enable = true;
         osu-lazer.enable = true;
         parsec.enable = true;
         dolphin.enable = false;
