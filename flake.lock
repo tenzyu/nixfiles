@@ -13,23 +13,18 @@
         "systems": [
           "llm-agents",
           "systems"
-        ],
-        "treefmt-nix": [
-          "llm-agents",
-          "treefmt-nix"
         ]
       },
       "locked": {
-        "lastModified": 1790001035,
-        "narHash": "sha256-1/SLBjSYBzDdDhvLQ83wrzBakyS/xNGgtxHGNuveOEQ=",
+        "lastModified": 1796115573,
+        "narHash": "sha256-WsJzXRbsQNd/p5IKTpVQ0iNlmpqLNLBGm0MOUcigFgE=",
         "owner": "Mic92",
         "repo": "bun2nix",
-        "rev": "07a5bfc8ac36c5370199343fa620b69f63186e33",
+        "rev": "3dd3c3385f34f20f597bb284916f5691c17e6cc5",
         "type": "github"
       },
       "original": {
         "owner": "Mic92",
-        "ref": "llm-agents",
         "repo": "bun2nix",
         "type": "github"
       }
@@ -193,17 +188,14 @@
         "nixpkgs": "nixpkgs_2",
         "systems": [
           "systems"
-        ],
-        "treefmt-nix": [
-          "treefmt-nix"
         ]
       },
       "locked": {
-        "lastModified": 1794966560,
-        "narHash": "sha256-j/hTgvxxu3pOrDkgihm+sidmfRguTVKtxSn9+B9kU3w=",
+        "lastModified": 1797057412,
+        "narHash": "sha256-FQGAyt4HSLvnvmrAIXi31J7HpWqMNOp/pacGsvAnBVI=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "aca6bfb2440503d090003b1064a44df8a8a54b5f",
+        "rev": "725f1841527ea984f01c5f35723cb623bd9263ab",
         "type": "github"
       },
       "original": {
@@ -327,11 +319,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1793977579,
-        "narHash": "sha256-WrSODdZFVIs/Hh2NzC0bY+ROByi0bATg8WfePX8dPj8=",
+        "lastModified": 1796459985,
+        "narHash": "sha256-AZFmkgxVzf8pAhn1IBXYyU2NJbHI5o0zg+6ptEIfHbA=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "4fe25e12eb9f4c744966dd3de5a05246cf098601",
+        "rev": "81aaf405385a4a2b475fa9983647adf5e057f87b",
         "type": "github"
       },
       "original": {
@@ -390,6 +382,23 @@
         "type": "github"
       }
     },
+    "p3-stack": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791186027,
+        "narHash": "sha256-12IKDVnsCPnjSeAZrF+39fif0TEsSlptvAJ6/9hlBm0=",
+        "owner": "uzairansaruzi",
+        "repo": "p3-stack",
+        "rev": "09909ebb5c0125e27fad3e57d96b81e832696d69",
+        "type": "github"
+      },
+      "original": {
+        "owner": "uzairansaruzi",
+        "repo": "p3-stack",
+        "rev": "09909ebb5c0125e27fad3e57d96b81e832696d69",
+        "type": "github"
+      }
+    },
     "proton-rtsp-wayland-ge": {
       "inputs": {
         "nixpkgs": [
@@ -428,6 +437,7 @@
         "nixpkgs-opencode": "nixpkgs-opencode",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "onair": "onair",
+        "p3-stack": "p3-stack",
         "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
         "skwir": "skwir",
         "sops-nix": "sops-nix",
