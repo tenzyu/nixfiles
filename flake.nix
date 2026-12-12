@@ -88,7 +88,10 @@
       # Following our unstable can select an incompatible Zig for herdr.
       inputs.systems.follows = "systems";
       inputs.flake-parts.follows = "flake-parts";
-      inputs.treefmt-nix.follows = "treefmt-nix";
+    };
+    p3-stack = {
+      url = "github:uzairansaruzi/p3-stack/09909ebb5c0125e27fad3e57d96b81e832696d69";
+      flake = false;
     };
     lazyvim = {
       url = "github:pfassina/lazyvim-nix";

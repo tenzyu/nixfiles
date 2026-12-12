@@ -1,18 +1,20 @@
 {inputs, config, ...}: let
   endpoint = config.networking.hosts.neko7.endpoints.t3code;
 in {
-  perSystem = {system, lib, ...}: {
+  perSystem = {system, lib, config, ...}: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
         pkgs = inputs.nixpkgs.legacyPackages.${system};
-        t3code = inputs.nixpkgs-unstable.legacyPackages.${system}.t3code.override {
-          enableCodex = false;
-          enableOpencode = false;
-        };
-        codex = inputs.llm-agents.packages.${system}.codex;
+        agents = inputs.llm-agents.packages.${system};
+        # Use a single pinned package set, without bundled alternate providers
+        # shadowing the subscription-only Codex on our profile PATH.
+        t3code = agents.t3code.override {providerPackages = [];};
       in pkgs.buildEnv {
         name = "neko7-t3-runtime";
-        paths = [t3code codex pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
+        paths = [
+          t3code config.packages.agent-codex config.packages.codex-quota
+          agents.rtk pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash
+        ];
         pathsToLink = ["/bin"];
       };
     };
@@ -29,6 +31,14 @@ in {
   in {
     config = lib.mkIf config.local.features.t3code-neko7.enable {
       home.sessionPath = ["${profile}/bin"];
+      # Pin the upstream T3-specific skills without running its installer,
+      # replacing unrelated skills, or choosing additional model providers.
+      home.file = lib.mapAttrs' (name: _: {
+        name = ".agents/skills/${name}";
+        value.source = inputs.p3-stack.outPath + "/skills/${name}";
+      }) (lib.filterAttrs
+        (name: kind: kind == "directory" && builtins.pathExists (inputs.p3-stack.outPath + "/skills/${name}/SKILL.md"))
+        (builtins.readDir (inputs.p3-stack.outPath + "/skills")));
 
       # A separate unit avoids overwriting T3's own t3code.service or the
       # existing, manually managed OpenCode service on neko7.
