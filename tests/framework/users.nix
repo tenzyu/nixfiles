@@ -1,4 +1,4 @@
-{lib}: let
+{lib, ...}: let
   featuresLib = import ../../lib/features.nix {inherit lib;};
   usersLib = import ../../lib/users.nix {inherit lib; features = featuresLib;};
   seedLib = import ../../modules/_internal/configurations/lib/seed.nix {

@@ -3,8 +3,6 @@
     "parsec-bin"
   ];
 
-  flake.modules.nixos.parsec = {};
-
   flake.modules.homeManager.parsec = {
     config,
     lib,

@@ -1,4 +1,4 @@
-{lib}: let
+{lib, ...}: let
   modulesLib = import ../../modules/_internal/configurations/lib/modules.nix {inherit lib;};
 in {
   testPublicModuleAttrsDropsPrivate = {

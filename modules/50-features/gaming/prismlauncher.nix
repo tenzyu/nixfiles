@@ -3,8 +3,6 @@
     "prismlauncher"
   ];
 
-  flake.modules.nixos.prismlauncher = {};
-
   flake.modules.homeManager.prismlauncher = {
     config,
     lib,

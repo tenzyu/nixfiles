@@ -4,8 +4,6 @@
     "discord-unwrapped"
   ];
 
-  flake.modules.nixos.discord = {};
-
   flake.modules.homeManager.discord = {
     config,
     lib,

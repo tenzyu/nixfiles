@@ -15,6 +15,8 @@ nix build -L --keep-going --no-link --option allow-import-from-derivation false 
 
 Every registered check joins the ordinary aggregate by default. Only the named, reasoned deferred checks in [checks.nix](../../modules/10-foundations/checks.nix) are excluded (the aggregate itself cannot be a member). A missing deferred check name is an evaluation error. The plan is a projection of the same membership used to construct the aggregate, not an independently maintained inventory. Stateful and expensive checks remain callable by their native names; the CI workflows own when they run. A deferred check is not a pass. Desktop artifact checks are independently owned by the application-scope, clipboard, capture and notification contracts, so launcher verification does not pull the capture build into its dependency graph.
 
+Framework unit and configuration suites are the direct Nix files in [tests/framework](../../tests/framework/). Each returns nonempty native `lib.runTests` cases and is admitted automatically, including case names without the `test` prefix. Fixtures live in `fixtures/`. Do not add a separate suite manifest or a test selection list. The `framework` check is the aggregate; for a focused iteration build `.#checks.x86_64-linux.framework.suites.<suite>` (for example `features`), which uses the same suite without evaluating unrelated cases.
+
 Nix derivation dependencies and substitution replace source-diff-based test selection. Use the same checks at different admission boundaries:
 
 | Boundary | Evidence due |

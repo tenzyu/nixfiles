@@ -1,8 +1,8 @@
-{lib}: let
-  features = import ./features.nix {inherit lib;};
-  users = import ./users.nix {inherit lib features;};
-  composition = import ./composition.nix {inherit lib;};
-  layout = import ./service-layout.nix {inherit lib;};
+{lib, ...}: let
+  features = import ../../lib/features.nix {inherit lib;};
+  users = import ../../lib/users.nix {inherit lib features;};
+  composition = import ../../lib/composition.nix {inherit lib;};
+  layout = import ../../lib/service-layout.nix {inherit lib;};
   pipeline = composition.namedPipeline {
     label = "test.normalization";
     steps = [

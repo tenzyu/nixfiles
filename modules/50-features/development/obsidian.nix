@@ -3,8 +3,6 @@
     "obsidian"
   ];
 
-  flake.modules.nixos.obsidian = {};
-
   flake.modules.homeManager.obsidian = {
     config,
     lib,
