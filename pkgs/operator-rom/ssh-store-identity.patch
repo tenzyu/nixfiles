@@ -23,16 +23,3 @@ index 6ef82fb..672448b 100644
 +    );
 +  }
 +
-diff --git a/rom/src/monitor.rs b/rom/src/monitor.rs
-index e4dd4af..914c37e 100644
---- a/rom/src/monitor.rs
-+++ b/rom/src/monitor.rs
-@@ -1442 +1442,7 @@ impl Engine {
--      Event::Message(message) => message.level <= self.config.verbosity,
-+      Event::Message(message) => {
-+        // Keep the plan in the reducer but do not echo every planned path.
-+        // The tree and aggregate already present the relevant information.
-+        message.level <= self.config.verbosity
-+          && !(message.level == cognos::Verbosity::Info
-+            && message.announcement.is_some())
-+      },

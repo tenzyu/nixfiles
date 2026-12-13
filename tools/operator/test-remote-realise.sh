@@ -192,6 +192,8 @@ case "$*" in
   *) exit 60 ;;
 esac'
 stub nh '
+exec {contender}<.
+if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
 echo nh >> "$FIXTURE/events"
 if [[ ${CURRENT_SAME:-0} == 1 ]]; then
   [[ $* == "os switch $OUT --no-rom --offline --diff never" ]] || exit 99
@@ -206,7 +208,7 @@ echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
 mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,remote-realise.sh,progress.py} tools/operator/
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py} tools/operator/
 cp "$justfile" justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
@@ -255,4 +257,18 @@ expect resolve register plan auth-check remote auth-check import root nh
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
 expect resolve register plan auth-check remote
+# Both routes must reject contention before work; plan is read-only.
+reset
+exec {held}<.
+flock -n "$held"
+fail .#fixture
+test ! -e events
+if bash tools/operator/os.sh switch > out; then exit 1; fi
+test ! -e events
+bash "$script" --plan .#fixture > out
+expect plan
+exec {held}<&-
+reset
+bash "$script" .#fixture > out
+expect plan auth-check remote auth-check import root
 echo 'Remote realisation boundary tests passed.'

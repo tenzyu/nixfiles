@@ -7,12 +7,14 @@ import pathlib
 import pty
 import select
 import struct
+import tempfile
 import subprocess
 import sys
 import termios
 import time
 
-from progress import message, routine
+from progress import Transcript, message, routine
+import io
 
 
 def test_diagnostics():
@@ -24,6 +26,67 @@ def test_diagnostics():
     assert not routine(message(record("trace: arbitrary diagnostic")))
     assert message(b"@nix invalid") == "@nix invalid"
     print("Diagnostic admission tests passed")
+
+
+def test_phase_contract():
+    transcript = Transcript(io.StringIO(), "switch")
+    def reject(verb, phase, detail="fixture"):
+        try:
+            transcript.event(verb, phase, detail)
+        except ValueError:
+            return
+        raise AssertionError(f"Accepted invalid {verb} {phase}")
+    reject("start", "local")
+    reject("init", "local")
+    transcript.event("init", "evaluation,remote,import,root,activation", "fixture · switch · nix")
+    reject("init", "local,activation")
+    reject("start", "activation")
+    reject("skip", "evaluation")
+    transcript.event("start", "evaluation", "evaluate")
+    reject("done", "remote")
+    transcript.event("done", "evaluation", "registered")
+    for phase in ("remote", "import"):
+        transcript.event("start", phase, "work")
+        transcript.event("pause", phase, "authenticate")
+        reject("start", "activation")
+        reject("pause", phase)
+        reject("done", phase)
+        transcript.event("resume", phase, "authorised")
+        reject("resume", phase)
+        transcript.event("done", phase, "complete")
+        reject("start", phase)
+    reject("skip", "root")
+    transcript.event("start", "root", "publish")
+    transcript.event("done", "root", "verified")
+    transcript.event("start", "activation", "activate")
+    transcript.event("done", "activation", "done")
+    assert set(transcript.phases.values()) == {"done"}
+    assert transcript.monitor is None  # No native activity, no ROM process.
+    print("Ordered phase and authentication contracts passed")
+
+
+def test_rejected_protocol_never_acknowledges_activation():
+    # Exercise the actual socket protocol rather than only the in-memory
+    # state projection. A failed admission must never execute the next stage.
+    with tempfile.TemporaryDirectory() as tmp:
+        script = pathlib.Path(tmp) / "adapter.sh"
+        marker = pathlib.Path(tmp) / "activated"
+        script.write_text(
+            'set -euo pipefail\n'
+            f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
+            'phase_event init local,activation "fixture · switch · nix"\n'
+            'phase_event start activation "invalid transition"\n'
+            f'touch "{marker}"\n'
+        )
+        result = subprocess.run(
+            [sys.executable, str(pathlib.Path(__file__).with_name("progress.py")),
+             str(script), "switch"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+        )
+        assert result.returncode != 0 and not marker.exists(), result
+        assert b"phase protocol rejected" in result.stderr, result.stderr
+        assert b"Switch complete" not in result.stderr, result.stderr
+    print("Invalid phase admission rejected by actual adapter channel")
 
 
 def test_rom_contract():
@@ -53,8 +116,7 @@ def test_rom_contract():
     assert result.returncode == 0, text
     assert "unfinished activities" not in text and "Finished after" in text, text
     assert "warning: fixture warning" in text, text
-    assert "  " + path not in text, text
-    print("ROM transfer identity and compact plan contract passed")
+    print("ROM transfer identity and diagnostic contract passed")
 
 
 def screen_for(data, width=100, height=30):
@@ -161,14 +223,16 @@ def replay(path):
     assert result.returncode == 0, text
     assert "@nix " not in text and "Finished after" in text, text
     assert "unfinished activities" not in text, text
-    assert not any(line.startswith("  /nix/store/") for line in text.splitlines()), text
     print("Native Nix event replay through ROM passed")
 
 
 if __name__ == "__main__":
-    test_diagnostics()
-    test_rom_contract()
-    if len(sys.argv) > 1:
+    if len(sys.argv) == 1:
+        test_diagnostics()
+        test_phase_contract()
+        test_rejected_protocol_never_acknowledges_activation()
+        test_rom_contract()
+    else:
         if sys.argv[1] == "--screen":
             verify_screens(*sys.argv[2:])
         elif sys.argv[1] == "--exercise":

@@ -16,7 +16,13 @@ ROUTINE = (
     re.compile(r"trace: (?:LazyVim/LazyVim|folke/lazy\.nvim): Using source \([^()\n]+\)"),
     re.compile(r"re-evaluating: [^\n]+"),
 )
-MONITORED = {"evaluation", "remote", "import", "local"}
+HEADINGS = {
+    "evaluation": "Evaluating configuration",
+    "remote": "Building on",
+    "import": "Importing system closure",
+    "local": "Building configuration",
+}
+PHASES = {*HEADINGS, "root", "activation"}
 
 
 def message(line):
@@ -57,6 +63,7 @@ class Transcript:
         self.rom = shutil.which("nixfiles-rom")
         self.monitor_notice = False
         self.passthrough = False
+        self.paused = False
         self.recent = collections.deque(maxlen=12)
         self.tty = stream.isatty() and os.environ.get("TERM") != "dumb"
         self.color = self.tty and "NO_COLOR" not in os.environ
@@ -75,6 +82,8 @@ class Transcript:
             self.write("\x1b[?2026l\x1b[?25h\x1b[0m")
 
     def start_monitor(self):
+        if self.monitor is not None or self.monitor_notice:
+            return
         if self.rom is not None:
             try:
                 self.monitor = subprocess.Popen(
@@ -113,6 +122,10 @@ class Transcript:
         if routine(text):
             self.recent.append(text)
             return
+        # Native activities are ROM's responsibility. Empty/cache-hit phases
+        # and authentication do not need a renderer process at all.
+        if self.current in HEADINGS and not self.passthrough and data.startswith(b"@nix "):
+            self.start_monitor()
         if self.monitor is not None:
             try:
                 self.monitor.stdin.write(data)
@@ -120,64 +133,73 @@ class Transcript:
                 return
             except BrokenPipeError:
                 self.stop_monitor()
+                self.monitor_notice = True
                 self.heading("Native monitor ended; continuing with diagnostics")
         if text is not None:
             self.write(text.rstrip("\n") + "\n")
 
     def event(self, verb, key, detail):
         if verb == "init":
-            host, _, evaluator = detail.rpartition(" · ")
-            self.evaluator = evaluator
-            self.write(host + "\n")
-            order = ("evaluation", "authentication", "remote", "import", "root") if key == "remote" else ("local",)
-            if self.action != "build":
-                order += ("activation",)
+            order = key.split(",")
+            if self.phases or not detail or len(set(order)) != len(order) or any(p not in PHASES for p in order):
+                raise ValueError("invalid or duplicate operator phase plan")
+            if (self.action in ("switch", "boot")) != (order[-1] == "activation"):
+                raise ValueError("phase plan conflicts with requested operation")
+            host, _, self.evaluator = detail.rpartition(" · ")
             self.phases = dict.fromkeys(order, "pending")
+            self.write(host + "\n")
             return
+        if not self.phases:
+            raise ValueError("event before operator phase plan")
         if verb == "peer":
             self.peer = detail
             return
         if verb == "detail":
-            return  # Internal evaluator substeps are not user operations.
+            if self.current is None:
+                raise ValueError("detail outside active phase")
+            return
         if key not in self.phases:
             raise ValueError(f"unknown lifecycle phase: {key}")
-        if verb == "start":
-            if self.current is not None:
-                raise ValueError("overlapping lifecycle phases")
+        pending = next((p for p, state in self.phases.items() if state == "pending"), None)
+        if verb in ("start", "skip"):
+            if self.current is not None or key != pending:
+                raise ValueError("out-of-order operator phase")
+            if verb == "skip":
+                if key not in ("remote", "import"):
+                    raise ValueError("required phase cannot be skipped")
+                self.phases[key] = "skipped"
+                if key == "remote":
+                    self.heading("System closure already available")
+                return
             self.current = key
             self.phases[key] = "running"
             self.recent.clear()
             self.passthrough = key == "activation"
-            headings = {
-                "evaluation": f"Evaluating configuration ({self.evaluator})",
-                "remote": f"Building on {self.peer or 'remote builder'}",
-                "import": "Importing system closure",
-                "local": f"Building configuration ({self.evaluator})",
-            }
-            if key in MONITORED:
-                self.heading(headings[key])
-                self.start_monitor()
+            if key in ("evaluation", "local"):
+                self.heading(f"{HEADINGS[key]} ({self.evaluator})")
+            elif key == "remote":
+                self.heading(f"{HEADINGS[key]} {self.peer or 'remote builder'}")
+            elif key == "import":
+                self.heading(HEADINGS[key])
         elif verb == "pause":
-            if self.current != key:
-                raise ValueError("pause outside active phase")
+            if self.current != key or self.paused or key not in ("remote", "import"):
+                raise ValueError("pause outside running authentication boundary")
             self.stop_monitor()
-            self.passthrough = True
+            self.paused = self.passthrough = True
             self.heading("Authentication required")
+        elif verb == "resume":
+            if self.current != key or not self.paused:
+                raise ValueError("resume outside paused phase")
+            self.paused = self.passthrough = False
         elif verb == "done":
-            if self.current != key:
-                raise ValueError("completion outside active phase")
+            if self.current != key or self.paused:
+                raise ValueError("completion outside running phase")
             monitor_status = self.stop_monitor()
             if monitor_status not in (None, 0):
-                self.write("! Monitor ended abnormally; native result verified\n")
+                self.write("! Monitor ended abnormally; operation status comes from the native adapter\n")
             self.phases[key] = "done"
             self.current = None
             self.passthrough = False
-        elif verb == "skip":
-            if self.phases[key] != "pending":
-                raise ValueError("skip outside pending phase")
-            self.phases[key] = "skipped"
-            if key == "remote":
-                self.heading("System closure already available")
         else:
             raise ValueError(f"unknown lifecycle event: {verb}")
 
@@ -189,7 +211,8 @@ class Transcript:
                 self.write(text + "\n")
         elapsed = time.monotonic() - self.started
         if status:
-            self.write(f"! {self.action.capitalize()} failed (exit {status}, {elapsed:.1f}s)\n")
+            outcome = "interrupted" if status in (130, 143) else "failed"
+            self.write(f"! {self.action.capitalize()} {outcome} (exit {status}, {elapsed:.1f}s)\n")
         else:
             self.heading(f"{self.action.capitalize()} complete ({elapsed:.1f}s)")
 
@@ -211,6 +234,37 @@ def run(script, args):
     control = bytearray()
     diagnostic = bytearray()
     output = bytearray()
+    interrupted = None
+    abort_code = None
+
+    def interrupt(signum, _frame):
+        nonlocal interrupted
+        if interrupted is None:
+            interrupted = signum
+
+    def abort(code, detail):
+        nonlocal abort_code
+        if abort_code is not None:
+            return
+        abort_code = code
+        # Stop acknowledging lifecycle transitions before signalling the adapter.
+        # A native daemon may continue independently; no new activation is admitted.
+        try:
+            selector.unregister(parent)
+        except KeyError:
+            pass
+        try:
+            parent.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        view.stop_monitor()
+        view.reset_terminal()
+        view.write(detail + "\n")
+        if proc.poll() is None:
+            try:
+                proc.send_signal(signal.SIGINT if code == 130 else signal.SIGTERM)
+            except ProcessLookupError:
+                pass
 
     def flush_diagnostic():
         if diagnostic:
@@ -229,7 +283,7 @@ def run(script, args):
                 selector.unregister(stderr)
                 flush_diagnostic()
                 return
-            if view.passthrough:
+            if abort_code is not None or view.passthrough:
                 # Prompts need not end with a newline. No rendering happens
                 # while NH or the authentication command owns the terminal.
                 view.stream.buffer.write(data)
@@ -241,15 +295,20 @@ def run(script, args):
                 diagnostic[:] = rest
                 view.native(line + b"\n")
 
+    handlers = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        while selector.get_map():
-            ready = selector.select()
+        while selector.get_map() or proc.poll() is None:
+            ready = selector.select(0.25)
+            if interrupted is not None:
+                abort(128 + interrupted, "Interrupted; waiting for execution adapter to exit.")
             for key, _ in ready:
                 kind = key.data
                 if kind == "stderr":
                     drain_stderr()
                     continue
                 if kind == "control":
+                    if abort_code is not None:
+                        continue
                     # The producer's phase event follows all of its writes.
                     # Drain the stream before closing ROM or admitting a prompt.
                     drain_stderr()
@@ -262,8 +321,15 @@ def run(script, args):
                         line, _, rest = control.partition(b"\n")
                         control[:] = rest
                         flush_diagnostic()
-                        view.event(*line.decode().split("\t", 2))
-                        parent.sendall(b"ok\n")
+                        try:
+                            view.event(*line.decode().split("\t", 2))
+                            if interrupted is not None:
+                                abort(128 + interrupted, "Interrupted before phase admission.")
+                                break
+                            parent.sendall(b"ok\n")
+                        except (ValueError, OSError) as error:
+                            abort(1, f"Operator phase protocol rejected: {error}")
+                            break
                     continue
                 data = os.read(key.fd, 65536)
                 if not data:
@@ -272,6 +338,10 @@ def run(script, args):
                     output.extend(data)
         status = proc.wait()
         status = status if status >= 0 else 128 - status
+        if abort_code is not None:
+            status = abort_code
+        elif interrupted is not None:
+            status = 128 + interrupted
         if status == 0 and (not view.phases or any(
                 p not in ("done", "skipped") for p in view.phases.values())):
             view.write("! Incomplete lifecycle sequence\n")
@@ -280,27 +350,16 @@ def run(script, args):
         sys.stdout.buffer.write(output)
         sys.stdout.buffer.flush()
         return status
-    except KeyboardInterrupt:
-        # The controlling terminal signals the foreground group, including ROM
-        # and the native command. Reap our direct child before returning.
-        if proc.poll() is None:
-            proc.send_signal(signal.SIGINT)
-            try:
-                proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
-        view.stop_monitor()
-        view.reset_terminal()
-        view.write("\nInterrupted\n")
-        return 130
     finally:
         selector.close()
         parent.close()
+        view.stop_monitor()
+        view.reset_terminal()
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
 
 
 if __name__ == "__main__":

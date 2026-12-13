@@ -41,7 +41,7 @@ in {
     };
     operator = pkgs.writeShellApplication {
       name = "nixfiles-operator";
-      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3 config.packages.operator-rom];
+      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3 pkgs.util-linux config.packages.operator-rom];
       text = ''
         root=$(git rev-parse --show-toplevel)
         [[ -f "$root/flake.nix" && -f "$root/tools/operator/justfile" ]] || {
@@ -67,6 +67,7 @@ in {
       pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
         just --justfile ${../../tools/operator/justfile} --list
         just --justfile ${../../tools/operator/justfile} --dry-run store-clean
+        just --justfile ${../../tools/operator/justfile} --dry-run validation-plan
         test -x ${operator}/bin/nixfiles-operator
         test -x ${browser}/bin/nixfiles-feature-browser
         status=0

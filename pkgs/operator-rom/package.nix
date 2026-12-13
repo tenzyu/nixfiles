@@ -1,10 +1,9 @@
 {
-  lib,
   rom,
   runCommand,
 }: let
   monitor = rom.overrideAttrs (old: {
-    patches = (old.patches or []) ++ lib.optional (rom.version == "0.6.2") ./compact-store-view.patch;
+    patches = (old.patches or []) ++ [./ssh-store-identity.patch];
   });
 in
   runCommand "nixfiles-rom-${rom.version}" {

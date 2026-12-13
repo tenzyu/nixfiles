@@ -132,7 +132,7 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
-      application-scopes = applicationScopes;
+      application-scopes = applicationScopes && desktop.applicationScopeIsolation;
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
@@ -171,12 +171,22 @@
         && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
-    fastChecks = [
-      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot" "jay-config-schema" "cclip-data-control"
-      "t3-serve" "network-authority" "opencode-direnv"
-      "rtk-rewrites" "steam-gaming" "safety-shell"
-      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
-    ] ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames config.checks);
+    deferredChecks = {
+      multi-machine-lab = "Compute integration VM";
+      platform-services = "Compute integration VM";
+      workload-lifecycle = "Compute workload lifecycle VM";
+      tailnet-ingress = "Compute network integration VM";
+      compute-host-container = "Compute host container integration VM";
+      neko7-mcp-build-vm = "Stateful MCP lifecycle VM";
+      personal-workload-immich = "Immich workload VM";
+      personal-workload-syncthing = "Syncthing workload VM";
+      splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
+    };
+    registeredChecks = removeAttrs config.checks ["validation"];
+    unknownDeferred = lib.subtractLists (lib.attrNames registeredChecks) (lib.attrNames deferredChecks);
+    focusedChecks =
+      assert lib.assertMsg (unknownDeferred == []) ("Unknown deferred checks: " + builtins.toJSON unknownDeferred);
+      removeAttrs registeredChecks (lib.attrNames deferredChecks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       host-policy =
@@ -291,23 +301,31 @@
         touch "$out"
       '';
 
-      # Validate the packaged artifacts, not mocked upstream implementation.
-      desktop-packages = pkgs.runCommand "desktop-packages" {} ''
-        test -x ${package "cclip"}/bin/cclip
-        test -x ${package "cclip"}/bin/cclipd
-        test -x ${package "zex"}/bin/zex
-        test -f ${package "zex"}/share/applications/zex.desktop
+      # Each derivation owns its actual verification inputs. A change to a
+      # launcher must not build the independently released capture plugin.
+      # package-cclip/package-zex and local-package-selection already check
+      # the same selected package outputs.
+      clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
         test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
+        touch "$out"
+      '';
+      application-scope-artifacts = pkgs.runCommand "application-scope-artifacts" {} ''
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
         test -x ${package "app2unit"}/bin/app2unit
         test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
         bash ${../../tests/desktop/app-cpu-weight.sh} ${../../scripts/desktop/app-cpu-weight.sh}
+        touch "$out"
+      '';
+      capture-artifacts = pkgs.runCommand "capture-artifacts" {} ''
         test -f ${capturePlugin}/lib/obs-plugins/splitcast-zero-obs.so
         test -x ${package "osu-lazer-capture"}/bin/osu-lazer-capture
         desktopEntry=${package "osu-lazer-capture"}/share/applications/osu-lazer-capture.desktop
         grep -Fx 'Exec=osu-lazer-capture' "$desktopEntry"
         grep -Fx 'Terminal=false' "$desktopEntry"
+        touch "$out"
+      '';
+      notification-activation = pkgs.runCommand "notification-activation" {} ''
         service=${package "mako"}/share/dbus-1/services/org.freedesktop.Notifications.service
         test -f "$service"
         grep -Fx 'Name=org.freedesktop.Notifications' "$service"
@@ -316,6 +334,43 @@
         grep -Fx 'BusName=org.freedesktop.Notifications' ${package "mako"}/lib/systemd/user/mako.service
         touch "$out"
       '';
+
+      # Negative fixtures demand the rendered TOML itself, not just an
+      # assertion evaluated later when building a system.
+      jay-composition = let
+        renderWith = definitions: (hosts.neko5.extendModules {
+          modules = [{home-manager.users.tenzyu.local.jay = definitions;}];
+        }).config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
+        rejects = definitions: !(builtins.tryEval (builtins.deepSeq (renderWith definitions) true)).success;
+        changed = (hosts.neko5.extendModules {
+          modules = [({pkgs, ...}: {
+            local.jay.package = pkgs.unstable.jay.overrideAttrs (_: {name = "jay-selection-fixture";});
+          })];
+        }).config;
+        selected = changed.local.jay.package;
+        changedHome = changed.home-manager.users.tenzyu;
+        parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
+        beforeKeys = (parse hm).shortcuts;
+        afterKeys = (parse changedHome).shortcuts;
+        findPackage = name: ps: lib.findFirst (p: lib.getName p == name)
+          (throw "Missing package in Jay authority fixture: ${name}") ps;
+        differs = name: old: new: (findPackage name old).drvPath != (findPackage name new).drvPath;
+        followsOwner =
+          selected.drvPath != primary.local.jay.package.drvPath
+          && lib.any (p: p.drvPath == selected.drvPath) changed.xdg.portal.extraPortals
+          && lib.any (p: p.drvPath == selected.drvPath) changed.environment.systemPackages
+          && differs "start-jay" primary.environment.systemPackages changed.environment.systemPackages
+          && differs "jay-portal-dbus-activation" primary.services.dbus.packages changed.services.dbus.packages
+          && lib.all (name: differs name hm.home.packages changedHome.home.packages) ["cclip-picker" "jay-rofi-actions"]
+          && afterKeys.Print.exec.prog != beforeKeys.Print.exec.prog
+          && afterKeys.logo-shift-s.exec.prog == beforeKeys.logo-shift-s.exec.prog;
+      in
+        assert lib.assertMsg (rejects {applicationShortcuts.logo-Return = ["fixture-extra-argv"];})
+          "Two owners can concatenate application argv";
+        assert lib.assertMsg (rejects {shortcuts.logo-h = "focus-right";})
+          "An integration can replace a core shortcut";
+        assert lib.assertMsg followsOwner "Jay runtime consumers did not follow the selected package";
+        pkgs.runCommand "jay-composition" {} "touch $out";
 
       clipboard = pkgs.runCommand "clipboard-integration" {
         nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
@@ -344,7 +399,7 @@
 
       jay-config-schema = let
         python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
-        upstream = hosts.neko5.pkgs.unstable.jay.src;
+        upstream = primary.local.jay.package.src;
         # Schema validation reads argv as data; never realize application closures.
         # Actual Home Manager configuration retains every store reference.
         daily = pkgs.writeText "jay-neko5.toml" (builtins.unsafeDiscardStringContext desktop.jay);
@@ -404,10 +459,16 @@
 
       # Nix tracks actual derivation inputs and substitution; no source-path
       # selector, test-of-selector or branch-name-dependent policy.
-      validation = pkgs.linkFarm "nixfiles-validation" (map (name: {
-        inherit name;
-        path = config.checks.${name};
-      }) fastChecks);
+      validation = (pkgs.linkFarm "nixfiles-validation" (lib.mapAttrsToList (name: path: {
+        inherit name path;
+      }) focusedChecks)).overrideAttrs (old: {
+        passthru = (old.passthru or {}) // {
+          plan = {
+            focused = lib.attrNames focusedChecks;
+            deferred = deferredChecks;
+          };
+        };
+      });
     };
   };
 }

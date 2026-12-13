@@ -18,3 +18,5 @@ nix build -L --no-link .#checks.x86_64-linux.validation
 ```
 
 See the [focused validation commands](ci-validation.md). No command here activates a host or moves data. `nixos-rebuild test` activates units and is not an inspection command. Stop on evaluation, build or permission failure.
+
+Feature selection and registration hints are indexed once per scope from source definitions. Effective origins are obtained lazily from the native option evaluator for the selected feature; an indexed source hint does not imply that a definition won.

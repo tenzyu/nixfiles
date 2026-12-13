@@ -1,9 +1,6 @@
 # Native Rofi modes handle application and PATH launches.
 launch_terminal() {
-  if [[ -n ${NIXFILES_APP2UNIT:-} ]]; then
-    exec "$NIXFILES_APP2UNIT" -t scope -s app.slice -C -- alacritty "$@"
-  fi
-  exec alacritty "$@"
+  exec "${scope_prefix[@]}" alacritty "$@"
 }
 actions=()
 case "${1:-}" in
@@ -19,7 +16,7 @@ case "${1:-}" in
   desktop)
     prompt=Desktop
     actions+=('Jay control center' 'Open Jay config directory')
-    if [[ -n ${NIXFILES_APP2UNIT:-} ]]; then actions+=('Application CPU weight'); fi
+    if ((${#scope_prefix[@]})); then actions+=('Application CPU weight'); fi
     if command -v fcitx5-remote >/dev/null; then actions+=('Toggle input method'); fi
     ;;
   *) exit 2 ;;

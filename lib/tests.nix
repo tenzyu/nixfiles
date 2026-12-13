@@ -259,12 +259,13 @@ in {
 
   testMissingAndExplicitlyDisabledFeatures = {
     expr = {
+      unspecified = features.featureEnabled "alpha" {alpha.enable = null;};
       missing = features.featureEnabled "unknown" {alpha.enable = true;};
       disabled = features.featureEnabled "beta" {beta.enable = false;};
       enabled = features.featureEnabled "alpha" {alpha.enable = true;};
-      names = features.enabledFeatureNames {gamma.enable = true; alpha.enable = true; beta.enable = false; delta = {};};
+      names = features.enabledFeatureNames {gamma.enable = true; alpha.enable = true; beta.enable = false; delta = {}; epsilon.enable = null;};
     };
-    expected = {missing = false; disabled = false; enabled = true; names = ["alpha" "gamma"];};
+    expected = {unspecified = false; missing = false; disabled = false; enabled = true; names = ["alpha" "gamma"];};
   };
 
   testUserSelectionSkipsDisabledUsers = {

@@ -1,12 +1,6 @@
-# Desktop service lifecycle: second pass
+# Desktop service lifecycle
 
-Reviewed against nixfiles develop 43cdb29 and its pinned dependencies, on
-2026-12-13. This extends the [capability audit](neko5-capability-paths.md);
-the normal neko5 configuration remains the deployment target. The
-[Jay Book](https://mahkoh.github.io/jay/book/) was previously read in full;
-revisited Running Jay, Startup Actions, Screen Sharing and the environment
-and configuration sections here. The runtime source takes precedence over
-the rolling book.
+The [capability ownership audit](neko5-capability-paths.md) defines the desktop boundary. The pinned implementation takes precedence over the rolling [Jay Book](https://mahkoh.github.io/jay/book/). The source references below explain lifecycle constraints; they are not assertions about the running generation.
 
 ## GCR: the eager edge is a distribution default
 
@@ -23,9 +17,7 @@ The [GCR entry point](https://github.com/GNOME/gcr/blob/4.4.1/gcr/gcr-ssh-agent.
 preloads SSH identities and starts its service/GLib main loop. It is a
 credential-aware SSH agent wrapper, not the Secret Service daemon.
 
-Remove the eager wantedBy edge in the existing gnome-keyring feature; retain
-the socket, the package, the keyring PAM/Secret Service setup, and existing
-agent behavior. Do not start an additional OpenSSH agent. GCR is lazy-started,
+The [gnome-keyring feature](../../modules/50-features/desktop/gnome-keyring.nix) removes the eager wantedBy edge and retains the socket, package, PAM/Secret Service setup and agent behavior. Do not start an additional OpenSSH agent. GCR is lazy-started,
 not automatically stopped after the last request: killing it can discard
 unlocked identities. The package's [Install] Also=socket means indiscriminately
 disabling the service can disable the socket, too.
@@ -36,8 +28,7 @@ failure. Test `ssh-add -l` (no identities can legitimately return nonzero)
 and an existing SSH authentication workflow, verify keyring unlock and
 credential consumers. If an old manual user enable symlink remains, inspect
 it independently of the declarative system links. Do not kill an in-use
-agent or delete keys. The previous measured GCR PSS was 4.82 MiB, not a
-guaranteed saving after first use.
+agent or delete keys. Do not infer memory savings after first use from an inactive-service observation.
 
 ## GTK and Jay portals: two separate eager-start causes
 
@@ -102,27 +93,11 @@ regular dbus-monitor mode or collect credentials/payloads.
 
 ## PipeWire-Pulse: keep
 
-The physical post-switch audit observed Firefox connected to pulse/native
-(PSS 3.38 MiB for the compatibility daemon). This establishes a real
-consumer. PipeWire socket activation is already enabled by nixpkgs.
-Retain Pulse protocol, native PipeWire, ALSA plugins and WirePlumber.
-Do not change Firefox audio backend, osu! ALSA quantum, 48 kHz clock or
-hardware audio policy to optimize a few MiB. Require equivalent native
-playback, capture, conferencing, device routing and latency evidence before
-revisiting removal.
+Firefox was observed using the Pulse protocol in the service-lifecycle review (see [PR #190](https://github.com/tenzyu/nixfiles/pull/190)). PipeWire socket activation is already enabled by nixpkgs. Preserve Pulse protocol, native PipeWire, ALSA plugins and WirePlumber. Do not change Firefox audio backend, osu! ALSA quantum, clock or hardware audio policy to optimize a few MiB. Require equivalent native playback, capture, conferencing, device routing and latency evidence before revisiting removal.
 
 ## Transcript receiver
 
-Owned by tenzyudotcom, not nixfiles. Preserve existing archive path and
-pairing token during reinstall. The live publisher has a 15-second heartbeat
-and a 90-second lease; removing it unconditionally would change the viewer's
-liveness contract. Reduce the socket-activated idle timeout to five seconds
-while retaining that contract and the durable outbox. A quiet isolated
-15-second heartbeat has a theoretical 1/3 idle-timeout duty fraction before
-startup and other requests; do not claim this as physical performance.
-A fully quiet browser with no viewer demand and instant live discovery would
-need a new demand-notification mechanism; do not add a persistent broker
-just to remove the receiver. Measure real duty cycle and first response.
+The [transcript receiver and viewer](https://github.com/tenzyu/tenzyudotcom) are owned by the application repository. Its service installer and protocol are authoritative for socket activation, publisher heartbeats, viewer leases and idle timeout. Do not duplicate that policy in nixfiles. Preserve the archive path and pairing token; measure actual duty cycle and first response before claiming a memory saving.
 
 Full hardware acceptance remains: fresh login, keyring unlock/SSH, actual
 portal requests and capture, receiver systemd installation and real
