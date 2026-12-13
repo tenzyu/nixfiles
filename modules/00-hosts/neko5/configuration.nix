@@ -114,6 +114,7 @@
 
         common.enable = true;
         packages-common.enable = true;
+        xclip.enable = false;
         btop.enable = true;
         fastfetch.enable = true;
         fzf.enable = true;
@@ -153,7 +154,7 @@
         aviary.enable = true;
         sysman.enable = true;
         osu-lazer.enable = true;
-        parsec.enable = true;
+        parsec.enable = false;
         dolphin.enable = false;
         file-services.enable = true;
         ark.enable = true;

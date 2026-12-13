@@ -17,7 +17,7 @@
 | --- | --- |
 | MCP | root-only files, [MCP runbook](neko7-mcp.md) |
 | Splitcast | native stream-key file; OAuth refresh tokens belong to the client |
-| T3/OpenCode | provider login or provider-specific key; verify the running unit before migrating |
+| T3/OpenCode | provider login or provider-specific key; verify the running unit |
 | Game guests | existing read-only enrollment file; preserve node identity |
 | NixOS accounts | `neededForUsers`, `hashedPasswordFile` when required |
 | User apps | user-scoped native sops-nix if needed |
@@ -82,7 +82,7 @@ reencrypt for the next host key before removing the old one.
 Audit the receiving process too. Both ARK implementations embed
 `ARK_ADMIN_PASSWORD` in the server URL passed in argv. Moving those
 environment files into SOPS would leave the argv and logging exposure.
-Resolve that consumption path before migrating the credential.
+Do not expose the credential through argv.
 
 SOPS changes take effect on the NixOS activation path. If the application can reopen and reload the secret, use `reloadUnits`.
 If the application reads the secret at startup or systemd must refresh its credential snapshot, use `restartUnits`. Schedule interruptions explicitly. Keep
@@ -93,9 +93,7 @@ owner.
 
 The existing guest auth file is `/var/lib/game-containers/minecraft/secrets/tailscale-authkey`. The persistent node identity lives in `/var/lib/game-containers/minecraft/.state/tailscale`. Do not re-enroll a working guest.
 
-The [native guest module](../../modules/50-features/game-servers/_internal/tailscale.nix) owns authKeyFile and its autoconnect condition. For a separately approved SOPS migration, change both paths together, use a read-only bind mount and order container startup after secret installation. A single-file bind mount retains its inode across SOPS generation changes; restart only during an approved maintenance window. Verify mount permissions, unchanged node ID and a real client connection.
-
-The [previous example](https://github.com/tenzyu/nixfiles/blob/de67affef86f8556604a1085aba4c092ce5686a5/docs/cookbook/secrets-and-tailscale.md#minecraft-example-on-neko7) is historical, not deployed configuration.
+The [native guest module](../../modules/50-features/game-servers/_internal/tailscale.nix) owns authKeyFile and its autoconnect condition. Verify mount permissions, unchanged node ID and a real client connection.
 
 ## SSH keys
 
@@ -111,7 +109,7 @@ that credential. It accesses neko7's trusted Nix daemon. See the
 - Verify neko5 and neko7 resolve the local key file and do not import
   either SSH host key. Try a synthetic ciphertext for each recipient
   on both hosts. Only its intended host should decrypt it.
-- Native Tailscale must have exactly one auth ownership path through `services.tailscale.authKeyFile` and the generated `tailscaled-autoconnect`. Do not use the old custom `tailscale-autoconnect`.
+- Native Tailscale must have exactly one auth ownership path through `services.tailscale.authKeyFile` and the generated `tailscaled-autoconnect`.
 - Before any runtime switch, inspect existing node identities, boot activation behavior, network reachability, and secret permissions. Keep an offline rollback and previously working auth files.
 
 Upstream documentation includes [sops-nix](https://github.com/Mic92/sops-nix) and [NixOS Tailscale module](https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/networking/tailscale.nix).

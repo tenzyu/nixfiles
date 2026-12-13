@@ -54,7 +54,7 @@ in {
         ];
 
         gamescopeSession = {
-          enable = true;
+          enable = config.local.features.gamescope.enable;
           args = [
             "--rt"
             "-W"
@@ -72,15 +72,18 @@ in {
 
   flake.modules.homeManager.steam = {
     config,
+    osConfig ? null,
     lib,
     pkgs,
     ...
-  }: {
+  }: let
+    gamescopeSession = osConfig == null || osConfig.programs.steam.gamescopeSession.enable;
+  in {
     config = lib.mkIf config.local.features.steam.enable {
       local.features.gaming-core.enable = lib.mkDefault true;
 
       home.packages =
-        [
+        lib.optionals gamescopeSession [
           (pkgs.writeShellApplication {
             name = "steam-gaming";
             runtimeInputs = with pkgs; [
@@ -92,7 +95,7 @@ in {
         ]
         ++ lib.optionals (!config.local.context.embeddedInNixOS) [(steamPackage pkgs)];
 
-      xdg.desktopEntries.steam-gaming = {
+      xdg.desktopEntries.steam-gaming = lib.mkIf gamescopeSession {
         name = "Steam Gaming";
         genericName = "Steam in GameMode + Gamescope";
         exec = "steam-gaming";

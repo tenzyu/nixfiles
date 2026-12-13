@@ -10,9 +10,9 @@ Follow the [Tailnet-only ingress policy](compute-host-design.md#tailnet-only-ing
 
 ## Before approved activation
 
-- Check `ip -4 route`, `ss -ltn`, and existing Incus state. The proposed bridge ranges are 10.77.40.0/24 and 10.77.41.0/24; API port 8443 is loopback-only. Abort on overlap, existing incompatible storage pool, or port conflict. Do not reinitialize an existing Incus installation blindly.
-- Confirm `/dev/kvm`, available memory and filesystem space. The operator has reported past MicroVM success; that is not an Incus acceptance result.
-- Review the nftables transition: native Incus requires nftables with the NixOS firewall. Verify existing Minecraft NAT, Tailscale, SSH, T3 HTTPS and rootless Docker connectivity after activation. From a non-Tailnet uplink peer, confirm application TCP/UDP and forwarded guest connections fail; from a Tailnet peer, confirm SSH/Serve still work. Inspect `sudo nft list table inet tailnet_ingress` and the deny counters. Check the Tailnet policy for Funnel access. Use an out-of-band Proxmox console. Retain the previous generation.
+- Check `ip -4 route`, `ss -ltn`, and existing Incus state. The bridge ranges are 10.77.40.0/24 and 10.77.41.0/24; API port 8443 is loopback-only. Abort on overlap, existing incompatible storage pool, or port conflict. Do not reinitialize an existing Incus installation blindly.
+- Confirm `/dev/kvm`, available memory and filesystem space.
+- Native Incus uses nftables with the NixOS firewall. Verify existing Minecraft NAT, Tailscale, SSH, T3 HTTPS and rootless Docker connectivity after activation. From a non-Tailnet uplink peer, confirm application TCP/UDP and forwarded guest connections fail; from a Tailnet peer, confirm SSH/Serve still work. Inspect `sudo nft list table inet tailnet_ingress` and the deny counters. Check the Tailnet policy for Funnel access. Use an out-of-band Proxmox console. Retain the previous generation.
 - Build the host closure and pass the CI tests. Only then request explicit approval for activation. Neither merging nor CI results authorize activation.
 
 ## Enroll the existing T3 user once

@@ -18,11 +18,11 @@
 | neko5 desktop, audio and latency | [Desktop](cookbook/neko5-desktop.md), [reference](cookbook/neko5-desktop-reference.md) |
 | OBS capture | [Splitcast Zero](cookbook/splitcast-zero-obs.md) |
 | neko7 remote execution | [MCP](cookbook/neko7-mcp.md) |
-| Agent development | [T3 Code](cookbook/t3code-neko7.md), [OpenCode shells](cookbook/opencode-devshells.md), [OpenCode migration](cookbook/opencode-neko7-migration.md) |
+| Agent development | [T3 Code](cookbook/t3code-neko7.md), [OpenCode shells](cookbook/opencode-devshells.md), [Optional OpenCode service](cookbook/opencode-service.md) |
 | Lab containers | [Compute host](cookbook/compute-host.md), [instances](cookbook/compute-instances.md), [dashboard and preview](cookbook/compute-platform-operations.md) |
-| Independent application releases | [Workload migration](cookbook/compute-workload-migration.md), [Splitcast consumer](cookbook/splitcast-consumer.md) |
+| Independent application releases | [Workload releases](cookbook/workload-releases.md), [Splitcast consumer](cookbook/splitcast-consumer.md) |
 | Games | [Game server features](cookbook/game-server-features.md), [Minecraft backup](cookbook/minecraft-backup/README.md), [service layout](cookbook/service-layout.md) |
-| HOME and activation | [Native HOME settings and recovery](cookbook/home-migration-rollout.md) |
+| HOME and activation | [Native HOME settings](adr/0003-home-layout-reuse-first.md) |
 | Parsec and guest hardware | [Parsec](cookbook/parsec.md), [QEMU guest](cookbook/qemu-guest.md) |
 
 ## Understand
@@ -33,6 +33,6 @@
 - [neko5 service lifecycle: GCR, portals, audio and receiver](memory/neko5-service-lifecycle.md).
 - [Compute architecture](cookbook/compute-host-design.md).
 - [Decisions](memory/decisions.md), [evidence criteria](memory/evidence.md), [ADRs](adr/).
-- [Outstanding acceptance](../ROADMAP.md) and [historical evidence](archive/README.md).
+- [Outstanding acceptance](../ROADMAP.md).
 
 Nix source defines settings. A dated receipt records what was observed. Neither proves what is running now.

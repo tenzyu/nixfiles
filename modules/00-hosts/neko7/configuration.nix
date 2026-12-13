@@ -96,6 +96,7 @@
         zsh.enable = true;
         common.enable = true;
         packages-common.enable = true;
+        xclip.enable = true;
         btop.enable = true;
         fastfetch.enable = true;
         fzf.enable = true;

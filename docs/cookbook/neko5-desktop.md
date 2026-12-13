@@ -2,8 +2,7 @@
 
 Jay is the daily desktop. Gamescope is a separate native DRM research
 output, built only on request. Hyprland remains selectable in
-source but disabled on neko5, with no dedicated fallback. Sway, KWin and
-Weston are retired. Both configurations preserve HOME, kernel, Mesa/i915,
+source but disabled on neko5. Both configurations preserve HOME, kernel, Mesa/i915,
 official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
@@ -15,16 +14,15 @@ Use the [neko5 desktop configuration reference](neko5-desktop-reference.md#sourc
 
 ## Build, enter and recover
 
-Build without activation from the reviewed checkout:
+Build without activation from develop on neko5:
 
 ```sh
-nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
-nix eval --raw .#packages.x86_64-linux.neko5-gamescope.drvPath
-nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
+just plan
+just build
 ```
 
 Verify the build, required checks and unchanged application paths. Obtain operator approval.
-Then run `sudo nixos-rebuild boot --flake .#neko5` to stage the normal profile only.
+Use `just boot` to stage the normal profile.
 For the research profile, explicitly build `nix build .#neko5-gamescope`.
 After inspection, an operator can stage that result with
 `sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f result)"`
@@ -51,7 +49,7 @@ Do not rely on locking until local PAM, lock/unlock and recovery are verified.
 | Super+V | cclip history via Rofi |
 | Super+R / Super+Shift+R | Native Rofi run / custom actions |
 | Super+Shift+Space / Super+Ctrl+Shift+R | Desktop actions / native Jay reload |
-| Super+Shift+S / Print / Super+Print | Frozen area selection / native full screenshot / previous full screenshot |
+| Super+Shift+S / Print / Super+Print | Frozen area selection / native full screenshot / grim full screenshot |
 | Super+N / wifi | iwd network selection via iwmenu / iwctl in a shell |
 | Super+1..9,0 / Super+Shift+1..9,0 | Select workspace / move and follow |
 | Super+Tab / Super+Shift+Tab | Cycle forward or backward through workspaces 1 to 10 |
@@ -60,7 +58,7 @@ Do not rely on locking until local PAM, lock/unlock and recovery are verified.
 | Super+F / Super+Q / Super+Ctrl+Shift+Q | Fullscreen / close window / exit session |
 | Super+Ctrl+I / Super+I | Restart Fcitx5 / toggle IME |
 
-The native workspace cycle tracks keyboard selections only.
+The native workspace cycle tracks numbered keyboard selections only; the pinned TOML action set has no relative current-workspace action.
 Changes made with the mouse or bar do not update its state.
 Use a numbered workspace key to resynchronise. Rofi retains its native run
 and drun modes; use an explicit shell or terminal for shell operators.
@@ -68,10 +66,7 @@ Custom and desktop action menus use fixed allowlists.
 
 ## Jay-native controls
 
-The source model in [the Jay Book decision record](../memory/jay-book-native-design.md)
-is versioned with nixfiles. The configuration is generated from Nix action
-data instead of interpolated TOML fragments. Native controls are part of the
-normal Jay feature; there is no separate native boot profile.
+[Jay configuration](../../modules/50-features/desktop/jay.nix) generates TOML from Nix action data. See [native control design](../memory/jay-book-native-design.md).
 
 Build the normal system and its schema check without activation:
 
@@ -86,9 +81,10 @@ verify the existing workspace/launcher/IME/clipboard/audio/game contracts first.
 | Shortcut | Action |
 | --- | --- |
 | Print | Native full-compositor PNG capture to clipboard |
-| Super+Print | Existing full-capture path for comparison |
-| Super+Shift+S | Existing frozen interactive area selection (unchanged) |
+| Super+Print | grim full capture |
+| Super+Shift+S | Frozen interactive area selection |
 | Super+Ctrl+L | Tagged swaylock, manual only |
+| Super+; | Native desktop mode; transient shortcut help through Mako |
 | Super+; then m / p | Mono / focus parent |
 | Super+; then b / t | Toggle bar / titles |
 | Super+; then d | Visualize compositing (diagnostic; turn off after observation) |
@@ -97,14 +93,14 @@ verify the existing workspace/launcher/IME/clipboard/audio/game contracts first.
 | Super+; then o / x | Create / remove VO-neko5-share (1280x720 at 60 Hz) |
 | Super+; then Escape | Clear modes |
 
-The second keystroke is a native one-shot mode. The virtual output and scratch
+Super+; latches the native one-shot desktop mode, turns the built-in bar blue, and shows a six-second Mako shortcut reference without taking focus. Every bound shortcut, including inherited shortcuts, consumes the latch and restores the configured bar color before performing its action. Escape exits; unbound keys do not consume the latch. Re-entering the mode refreshes the reference and blue bar. Reload restores the normal theme and base bindings. The notification is a reference, not a persistent mode-state indicator; the bar projects the mode transitions. If the bar is hidden, use the reference or Escape. No polling, extra bar, timer or helper daemon is used. The virtual output and scratch
 overlay are not created at startup. Before removing the virtual output, move
 or save any windows there. Validate physical output restoration and capture
 routing before using it for streaming. Native full capture is a separate
 path, not an implementation of frozen area selection. Compare resolution,
 cursor, color, multiple-output behavior and failure/cancel clipboard semantics.
 
-Do not rely on the new locker until an approved local PAM/lock/unlock test has
+Do not rely on the locker until an approved local PAM/lock/unlock test has
 succeeded. Prepare another local VT/SSH recovery path first. Automatic idle
 locking remains off; `local.jay.idleLockMinutes` can opt in after manual acceptance. Keep the known-good boot generation.
 
@@ -120,6 +116,17 @@ invoking user for Jay queries. No automatic trace, tree dump, keypress capture
 or clipboard capture is performed. Review the output for local device and
 unit identifiers before sharing. A missing display/query is reported, not
 silently substituted. The existing I/O PSI exclusion remains in force.
+
+## Runtime closure
+
+Normal neko5 has no Xwayland server selection, Parsec XWayland launcher, xclip or Steam Gamescope session/helper. Steam and GameMode remain. The Gamescope comparison alone selects its compositor and Xwayland server. Reusable feature definitions remain available. X11 libraries can still occur as dependencies of native applications; do not mistake a library name for an Xwayland server.
+
+```sh
+just closure-audit > closure.json
+nix run .#operator -- closure-why
+```
+
+Compare unique store paths and NAR sizes between realized generations; shared paths are counted once. NAR size is neither resident memory nor physical disk blocks freed by GC. The evaluated direct-package policy is checked in host-policy; actual transitive runtime references require the realized closure.
 
 ## Application scopes and on-demand CPU weight
 
@@ -230,14 +237,13 @@ Only trusted capture/restore, screenshots and Fcitx5 use the privileged
 Wayland socket (all Jay protocol capabilities, not root). Rofi runs on the
 ordinary socket. cclipd uses a private 0700 directory and singleton flock;
 regular clipboard only, 512-entry retention target, 160-byte previews.
-Both cclip and cclipd use official ext-data-control-v1 instead of the
-legacy wlroots protocol; the original database and clipboard semantics remain.
+Both cclip and cclipd use ext-data-control-v1.
 One MIME representation is retained; grouped HTML/file semantics are not
 preserved. Upstream password-manager hints are honoured, but unmarked
 secrets can be captured; upstream payload/queue sizes are not hard-bounded.
 The picker queries previews with a two-second deadline, validates the
 numeric ID against its snapshot, releases the lock FD before restore and
-leaves clipboard unchanged on cancel. No old history migration/deletion.
+leaves clipboard unchanged on cancel.
 Area screenshots freeze the screen with `still` before `slurp` selection so
 hover menus remain visible; `Print` captures immediately without freezing.
 Cancel or capture failure leaves the existing clipboard unchanged.
@@ -253,7 +259,7 @@ Jay loads Adwaita 24 from a store-backed Xcursor path before launch;
 do not disable hardware cursor. Fcitx5 uses the existing Mozc package,
 privileged startup hook after D-Bus environment import and clipboard.
 QT_IM_MODULE=fcitx is scoped to Jay; native GTK text-input-v3 is preferred.
-The tagged ordinary-socket trial failed Japanese input. Keep dictionaries;
+Keep dictionaries;
 if needed, check fcitx5-configtool, fcitx5-diagnose, fcitx5-remote and
 fcitx5-remote -n. Test GTK fallback with GTK_IM_MODULE=fcitx on a new app.
 
@@ -273,22 +279,15 @@ A success toast is not delivery proof. Do not terminate existing agents;
 inspect focus/policy and selection before changing privileges. Nested
 multiplexers must independently support OSC 52 forwarding.
 
-## Audio transition and live acceptance
+## Audio acceptance
 
-Direct RTKit avoids the portal PID-namespace lookup failure. The [dated research log](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md) retains the measurements.
-
-Before approved switch, stop osu!/VC/video. Review and remove only the
-temporary trial drop-ins if present, using the actual XDG directory:
-`pipewire/client.conf.d/99-neko5-rtkit-probe.*.conf`,
-`pipewire/pipewire-pulse.conf.d/99-neko5-rtkit-probe.conf`,
-`wireplumber/wireplumber.conf.d/99-neko5-headroom-probe.conf`.
+Use direct RTKit and the scoped osu! audio policy. Close osu!, VC and video clients before an approved switch.
 After applying the configuration, restart PipeWire-Pulse.
 Relaunch affected clients. During play, verify data loops at RR/20,
 sink H0, driver Q64, and follower 441.
 Test Discord-only / osu! exit / restart graph lifecycle, capture graph,
 40-minute ERR deltas, audible continuity and pacing. Roll back generation
-and restart affected processes on regression. Do not invoke the old global
-quantum lab for this test. The portal remains available for other uses.
+and restart affected processes on regression. The portal remains available for other uses.
 
 ## Presentation acceptance and rollback
 
@@ -352,9 +351,7 @@ just desktop-audit > before.json
 just desktop-audit-wakeups > before-wakeups.json
 ```
 
-The audit is read-only (sudo is needed for complete smaps access). It
-preserves the old memory-snapshot JSON interface without --audit.
-The default scheduler interval is ten seconds; pass 1..300 to change it.
+The audit is read-only (sudo is needed for complete smaps access). The default scheduler interval is ten seconds; pass 1..300 to change it.
 It reports PSS/USS/RSS/anonymous/swap PSS, per-cgroup memory, matched
 thread CPU ticks and context switches, hierarchical cgroup cpu.stat and
 memory.stat, system CPU/context switches, PSI, and loaded system/user
@@ -374,19 +371,9 @@ Take three matching captures after a five-minute settling period with
 foreground applications closed. Compare PSS, anonymous PSS, kernel memory,
 and CPU/context-switch deltas; do not infer savings from RSS alone.
 Then repeat after exercising file selection, clipboard and screencast.
-The submitted Firefox-present sample is a workload sample, not a clean idle baseline.
+A Firefox-present sample is a workload sample, not a clean idle baseline.
 
-The iwd and GVFS changes are part of normal neko5, not separate boot outputs.
-Gamescope remains the only comparison output, inheriting the same network
-and file-service policy. Build the normal system without activating it:
-
-```sh
-nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
-nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
-```
-
-Before staging this generation, ensure local VT access and keep the previous
-boot generation. Do not switch networking over SSH.
+Network and file services are shared by the daily and Gamescope configurations. Do not switch networking over SSH.
 
 - **iwd:** iwd owns Wi-Fi association and IP configuration; dhcpcd is
   restricted to Ethernet names matching en* or eth*. Keep resolvconf,
@@ -394,17 +381,15 @@ boot generation. Do not switch networking over SSH.
   IME and audio. Super+N opens iwmenu via Rofi; the shell alias wifi opens
   iwctl. No tray daemon is added. NixOS's iwd D-Bus policy must allow the
   existing admin user; never loosen the system bus policy for all users.
-  NetworkManager profiles are not converted automatically. Prepare iwd
-  credentials through iwctl in the local VT, keep NM profiles for recovery,
-  and do not export passwords to logs, argv or the Nix store. Verify
+  Configure iwd credentials through iwctl in the local VT; do not export passwords to logs, argv or the Nix store. Verify
   scan/selection, hidden and saved networks, password masking, cancellation,
   reconnect after suspend, Ethernet preference, IPv4/IPv6, DNS and MagicDNS,
   tailnet SSH both directions, and cache/remote builds. Captive portals,
   enterprise EAP and unusual interface names require explicit validation.
-- **no GVFS:** only the GVFS service/activation registration is disabled.
+- **no GVFS:** the GVFS service/activation registration is disabled.
   MIME, menus, Zex, Ark, udisks2 and the existing GTK FileChooser remain.
   Verify file opening, osu beatmap/skin associations, removable media,
-  chooser recent files, trash and any remote URI usage before relying on the new generation.
+  chooser recent files, trash and any remote URI usage during acceptance.
   If any required capability regresses, boot the previous known-good generation.
 
 Static host-policy
@@ -417,15 +402,9 @@ start_compositor before configuration; changing D-Bus activation alone
 does not remove this eager process. Retain ScreenCast/RemoteDesktop and
 permission isolation until a tested upstream-compatible opt-out exists.
 
-The observed transcript-receiver.service is not declared in this repository.
-The producer/receiver implementation is owned by
-[tenzyudotcom #189](https://github.com/tenzyu/tenzyudotcom/pull/189), with
-socket activation and idle drain in
-[tenzyudotcom #191](https://github.com/tenzyu/tenzyudotcom/pull/191).
-Keep its existing archive and pairing token; do not stop or replace the live
-service until the actual systemd user-manager/browser tests pass.
+Transcript receiver lifecycle is owned by [tenzyudotcom](https://github.com/tenzyu/tenzyudotcom), not nixfiles. Preserve the archive and pairing token.
 
-## Native GUI trial
+## Native applications
 
 Skwir (minimal, including its archive worker), zex, tty7, Quiet.md,
 Aviary and Sysman are parallel, independently selectable Home Manager
@@ -442,8 +421,7 @@ No upstream installer or FileChooser portal is installed. Launch from
 Rofi or run the executables directly (`skwir`, `zex`, `tty7-app`,
 `quiet_md`, `aviary`, `sysman`). Zex is selected as the default directory handler through its native desktop
 entry; Skwir is available without taking over directory or portal ownership.
-Fileman is retired. The shared file-services feature retains GVfs, XDG menus
-and the shared-mime-info resolver for generic xdg-open sessions (including Jay).
+GVFS is disabled on neko5. XDG menus and the shared MIME resolver remain available for xdg-open.
 The osu-lazer feature installs a shared-mime-info XML package and declares
 its own .osz/.osk defaults and desktop entry (`osu-lazer %F`). Home Manager
 builds the MIME database into the profile; ZIP archives keep their own type.
@@ -463,27 +441,24 @@ on demand; do not run the same agent workload in Herdr and tty7 during
 comparative measurements. Disable in-app updates where offered; use Nix
 generations to update the immutable packages.
 
-Acceptance before replacing any existing component:
+Application acceptance:
 
 - Verify each GUI launches under native Jay with Xwayland disabled,
   including Japanese fonts, Fcitx5, clipboard and reopen/close behavior.
 - Skwir/zex: use a disposable directory to test copies, moves, trash,
   archive extraction, hidden files, symlinks and opening a file.
   Check `xdg-mime query default inode/directory` and the existing skin
-  association are unchanged; verify FileChooser still uses the old portal.
+  association are unchanged; verify the GTK FileChooser.
 - tty7: verify shell, agent state, keybindings, OSC 52, detach/reconnect,
-  SSH host verification and session recovery. Do not migrate live sessions.
+  SSH host verification and session recovery.
 - Quiet.md: use a disposable Markdown vault for round-trip and IME testing;
   do not import the production vault yet. Aviary: use a test account to
   check IMAP/SMTP, keyring, offline mail, send/retry and OAuth as required.
 - Sysman: verify Intel i915 metrics against procfs/DRM fdinfo; compare
   idle CPU, PSS, PSI, I/O and GPU usage with the collector stopped versus
   running. Confirm it remains stopped on a fresh login until requested.
-- Compare the old and new app with the same workload before replacement;
-  count associated server processes and GPU allocations, not GUI RSS alone.
+- Count associated server processes and GPU allocations, not GUI RSS alone.
 
 Build the focused package/desktop checks:
 `nix build --no-link .#checks.x86_64-linux.validation`.
-To roll back, stop sysmand, close trial GUIs and end tty7 trial sessions,
-disable the six features or boot the previous generation; preserve user
-data and do not delete databases or keyring entries automatically.
+Stop sysmand and close affected applications before disabling a feature; preserve user data, databases and keyring entries.

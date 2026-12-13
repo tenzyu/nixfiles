@@ -11,7 +11,7 @@ nix eval --json .#nixosConfigurations.neko5.options.services.openssh.enable.defi
 rg -n 'flake.modules.(nixos|homeManager).ssh' modules
 ```
 
-Read effective values from `config`. Find the locations of surviving definitions in `options.<path>.definitionsWithLocations`. Native priority merging does not expose discarded definitions as current provenance. `nix repl` and nixd provide interactive exploration. The historical feature-trace CLI is archived.
+Read effective values from `config`. Find the locations of surviving definitions in `options.<path>.definitionsWithLocations`. Native priority merging does not expose discarded definitions as current provenance. `nix repl` and nixd provide interactive exploration.
 
 ```sh
 nix build -L --no-link .#checks.x86_64-linux.validation

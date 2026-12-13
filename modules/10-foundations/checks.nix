@@ -111,6 +111,7 @@
       ) [primary (hosts.neko5.extendModules {
         modules = [self.lib.neko5GamescopeModule];
       }).config];
+      neko5-xwayland-policy = desktop.xwaylandPolicy;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let

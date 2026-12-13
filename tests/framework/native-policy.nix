@@ -97,11 +97,11 @@ in {
       overridden = ports changed "tailnet-fixture";
       stalePort = lib.elem 22 (ports changed "tailscale0");
       globalOpen = changed.services.openssh.openFirewall;
-      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) [2222 2223];
+      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) [2222 2223 5000];
     };
     expected = {
       default = true;
-      overridden = [2222 2223];
+      overridden = [2222 2223 5000];
       stalePort = false;
       globalOpen = false;
       globalPorts = false;
@@ -225,8 +225,11 @@ in {
     expected = {override = false; explicitUserMembership = true; wheelGroupMembership = true;};
   };
 
-  testParsecLauncherFollowsEmbeddedHomeManagerWithoutSeed = {
+  testParsecLauncherFollowsEmbeddedHomeManagerSelection = {
     expr = let
+      enabledHost = (neko5.extendModules {
+        modules = [{local.users.tenzyu.features.parsec.enable = lib.mkForce true;}];
+      }).config;
       disabled = (neko5.extendModules {
         modules = [{
           local.users.tenzyu.features.parsec.enable = lib.mkForce false;
@@ -234,7 +237,7 @@ in {
         }];
       }).config;
     in {
-      enabled = parsecState neko5.config;
+      enabled = parsecState enabledHost;
       disabled = parsecState disabled;
     };
     expected = let

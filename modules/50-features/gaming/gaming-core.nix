@@ -18,20 +18,18 @@
         };
       };
 
-      programs.gamescope = {
-        enable = true;
+      programs.gamescope = lib.mkIf config.programs.gamescope.enable {
         capSysNice = true;
         args = ["--rt"];
       };
 
       environment.systemPackages = with pkgs; [
         gamemode
-        gamescope
         intel-gpu-tools
         libva-utils
         powertop
         vulkan-tools
-      ];
+      ] ++ lib.optional config.programs.gamescope.enable config.programs.gamescope.package;
 
       users.users =
         helpers.mapUsersWithFeature "gaming-core" config
@@ -47,11 +45,12 @@
 
   flake.modules.homeManager.gaming-core = {
     config,
+    osConfig ? null,
     lib,
     pkgs,
     ...
   }: {
-    config = lib.mkIf config.local.features.gaming-core.enable {
+    config = lib.mkIf (config.local.features.gaming-core.enable && (osConfig == null || osConfig.programs.gamescope.enable)) {
       home.packages = [
         (pkgs.writeShellApplication {
           name = "game-scope";

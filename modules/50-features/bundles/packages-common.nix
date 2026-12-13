@@ -13,10 +13,8 @@
         eza
         fd
         glow
-        # pay-respects
         ripgrep
         tealdeer
-        xclip
         xdg-ninja
 
         unzip

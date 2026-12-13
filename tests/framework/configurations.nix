@@ -539,7 +539,7 @@ in {
       expected = {
         neko5 = {
           zshXdgConfig = true;
-          networkmanagerGroup = true;
+          networkmanagerGroup = false;
           tabletRules = true;
         };
         neko6 = {

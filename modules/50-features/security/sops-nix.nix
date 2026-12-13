@@ -11,8 +11,9 @@
     config = lib.mkIf config.local.features.sops-nix.enable {
       # Provision a distinct, backed-up identity on each host before adding secrets.
       sops.age.keyFile = lib.mkDefault "/var/lib/sops-nix/key.txt";
-      sops.age.sshKeyPaths = lib.mkDefault [];
-      sops.gnupg.sshKeyPaths = lib.mkDefault [];
+      # Override upstream default imports rather than merging empty lists.
+      sops.age.sshKeyPaths = [];
+      sops.gnupg.sshKeyPaths = [];
     };
   };
 }
