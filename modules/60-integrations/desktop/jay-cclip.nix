@@ -3,12 +3,13 @@
     config,
     lib,
     pkgs,
+    osConfig,
     ...
   }: let
     cclip = pkgs.cclip;
     picker = pkgs.writeShellApplication {
       name = "cclip-picker";
-      runtimeInputs = [cclip pkgs.unstable.jay config.programs.rofi.package pkgs.coreutils pkgs.util-linux pkgs.libnotify];
+      runtimeInputs = [cclip osConfig.local.jay.package config.programs.rofi.package pkgs.coreutils pkgs.util-linux pkgs.libnotify];
       text = builtins.readFile ../../../scripts/desktop/cclip-picker.sh;
     };
   in {

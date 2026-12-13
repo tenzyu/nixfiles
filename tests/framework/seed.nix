@@ -1,7 +1,6 @@
 {lib, composition}: let
-  featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
-  usersLib = import ../../modules/_internal/configurations/lib/users.nix {inherit lib featuresLib;};
-  seedLib = import ../../modules/_internal/configurations/lib/seed.nix {inherit lib featuresLib usersLib composition;};
+  featuresLib = import ../../lib/features.nix {inherit lib;};
+  seedLib = import ../../modules/_internal/configurations/lib/seed.nix {inherit lib featuresLib composition;};
 in {
   testCompactContextDropsNulls = {
     expr = seedLib.dropNullFields {
@@ -69,23 +68,41 @@ in {
     };
   };
 
-  testCompactHomeSeedModulePreservesHmFields = {
-    expr = seedLib.compactHomeSeedModule {
-      local.user = {
-        name = "alice";
-        email = "alice@x";
-        homeDirectory = "/home/alice";
-        stateVersion = "26.05";
+  testHomeSeedIdentityUsesNativePriority = {
+    expr = let
+      native = lib.evalModules {
+        modules = [
+          {
+            options = {
+              local.user.email = lib.mkOption {type = lib.types.str;};
+              local.context.hostName = lib.mkOption {type = lib.types.str;};
+              home = lib.genAttrs ["username" "homeDirectory" "stateVersion"]
+                (_: lib.mkOption {type = lib.types.str;});
+            };
+          }
+          (seedLib.compactHomeSeedModule {
+            local.user = {
+              name = "alice";
+              email = "alice@x";
+              homeDirectory = "/home/alice";
+              stateVersion = "26.05";
+            };
+            local.context.hostName = "neko5";
+            home.stateVersion = "26.11";
+            imports = [{home.homeDirectory = lib.mkForce "/native/alice";}];
+          })
+        ];
       };
-      local.context.hostName = "neko5";
+    in {
+      inherit (native.config) home local;
     };
     expected = {
-      local.user = {
-        name = "alice";
-        email = "alice@x";
-        homeDirectory = "/home/alice";
-        stateVersion = "26.05";
+      home = {
+        username = "alice";
+        homeDirectory = "/native/alice";
+        stateVersion = "26.11";
       };
+      local.user.email = "alice@x";
       local.context.hostName = "neko5";
     };
   };

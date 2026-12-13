@@ -15,7 +15,7 @@
 
 | Task | Guide |
 | --- | --- |
-| neko5 desktop, audio and latency | [Desktop](cookbook/neko5-desktop.md), [reference](cookbook/neko5-desktop-reference.md) |
+| neko5 desktop, audio and latency | [Desktop](cookbook/neko5-desktop.md) |
 | OBS capture | [Splitcast Zero](cookbook/splitcast-zero-obs.md) |
 | neko7 remote execution | [MCP](cookbook/neko7-mcp.md) |
 | Agent development | [T3 Code](cookbook/t3code-neko7.md), [OpenCode shells](cookbook/opencode-devshells.md), [Optional OpenCode service](cookbook/opencode-service.md) |

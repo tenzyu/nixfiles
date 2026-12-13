@@ -11,6 +11,9 @@
       home-manager.users.tenzyu.local.jay.idleLockMinutes = 10;
     }];
   }).config;
+  withoutScopes = (f.nixosConfigurations.neko5.extendModules {
+    modules = [{home-manager.users.tenzyu.local.features.app2unit.enable = lib.mkForce false;}];
+  }).config.home-manager.users.tenzyu;
   audioRulePath = "pipewire/client.conf.d/90-neko5-osu-quantum.conf";
   clientRtPath = "pipewire/client.conf.d/90-neko5-rtkit.conf";
   rtArgs = { "rtportal.enabled" = false; "rtkit.enabled" = true; };
@@ -93,6 +96,25 @@ in {
   result = {
   primary = check "jay" c;
   probe = check "gamescope" probe;
+  applicationScopeIsolation = let
+    parse = home: (builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text)).shortcuts;
+    active = parse h;
+    inactive = parse withoutScopes;
+    prefix = builtins.unsafeDiscardStringContext (lib.escapeShellArgs h.local.app2unit.scope.argv);
+    unscopedPackages = map lib.getName withoutScopes.home.packages;
+  in h.local.app2unit.scope.argv != []
+    && withoutScopes.local.app2unit.scope.argv == []
+    && h.local.app2unit.scope.slice == withoutScopes.local.app2unit.scope.slice
+    && inactive.logo-b.exec == ["firefox"]
+    && inactive.logo-o.exec == ["osu-lazer"]
+    && inactive.logo-Return.exec == [(lib.last active.logo-Return.exec)]
+    && lib.all (key:
+      lib.elem (prefix + " {cmd}") active.${key}.exec
+      && !(lib.elem "-run-command" inactive.${key}.exec)
+      && !(lib.elem "-run-shell-command" inactive.${key}.exec)
+    ) ["logo-space" "logo-r"]
+    && !(lib.elem "app2unit" unscopedPackages)
+    && !(lib.elem "app-cpu-weight" unscopedPackages);
   jayControls = let
     parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
     actual = parse h;

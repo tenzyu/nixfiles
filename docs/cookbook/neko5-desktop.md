@@ -8,9 +8,15 @@ official osu! package, HID, audio, thermal, network and SSH policy.
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
 The kernel/resource experiment is intentionally outside this integration.
 
-## Source ownership and fixed settings
+## Source ownership and performance policy
 
-Use the [neko5 desktop configuration reference](neko5-desktop-reference.md#source-ownership-and-fixed-settings) to check the expected settings before a build or activation.
+The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `nix run .#operator -- inspect` or `nix eval`; verify runtime values separately.
+
+Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, permanent CPU latency QoS or another resource governor without evidence. Keep dynamic HWP P-states and the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
+
+Keep the game's mutable fullscreen, OpenGL, embedded OTD and Limit8x settings for comparable osu! measurements. Nix does not overwrite these settings. HuC authentication is intended to enable the hardware encoding path, not to force GuC submission or OBS Low Power Encoding. Verify actual firmware and rate-control capabilities after reboot.
+
+Firefox retains upstream capability detection and renderer trimming; do not force GPU features from package presence. The [visibility policy](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/docshell/base/CanonicalBrowsingContext.cpp#L2077-L2103) and [renderer trimming](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/gfx/webrender_bindings/RendererOGL.cpp#L382-L399) are revision-bound rationale, not measurements of memory savings. Store maintenance and remote-build recovery are described in [store maintenance](nix-store-clean.md) and [whole-DAG realisation](nix-remote-realisation.md).
 
 ## Build, enter and recover
 
@@ -43,20 +49,11 @@ Do not rely on locking until local PAM, lock/unlock and recovery are verified.
 
 ## Daily interaction
 
-| Shortcut | Action |
-| --- | --- |
-| Super+Enter / Super+Space | Alacritty / Rofi application launcher |
-| Super+V | cclip history via Rofi |
-| Super+R / Super+Shift+R | Native Rofi run / custom actions |
-| Super+Shift+Space / Super+Ctrl+Shift+R | Desktop actions / native Jay reload |
-| Super+Shift+S / Print / Super+Print | Frozen area selection / native full screenshot / grim full screenshot |
-| Super+N / wifi | iwd network selection via iwmenu / iwctl in a shell |
-| Super+1..9,0 / Super+Shift+1..9,0 | Select workspace / move and follow |
-| Super+Tab / Super+Shift+Tab | Cycle forward or backward through workspaces 1 to 10 |
-| Super+H/J/K/L / Super+Shift+V | Focus / vertical split |
-| Super+B / Super+O | Firefox / osu! |
-| Super+F / Super+Q / Super+Ctrl+Shift+Q | Fullscreen / close window / exit session |
-| Super+Ctrl+I / Super+I | Restart Fcitx5 / toggle IME |
+The active mode's help is generated from its action entries in the Jay feature. Inspect the selected base and mode bindings directly from the rendered configuration:
+
+~~~sh
+nix eval --json '.#nixosConfigurations.neko5.config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
+~~~
 
 The native workspace cycle tracks numbered keyboard selections only; the pinned TOML action set has no relative current-workspace action.
 Changes made with the mouse or bar do not update its state.
@@ -78,22 +75,7 @@ nix build --no-link .#checks.x86_64-linux.jay-config-schema
 After operator approval and a fresh local login into the new generation,
 verify the existing workspace/launcher/IME/clipboard/audio/game contracts first.
 
-| Shortcut | Action |
-| --- | --- |
-| Print | Native full-compositor PNG capture to clipboard |
-| Super+Print | grim full capture |
-| Super+Shift+S | Frozen interactive area selection |
-| Super+Ctrl+L | Tagged swaylock, manual only |
-| Super+; | Native desktop mode; transient shortcut help through Mako |
-| Super+; then m / p | Mono / focus parent |
-| Super+; then b / t | Toggle bar / titles |
-| Super+; then d | Visualize compositing (diagnostic; turn off after observation) |
-| Super+; then s / h | Toggle scratch overlay / hide overlays |
-| Super+; then a / j | Create / jump to mark |
-| Super+; then o / x | Create / remove VO-neko5-share (1280x720 at 60 Hz) |
-| Super+; then Escape | Clear modes |
-
-Super+; latches the native one-shot desktop mode, turns the built-in bar blue, and shows a six-second Mako shortcut reference without taking focus. Every bound shortcut, including inherited shortcuts, consumes the latch and restores the configured bar color before performing its action. Escape exits; unbound keys do not consume the latch. Re-entering the mode refreshes the reference and blue bar. Reload restores the normal theme and base bindings. The notification is a reference, not a persistent mode-state indicator; the bar projects the mode transitions. If the bar is hidden, use the reference or Escape. No polling, extra bar, timer or helper daemon is used. The virtual output and scratch
+Super+; latches the native one-shot desktop mode, turns the built-in bar blue, and shows a six-second Mako shortcut reference without taking focus. Every bound shortcut, including inherited shortcuts, consumes the latch and restores the configured bar color before performing its action. Escape exits; unbound keys do not consume the latch. Re-entering the mode refreshes the reference and blue bar. Reload restores the normal theme and base bindings. The notification is a reference, not a persistent mode-state indicator; the bar projects the mode transitions. If the bar is hidden, use the reference or Escape. The same action entries produce the reference and bindings. Named disjoint composition rejects overlapping core, workspace, integration and mode keys; application argv has one owner. No polling, extra bar, timer or helper daemon is used. The virtual output and scratch
 overlay are not created at startup. Before removing the virtual output, move
 or save any windows there. Validate physical output restoration and capture
 routing before using it for streaming. Native full capture is a separate
@@ -129,6 +111,9 @@ nix run .#operator -- closure-why
 Compare unique store paths and NAR sizes between realized generations; shared paths are counted once. NAR size is neither resident memory nor physical disk blocks freed by GC. The evaluated direct-package policy is checked in host-policy; actual transitive runtime references require the realized closure.
 
 ## Application scopes and on-demand CPU weight
+
+The app2unit feature owns the derived, read-only `local.app2unit.scope` record: managed slice and argv prefix. Jay shortcuts, Rofi command templates, custom terminal launches and the CPU-weight selector consume that record. No consumer redeclares its scope arguments. Disabling the feature removes the prefix and CPU-weight helper, but keeps the normal application launch path.
+
 
 Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind
 and [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).

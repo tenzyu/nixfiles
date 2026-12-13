@@ -23,26 +23,13 @@
     homeConfigurationName = mkOption {
       type = types.str;
     };
-    embeddedInNixOS = mkOption {
-      type = types.bool;
-      default = false;
-    };
   };
 
+  # Only metadata that Home Manager has no native option for.
   homeUser = {
-    name = mkOption {
-      type = types.str;
-    };
     email = mkOption {
       type = types.str;
       default = "";
-    };
-    homeDirectory = mkOption {
-      type = types.str;
-    };
-    stateVersion = mkOption {
-      type = types.str;
-      default = "26.11";
     };
   };
 
@@ -124,14 +111,25 @@ in {
   nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.seedFeatureOptions);
 
   homeConfigurationModuleType = seedModuleType {
-    user = composition.overrideExisting {
-      label = "standalone-home-user-optional-fields";
-      base = homeUser;
-      replacements = {
-        name = nullable homeUser.name.type;
-        homeDirectory = nullable homeUser.homeDirectory.type;
-      };
-    };
+    # Typed authoring fields are consumed at projection, never mirrored
+    # into the target's runtime local.user.
+    user = (composition.namedDisjoint {
+      label = "standalone-home-user-seed";
+      layers = [
+        {name = "metadata"; attrs = homeUser;}
+        {
+          name = "native-home-defaults";
+          attrs = {
+            name = nullable types.str;
+            homeDirectory = nullable types.str;
+            stateVersion = mkOption {
+              type = types.str;
+              default = "26.11";
+            };
+          };
+        }
+      ];
+    }).merged;
     context = composition.overrideExisting {
       label = "standalone-home-context-optional-name";
       base = (composition.namedDisjoint {

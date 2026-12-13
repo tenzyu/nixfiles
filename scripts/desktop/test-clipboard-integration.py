@@ -171,7 +171,7 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
 
     def test_launcher_modes(self):
         script = self.root / "actions.sh"
-        script.write_text((HERE / "rofi-actions.sh").read_text())
+        script.write_text("scope_prefix=()\n" + (HERE / "rofi-actions.sh").read_text())
         checkout = self.root / "custom checkout"
         checkout.mkdir()
         self.env["NIXFILES_FLAKE_PATH"] = str(checkout)
@@ -194,6 +194,21 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("Nixfiles", (self.root / "menu").read_text())
         self.assertEqual((self.root / "terminal").read_text().splitlines(), ["-e", "btop"])
+
+    def test_scoped_launcher_preserves_argv(self):
+        self.stub("app2unit", 'printf "%s\\n" "$@" > "$FIXTURE/scoped-argv"')
+        script = self.root / "actions.sh"
+        script.write_text("scope_prefix=(app2unit -t scope -s app.slice -C --)\n"
+                          + (HERE / "rofi-actions.sh").read_text())
+        checkout = self.root / "checkout with spaces"
+        checkout.mkdir()
+        result = subprocess.run(["bash", "-euo", "pipefail", str(script), "custom"],
+                                env=dict(self.env, NIXFILES_FLAKE_PATH=str(checkout)),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "scoped-argv").read_text().splitlines(),
+                         ["-t", "scope", "-s", "app.slice", "-C", "--",
+                          "alacritty", "--working-directory", str(checkout)])
 
 
 if __name__ == "__main__":
