@@ -1,0 +1,38 @@
+diff --git a/rom/src/event.rs b/rom/src/event.rs
+index 6ef82fb..672448b 100644
+--- a/rom/src/event.rs
++++ b/rom/src/event.rs
+@@ -361 +361,4 @@ fn parse_host(value: &str) -> Host {
+-  if hostname.is_empty() || hostname == "localhost" {
++  // An explicit SSH store is a distinct store, even on the same machine.
++  // Collapsing it into Localhost reverses nested substitute/copy direction.
++  let ssh_store = value.starts_with("ssh-ng://") || value.starts_with("ssh://");
++  if hostname.is_empty() || (hostname == "localhost" && !ssh_store) {
+@@ -372,0 +376,14 @@ mod tests {
++  #[test]
++  fn ssh_loopback_is_a_distinct_store() {
++    assert_eq!(parse_host("localhost"), Host::Localhost);
++    assert_eq!(parse_host("local://"), Host::Localhost);
++    assert_eq!(
++      parse_host("ssh-ng://localhost?remote-store=local%3Froot%3D%2Ftmp%2Fstore"),
++      Host::Remote("localhost".to_owned()),
++    );
++    assert_eq!(
++      parse_host("ssh://user@localhost"),
++      Host::Remote("localhost".to_owned()),
++    );
++  }
++
+diff --git a/rom/src/monitor.rs b/rom/src/monitor.rs
+index e4dd4af..914c37e 100644
+--- a/rom/src/monitor.rs
++++ b/rom/src/monitor.rs
+@@ -1442 +1442,7 @@ impl Engine {
+-      Event::Message(message) => message.level <= self.config.verbosity,
++      Event::Message(message) => {
++        // Keep the plan in the reducer but do not echo every planned path.
++        // The tree and aggregate already present the relevant information.
++        message.level <= self.config.verbosity
++          && !(message.level == cognos::Verbosity::Info
++            && message.announcement.is_some())
++      },

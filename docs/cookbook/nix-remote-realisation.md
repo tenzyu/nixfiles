@@ -44,25 +44,30 @@ A nonzero activation exits with the failure status and prints its full
 transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
 unfiltered native output. Explicit NH confirmation or elevation settings
 also bypass the filter to preserve interactive prompts.
-Interactive `just build`, `just switch`, and `just boot` render a phase
-view: evaluation, authentication, remote realisation, runtime import,
-local root and activation, as applicable. Each phase reports its actual
-monotonic duration and pending/running/done/skipped/failed state. A local
-output hit skips remote authentication, realisation and import; the local
-route has a single native evaluate-and-realise phase.
+Interactive commands present a compact, append-only transcript. During
+evaluation, remote realisation and closure transfer, the pinned ROM
+monitor (the same engine as NH) owns the terminal exclusively. It
+renders native Nix and iets activity records, never inferred build
+percentages. The monitor exits and restores the terminal before
+authentication or activation. A local closure hit does not display
+remote phases or GC-root bookkeeping; an unchanged current system
+does not need a second package diff. NH still validates and activates
+the exact realised path.
 
-The renderer consumes Nix and iets internal-json Activity events. It shows
-active work and a completed/expected count only when a native aggregate
-reports both values. A silent daemon has unknown progress; elapsed time
-and individual activity stop events are not completion percentages.
-Authentication and NH activation suspend redraws, retaining the controlling
-terminal and compact diagnostics. Failure preserves the original exit
-status and does not activate a partial result.
+The operator-specific ROM 0.6.2 package corrects its conflation of
+explicit SSH store URIs with local store identity. It also preserves
+planned paths for the dependency reducer without echoing every path
+to scrollback. The runtime executable is named nixfiles-rom so it
+does not override a separately installed upstream ROM. On the first
+interactive invocation without that dependency, Nix provisions it
+using the pinned flake; subsequent installed invocations do not
+perform this bootstrap. NIXFILES_VERBOSE=1 and non-interactive use
+retain native output.
 
-The existing NIXFILES_VERBOSE=1 mode, explicit NH interactive overrides,
-non-terminal output, terminals without Python, and just plan retain line-oriented/native behaviour.
-The renderer is an invocation-local Python standard-library process, not a
-daemon, scheduler or privilege provider.
+Verification includes terminal-cell assertions, prompt handoff,
+resize and Ctrl+C using a PTY, and real mixed-provider Nix transfer
+events in the isolated loopback profile. Activation and privileged
+commands in the PTY fixture are not production commands.
 
 ## Use the existing Nix stores
 

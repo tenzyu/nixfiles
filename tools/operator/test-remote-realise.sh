@@ -8,6 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
 mkdir bin
+export XDG_CACHE_HOME="$scratch/cache"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export DRV=/nix/store/11111111111111111111111111111111-system.drv
 export OUT=/nix/store/22222222222222222222222222222222-system
@@ -60,6 +61,10 @@ case "$4" in
   *) exit 67 ;;
 esac'
 stub readlink '
+if [[ $1 == -e && $2 == /run/current-system && ${CURRENT_SAME:-0} == 1 ]]; then
+  echo "$OUT"
+  exit 0
+fi
 if [[ $1 == -e && $2 == result && -L result ]]; then
   exec '"$(type -P readlink)"' result
 fi
@@ -103,10 +108,11 @@ case "$1" in
          ${17} == --no-link && ${18} == "$OUT" ]] || exit 71
       if [[ $format == internal-json ]]; then
         printf "%s\n" \
-          "@nix {\"action\":\"start\",\"id\":3,\"type\":103}" \
-          "@nix {\"action\":\"start\",\"id\":4,\"type\":100,\"fields\":[\"/nix/store/22222222222222222222222222222222-system\"]}" \
+          "@nix {\"action\":\"start\",\"id\":3,\"level\":3,\"parent\":0,\"text\":\"copying paths\",\"type\":103}" \
+          "@nix {\"action\":\"start\",\"id\":4,\"level\":3,\"parent\":3,\"text\":\"copying system\",\"type\":100,\"fields\":[\"/nix/store/22222222222222222222222222222222-system\",\"ssh-ng://neko7\",\"local://\"]}" \
           "@nix {\"action\":\"result\",\"id\":3,\"type\":105,\"fields\":[1,2,1,0]}" >&2
         sleep 1.3
+        printf "%s\n" "@nix {\"action\":\"stop\",\"id\":4}" "@nix {\"action\":\"stop\",\"id\":3}" >&2
       fi
       [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
       touch "$FIXTURE/valid"
@@ -118,10 +124,11 @@ case "$1" in
        $8 == --no-link && $9 == --print-out-paths && ${10} == "$DRV^out" ]] || exit 69
     if [[ $format == internal-json ]]; then
       printf "%s\n" \
-        "@nix {\"action\":\"start\",\"id\":1,\"type\":104}" \
-        "@nix {\"action\":\"start\",\"id\":2,\"type\":105,\"fields\":[\"/nix/store/11111111111111111111111111111111-ffmpeg.drv\"]}" \
+        "@nix {\"action\":\"start\",\"id\":1,\"level\":3,\"parent\":0,\"text\":\"\",\"type\":104}" \
+        "@nix {\"action\":\"start\",\"id\":2,\"level\":3,\"parent\":1,\"text\":\"building ffmpeg\",\"type\":105,\"fields\":[\"/nix/store/11111111111111111111111111111111-ffmpeg.drv\",\"neko7\",1,1]}" \
         "@nix {\"action\":\"result\",\"id\":1,\"type\":105,\"fields\":[3,4,1,0]}" >&2
       sleep 1.3
+      printf "%s\n" "@nix {\"action\":\"stop\",\"id\":2}" "@nix {\"action\":\"stop\",\"id\":1}" >&2
     fi
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
@@ -186,24 +193,32 @@ case "$*" in
 esac'
 stub nh '
 echo nh >> "$FIXTURE/events"
-[[ $* == "os switch $OUT" ]] || exit 99
-echo "PATHS: 1 -> 2 (+1, -0)"
+if [[ ${CURRENT_SAME:-0} == 1 ]]; then
+  [[ $* == "os switch $OUT --no-rom --offline --diff never" ]] || exit 99
+else
+  [[ $* == "os switch $OUT --no-rom --offline" ]] || exit 99
+  echo "PATHS: 1 -> 2 (+1, -0)"
+fi
+printf "> Building NixOS configuration\n"
+printf "> Activating configuration\n"
 echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
 echo "restarting the following user units: nixos-activation.service"
+printf "> Adding configuration to bootloader\n"
 '
 mkdir -p tools/operator
 cp "$OPERATOR_DIR"/{os.sh,phase.sh,remote-realise.sh,progress.py} tools/operator/
 cp "$justfile" justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
+if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-log "$OPERATOR_EVIDENCE/cold.ansi"; fi
 expect resolve register plan auth-check auth-prompt remote auth-check auth-prompt import root nh
-"$REAL_GREP" -F '3/4 builds completed' ui-log >/dev/null
-"$REAL_GREP" -F '1/2 paths completed' ui-log >/dev/null
-"$REAL_GREP" -F 'Building ffmpeg' ui-log >/dev/null
+"$REAL_GREP" -F 'Building on neko7' ui-log >/dev/null
+"$REAL_GREP" -F 'Importing system closure' ui-log >/dev/null
+"$REAL_GREP" -F 'ffmpeg' ui-log >/dev/null
 "$REAL_GREP" -F 'Switch complete' ui-log >/dev/null
-! "$REAL_GREP" -F 'is not in the store' ui-log >/dev/null
+if "$REAL_GREP" -F 'is not in the store' ui-log >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
 "$REAL_GREP" -F 'nixos-activation.service' ui-log >/dev/null
-! "$REAL_GREP" -F 'Starting [systemd-run]' ui-log >/dev/null
+if "$REAL_GREP" -F 'Starting [systemd-run]' ui-log >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
 python3 - ui-log <<'CHECK'
 import pathlib, sys
 log = pathlib.Path(sys.argv[1]).read_text()
@@ -213,16 +228,31 @@ for suffix in log.split("remote authentication: ")[1:]:
 CHECK
 rm events
 TERM=xterm script -qec 'stty rows 30 cols 100; just build > ui-out' /dev/null > ui-hit
+if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-hit "$OPERATOR_EVIDENCE/hit.ansi"; fi
 expect resolve register plan root
 test "$(cat ui-out)" = "$OUT"
-"$REAL_GREP" -F 'Remote realisation (Local output valid)' ui-hit >/dev/null
-"$REAL_GREP" -F 'Runtime closure import (Local output valid)' ui-hit >/dev/null
+"$REAL_GREP" -F 'System closure already available' ui-hit >/dev/null
+if "$REAL_GREP" -F 'Importing system closure' ui-hit >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
 "$REAL_GREP" -F 'Build complete' ui-hit >/dev/null
+rm events
+TERM=xterm CURRENT_SAME=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-switch-hit
+expect resolve register plan root nh
+if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-switch-hit "$OPERATOR_EVIDENCE/switch-hit.ansi"; fi
+"$REAL_GREP" -F 'No package changes (same system closure)' ui-switch-hit >/dev/null
+if "$REAL_GREP" -F 'PATHS:' ui-switch-hit >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
 reset
 status=0
 TERM=xterm FAIL_REMOTE=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-fail || status=$?
+if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-fail "$OPERATOR_EVIDENCE/fail.ansi"; fi
 test "$status" = 70 || test "$status" = 1
 # just maps recipe failures to its own status; the view retains the native code.
 expect resolve register plan auth-check remote
-"$REAL_GREP" -F 'Switch failed (exit 70)' ui-fail >/dev/null
+"$REAL_GREP" -F 'Switch failed (exit 70,' ui-fail >/dev/null
+python3 "$OPERATOR_DIR/test-progress.py" --screen ui-switch-hit ui-log ui-fail
+reset
+python3 "$OPERATOR_DIR/test-progress.py" --exercise resize
+expect resolve register plan auth-check remote auth-check import root nh
+reset
+python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
+expect resolve register plan auth-check remote
 echo 'Remote realisation boundary tests passed.'
