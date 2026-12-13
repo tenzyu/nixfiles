@@ -98,6 +98,19 @@
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       neko5-demand-driven = desktop.demandDriven;
       neko5-jay-controls = desktop.jayControls;
+      neko5-credential-and-audio-lifecycle = lib.all (host:
+        host.services.gnome.gnome-keyring.enable
+        && host.services.gnome.gcr-ssh-agent.enable
+        && !host.programs.ssh.startAgent
+        && host.systemd.user.services.gcr-ssh-agent.wantedBy == []
+        && host.systemd.user.sockets.gcr-ssh-agent.wantedBy == ["sockets.target"]
+        && host.services.pipewire.enable
+        && host.services.pipewire.pulse.enable
+        && host.services.pipewire.socketActivation
+        && host.systemd.user.sockets.pipewire-pulse.wantedBy == ["sockets.target"]
+      ) [primary (hosts.neko5.extendModules {
+        modules = [self.lib.neko5GamescopeModule];
+      }).config];
       neko5-xwayland-policy = desktop.xwaylandPolicy;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
