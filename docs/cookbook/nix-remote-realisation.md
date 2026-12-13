@@ -33,6 +33,14 @@ A nonzero activation exits with the failure status and prints its full
 transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
 unfiltered native output. Explicit NH confirmation or elevation settings
 also bypass the filter to preserve interactive prompts.
+Long-running evaluation, build and import phases print a start marker,
+native progress where available, and a waiting/elapsed message every 15
+seconds. Waiting means the command has not returned; it is not a transfer
+counter or proof that the daemon is making progress. Import can be silent
+while traversing the remote closure and querying caches. Native Nix's
+progress bar reports actual paths and bytes once available. Detailed iets
+timings are enabled by `NIXFILES_VERBOSE=1`; overall phase timings always
+remain visible.
 If `just` is not yet installed, bootstrap from the checkout with
 `bash tools/operator/os.sh switch` (or `build`, `boot`, `plan`).
 The existing NH feature installs just in subsequent generations.

@@ -40,7 +40,7 @@ case "$1 $2" in
     printf "{\"roots\":[{\"drv\":\"%s\",\"output\":\"out\"}]}\n" "$DRV" ;;
   "build --builder")
     echo register >> "$FIXTURE/events"
-    [[ $* == *"--builder daemon --no-build --timings"* ]] || exit 64 ;;
+    [[ $* == *"--builder daemon --no-build --log-format bar"* ]] || exit 64 ;;
   *) exit 65 ;;
 esac'
 stub nix-store '
@@ -64,16 +64,16 @@ peer="ssh-ng://nixbuilder@neko7?ssh-key=/root/.ssh/neko7-nixbuilder&compress=tru
 case "$1" in
   build)
     echo remote >> "$FIXTURE/events"
-    [[ $# == 8 && $2 == --store && $3 == "$peer" &&
-       $4 == --eval-store && $5 == daemon &&
-       $6 == --no-link && $7 == --print-out-paths && $8 == "$DRV^out" ]] || exit 69
+    [[ $# == 10 && $2 == --log-format && $3 == bar && $4 == --store && $5 == "$peer" &&
+       $6 == --eval-store && $7 == daemon &&
+       $8 == --no-link && $9 == --print-out-paths && ${10} == "$DRV^out" ]] || exit 69
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
   copy)
     echo copy >> "$FIXTURE/events"
-    [[ $# == 8 && $2 == --from && $3 == "$peer" && $4 == --to &&
-       $5 == daemon && $6 == --substitute-on-destination &&
-       $7 == --no-check-sigs && $8 == "$OUT" ]] || exit 71
+    [[ $# == 10 && $2 == --log-format && $3 == bar && $4 == --from && $5 == "$peer" && $6 == --to &&
+       $7 == daemon && $8 == --substitute-on-destination &&
+       $9 == --no-check-sigs && ${10} == "$OUT" ]] || exit 71
     [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
     touch "$FIXTURE/valid" ;;
   *) exit 73 ;;

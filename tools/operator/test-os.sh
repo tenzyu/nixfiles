@@ -7,6 +7,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
+cp "$(dirname "$script")/phase.sh" "$scratch/repo/tools/operator/phase.sh"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
@@ -21,14 +22,18 @@ stub grep '
 '
 stub iets '
 echo iets >> "$FIXTURE/events"
-[[ $* == "build --builder daemon --timings --out-link result $TARGET" ]] || exit 61
+if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then
+  [[ $* == "build --builder daemon --log-format bar --timings --out-link result $TARGET" ]] || exit 61
+else
+  [[ $* == "build --builder daemon --log-format bar --out-link result $TARGET" ]] || exit 61
+fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 62
 ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
 '
 stub nix '
 echo nix >> "$FIXTURE/events"
-[[ $* == "build --store daemon --no-update-lock-file --no-write-lock-file --print-out-paths --out-link result $TARGET" ]] || exit 63
+[[ $* == "build --store daemon --log-format bar --no-update-lock-file --no-write-lock-file --print-out-paths --out-link result $TARGET" ]] || exit 63
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 64
 ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
@@ -131,6 +136,7 @@ case "$(cat "$FIXTURE/compact")" in *"Starting [systemd-run]"*|*"Consumed 192ms"
 test "$(sed -n '/^PATHS: 1 -> 2 (+1, -0)$/p' "$FIXTURE/compact")" = 'PATHS: 1 -> 2 (+1, -0)'
 test "$(sed -n '/^warning: fixture warning$/p' "$FIXTURE/compact")" = 'warning: fixture warning'
 test "$(sed -n '/^restarting the following units: example.service$/p' "$FIXTURE/compact")" = 'restarting the following units: example.service'
+test "$(sed -n '/^==> activation (switch) \.\.\.$/p' "$FIXTURE/compact")" = '==> activation (switch) ...'
 test "$(sed -n '/^==> fixture: switch complete$/p' "$FIXTURE/compact")" = '==> fixture: switch complete'
 reset
 NIXFILES_VERBOSE=1 run switch > "$FIXTURE/verbose" 2>&1

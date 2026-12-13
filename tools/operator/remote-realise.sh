@@ -1,5 +1,6 @@
 # Realise one output on the configured SSH-NG store, then import its closure.
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
 usage() {
   echo 'Usage: bash tools/operator/remote-realise.sh [--plan] [--iets] INSTALLABLE [OUTPUT=out]' >&2
   exit 2
@@ -43,16 +44,19 @@ elapsed() {
   started=$SECONDS
 }
 started=$SECONDS
+echo '==> evaluation: resolve and register the locked derivation' >&2
 if [[ $evaluator == iets && $target != /nix/store/*.drv ]]; then
   # Register sources and ATerms as the operator, never evaluate a flake via sudo.
-  resolved=$(iets plumbing resolve --walk context "$target")
+  timing_flags=()
+  if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then timing_flags+=(--timings); fi
+  resolved=$(phase_run "resolve (iets)" iets plumbing resolve --log-format bar --walk context "$target")
   drv=$(jq -er '.roots | select(length == 1) | .[0].drv' <<< "$resolved")
-  iets build --builder daemon --no-build --timings "$target" >&2
+  phase_run "register derivations (iets)" iets build --builder daemon --no-build --log-format bar "${timing_flags[@]}" "$target" >&2
   target=$drv
 fi
 # Native derivation show handles both a flake and an already instantiated drv.
 # Select a single static output explicitly; dynamic/CA outputs are not guessed.
-plan=$(nix derivation show --store daemon --no-update-lock-file --no-write-lock-file "$target" |
+plan=$(phase_run "inspect derivation" nix derivation show --store daemon --no-update-lock-file --no-write-lock-file "$target" |
   jq -ce --arg output "$output" '
     def absolute: if startswith("/nix/store/") then . else "/nix/store/" + . end;
     (.derivations // .) | to_entries | select(length == 1) | .[0] |
@@ -73,19 +77,16 @@ if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
       /run/current-system/sw/bin/nix "$@"
   }
   # The remote daemon uses its own capacity settings, not the laptop's.
-  actual=$(remote_nix build --store "$peer" --eval-store daemon \
+  actual=$(phase_run "remote-realisation (builder)" remote_nix build --log-format bar --store "$peer" --eval-store daemon \
     --no-link --print-out-paths "$drv^$output")
-  elapsed remote-realisation
   [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'
   # Explicitly scoped to the same trusted builder identity already used by Nix.
-  remote_nix copy --from "$peer" --to daemon --substitute-on-destination \
+  phase_run "runtime-closure-import (discover, substitute, copy)" remote_nix copy --log-format bar --from "$peer" --to daemon --substitute-on-destination \
     --no-check-sigs "$out"
-  elapsed runtime-closure-import
 else
   echo 'Output already valid; no remote build or transfer.' >&2
 fi
 nix-store --store daemon --check-validity "$out"
-nix build --store daemon --offline --out-link "$PWD/result" "$out" >&2
+phase_run "local-root" nix build --store daemon --offline --out-link "$PWD/result" "$out" >&2
 [[ $(readlink -e result) == "$out" ]] || die 'Result link does not match the plan.'
-elapsed local-root
 printf '%s\n' "$out"

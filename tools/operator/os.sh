@@ -1,5 +1,6 @@
 # Local NixOS lifecycle adapter. Native Nix and NH own the actual state.
 set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
 
 usage() {
   echo 'Usage: bash tools/operator/os.sh {plan|build|switch|boot} [iets|nix]' >&2
@@ -49,9 +50,11 @@ echo "==> $host: $action ($evaluator)" >&2
 if "$remote"; then
   out=$(bash tools/operator/remote-realise.sh "${flags[@]}" "$target")
 elif [[ $evaluator == iets ]]; then
-  out=$(iets build --builder daemon --timings --out-link result "$target")
+  timing_flags=()
+  if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then timing_flags+=(--timings); fi
+  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format bar "${timing_flags[@]}" --out-link result "$target")
 else
-  out=$(nix build --store daemon --no-update-lock-file --no-write-lock-file \
+  out=$(phase_run "local-realisation (nix)" nix build --store daemon --log-format bar --no-update-lock-file --no-write-lock-file \
     --print-out-paths --out-link result "$target")
 fi
 
@@ -71,6 +74,7 @@ else
     exec nh os "$action" "$out"
   fi
 
+  echo "==> activation ($action) ..." >&2
   # Filter only known successful activation chatter, not arbitrary stderr.
   # Preserve the complete transcript on failure and never retry activation.
   log=$(mktemp)
