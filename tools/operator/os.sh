@@ -66,5 +66,35 @@ if [[ $action == build ]]; then
 else
   # NH handles specialisations, elevation, test/boot phases and generation
   # bookkeeping using the exact realised store installable, not the flake.
-  exec nh os "$action" "$out"
+  # Keep native confirmation/elevation prompts on their terminal when requested.
+  if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
+    exec nh os "$action" "$out"
+  fi
+
+  # Filter only known successful activation chatter, not arbitrary stderr.
+  # Preserve the complete transcript on failure and never retry activation.
+  log=$(mktemp)
+  trap 'rm -f -- "$log"' EXIT
+  if nh os "$action" "$out" 2>&1 | tee "$log" | awk '
+    /^Starting \[systemd-run\] \/nix\/store\/[a-z0-9]{32}-[^[:space:]]+\/bin\/switch-to-configuration (test|boot)\.\.\.$/ { next }
+    /^Started \[systemd-run\] \/nix\/store\/[a-z0-9]{32}-[^[:space:]]+\/bin\/switch-to-configuration (test|boot)\.$/ { next }
+    /^Checking switch inhibitors\.\.\. done$/ { next }
+    /^Not checking switch inhibitors \(action = boot\)$/ { next }
+    /^(switching to|finished switching to) system configuration \/nix\/store\/[a-z0-9]{32}-[^[:space:]]+$/ { next }
+    /^activating the configuration\.\.\.$/ { next }
+    /^setting up \/etc\.\.\.$/ { next }
+    /^reloading user units for [a-zA-Z0-9_-]+\.\.\.$/ { next }
+    /^restarting sysinit-reactivation\.target$/ { next }
+    /^Skipping "\/boot\/EFI\/(systemd\/systemd-bootx64\.efi|BOOT\/BOOTX64\.EFI)", same boot loader version in place already\.$/ { next }
+    /^nixos-rebuild-switch-to-configuration\.service: Deactivated successfully\.$/ { next }
+    /^nixos-rebuild-switch-to-configuration\.service: Consumed [0-9.]+(us|ms|s|min|h).* wall clock time.*\.$/ { next }
+    { print; fflush() }
+  '; then
+    printf '==> %s: %s complete\n' "$host" "$action" >&2
+  else
+    status=$?
+    echo 'Activation or output handling failed. Full NH transcript:' >&2
+    cat "$log" >&2
+    exit "$status"
+  fi
 fi

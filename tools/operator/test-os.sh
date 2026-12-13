@@ -39,7 +39,20 @@ echo valid >> "$FIXTURE/events"
 '
 stub nh '
 echo "nh $2" >> "$FIXTURE/events"
-[[ $# == 3 && $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]]
+[[ $# == 3 && $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
+echo "PATHS: 1 -> 2 (+1, -0)"
+echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
+echo "Started [systemd-run] $OUT/bin/switch-to-configuration test."
+echo "Checking switch inhibitors... done"
+echo "setting up /etc..."
+echo "restarting the following units: example.service"
+echo "warning: fixture warning" >&2
+echo "nixos-rebuild-switch-to-configuration.service: Deactivated successfully."
+echo "nixos-rebuild-switch-to-configuration.service: Consumed 192ms CPU time over 1.528s wall clock time, 13.7M memory peak, 2.2M read from disk, 52K written to disk."
+if [[ ${FAIL_NH:-0} == 1 ]]; then
+  echo "error: fixture activation failed" >&2
+  exit 42
+fi
 '
 cat > tools/operator/remote-realise.sh <<'REMOTE'
 set -euo pipefail
@@ -110,4 +123,26 @@ fail switch unknown
 test ! -e "$FIXTURE/events"
 fail garbage
 test ! -e "$FIXTURE/events"
+reset
+run switch > "$FIXTURE/compact" 2>&1
+expect iets valid 'nh switch'
+# Match only exact known routine lines; real warnings and unit changes remain.
+case "$(cat "$FIXTURE/compact")" in *"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 74 ;; esac
+test "$(sed -n '/^PATHS: 1 -> 2 (+1, -0)$/p' "$FIXTURE/compact")" = 'PATHS: 1 -> 2 (+1, -0)'
+test "$(sed -n '/^warning: fixture warning$/p' "$FIXTURE/compact")" = 'warning: fixture warning'
+test "$(sed -n '/^restarting the following units: example.service$/p' "$FIXTURE/compact")" = 'restarting the following units: example.service'
+test "$(sed -n '/^==> fixture: switch complete$/p' "$FIXTURE/compact")" = '==> fixture: switch complete'
+reset
+NIXFILES_VERBOSE=1 run switch > "$FIXTURE/verbose" 2>&1
+case "$(cat "$FIXTURE/verbose")" in *"Starting [systemd-run]"*"Consumed 192ms"*) ;; *) exit 75 ;; esac
+reset
+NH_ASK=true run boot > "$FIXTURE/ask" 2>&1
+case "$(cat "$FIXTURE/ask")" in *"Starting [systemd-run]"*) ;; *) exit 76 ;; esac
+reset
+status=0
+FAIL_NH=1 run switch > "$FIXTURE/failed" 2>&1 || status=$?
+test "$status" = 42
+expect iets valid 'nh switch'
+case "$(cat "$FIXTURE/failed")" in *"Full NH transcript:"*"Starting [systemd-run]"*"error: fixture activation failed"*) ;; *) exit 77 ;; esac
+case "$(cat "$FIXTURE/failed")" in *"switch complete"*) exit 78 ;; esac
 echo 'NixOS lifecycle adapter tests passed'

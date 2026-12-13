@@ -26,7 +26,13 @@ available explicitly. No build failure triggers an implicit fallback.
 The script verifies the returned system path and result link before
 passing that path to NH. It never activates a previously saved result
 after a failed build. NH owns generation/specialisation handling.
-No global changes are made to Nix, NH, or iets command semantics.
+No global changes are made to Nix, NH, or iets command semantics. Normal activation
+output hides known successful systemd-run housekeeping messages while
+preserving the package diff, unit changes, warnings and other output.
+A nonzero activation exits with the failure status and prints its full
+transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
+unfiltered native output. Explicit NH confirmation or elevation settings
+also bypass the filter to preserve interactive prompts.
 If `just` is not yet installed, bootstrap from the checkout with
 `bash tools/operator/os.sh switch` (or `build`, `boot`, `plan`).
 The existing NH feature installs just in subsequent generations.
