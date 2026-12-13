@@ -6,17 +6,8 @@
   probe = (f.nixosConfigurations.neko5.extendModules {
     modules = [f.lib.neko5GamescopeModule];
   }).config;
-  iwd = (f.nixosConfigurations.neko5.extendModules {
-    modules = [f.lib.neko5IwdModule];
-  }).config;
-  noGvfs = (f.nixosConfigurations.neko5.extendModules {
-    modules = [f.lib.neko5NoGvfsModule];
-  }).config;
-  native = (f.nixosConfigurations.neko5.extendModules {
-    modules = [f.lib.neko5JayNativeModule];
-  }).config;
   nativeIdle = (f.nixosConfigurations.neko5.extendModules {
-    modules = [f.lib.neko5JayNativeModule {
+    modules = [{
       home-manager.users.tenzyu.local.jay.idleLockMinutes = 10;
     }];
   }).config;
@@ -91,7 +82,7 @@
         && sh.local.features.easyeffects.enable && has "easyeffects"
         && sh.local.features.chatterino.enable
         && builtins.any (p: p.drvPath == f.nixosConfigurations.neko5.pkgs.chatterino2.drvPath) pkgs
-        && s.services.gvfs.enable && s.services.udisks2.enable
+        && !s.services.gvfs.enable && s.services.udisks2.enable
         && builtins.length herdr == 1
         && (if compositor == "jay"
           then (builtins.head herdr).unwrapped.drvPath == f.nixosConfigurations.neko5.pkgs.herdr.drvPath
@@ -102,37 +93,35 @@ in {
   result = {
   primary = check "jay" c;
   probe = check "gamescope" probe;
-  jayNativeCandidate = let
+  jayControls = let
     parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
-    baseline = parse h;
-    nh = native.home-manager.users.tenzyu;
-    actual = parse nh;
+    actual = parse h;
     idle = parse nativeIdle.home-manager.users.tenzyu;
-    additions = ["logo-semicolon" "logo-ctrl-l" "logo-Print" "Print"];
-  in !h.local.jay.nativeControls && h.local.jay.idleLockMinutes == null
-    && nh.local.jay.nativeControls && nh.local.jay.idleLockMinutes == null
-    && builtins.removeAttrs actual ["actions" "shortcuts" "outputs" "modes" "workspaces" "clients" "auto-reload" "device-config-filter"] == builtins.removeAttrs baseline ["actions" "shortcuts" "outputs"]
-    && builtins.removeAttrs actual.shortcuts additions == builtins.removeAttrs baseline.shortcuts ["Print"]
-    && builtins.removeAttrs actual.actions ["lock" "share-output-create" "share-output-remove"] == baseline.actions
-    && actual.shortcuts.logo-Print == baseline.shortcuts.Print
-    && actual.shortcuts.logo-shift-s == baseline.shortcuts.logo-shift-s
+  in h.local.jay.idleLockMinutes == null
     && actual.shortcuts.Print.exec.privileged
     && lib.hasSuffix "/bin/jay-native-screenshot" actual.shortcuts.Print.exec.prog
     && actual.shortcuts.Print.exec.args == []
+    && actual.shortcuts.logo-Print.exec.privileged
+    && lib.hasSuffix "/bin/jay-screenshot" actual.shortcuts.logo-Print.exec.prog
+    && actual.shortcuts.logo-Print.exec.args == ["full"]
+    && actual.shortcuts.logo-shift-s.exec == (actual.shortcuts.logo-Print.exec // {args = ["area"];})
     && actual.shortcuts.logo-semicolon == {type = "latch-mode"; name = "desktop";}
     && actual.shortcuts.logo-ctrl-l == "$lock"
     && actual.actions.lock.exec.tag == "nixfiles-lock"
     && !(actual.actions.lock.exec ? privileged)
     && lib.hasSuffix "/bin/swaylock" actual.actions.lock.exec.prog
     && actual.clients == [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}]
-    && native.security.pam.services ? swaylock
-    && actual.modes.desktop.shortcuts.o == "$share-output-create"
-    && actual.modes.desktop.shortcuts.x == "$share-output-remove"
-    && actual.modes.desktop.shortcuts.Escape == "clear-modes"
+    && c.security.pam.services ? swaylock
+    && actual.modes.desktop.shortcuts == {
+      m = "toggle-mono"; p = "focus-parent"; b = "toggle-bar"; t = "toggle-titles";
+      d = "toggle-visualize-compositing"; s = {type = "toggle-overlay"; name = "scratch";};
+      h = "hide-overlays"; a = "create-mark"; j = "jump-to-mark";
+      o = "$share-output-create"; x = "$share-output-remove"; Escape = "clear-modes";
+    }
     && actual.actions.share-output-create == {type = "create-virtual-output"; name = "neko5-share";}
     && actual.actions.share-output-remove == {type = "remove-virtual-output"; name = "neko5-share";}
     && actual.workspaces.scratch.type == "overlay"
-    && lib.init actual.outputs == baseline.outputs
+    && builtins.length actual.outputs == 2
     && (lib.last actual.outputs) == {
       name = "share"; match.connector = "VO-neko5-share"; enabled = true;
       mode = {width = 1280; height = 720; refresh-rate = 60.0;};
@@ -140,46 +129,39 @@ in {
     && actual.device-config-filter == "new" && !actual.auto-reload
     && !(actual ? on-idle) && !(actual ? idle)
     && idle.on-idle == "$lock" && idle.idle == {minutes = 10; grace-period.seconds = 5;}
-    && builtins.removeAttrs idle ["on-idle" "idle"] == actual
-    && native.services.tailscale.enable && native.services.pipewire.enable
-    && native.i18n.inputMethod.type == c.i18n.inputMethod.type
-    && nh.local.osuLazer.disableIntelCcs == h.local.osuLazer.disableIntelCcs;
-  jayNativeToml = native.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
-  demandDrivenCandidates = let
-    ih = iwd.home-manager.users.tenzyu;
-    gh = noGvfs.home-manager.users.tenzyu;
-    it = builtins.fromTOML (builtins.unsafeDiscardStringContext ih.xdg.configFile."jay/config.toml".text);
-    bt = builtins.fromTOML (builtins.unsafeDiscardStringContext h.xdg.configFile."jay/config.toml".text);
-    equalExceptWifi = builtins.removeAttrs it.shortcuts ["logo-n"] == bt.shortcuts;
-  in
-    c.networking.networkmanager.enable && c.services.gvfs.enable
-    && !c.networking.wireless.iwd.enable && h.programs.zsh.shellAliases.wifi == "nmtui"
-    && !iwd.networking.networkmanager.enable && !iwd.networking.wireless.enable
-    && iwd.networking.wireless.iwd.enable
-    && !iwd.local.users.tenzyu.features.networkmanager-access.enable
-    && !(lib.elem "networkmanager" iwd.users.users.tenzyu.extraGroups)
-    && iwd.networking.wireless.iwd.settings.General.EnableNetworkConfiguration
-    && iwd.networking.wireless.iwd.settings.Network.NameResolvingService == "resolvconf"
-    && iwd.networking.resolvconf.enable && iwd.networking.dhcpcd.allowInterfaces == ["en*" "eth*"]
-    && iwd.networking.nameservers == c.networking.nameservers
-    && iwd.services.tailscale.enable && iwd.services.openssh.enable
-    && iwd.networking.firewall.interfaces == c.networking.firewall.interfaces
-    && iwd.services.gvfs.enable && iwd.services.udisks2.enable
-    && ih.programs.zsh.shellAliases.wifi == "iwctl"
-    && lib.any (p: lib.getName p == "iwmenu") ih.home.packages
-    && equalExceptWifi && builtins.isList it.shortcuts.logo-n.exec
-    && lib.hasSuffix "/bin/iwmenu" (builtins.elemAt it.shortcuts.logo-n.exec ((builtins.length it.shortcuts.logo-n.exec) - 3))
-    && lib.drop ((builtins.length it.shortcuts.logo-n.exec) - 2) it.shortcuts.logo-n.exec == ["-l" "rofi"]
-    && it.on-graphics-initialized == bt.on-graphics-initialized
-    && !noGvfs.services.gvfs.enable && noGvfs.services.udisks2.enable
-    && noGvfs.networking.networkmanager.enable
-    && gh.xdg.mimeApps.defaultApplications == h.xdg.mimeApps.defaultApplications
-    && gh.xdg.mime.enable && noGvfs.xdg.mime.enable && noGvfs.xdg.menus.enable
-    && gh.xdg.configFile."jay/config.toml".text == h.xdg.configFile."jay/config.toml".text
-    && lib.all (candidate: candidate.services.pipewire.enable
-      && candidate.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs == h.local.osuLazer.disableIntelCcs
-      && candidate.i18n.inputMethod.enable && candidate.i18n.inputMethod.type == c.i18n.inputMethod.type
-      && candidate.services.tailscale.enable) [iwd noGvfs];
+    && builtins.removeAttrs idle ["on-idle" "idle"] == actual;
+  jayIdleToml = nativeIdle.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
+  demandDriven = let
+    actual = builtins.fromTOML (builtins.unsafeDiscardStringContext h.xdg.configFile."jay/config.toml".text);
+    networkPolicy = host:
+      let home = host.home-manager.users.tenzyu;
+      in host.local.features.iwd.enable
+        && home.local.features.iwd.enable
+        && !host.networking.networkmanager.enable && !host.networking.wireless.enable
+        && host.networking.wireless.iwd.enable
+        && !host.local.users.tenzyu.features.networkmanager-access.enable
+        && !(lib.elem "networkmanager" host.users.users.tenzyu.extraGroups)
+        && host.networking.wireless.iwd.settings.General.EnableNetworkConfiguration
+        && host.networking.wireless.iwd.settings.Network.NameResolvingService == "resolvconf"
+        && host.networking.wireless.iwd.settings.Network.EnableIPv6
+        && host.networking.wireless.iwd.settings.Network.RoutePriorityOffset == 300
+        && host.networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable == "*"
+        && host.networking.resolvconf.enable && host.networking.dhcpcd.allowInterfaces == ["en*" "eth*"]
+        && host.networking.nameservers == ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"]
+        && host.services.tailscale.enable && host.services.openssh.enable
+        && home.programs.zsh.shellAliases.wifi == "iwctl"
+        && host.i18n.inputMethod.enable && host.i18n.inputMethod.type == c.i18n.inputMethod.type
+        && host.services.pipewire.enable
+        && !host.services.gvfs.enable && host.services.udisks2.enable
+        && home.xdg.mime.enable && host.xdg.mime.enable && host.xdg.menus.enable
+        && home.xdg.mimeApps.defaultApplications == h.xdg.mimeApps.defaultApplications;
+  in lib.all networkPolicy [c probe]
+    && c.networking.firewall.interfaces == probe.networking.firewall.interfaces
+    && lib.any (p: lib.getName p == "iwmenu") h.home.packages
+    && builtins.isList actual.shortcuts.logo-n.exec
+    && lib.hasSuffix "/bin/iwmenu" (builtins.elemAt actual.shortcuts.logo-n.exec ((builtins.length actual.shortcuts.logo-n.exec) - 3))
+    && lib.drop ((builtins.length actual.shortcuts.logo-n.exec) - 2) actual.shortcuts.logo-n.exec == ["-l" "rofi"]
+    && !(lib.any (p: lib.getName p == "iwmenu") probe.home-manager.users.tenzyu.home.packages);
   onlyProbe = c.specialisation == {} && probe.specialisation == {};
   audioIsolated = lib.all (name: let
     otherSystem = f.nixosConfigurations.${name}.config;

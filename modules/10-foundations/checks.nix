@@ -23,10 +23,10 @@
       && !((builtins.elemAt startup 2) ? tag)
       && keys.logo-ctrl-i.exec == builtins.elemAt startup 2
       && builtins.length (builtins.filter privileged startup) == 2
-      && (jay.clients or []) == [];
+      && jay.clients == [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}];
     shortcutPrivileges = lib.attrNames (lib.filterAttrs (_: action:
       builtins.isAttrs action && privileged (action.exec or null)) keys)
-      == ["Print" "logo-ctrl-i" "logo-shift-s"];
+      == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"];
     workspaceContract = jay.workspace-display-order == "sorted"
       && jay.actions.next-workspace == "$workspace-2"
       && jay.actions.previous-workspace == "$workspace-10"
@@ -96,8 +96,8 @@
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
-      neko5-demand-driven-candidates = desktop.demandDrivenCandidates;
-      neko5-jay-native = desktop.jayNativeCandidate;
+      neko5-demand-driven = desktop.demandDriven;
+      neko5-jay-controls = desktop.jayControls;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
@@ -326,10 +326,10 @@
         upstream = hosts.neko5.pkgs.unstable.jay.src;
         # Schema validation reads argv as data; never realize application closures.
         # Actual Home Manager configuration retains every store reference.
-        base = pkgs.writeText "jay-baseline.toml" (builtins.unsafeDiscardStringContext desktop.jay);
-        trial = pkgs.writeText "jay-native-trial.toml" (builtins.unsafeDiscardStringContext desktop.jayNativeToml);
+        daily = pkgs.writeText "jay-neko5.toml" (builtins.unsafeDiscardStringContext desktop.jay);
+        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (builtins.unsafeDiscardStringContext desktop.jayIdleToml);
       in pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
-        python3 ${../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${base} ${trial}
+        python3 ${../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
         touch "$out"
       '';
 

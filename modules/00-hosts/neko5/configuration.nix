@@ -27,6 +27,13 @@
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
     home-manager.users.tenzyu.local.zex.defaultFileManager = true;
 
+    # Standalone iwd owns Wi-Fi; keep the previous DNS and no-power-save policy.
+    networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
+    networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable = "*";
+
+    # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
+    services.gvfs.enable = false;
+
     local = {
       context = {
         flakePath = "/home/tenzyu/.nixfiles";
@@ -51,7 +58,7 @@
         nix-cache-client.enable = true;
         stub-ld.enable = true;
 
-        networkmanager.enable = true;
+        iwd.enable = true;
         nsncd-resolver-lifecycle.enable = true;
         ssh.enable = true;
         sops-nix.enable = true;
@@ -93,7 +100,7 @@
       };
 
       features = {
-        networkmanager-access.enable = true;
+        iwd.enable = true;
         nix-access.enable = true;
         catppuccin.enable = true;
         zsh.enable = true;

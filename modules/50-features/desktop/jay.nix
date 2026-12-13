@@ -34,6 +34,7 @@
     config = lib.mkIf config.local.features.jay.enable {
       environment.systemPackages = [jay startJay pkgs.adwaita-icon-theme];
       services.dbus.packages = [portalActivation];
+      security.pam.services.swaylock = {};
 
       # GTK portal writes GSettings through dconf; without the writer service,
       # file chooser preferences fail to persist (ServiceUnknown).
@@ -130,12 +131,12 @@
       inherit (jay.output) scale;
     } // lib.optionalAttrs (jay.output.tearingMode != null) {
       tearing.mode = jay.output.tearingMode;
-    }) ++ lib.optional jay.nativeControls {
+    }) ++ [{
       name = "share";
       match.connector = "VO-neko5-share";
       enabled = true;
       mode = {width = 1280; height = 720; refresh-rate = 60.0;};
-    };
+    }];
     baseShortcuts = {
       logo-h = "focus-left";
       logo-j = "focus-down";
@@ -148,7 +149,7 @@
       logo-d = "split-horizontal";
       logo-shift-v = "split-vertical";
       logo-shift-s = privilegedExec (lib.getExe screenshot) ["area"];
-      Print = if jay.nativeControls then privilegedExec (lib.getExe nativeScreenshot) [] else privilegedExec (lib.getExe screenshot) ["full"];
+      Print = privilegedExec (lib.getExe nativeScreenshot) [];
       logo-Tab = "$next-workspace";
       logo-shift-Tab = "$previous-workspace";
       logo-f = "toggle-fullscreen";
@@ -182,16 +183,16 @@
         font = "Fira Code 11";
       };
       actions = {next-workspace = "$workspace-2"; previous-workspace = "$workspace-10";}
-        // workspaceActions // lib.optionalAttrs jay.nativeControls nativeActions;
-      shortcuts = baseShortcuts // workspaceBindings // jay.shortcuts // lib.optionalAttrs jay.nativeControls nativeBindings;
+        // workspaceActions // nativeActions;
+      shortcuts = baseShortcuts // workspaceBindings // jay.shortcuts // nativeBindings;
     } // lib.optionalAttrs (outputSettings != []) {outputs = outputSettings;}
-      // lib.optionalAttrs jay.nativeControls {
+      // {
         modes.desktop = nativeMode;
         workspaces.scratch.type = "overlay";
         clients = [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}];
         device-config-filter = "new";
         auto-reload = false;
-      } // lib.optionalAttrs (jay.nativeControls && jay.idleLockMinutes != null) {
+      } // lib.optionalAttrs (jay.idleLockMinutes != null) {
         idle = {minutes = jay.idleLockMinutes; grace-period.seconds = 5;};
         on-idle = "$lock";
       };
@@ -212,7 +213,6 @@
         default = {};
         description = "Non-privileged interactive application argv by shortcut.";
       };
-      nativeControls = lib.mkEnableOption "opt-in Jay-native control mode, screenshot and screen lock";
       idleLockMinutes = lib.mkOption {
         type = lib.types.nullOr lib.types.ints.positive;
         default = null;
@@ -235,19 +235,14 @@
       };
     };
     config = lib.mkIf config.local.features.jay.enable {
-      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils]
-        ++ lib.optional jay.nativeControls pkgs.swaylock;
+      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils pkgs.swaylock];
       assertions = [
         {
-          assertion = jay.idleLockMinutes == null || jay.nativeControls;
-          message = "Jay idle locking requires nativeControls.";
-        }
-        {
-          assertion = !jay.nativeControls || (osConfig != null && osConfig.security.pam.services ? swaylock);
+          assertion = osConfig != null && osConfig.security.pam.services ? swaylock;
           message = "Jay native controls require NixOS swaylock PAM integration.";
         }
         {
-          assertion = lib.intersectLists (lib.attrNames (baseShortcuts // workspaceBindings // lib.optionalAttrs jay.nativeControls nativeBindings)) (lib.attrNames jay.shortcuts) == [];
+          assertion = lib.intersectLists (lib.attrNames (baseShortcuts // workspaceBindings // nativeBindings)) (lib.attrNames jay.shortcuts) == [];
           message = "A Jay integration attempted to replace a core shortcut.";
         }
       ];

@@ -5,6 +5,9 @@
 - Host choices and eDP-1 mode: [configuration](../../modules/00-hosts/neko5/configuration.nix);
   [opt-in Gamescope output](../../modules/00-hosts/neko5/specialisations.nix);
   [physical performance policy](../../modules/00-hosts/neko5/performance.nix).
+- Standalone iwd owns Wi-Fi association and IP configuration; dhcpcd owns
+  Ethernet. iwmenu/Rofi is transient; preserve DNS, no-power-save policy and
+  Tailscale/SSH. GVFS is disabled; MIME, menus and udisks2 remain.
 - Jay owns session, portal, native workspace actions and screenshots.
   Selected Alacritty, Rofi, cclip, Fcitx5 and Herdr integrations compose its
   TOML or scoped package settings; no implicit alternate launcher or cliphist fallback.

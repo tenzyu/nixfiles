@@ -40,9 +40,8 @@ desktop workspaces or promised screen sharing.
 To recover, open another VT with **Ctrl+Alt+F2** or connect over SSH.
 Save your work before you run `loginctl terminate-session SESSION_ID`.
 Never terminate the SSH session. Reboot to the previous known-good generation if necessary.
-Rollback does not reverse mutable data. No automatic lock UI is promised:
-do not leave sessions unattended. Lock/suspend/authorization are live
-acceptance checks.
+Rollback does not reverse mutable data. Manual locking is configured; automatic idle locking is not.
+Do not rely on locking until local PAM, lock/unlock and recovery are verified.
 
 ## Daily interaction
 
@@ -52,7 +51,8 @@ acceptance checks.
 | Super+V | cclip history via Rofi |
 | Super+R / Super+Shift+R | Native Rofi run / custom actions |
 | Super+Shift+Space / Super+Ctrl+Shift+R | Desktop actions / native Jay reload |
-| Super+Shift+S / Print | Freeze screen, select area and copy / copy full screenshot |
+| Super+Shift+S / Print / Super+Print | Frozen area selection / native full screenshot / previous full screenshot |
+| Super+N / wifi | iwd network selection via iwmenu / iwctl in a shell |
 | Super+1..9,0 / Super+Shift+1..9,0 | Select workspace / move and follow |
 | Super+Tab / Super+Shift+Tab | Cycle forward or backward through workspaces 1 to 10 |
 | Super+H/J/K/L / Super+Shift+V | Focus / vertical split |
@@ -66,27 +66,24 @@ Use a numbered workspace key to resynchronise. Rofi retains its native run
 and drun modes; use an explicit shell or terminal for shell operators.
 Custom and desktop action menus use fixed allowlists.
 
-## Jay-native control trial
+## Jay-native controls
 
 The source model in [the Jay Book decision record](../memory/jay-book-native-design.md)
-is versioned with nixfiles. The baseline configuration is generated from Nix
-action data instead of interpolated TOML fragments; the parsed baseline must
-remain equivalent to the accepted configuration. The normal generation is
-unchanged by the following optional controls.
+is versioned with nixfiles. The configuration is generated from Nix action
+data instead of interpolated TOML fragments. Native controls are part of the
+normal Jay feature; there is no separate native boot profile.
 
-Build the independent candidate without activation:
+Build the normal system and its schema check without activation:
 
 ```sh
-nix eval --raw .#packages.x86_64-linux.neko5-jay-native.drvPath
-nix build --no-link .#neko5-jay-native
+nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
 nix build --no-link .#checks.x86_64-linux.jay-config-schema
 ```
 
-This candidate intentionally does not combine the iwd or no-GVFS trials.
-After operator approval and a fresh local login into the candidate generation,
+After operator approval and a fresh local login into the new generation,
 verify the existing workspace/launcher/IME/clipboard/audio/game contracts first.
 
-| Shortcut | Candidate-only action |
+| Shortcut | Action |
 | --- | --- |
 | Print | Native full-compositor PNG capture to clipboard |
 | Super+Print | Existing full-capture path for comparison |
@@ -109,8 +106,7 @@ cursor, color, multiple-output behavior and failure/cancel clipboard semantics.
 
 Do not rely on the new locker until an approved local PAM/lock/unlock test has
 succeeded. Prepare another local VT/SSH recovery path first. Automatic idle
-locking remains off; `local.jay.idleLockMinutes` can opt in only on the native
-profile after manual acceptance. Keep the known-good boot generation.
+locking remains off; `local.jay.idleLockMinutes` can opt in after manual acceptance. Keep the known-good boot generation.
 
 ```sh
 just jay-audit
@@ -336,9 +332,9 @@ CI checks both profiles, parsed TOML, audio and identity invariants,
 selected package builds and offline routing. It does not prove KMS,
 physical latency, audio, IME, permission delivery, memory or host acceptance.
 
-## Demand-driven desktop trials
+## Demand-driven desktop
 
-The normal neko5 generation is unchanged. Keep IME, Tailscale, audio,
+Keep IME, Tailscale, audio,
 clipboard history and Jay process separation. I/O PSI is retained as
 telemetry, not an optimization gate for the known Jay interaction.
 
@@ -371,17 +367,17 @@ and CPU/context-switch deltas; do not infer savings from RSS alone.
 Then repeat after exercising file selection, clipboard and screencast.
 The submitted Firefox-present sample is a workload sample, not a clean idle baseline.
 
-Two independent trial builds are available:
+The iwd and GVFS changes are part of normal neko5, not separate boot outputs.
+Gamescope remains the only comparison output, inheriting the same network
+and file-service policy. Build the normal system without activating it:
 
 ```sh
-nix eval --raw .#packages.x86_64-linux.neko5-iwd.drvPath
-nix eval --raw .#packages.x86_64-linux.neko5-no-gvfs.drvPath
-nix build --no-link .#neko5-iwd
-nix build --no-link .#neko5-no-gvfs
+nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
+nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
 ```
 
-Builds do not activate. Follow the reviewed generation staging and
-local VT recovery procedure above; do not switch networking over SSH.
+Before staging this generation, ensure local VT access and keep the previous
+boot generation. Do not switch networking over SSH.
 
 - **iwd:** iwd owns Wi-Fi association and IP configuration; dhcpcd is
   restricted to Ethernet names matching en* or eth*. Keep resolvconf,
@@ -399,10 +395,10 @@ local VT recovery procedure above; do not switch networking over SSH.
 - **no GVFS:** only the GVFS service/activation registration is disabled.
   MIME, menus, Zex, Ark, udisks2 and the existing GTK FileChooser remain.
   Verify file opening, osu beatmap/skin associations, removable media,
-  chooser recent files, trash and any remote URI usage before promotion.
-  If any required capability regresses, return to the normal generation.
+  chooser recent files, trash and any remote URI usage before relying on the new generation.
+  If any required capability regresses, boot the previous known-good generation.
 
-Do not combine trials until each passes its own gates. Static host-policy
+Static host-policy
 assertions and successful derivation evaluation are not physical UX,
 network, KMS, latency or audio acceptance. Preserve the original
 screenshot freeze/cancel/clipboard semantics: Jay v1.15.1 has a native
@@ -412,14 +408,13 @@ start_compositor before configuration; changing D-Bus activation alone
 does not remove this eager process. Retain ScreenCast/RemoteDesktop and
 permission isolation until a tested upstream-compatible opt-out exists.
 
-The observed transcript-receiver.service is not declared in this
-repository. Obtain its unit/source and listener contract before changing
-it; avoid a socket proxy that still keeps Node resident. Socket activation
-must preserve the address, access policy, request semantics and durable
-writes. A server that binds its own address cannot simply be put behind
-a listening socket; it must accept the inherited listener and drain
-in-flight work before idle exit. Do not stop or replace the live service
-without these tests.
+The observed transcript-receiver.service is not declared in this repository.
+The producer/receiver implementation is owned by
+[tenzyudotcom #189](https://github.com/tenzyu/tenzyudotcom/pull/189), with
+socket activation and idle drain in
+[tenzyudotcom #191](https://github.com/tenzyu/tenzyudotcom/pull/191).
+Keep its existing archive and pairing token; do not stop or replace the live
+service until the actual systemd user-manager/browser tests pass.
 
 ## Native GUI trial
 

@@ -13,6 +13,50 @@ The runtime compatibility boundary is the nixfiles lock, currently
 not the moving book. The packaged source's generated TOML schema is used
 for validation. A valid schema is not a physical acceptance test.
 
+## Compatibility minimization — architectural objective
+
+The goal is not the number of Jay actions, new shortcuts, native implementations
+or removed processes. It is the smallest justified end-to-end capability path
+compatible with the user's real workloads. Jay's reactive action runtime is a
+means, not the objective.
+
+For each candidate, identify the consumer, actual protocol/API, owning
+component, intermediate translation or adaptation, and observable semantic
+contract. Distinguish legacy compatibility, protocol bridging, independently
+required services, redundant state ownership and mere implementation detail.
+Remove a layer when a direct supported path preserves the contract. Keep
+standard interoperability/security boundaries where clients require them.
+For an unresolved layer, record a concrete consumer and missing capability
+or test, rather than retaining it indefinitely "for compatibility."
+
+Do not replace a small, working adaptation with a larger proprietary shim
+merely to call the result native. Do not add resident helpers to eliminate
+transient ones. Do not count package closure size, daemon count, or RSS
+as a proxy for performance; measure actual PSS/USS, anonymous memory,
+CPU time, wakeups, startup cost, and relevant latency.
+
+Current normal neko5: iwd standalone, no GVFS daemon, native Jay controls,
+existing IME and Tailscale. The independent Gamescope output inherits the
+same non-compositor configuration; `specialisations.nix` is reserved
+exclusively for that comparison. No compatibility experiment boot outputs
+or aggregate "native" feature switch. Ordinary feature ownership and the
+previous NixOS generation are the configuration and rollback boundaries.
+
+| Remaining path | Why it is not removed yet |
+| --- | --- |
+| xdg-desktop-portal frontend and document/permission infrastructure | Portal consumers need the standardized D-Bus contract and authorization semantics; inspect actual consumers before removal. |
+| GTK portal and dconf | Existing FileChooser and preference persistence; replace only if another backend covers the required interfaces and UX. |
+| Jay portal | Native ScreenCast/RemoteDesktop backend, not an unnecessary compatibility service. Eager creation is a separate lifetime issue. |
+| still/slurp/grim | Existing frozen, interactive region selection and a known full-capture fallback; native capture alone is not full semantic parity. |
+| wl-copy, cclip | Clipboard ownership and durable history are separate from compositor capture; retain the verified semantics. |
+| Fcitx5/Mozc, PipeWire/WirePlumber, Tailscale | Independent required capabilities, not compositor compatibility layers. |
+
+Further removal requires per-capability evidence and a regression test.
+Do not expand the control menu merely because Jay exposes another action.
+Preserve osu! presentation, input and audio policy; retain I/O PSI as
+telemetry only. No reduction in live resource footprint is claimed without
+matched physical measurements.
+
 ## Chapter coverage and consequence
 
 The following inventory follows the book's table of contents. It records
@@ -32,7 +76,7 @@ for navigation and check the running release before applying examples.
 | Shortcuts | Native named actions, compositions and fixed key ownership; preserve numbered-workspace and application-scope contracts. |
 | Startup Actions | on-graphics-initialized runs once, not on every reload. Keep D-Bus environment import and existing cclip/Fcitx startup order. |
 | Environment Variables | Distinguish child-process env from compositor env; retain startup launcher variables and systemd activation import. |
-| Outputs | Preserve physical eDP mode and tearing override; a separately named virtual output is a trial, created by explicit action only. |
+| Outputs | Preserve physical eDP mode and tearing override; a separately named virtual output is created by explicit action only. |
 | Input Devices | Inspect actual device attributes with read-only CLI. Do not invent match criteria for tablet, mouse or keyboard. |
 | GPUs | Inspect device/renderer before changing policy; preserve working Intel CCS, Vulkan/renderer and scanout behavior. |
 | Idle & Screen Locking | Jay's idle action can invoke a locker without a separate idle daemon. Manual tagged swaylock first; auto idle timeout opt-in only after physical PAM acceptance. |
@@ -43,7 +87,7 @@ for navigation and check the running release before applying examples.
 | Miscellaneous | Keep explicit startup/reload and device-config-filter policy; avoid exposing unauthenticated libei socket or deleting logs by default. |
 | Tiling | Add native mono/focus-parent actions, leave existing split/focus keys unchanged. |
 | Workspaces | Retain current numeric cycle; do not claim mouse/bar transitions update its named-action state. |
-| Overlays | Trial scratch overlay and hide-overlays action; no eagerly launched scratch application. |
+| Overlays | Scratch overlay and hide-overlays action; no eagerly launched scratch application. |
 | Floating Windows | Existing toggle-float remains; no blanket floating rules or forced placement. |
 | Mouse Interactions | Do not change pointer/drag bindings, particularly while gaming. |
 | Input Modes | One-shot latch-mode provides a native secondary command namespace without a keybind daemon. |
@@ -53,7 +97,7 @@ for navigation and check the running release before applying examples.
 | HDR & Color Management | Observe first; no HDR/transfer/bit-depth override of the working display. |
 | Environment Variables Read by Jay | jay.env is compositor configuration and real environment wins; keep startup env stable. |
 | Tracing Wayland Messages | On-demand debugging only; traces can contain typed input and clipboard data, never collect by default. |
-| CLI | Native JSONL inspection (version, pid, randr, input, idle, xwayland, color-management); capture via native screenshot in isolated trial. |
+| CLI | Native JSONL inspection (version, pid, randr, input, idle, xwayland, color-management); capture via native screenshot with a legacy fallback. |
 | Troubleshooting | Prefer logs, targeted read-only queries, known-good generation and local VT recovery. |
 | Debugfs Development | Useful unstable internal diagnostics; do not mount or persist FUSE or treat its layout as a public stable API. |
 
@@ -84,7 +128,7 @@ for navigation and check the running release before applying examples.
   routing/capability mechanism, not an authentication boundary. PAM is
   independent. Do not enable auto-lock until successful lock/unlock and recovery.
 - No new always-running application, daemon, status poller, D-Bus monitor,
-  or screenshot worker is introduced in the native candidate. No idle RAM
+  or screenshot worker is introduced by the native controls. No idle RAM
   savings are claimed before measurement.
 
 The implementation and physical test procedure are in
