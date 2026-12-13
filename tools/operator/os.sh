@@ -25,6 +25,13 @@ if [[ $evaluator == iets ]]; then
   flags+=(--iets)
 fi
 
+if [[ $action != plan && -z ${NIXFILES_UI_FD:-} && -t 2 && ${TERM:-dumb} != dumb &&
+      ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} && -z ${NH_ELEVATION_STRATEGY:-} &&
+      -z ${NH_ELEVATION_PROGRAM:-} && -z ${NH_SUDO_ASKPASS:-} &&
+      -z ${NH_SUDOOPTS:-} && -z ${NIX_SUDOOPTS:-} ]] && command -v python3 >/dev/null; then
+  exec python3 tools/operator/progress.py tools/operator/os.sh "$action" "$evaluator"
+fi
+
 if [[ $action == plan ]]; then
   exec bash tools/operator/remote-realise.sh --plan "${flags[@]}" "$target"
 fi
@@ -46,15 +53,25 @@ else
   fi
 fi
 
-echo "==> $host: $action ($evaluator)" >&2
+log_format=bar
+if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+  route=local
+  if "$remote"; then route=remote; fi
+  phase_event init "$route" "$host · $action · $evaluator"
+  log_format=internal-json
+else
+  echo "==> $host: $action ($evaluator)" >&2
+fi
 if "$remote"; then
   out=$(bash tools/operator/remote-realise.sh "${flags[@]}" "$target")
 elif [[ $evaluator == iets ]]; then
+  phase_event start local "Evaluate and realise with iets"
   timing_flags=()
   if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then timing_flags+=(--timings); fi
-  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format bar "${timing_flags[@]}" --out-link result "$target")
+  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format "$log_format" "${timing_flags[@]}" --out-link result "$target")
 else
-  out=$(phase_run "local-realisation (nix)" nix build --store daemon --log-format bar --no-update-lock-file --no-write-lock-file \
+  phase_event start local "Evaluate and realise with Nix"
+  out=$(phase_run "local-realisation (nix)" nix build --store daemon --log-format "$log_format" --no-update-lock-file --no-write-lock-file \
     --print-out-paths --out-link result "$target")
 fi
 
@@ -64,6 +81,7 @@ fi
 [[ $(readlink -e result) == "$out" ]] || die 'Result link differs from build output.'
 nix-store --store daemon --check-validity "$out"
 [[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
+if ! "$remote"; then phase_event done local "Output verified"; fi
 if [[ $action == build ]]; then
   printf '%s\n' "$out"
 else
@@ -76,7 +94,12 @@ else
     exec nh os "$action" "$out"
   fi
 
-  echo "==> activation ($action) ..." >&2
+  phase_event start activation "NH · sudo may prompt"
+  if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+    exec 1>&2
+  else
+    echo "==> activation ($action) ..." >&2
+  fi
   # Filter only known successful activation chatter, not arbitrary stderr.
   # Preserve the complete transcript on failure and never retry activation.
   log=$(mktemp)
@@ -96,7 +119,11 @@ else
     /^nixos-rebuild-switch-to-configuration\.service: Consumed [0-9.]+(us|ms|s|min|h).* wall clock time.*\.$/ { next }
     { print; fflush() }
   '; then
-    printf '==> %s: %s complete\n' "$host" "$action" >&2
+    if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+      phase_event done activation "Generation activated"
+    else
+      printf '==> %s: %s complete\n' "$host" "$action" >&2
+    fi
   else
     status=$?
     echo 'Activation or output handling failed. Full NH transcript:' >&2

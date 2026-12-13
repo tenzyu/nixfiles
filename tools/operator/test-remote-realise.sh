@@ -1,6 +1,9 @@
 # Offline boundary test. Never use the real daemon, SSH identity, or sudo.
 set -euo pipefail
+export TERM=dumb
 script=$(realpath "$1")
+lifecycle_fixture=$(realpath "$2")
+justfile=$(realpath "$3")
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
@@ -8,6 +11,7 @@ mkdir bin
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export DRV=/nix/store/11111111111111111111111111111111-system.drv
 export OUT=/nix/store/22222222222222222222222222222222-system
+export OPERATOR_DIR=$(dirname "$script") REAL_GREP=$(type -P grep)
 stub() {
   printf '#!%s\n%s\n' "$(type -P bash)" "$2" > "$scratch/bin/$1"
   chmod +x "$scratch/bin/$1"
@@ -40,7 +44,9 @@ case "$1 $2" in
     printf "{\"roots\":[{\"drv\":\"%s\",\"output\":\"out\"}]}\n" "$DRV" ;;
   "build --builder")
     echo register >> "$FIXTURE/events"
-    [[ $* == *"--builder daemon --no-build --log-format bar"* ]] || exit 64 ;;
+    format=bar
+    if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
+    [[ $* == *"--builder daemon --no-build --log-format $format"* ]] || exit 64 ;;
   *) exit 65 ;;
 esac'
 stub nix-store '
@@ -63,6 +69,12 @@ if [[ $* == "-n -v" ]]; then
 fi
 if [[ $* == -v ]]; then
   echo auth-prompt >> "$FIXTURE/events"
+  if [[ ${TTY_PROMPT:-0} == 1 ]]; then
+    printf "remote authentication: " >&2
+    read -r response </dev/tty
+    [[ $response == fixture-response ]] || exit 74
+    printf "authentication accepted\n" >&2
+  fi
   [[ ${AUTH_FAIL:-0} == 0 ]]
   exit $?
 fi
@@ -72,26 +84,42 @@ shift
    $3 == "NIX_SSHOPTS=-oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes" &&
    $4 == /run/current-system/sw/bin/nix ]] || exit 68
 shift 4
+format=bar-with-logs
+if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
 peer="ssh-ng://nixbuilder@neko7?ssh-key=/root/.ssh/neko7-nixbuilder&compress=true&max-connections=4"
 case "$1" in
   build)
     if [[ ${5:-} == local ]]; then
       echo import >> "$FIXTURE/events"
-      [[ $# == 18 && $2 == --log-format && $3 == bar-with-logs && $4 == --store &&
+      [[ $# == 18 && $2 == --log-format && $3 == "$format" && $4 == --store &&
          $6 == --max-jobs && $7 == 0 && $8 == --option &&
          $9 == builders && -z ${10} && ${11} == --option &&
          ${12} == narinfo-cache-negative-ttl && ${13} == 0 &&
          ${14} == --option && ${15} == extra-substituters &&
          ${16} == "$peer&priority=1000&trusted=true" &&
          ${17} == --no-link && ${18} == "$OUT" ]] || exit 71
+      if [[ $format == internal-json ]]; then
+        printf "%s\n" \
+          "@nix {\"action\":\"start\",\"id\":3,\"type\":103}" \
+          "@nix {\"action\":\"start\",\"id\":4,\"type\":100,\"fields\":[\"/nix/store/22222222222222222222222222222222-system\"]}" \
+          "@nix {\"action\":\"result\",\"id\":3,\"type\":105,\"fields\":[1,2,1,0]}" >&2
+        sleep 1
+      fi
       [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
       touch "$FIXTURE/valid"
       exit 0
     fi
     echo remote >> "$FIXTURE/events"
-    [[ $# == 10 && $2 == --log-format && $3 == bar-with-logs && $4 == --store && $5 == "$peer" &&
+    [[ $# == 10 && $2 == --log-format && $3 == "$format" && $4 == --store && $5 == "$peer" &&
        $6 == --eval-store && $7 == daemon &&
        $8 == --no-link && $9 == --print-out-paths && ${10} == "$DRV^out" ]] || exit 69
+    if [[ $format == internal-json ]]; then
+      printf "%s\n" \
+        "@nix {\"action\":\"start\",\"id\":1,\"type\":104}" \
+        "@nix {\"action\":\"start\",\"id\":2,\"type\":105,\"fields\":[\"/nix/store/11111111111111111111111111111111-ffmpeg.drv\"]}" \
+        "@nix {\"action\":\"result\",\"id\":1,\"type\":105,\"fields\":[3,4,1,0]}" >&2
+      sleep 1
+    fi
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
   *) exit 73 ;;
@@ -141,4 +169,56 @@ test ! -e events
 touch result
 fail .#fixture
 test ! -e events
+reset
+# Exercise the public recipe, including the real OS adapter and the remote
+# adapter in the same invocation. Only the native commands are stubbed.
+export OUT=$lifecycle_fixture
+export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
+stub hostname 'echo fixture'
+stub grep '
+case "$*" in
+  "-qvE ^[[:space:]]*(#|$) /etc/nix/machines") exit 0 ;;
+  "-vE ^[[:space:]]*(#|$) /etc/nix/machines") echo "ssh-ng://nixbuilder@neko7 x86_64-linux /root/.ssh/neko7-nixbuilder 4 1 big-parallel - -" ;;
+  *) exit 60 ;;
+esac'
+stub nh '
+echo nh >> "$FIXTURE/events"
+[[ $* == "os switch $OUT" ]] || exit 99
+echo "PATHS: 1 -> 2 (+1, -0)"
+echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
+echo "restarting the following user units: nixos-activation.service"
+'
+mkdir -p tools/operator
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,remote-realise.sh,progress.py} tools/operator/
+cp "$justfile" justfile
+printf 'fixture-response\nfixture-response\n' |
+  TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
+expect resolve register plan auth-check auth-prompt remote auth-check auth-prompt import root nh
+"$REAL_GREP" -F '3/4 builds completed' ui-log >/dev/null
+"$REAL_GREP" -F '1/2 paths completed' ui-log >/dev/null
+"$REAL_GREP" -F 'Building ffmpeg' ui-log >/dev/null
+"$REAL_GREP" -F 'Switch complete' ui-log >/dev/null
+"$REAL_GREP" -F 'nixos-activation.service' ui-log >/dev/null
+! "$REAL_GREP" -F 'Starting [systemd-run]' ui-log >/dev/null
+python3 - ui-log <<'CHECK'
+import pathlib, sys
+log = pathlib.Path(sys.argv[1]).read_text()
+assert log.count("remote authentication: ") == 2, log
+for suffix in log.split("remote authentication: ")[1:]:
+    assert "\x1b[" not in suffix.split("authentication accepted", 1)[0], suffix
+CHECK
+rm events
+TERM=xterm script -qec 'stty rows 30 cols 100; just build > ui-out' /dev/null > ui-hit
+expect resolve register plan root
+test "$(cat ui-out)" = "$OUT"
+"$REAL_GREP" -F 'Remote realisation (Local output valid)' ui-hit >/dev/null
+"$REAL_GREP" -F 'Runtime closure import (Local output valid)' ui-hit >/dev/null
+"$REAL_GREP" -F 'Build complete' ui-hit >/dev/null
+reset
+status=0
+TERM=xterm FAIL_REMOTE=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-fail || status=$?
+test "$status" = 70 || test "$status" = 1
+# just maps recipe failures to its own status; the view retains the native code.
+expect resolve register plan auth-check remote
+"$REAL_GREP" -F 'Switch failed (exit 70)' ui-fail >/dev/null
 echo 'Remote realisation boundary tests passed.'

@@ -41,7 +41,7 @@ in {
     };
     operator = pkgs.writeShellApplication {
       name = "nixfiles-operator";
-      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq];
+      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3];
       text = ''
         root=$(git rev-parse --show-toplevel)
         [[ -f "$root/flake.nix" && -f "$root/tools/operator/justfile" ]] || {
@@ -64,7 +64,7 @@ in {
     checks.operator-interface =
       assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent)
         "Feature inventory lost the real Jay selection, registration or native origins";
-      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux];} ''
+      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux pkgs.python3];} ''
         just --justfile ${../../tools/operator/justfile} --list
         just --justfile ${../../tools/operator/justfile} --dry-run store-clean
         test -x ${operator}/bin/nixfiles-operator
@@ -74,9 +74,10 @@ in {
         test "$status" = 2
 
         bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
-        bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh
+        bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture} ${../../justfile}
         bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture}
         bash ${../../tools/operator}/test-phase.sh ${../../tools/operator}/phase.sh
+        python3 ${../../tools/operator}/test-progress.py
 
         # Test only our admission rule; never run actual GC in CI.
         source ${../../lib/operator/store-policy.sh}

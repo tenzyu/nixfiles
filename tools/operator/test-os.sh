@@ -1,13 +1,14 @@
 # Offline lifecycle adapter tests. The activation executable is a fixture;
 # the real NH, daemon, and sudo are never called.
 set -euo pipefail
+export TERM=dumb
 script=$(realpath "$1")
 export OUT=$2
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
-cp "$(dirname "$script")/phase.sh" "$scratch/repo/tools/operator/phase.sh"
+cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/progress.py" "$scratch/repo/tools/operator/"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
@@ -24,6 +25,8 @@ stub iets '
 echo iets >> "$FIXTURE/events"
 if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then
   [[ $* == "build --builder daemon --log-format bar --timings --out-link result $TARGET" ]] || exit 61
+elif [[ -n ${NIXFILES_UI_FD:-} ]]; then
+  [[ $* == "build --builder daemon --log-format internal-json --out-link result $TARGET" ]] || exit 61
 else
   [[ $* == "build --builder daemon --log-format bar --out-link result $TARGET" ]] || exit 61
 fi
@@ -33,7 +36,9 @@ echo "${WRONG_OUT:-$OUT}"
 '
 stub nix '
 echo nix >> "$FIXTURE/events"
-[[ $* == "build --store daemon --log-format bar --no-update-lock-file --no-write-lock-file --print-out-paths --out-link result $TARGET" ]] || exit 63
+format=bar
+if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
+[[ $* == "build --store daemon --log-format $format --no-update-lock-file --no-write-lock-file --print-out-paths --out-link result $TARGET" ]] || exit 63
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 64
 ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
@@ -145,14 +150,23 @@ test "$(sed -n '/^restarting the following units: example.service$/p' "$FIXTURE/
 test "$(sed -n '/^==> activation (switch) \.\.\.$/p' "$FIXTURE/compact")" = '==> activation (switch) ...'
 test "$(sed -n '/^==> fixture: switch complete$/p' "$FIXTURE/compact")" = '==> fixture: switch complete'
 reset
-printf 'fixture-response\n' | TTY_PROMPT=1 script -qec 'bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/tty"
+printf 'fixture-response\n' | TERM=xterm TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/tty"
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/tty")" in
   *"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 79 ;;
 esac
 case "$(cat "$FIXTURE/tty")" in
-  *"fixture authentication: "*"fixture authentication complete"*"warning: fixture warning"*"switch complete"*) ;;
+  *"fixture authentication: "*"fixture authentication complete"*"warning: fixture warning"*"Switch complete"*) ;;
   *) exit 80 ;;
+esac
+reset
+status=0
+TERM=xterm FAIL_NH=1 script -qec 'stty rows 30 cols 100; bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/tty-failure" || status=$?
+test "$status" = 42
+expect iets valid 'nh switch'
+case "$(cat "$FIXTURE/tty-failure")" in
+  *"Full NH transcript:"*"error: fixture activation failed"*"Switch failed (exit 42)"*) ;;
+  *) exit 82 ;;
 esac
 reset
 NIXFILES_VERBOSE=1 run switch > "$FIXTURE/verbose" 2>&1
