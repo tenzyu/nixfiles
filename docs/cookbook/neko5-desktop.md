@@ -130,6 +130,9 @@ Compare unique store paths and NAR sizes between realized generations; shared pa
 
 ## Application scopes and on-demand CPU weight
 
+The app2unit feature owns the derived, read-only `local.app2unit.scope` record: managed slice and argv prefix. Jay shortcuts, Rofi command templates, custom terminal launches and the CPU-weight selector consume that record. No consumer redeclares its scope arguments. Disabling the feature removes the prefix and CPU-weight helper, but keeps the normal application launch path.
+
+
 Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind
 and [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
 Do not add a second session manager. The [app2unit feature](../../modules/50-features/desktop/app2unit.nix)

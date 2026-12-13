@@ -57,7 +57,7 @@ for testcase in apply reset priority cancel foreign stale; do
   export TEST_CASE="$testcase"
   rm -f "$tmp/write"
   status=0
-  bash -euo pipefail "$script" || status=$?
+  bash -euo pipefail -c 'scope_slice=app.slice; source "$1"' _ "$script" || status=$?
   case "$testcase" in
     apply) [[ $status == 0 && $(cat "$tmp/write") == 'set-property --runtime app-jay-firefox-test.scope CPUWeight=25' ]] ;;
     reset) [[ $status == 0 && $(cat "$tmp/write") == 'set-property --runtime app-jay-firefox-test.scope CPUWeight=100' ]] ;;

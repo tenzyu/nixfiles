@@ -36,7 +36,8 @@ if [[ $action == plan ]]; then
   exec bash tools/operator/remote-realise.sh --plan "${flags[@]}" "$target"
 fi
 
-[[ ! -e result || -L result ]] || die 'Refusing to replace a non-symlink result.'
+source tools/operator/result.sh
+lock_result
 if [[ $action != build ]]; then
   command -v nh >/dev/null || die 'NH is required for activation.'
 fi
@@ -63,7 +64,8 @@ else
   echo "==> $host: $action ($evaluator)" >&2
 fi
 if "$remote"; then
-  out=$(bash tools/operator/remote-realise.sh "${flags[@]}" "$target")
+  source tools/operator/remote-realise.sh
+  out=$(remote_realise inherited "${flags[@]}" "$target")
 elif [[ $evaluator == iets ]]; then
   phase_event start local "Evaluate and realise with iets"
   timing_flags=()
@@ -78,8 +80,7 @@ fi
 # Never activate a stale result, a different host, or a non-system output.
 [[ $out =~ ^/nix/store/[0-9a-z]{32}-nixos-system-$host-[^/[:space:]]+$ ]] ||
   die 'Build did not return exactly one local system output.'
-[[ $(readlink -e result) == "$out" ]] || die 'Result link differs from build output.'
-nix-store --store daemon --check-validity "$out"
+verify_result "$out"
 [[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
 if ! "$remote"; then phase_event done local "Output verified"; fi
 if [[ $action == build ]]; then

@@ -2,13 +2,15 @@
   flake.modules.homeManager.jay = {config, lib, pkgs, ...}: let
     hasTerminal = config.local.features.alacritty.enable;
     rofi = config.programs.rofi.package;
-    scoped = config.local.features.app2unit.enable;
-    appPrefix = [ (lib.getExe pkgs.app2unit) "-t" "scope" "-s" "app.slice" "-C" "--" ];
-    commandPrefix = lib.concatStringsSep " " appPrefix;
+    inherit (config.local.app2unit) scope;
+    scoped = scope.argv != [];
+    commandPrefix = lib.escapeShellArgs scope.argv;
     appWeight = pkgs.writeShellApplication {
       name = "app-cpu-weight";
       runtimeInputs = [rofi pkgs.systemd];
-      text = builtins.readFile ../../../scripts/desktop/app-cpu-weight.sh;
+      text = ''
+        scope_slice=${lib.escapeShellArg scope.slice}
+      '' + builtins.readFile ../../../scripts/desktop/app-cpu-weight.sh;
     };
     rofiActions = pkgs.writeShellApplication {
       name = "jay-rofi-actions";
@@ -17,7 +19,7 @@
         ++ lib.optional scoped appWeight;
       text = ''
         NIXFILES_FLAKE_PATH=${lib.escapeShellArg (if config.local.context.flakePath == null then "" else config.local.context.flakePath)}
-        NIXFILES_APP2UNIT=${lib.escapeShellArg (if scoped then lib.getExe pkgs.app2unit else "")}
+        scope_prefix=(${lib.escapeShellArgs scope.argv})
       '' + builtins.readFile ../../../scripts/desktop/rofi-actions.sh;
     };
     # Keep stock Rofi modes and D-Bus activation. Scope command launches

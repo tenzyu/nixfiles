@@ -132,7 +132,7 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
-      application-scopes = applicationScopes;
+      application-scopes = applicationScopes && desktop.applicationScopeIsolation;
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
@@ -171,12 +171,22 @@
         && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
-    fastChecks = [
-      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot" "jay-config-schema" "cclip-data-control"
-      "t3-serve" "network-authority" "opencode-direnv"
-      "rtk-rewrites" "steam-gaming" "safety-shell"
-      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
-    ] ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames config.checks);
+    deferredChecks = {
+      multi-machine-lab = "Compute integration VM";
+      platform-services = "Compute integration VM";
+      workload-lifecycle = "Compute workload lifecycle VM";
+      tailnet-ingress = "Compute network integration VM";
+      compute-host-container = "Compute host container integration VM";
+      neko7-mcp-build-vm = "Stateful MCP lifecycle VM";
+      personal-workload-immich = "Immich workload VM";
+      personal-workload-syncthing = "Syncthing workload VM";
+      splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
+    };
+    registeredChecks = removeAttrs config.checks ["validation"];
+    unknownDeferred = lib.subtractLists (lib.attrNames registeredChecks) (lib.attrNames deferredChecks);
+    focusedChecks =
+      assert lib.assertMsg (unknownDeferred == []) ("Unknown deferred checks: " + builtins.toJSON unknownDeferred);
+      removeAttrs registeredChecks (lib.attrNames deferredChecks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       host-policy =
@@ -404,10 +414,16 @@
 
       # Nix tracks actual derivation inputs and substitution; no source-path
       # selector, test-of-selector or branch-name-dependent policy.
-      validation = pkgs.linkFarm "nixfiles-validation" (map (name: {
-        inherit name;
-        path = config.checks.${name};
-      }) fastChecks);
+      validation = (pkgs.linkFarm "nixfiles-validation" (lib.mapAttrsToList (name: path: {
+        inherit name path;
+      }) focusedChecks)).overrideAttrs (old: {
+        passthru = (old.passthru or {}) // {
+          plan = {
+            focused = lib.attrNames focusedChecks;
+            deferred = deferredChecks;
+          };
+        };
+      });
     };
   };
 }

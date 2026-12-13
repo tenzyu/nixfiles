@@ -53,16 +53,9 @@ agreement before and after the preview, and calls only local-daemon native
 GC through sudo. It never retires generations, removes GC roots, or invents
 a reclaimed-space estimate. Nix rechecks actual liveness. Opening the menu or running CI does not perform GC. See [store maintenance](nix-store-clean.md).
 
-## Other native ports
+## Discover available operations
 
-| Recipe | Delegated operation |
-| --- | --- |
-| inspect | nix-inspect from the pinned nixpkgs |
-| generations | nix-env native generation inventory |
-| generation-diff | nvd closure comparison |
-| closure-why | native requisites + fzf + nix why-depends |
-| failed-services / failed-user-services / journal | systemctl / journalctl |
-| images / instances | existing root justfile compute recipes |
+Use `nix run .#operator -- --list` for the current native operation catalog. Recipe names, descriptions and argument defaults come from the actual [operator justfile](../../tools/operator/justfile), not an independent table. The `validation-plan` recipe exposes the actual focused/deferred Nix check membership.
 
 The `remote-realise` recipe uses the existing restricted SSH-NG builder
 to realise a derivation DAG remotely and import its runtime closure.
@@ -85,6 +78,5 @@ Validation:
 nix build -L --no-link .#checks.x86_64-linux.operator-interface
 ~~~
 The check evaluates real feature source metadata and both NixOS/HM scopes,
-builds the shell entry points, verifies just recipes and tests GC admission
-without performing GC. Interactive editor/TUI and actual daemon behavior
+builds the shell entry points, verifies just recipes, tests exclusive result ownership across both realization entrypoints and tests GC admission without performing GC. Interactive editor/TUI and actual daemon behavior
 remain operator acceptance, not implied by a successful derivation.

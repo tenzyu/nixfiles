@@ -66,9 +66,7 @@
       text = builtins.readFile ../../../scripts/desktop/jay-screenshot.sh;
     };
     # Application scopes are optional and distinct from Jay's own session.
-    appPrefix = lib.optionals config.local.features.app2unit.enable [
-      (lib.getExe pkgs.app2unit) "-t" "scope" "-s" "app.slice" "-C" "--"
-    ];
+    appPrefix = config.local.app2unit.scope.argv;
     # Native actions are data; one encoder owns the TOML boundary.
     inherit (config.local) jay;
     exec = argv: {type = "exec"; exec = argv;};

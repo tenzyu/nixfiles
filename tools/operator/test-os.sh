@@ -8,7 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
-cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/progress.py" "$scratch/repo/tools/operator/"
+cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$scratch/repo/tools/operator/"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
@@ -48,6 +48,8 @@ echo valid >> "$FIXTURE/events"
 [[ $* == "--store daemon --check-validity $OUT" && ${INVALID:-0} == 0 ]]
 '
 stub nh '
+exec {contender}<.
+if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
 echo "nh $2" >> "$FIXTURE/events"
 [[ $# == 3 && $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
 if [[ ${TTY_PROMPT:-0} == 1 ]]; then
@@ -71,7 +73,9 @@ if [[ ${FAIL_NH:-0} == 1 ]]; then
 fi
 '
 cat > tools/operator/remote-realise.sh <<'REMOTE'
+remote_realise() (
 set -euo pipefail
+shift
 echo "remote $*" >> "$FIXTURE/events"
 if [[ $1 == --plan ]]; then
   echo '{"fixture":true}'
@@ -81,6 +85,8 @@ fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 66
 ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
+)
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then remote_realise standalone "$@"; fi
 REMOTE
 
 run() { bash tools/operator/os.sh "$@"; }
@@ -181,4 +187,14 @@ test "$status" = 42
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/failed")" in *"Full NH transcript:"*"Starting [systemd-run]"*"error: fixture activation failed"*) ;; *) exit 77 ;; esac
 case "$(cat "$FIXTURE/failed")" in *"switch complete"*) exit 78 ;; esac
+# One lock for both local realization and activation. A rejected concurrent
+# operation must not reach a build, result write, or NH.
+reset
+exec {held}<.
+flock -n "$held"
+fail switch
+test ! -e "$FIXTURE/events"
+exec {held}<&-
+run build
+expect iets valid
 echo 'NixOS lifecycle adapter tests passed'

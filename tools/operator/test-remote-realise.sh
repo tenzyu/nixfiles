@@ -185,6 +185,8 @@ case "$*" in
   *) exit 60 ;;
 esac'
 stub nh '
+exec {contender}<.
+if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
 echo nh >> "$FIXTURE/events"
 [[ $* == "os switch $OUT" ]] || exit 99
 echo "PATHS: 1 -> 2 (+1, -0)"
@@ -192,7 +194,7 @@ echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
 echo "restarting the following user units: nixos-activation.service"
 '
 mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,remote-realise.sh,progress.py} tools/operator/
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py} tools/operator/
 cp "$justfile" justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
@@ -225,4 +227,19 @@ test "$status" = 70 || test "$status" = 1
 # just maps recipe failures to its own status; the view retains the native code.
 expect resolve register plan auth-check remote
 "$REAL_GREP" -F 'Switch failed (exit 70)' ui-fail >/dev/null
+# The standalone remote path and OS adapter compete for the same inode.
+# Hold it independently of either adapter; plans remain read-only w.r.t. result.
+reset
+exec {held}<.
+flock -n "$held"
+fail .#fixture
+test ! -e events
+if bash tools/operator/os.sh switch > out; then exit 1; fi
+test ! -e events
+bash "$script" --plan .#fixture > out
+expect plan
+exec {held}<&-
+reset
+bash "$script" .#fixture > out
+expect plan auth-check remote auth-check import root
 echo 'Remote realisation boundary tests passed.'
