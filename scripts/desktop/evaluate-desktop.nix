@@ -100,6 +100,7 @@ in {
     && lib.all (name: !(f.nixosConfigurations.${name}.config.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs or false)) ["neko6" "neko7"];
   jay = h.xdg.configFile."jay/config.toml".text;
   skinAssociation = h.xdg.mimeApps.defaultApplications."application/x-osu-skin";
+  beatmapAssociation = h.xdg.mimeApps.defaultApplications."application/x-osu-beatmap";
   fileAssociation = h.xdg.mimeApps.defaultApplications."inode/directory";
   alacrittyOsc52 = h.programs.alacritty.settings.terminal.osc52;
   herdrReusesStock = let

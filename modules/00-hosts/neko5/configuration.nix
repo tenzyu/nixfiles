@@ -25,6 +25,7 @@
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
+    home-manager.users.tenzyu.local.zex.defaultFileManager = true;
 
     local = {
       context = {
@@ -56,7 +57,7 @@
 
         pipewire.enable = true;
         udiskie.enable = true;
-        fileman.enable = true;
+        file-services.enable = true;
         fcitx5.enable = true;
 
         intel-graphics.enable = true;
@@ -145,7 +146,8 @@
         osu-lazer.enable = true;
         parsec.enable = true;
         dolphin.enable = false;
-        fileman.enable = true;
+        file-services.enable = true;
+        ark.enable = true;
         steam.enable = true;
         discord.enable = true;
         discord-phoenix.enable = true;

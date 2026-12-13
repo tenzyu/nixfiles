@@ -31,9 +31,10 @@
   still choose their own VA-API entrypoint. This is intended to enable
   VDEnc CBR/VBR on Comet Lake, not to change osu! presentation or force
   OBS Low Power Encoding. Verify firmware authentication after reboot.
-- Fileman v0.5.2 uses pinned official x86_64 binary; Ark remains for .osk
-  because Fileman cannot handle that archive path. GTK FileChooser portal
-  unchanged. cclip 3.3.1 builds pinned C/Meson source (no official binary
+- Zex is the default directory handler; Skwir remains independently available.
+  osu! lazer owns .osz/.osk via standard XDG MIME registration, independent of
+  file managers. Ark remains available for ordinary archives. GTK FileChooser
+  portal unchanged. cclip 3.3.1 builds pinned C/Meson source (no official binary
   found). Alacritty, dua-cli and GitUI replace Kitty, ncdu and Lazygit.
   Restore stock Rofi 2.0 (native Wayland) after the operator observed slow
   or missing Tofi launches; cclip/Herdr capture remains unchanged. QDirStat and dust remain available.

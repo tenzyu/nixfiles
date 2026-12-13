@@ -114,7 +114,11 @@
         lib.all (name: hm.local.features.${name}.enable
           && (package name).outPath == config.packages.${name}.outPath
           && hosts.neko5.pkgs.${name}.outPath == config.packages.${name}.outPath)
-          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "fileman" "cclip"]
+          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "cclip"]
+        && !lib.any (p: lib.getName p == "fileman") packages
+        && hm.local.features.ark.enable
+        && hm.local.features.file-services.enable
+        && primary.local.features.file-services.enable
         && hm.local.features.alacritty.enable
         && hm.local.features.herdr.enable
         && !hm.local.features.obsidian.enable;
@@ -132,12 +136,17 @@
       sysman-integration =
         (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
         && !(primary.systemd.services ? sysman-helper);
-      associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
-        && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
+      associations = desktop.skinAssociation == ["osu-lazer.desktop"]
+        && desktop.beatmapAssociation == ["osu-lazer.desktop"]
+        && desktop.fileAssociation == ["zex.desktop"]
+        && hm.xdg.mime.enable && hm.local.zex.defaultFileManager
+        && hm.xdg.desktopEntries.osu-lazer.exec == "osu-lazer %F"
+        && hm.xdg.desktopEntries.osu-lazer.mimeType == ["application/x-osu-beatmap" "application/x-osu-skin"]
+        && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
@@ -191,12 +200,52 @@
         touch "$out"
       '';
 
+      # Exercise the same XML, desktop entry and default applications as
+      # the Home Manager profile, without launching the game or building it.
+      desktop-mime = pkgs.runCommand "desktop-mime" {
+        nativeBuildInputs = [pkgs.shared-mime-info pkgs.desktop-file-utils pkgs.perlPackages.FileMimeInfo pkgs.xdg-utils pkgs.glib pkgs.python3];
+      } ''
+        export HOME="$TMPDIR/home" XDG_DATA_HOME="$TMPDIR/data" XDG_CONFIG_HOME="$TMPDIR/config"
+        export XDG_DATA_DIRS="$XDG_DATA_HOME" XDG_CONFIG_DIRS="$XDG_CONFIG_HOME"
+        export XDG_CURRENT_DESKTOP=jay
+        mkdir -p "$HOME" "$XDG_DATA_HOME/mime/packages" "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME" "$TMPDIR/bin"
+        cp ${pkgs.shared-mime-info}/share/mime/packages/*.xml "$XDG_DATA_HOME/mime/packages/"
+        cp ${package "osu-lazer.xml"}/share/mime/packages/osu-lazer.xml "$XDG_DATA_HOME/mime/packages/"
+        cp ${package "osu-lazer.desktop"}/share/applications/osu-lazer.desktop "$XDG_DATA_HOME/applications/"
+        cp ${package "zex"}/share/applications/zex.desktop "$XDG_DATA_HOME/applications/"
+        cp ${hm.xdg.configFile."mimeapps.list".source} "$XDG_CONFIG_HOME/mimeapps.list"
+        # An executable stub keeps default-application discovery independent of
+        # the installed game; no import or launch is performed by this check.
+        printf '#!%s\nexit 99\n' "${pkgs.runtimeShell}" > "$TMPDIR/bin/osu-lazer"
+        chmod +x "$TMPDIR/bin/osu-lazer"
+        export PATH="$TMPDIR/bin:${package "zex"}/bin:$PATH"
+        update-mime-database "$XDG_DATA_HOME/mime"
+        desktop-file-validate "$XDG_DATA_HOME/applications/osu-lazer.desktop"
+        update-desktop-database "$XDG_DATA_HOME/applications"
+        python3 -c 'import zipfile; z=zipfile.ZipFile("archive.zip", "w"); z.writestr("test.txt", "fixture"); z.close()'
+        cp archive.zip "beat map.osz"
+        cp archive.zip skin.osk
+        for pair in "beat map.osz|application/x-osu-beatmap" "skin.osk|application/x-osu-skin" "archive.zip|application/zip"; do
+          file="''${pair%|*}"
+          expected="''${pair#*|}"
+          test "$(xdg-mime query filetype "$file")" = "$expected"
+          gio info -a standard::content-type "$file" | grep -F "standard::content-type: $expected"
+        done
+        for mime in application/x-osu-beatmap application/x-osu-skin; do
+          test "$(xdg-mime query default "$mime")" = osu-lazer.desktop
+          gio mime "$mime" | grep -F "osu-lazer.desktop"
+        done
+        test "$(xdg-mime query default inode/directory)" = zex.desktop
+        test "$(xdg-mime query default application/zip)" != osu-lazer.desktop
+        touch "$out"
+      '';
+
       # Validate the packaged artifacts, not mocked upstream implementation.
       desktop-packages = pkgs.runCommand "desktop-packages" {} ''
         test -x ${package "cclip"}/bin/cclip
         test -x ${package "cclip"}/bin/cclipd
-        test -x ${package "fileman"}/bin/fileman
-        test -f ${package "fileman"}/share/applications/dev.fileman.Files.desktop
+        test -x ${package "zex"}/bin/zex
+        test -f ${package "zex"}/share/applications/zex.desktop
         test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions

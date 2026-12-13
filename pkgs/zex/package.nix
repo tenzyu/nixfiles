@@ -55,7 +55,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     mkdir -p "$out/share"
     cp -r "$root/usr/share/icons" "$out/share/"
     install -Dm644 "$root/usr/share/applications/zex.desktop" "$out/share/applications/zex.desktop"
-    sed -i '/^MimeType=/d' "$out/share/applications/zex.desktop"
     wrapProgram "$out/bin/zex" --prefix PATH : "${lib.makeBinPath [xdg-utils]}"
     runHook postInstall
   '';

@@ -203,7 +203,7 @@ fcitx5-remote -n. Test GTK fallback with GTK_IM_MODULE=fcitx on a new app.
 After approved boot, smoke-test launcher modes and reload, 20 clipboard
 open/cancel cycles, multiline Japanese/JSON, long SHA, screenshot restore,
 hover-menu capture with Super+Shift+S and Esc cancellation,
-Fileman copy/move/trash, archive/.osk, USB/network shares, dua i and lg.
+Zex/Skwir copy/move/trash, .osz/.osk import, ordinary ZIP, USB/network shares, dua i and lg.
 In a focused fresh Alacritty, outside then inside a Herdr pane:
 
 ```sh
@@ -285,17 +285,22 @@ features on neko5. Skwir uses its official minimal release binary and
 the matching upstream Home Manager module (settings, checkSettings,
 mutableSettings, defaultFileManager and fileChooser). No Cargo build
 is required. Aviary uses the official Linux release binary, with the
-upstream Google OAuth registration when supplied by its release CI. Portal/MIME registrations
-are filtered until explicitly enabled. Other packages use official
-release artifacts, with zex extracted as a native executable. See
+upstream Google OAuth registration when supplied by its release CI. Optional
+portal registrations stay disabled. Other packages use official release
+artifacts, with Zex extracted as a native executable. See
 [Local package lifecycle](local-packages.md).
 No skwird indexer is enabled.
 No upstream installer or FileChooser portal is installed. Launch from
 Rofi or run the executables directly (`skwir`, `zex`, `tty7-app`,
-`quiet_md`, `aviary`, `sysman`). The existing Fileman, Ark, Alacritty,
-Herdr, cclip, Rofi, Obsidian and their keybindings remain in place.
-The trial desktop entries do not register MIME handlers: file, Markdown,
-mailto and osu! skin associations stay with their existing owners.
+`quiet_md`, `aviary`, `sysman`). Zex is selected as the default directory handler through its native desktop
+entry; Skwir is available without taking over directory or portal ownership.
+Fileman is retired. The shared file-services feature retains GVfs, XDG menus
+and the shared-mime-info resolver for generic xdg-open sessions (including Jay).
+The osu-lazer feature installs a shared-mime-info XML package and declares
+its own .osz/.osk defaults and desktop entry (`osu-lazer %F`). Home Manager
+builds the MIME database into the profile; ZIP archives keep their own type.
+Ark remains an independent archive utility. Other desktop entries retain
+their existing MIME policy.
 
 Sysman records nothing until explicitly started. Run
 `systemctl --user start sysmand.service` before opening Sysman, and

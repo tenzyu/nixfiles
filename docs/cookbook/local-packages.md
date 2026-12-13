@@ -33,7 +33,7 @@ root:
       nix-update --flake --use-github-releases \
         --override-filename pkgs/zex/package.nix zex
 
-Replace zex with aviary, cclip, fileman, quiet-md, sysman or tty7 as appropriate.
+Replace zex with aviary, cclip, quiet-md, sysman or tty7 as appropriate.
 Check the resulting version, hash and release artifact. If the updater
 cannot prefetch a release-file hash in an isolated build environment,
 use the new URL with nix store prefetch-file --json URL and enter the
