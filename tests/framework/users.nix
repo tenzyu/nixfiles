@@ -1,6 +1,10 @@
 {lib}: let
-  featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
-  usersLib = import ../../modules/_internal/configurations/lib/users.nix {inherit lib featuresLib;};
+  featuresLib = import ../../lib/features.nix {inherit lib;};
+  usersLib = import ../../lib/users.nix {inherit lib; features = featuresLib;};
+  seedLib = import ../../modules/_internal/configurations/lib/seed.nix {
+    inherit lib featuresLib;
+    composition = import ../../lib/composition.nix {inherit lib;};
+  };
   projection = import ../../modules/_internal/configurations/materializers/users.nix {
     inherit lib usersLib;
     nixosModules = {steam = {};};
@@ -69,7 +73,7 @@ in {
   };
 
   testCompactNixosUsersCompactsFeatures = {
-    expr = usersLib.compactNixosUsers {
+    expr = seedLib.compactNixosUsers {
       alice = {
         enable = true;
         context = {
@@ -102,7 +106,7 @@ in {
   };
 
   testCompactNixosUsersPreservesUserFields = {
-    expr = usersLib.compactNixosUsers {
+    expr = seedLib.compactNixosUsers {
       alice = {
         enable = true;
         context = {

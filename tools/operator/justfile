@@ -9,6 +9,10 @@ features:
 inspect:
     nix run --no-update-lock-file .#operator-inspect -- -p "$PWD"
 
+# Inspect focused/deferred check membership from the actual Nix check graph.
+validation-plan:
+    nix eval --json .#checks.x86_64-linux.validation.plan | jq .
+
 # Whole-DAG remote realisation with cache-first runtime import (no activation).
 remote-realise installable output="out":
     bash tools/operator/remote-realise.sh {{quote(installable)}} {{quote(output)}}

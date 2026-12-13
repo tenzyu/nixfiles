@@ -6,6 +6,7 @@ import os
 import re
 import selectors
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -15,7 +16,6 @@ from urllib.parse import urlsplit
 
 PHASES = {
     "evaluation": "Evaluation",
-    "authentication": "Authentication",
     "remote": "Remote realisation",
     "import": "Runtime closure import",
     "root": "Local GC root",
@@ -163,7 +163,7 @@ class View:
     def __init__(self, stream, action):
         self.stream = stream
         size = self.size()
-        self.live = stream.isatty() and os.environ.get("TERM") != "dumb" and size.lines >= 12 and size.columns >= 45
+        self.live = stream.isatty() and os.environ.get("TERM") != "dumb"
         self.color = self.live and "NO_COLOR" not in os.environ
         self.action = action
         self.started = time.monotonic()
@@ -184,6 +184,10 @@ class View:
         except OSError:
             return shutil.get_terminal_size((80, 24))
 
+    def drawable(self):
+        size = self.size()
+        return self.live and size.columns >= 45 and size.lines >= 12
+
     def write(self, text):
         self.stream.write(text)
         self.stream.flush()
@@ -201,8 +205,7 @@ class View:
             # Reflow invalidates physical cursor coordinates. Leave the old
             # frame in scrollback instead of erasing unrelated terminal text.
             old = ()
-        if not self.live or len(new) >= size.lines:
-            self.live = False
+        if not self.drawable() or len(new) >= size.lines:
             self.frame = ()
             if final is not None:
                 self.write("\n".join(new) + "\n")
@@ -237,46 +240,58 @@ class View:
     def event(self, verb, key, detail):
         now = time.monotonic()
         if verb == "init":
+            order = key.split(",")
+            if self.title or not detail or len(set(order)) != len(order) or any(name not in PHASES for name in order):
+                raise ValueError("invalid or duplicate operator phase plan")
+            if (self.action in ("switch", "boot")) != (order[-1] == "activation"):
+                raise ValueError("phase plan conflicts with requested operation")
             self.title = detail
-            order = ("evaluation", "authentication", "remote", "import", "root") if key == "remote" else ("local",)
-            if self.action != "build":
-                order += ("activation",)
             self.phases = {name: Phase() for name in order}
             return
+        if not self.title:
+            raise ValueError("event before operator phase plan")
         if verb == "peer":
             self.peer = detail
             return
         if verb == "detail":
-            if self.current:
-                self.phases[self.current].detail = detail
+            if self.current is None:
+                raise ValueError("detail outside active phase")
+            self.phases[self.current].detail = detail
             return
         if key not in self.phases:
             raise ValueError(f"unknown phase: {key}")
         phase = self.phases[key]
-        if verb == "start":
-            if self.current is not None:
-                raise ValueError("overlapping operator phases")
+        next_pending = next((name for name, p in self.phases.items() if p.state == "pending"), None)
+        if verb in ("start", "skip"):
+            if self.current is not None or key != next_pending:
+                raise ValueError("out-of-order operator phase")
+            if verb == "skip":
+                if key not in ("remote", "import"):
+                    raise ValueError("required phase cannot be skipped")
+                phase.state, phase.detail = "skipped", detail
+                return
             self.current = key
             phase.state, phase.started, phase.detail = "running", now, detail
             self.native = NativeProgress()
             if key == "activation":
                 self.pause(key, detail)
-            elif not self.live:
+            elif not self.drawable():
                 self.log(f"> {PHASES[key]}: {detail}")
         elif verb == "pause":
-            if self.current != key:
-                raise ValueError("pause outside active phase")
+            if self.current != key or self.paused:
+                raise ValueError("pause outside running phase")
             self.pause(key, detail)
+        elif verb == "resume":
+            if self.current != key or not self.paused:
+                raise ValueError("resume outside paused phase")
+            self.paused = False
+            phase.detail = detail
         elif verb == "done":
             if self.current != key:
                 raise ValueError("completion outside active phase")
             phase.elapsed = phase.duration(now)
             phase.state, phase.detail = "done", detail
             self.current, self.paused = None, False
-        elif verb == "skip":
-            if phase.state != "pending":
-                raise ValueError("skip outside pending phase")
-            phase.state, phase.detail = "skipped", detail
         else:
             raise ValueError(f"unknown event: {verb}")
 
@@ -286,7 +301,11 @@ class View:
         self.write(f"> {PHASES[key]}: {detail}\n")
 
     def paint(self, final=None, force=False):
-        if not self.title or self.paused or (not self.live and final is None):
+        if not self.title or self.paused:
+            return
+        drawable = self.drawable()
+        if not drawable and final is None:
+            self.frame = ()
             return
         now = time.monotonic()
         if final is None and not force and now - self.last_paint < 1.0:
@@ -326,11 +345,13 @@ class View:
                 rows.append(("  " + count, ""))
         if final is not None:
             rows.append(("─" * min(width, 70), ""))
-            status = f"{self.action.capitalize()} complete" if final == 0 else f"{self.action.capitalize()} failed (exit {final})"
+            status = (f"{self.action.capitalize()} complete" if final == 0 else
+                      f"{self.action.capitalize()} interrupted (exit {final})" if final in (130, 143) else
+                      f"{self.action.capitalize()} failed (exit {final})")
             rows.append((status, f"{now - self.started:.1f}s total"))
         rendered = []
         for left, right in rows:
-            if not self.live:
+            if not drawable:
                 rendered.append(left + (" — " + right if right else ""))
                 continue
             room = max(1, width - len(right) - (2 if right else 0))
@@ -372,12 +393,48 @@ def run(script, args):
     selector.register(proc.stdout, selectors.EVENT_READ, "stdout")
     buffers = {"control": bytearray(), "stderr": bytearray()}
     output = bytearray()
+    interrupted = None
+    abort_code = None
+
+    def interrupt(signum, _frame):
+        nonlocal interrupted
+        if interrupted is None:
+            interrupted = signum
+
+    def abort(code, message):
+        nonlocal abort_code
+        if abort_code is not None:
+            return
+        abort_code = code
+        # Closing the acknowledged control channel rejects further stages,
+        # including the activation-start barrier. Native commands retain the
+        # controlling terminal; do not signal an unrelated process group.
+        try:
+            selector.unregister(parent)
+        except KeyError:
+            pass
+        try:
+            parent.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        view.paused = False
+        view.log(message)
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGINT if code == 130 else signal.SIGTERM)
+
+    handlers = {signum: signal.signal(signum, interrupt) for signum in (signal.SIGINT, signal.SIGTERM)}
     try:
-        while selector.get_map():
+        while selector.get_map() or proc.poll() is None:
+            if interrupted is not None:
+                abort(128 + interrupted, "Interrupted; waiting for the execution adapter to exit.")
             ready = selector.select(0.25)
+            if interrupted is not None:
+                abort(128 + interrupted, "Interrupted; waiting for the execution adapter to exit.")
             # Drain already-written stderr before acknowledging a phase boundary.
             for key, _ in sorted(ready, key=lambda pair: pair[0].data == "control"):
                 stream, kind = key.fileobj, key.data
+                if kind == "control" and abort_code is not None:
+                    continue
                 data = os.read(key.fd, 65536)
                 if not data:
                     selector.unregister(stream)
@@ -399,17 +456,26 @@ def run(script, args):
                     buf[:] = rest
                     text = line.decode(errors="replace").rstrip("\r")
                     if kind == "control":
-                        verb, phase, detail = text.split("\t", 2)
-                        view.event(verb, phase, detail)
-                        view.paint(force=verb != "detail")
-                        parent.sendall(b"ok\n")
+                        try:
+                            verb, phase, detail = text.split("\t", 2)
+                            view.event(verb, phase, detail)
+                            view.paint(force=verb != "detail")
+                            parent.sendall(b"ok\n")
+                        except (ValueError, OSError) as error:
+                            abort(1, f"Operator phase protocol rejected: {error}")
+                            break
                     else:
                         view.log(view.native.ingest(text))
-            view.paint()
+            if abort_code is None:
+                view.paint()
             if proc.poll() is not None and not ready:
                 break
         status = proc.wait()
         status = status if status >= 0 else 128 - status
+        if abort_code is not None:
+            status = abort_code
+        elif interrupted is not None:
+            status = 128 + interrupted
         if status == 0 and (not view.phases or any(p.state not in ("done", "skipped") for p in view.phases.values())):
             view.log("Incomplete operator phase sequence; refusing to report success.")
             status = 1
@@ -417,13 +483,14 @@ def run(script, args):
         sys.stdout.buffer.write(output)
         sys.stdout.buffer.flush()
         return status
-    except KeyboardInterrupt:
-        view.clear()
-        view.write("\nInterrupted\n")
-        return 130
     finally:
         selector.close()
         parent.close()
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
 
 
 if __name__ == "__main__":

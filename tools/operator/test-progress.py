@@ -83,6 +83,51 @@ def test_renderer():
     print("Stable terminal frame tests passed")
 
 
+def test_phase_contract():
+    view = View(io.StringIO(), "switch")
+    def reject(verb, key, detail="fixture"):
+        try:
+            view.event(verb, key, detail)
+        except ValueError:
+            return
+        raise AssertionError(f"Accepted invalid {verb} {key}")
+    reject("start", "local")
+    reject("init", "local")
+    view.event("init", "evaluation,remote,import,root,activation", "fixture")
+    reject("init", "local,activation")
+    reject("start", "activation")
+    reject("skip", "evaluation")
+    view.event("start", "evaluation", "evaluate")
+    reject("done", "remote")
+    view.event("done", "evaluation", "registered")
+    view.event("start", "remote", "build")
+    view.event("pause", "remote", "authenticate")
+    reject("start", "import")
+    reject("pause", "remote")
+    view.event("resume", "remote", "authorised")
+    view.event("done", "remote", "built")
+    reject("start", "remote")
+    view.event("start", "import", "import")
+    view.event("pause", "import", "reauthenticate")
+    view.event("resume", "import", "authorised")
+    view.event("done", "import", "imported")
+    reject("skip", "root")
+    view.event("start", "root", "publish")
+    view.event("done", "root", "verified")
+    view.event("start", "activation", "activate")
+    view.event("done", "activation", "done")
+    assert all(p.state == "done" for p in view.phases.values())
+    # A small terminal is a presentation condition, not a permanent state.
+    view.live = True
+    view.size = lambda: os.terminal_size((30, 8))
+    view.paint(force=True)
+    assert not view.frame
+    view.size = lambda: os.terminal_size((100, 30))
+    view.paint(force=True)
+    assert view.frame
+    print("Ordered phase, authentication and resize contracts passed")
+
+
 def replay(path):
     p = NativeProgress()
     peak = 0
@@ -103,5 +148,6 @@ def replay(path):
 if __name__ == "__main__":
     test()
     test_renderer()
+    test_phase_contract()
     if len(sys.argv) == 2:
         replay(sys.argv[1])

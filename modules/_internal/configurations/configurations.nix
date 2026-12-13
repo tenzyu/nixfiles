@@ -7,10 +7,10 @@
   fpConfig = config;
 
   modulesLib = import ./lib/modules.nix {inherit lib;};
-  featuresLib = import ./lib/features.nix {inherit lib;};
-  usersLib = import ./lib/users.nix {inherit lib featuresLib;};
+  featuresLib = import ../../../lib/features.nix {inherit lib;};
+  usersLib = import ../../../lib/users.nix {inherit lib; features = featuresLib;};
   composition = import ../../../lib/composition.nix {inherit lib;};
-  seedLib = import ./lib/seed.nix {inherit lib featuresLib usersLib composition;};
+  seedLib = import ./lib/seed.nix {inherit lib featuresLib composition;};
 
   nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});
   homeModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.homeManager or {});
@@ -111,7 +111,7 @@ in {
   config.flake.homeConfigurations =
     lib.mapAttrs
     (
-      _name: cfg: let
+      name: cfg: let
         basePkgs = inputs.nixpkgs.legacyPackages.${cfg.system};
         overlayedPkgs = basePkgs.appendOverlays nixosOverlays;
       in
@@ -120,6 +120,10 @@ in {
 
           extraSpecialArgs = {
             inherit helpers;
+            # Home Manager's embedded integration supplies osConfig itself.
+            # For the standalone route, supply the absent OS explicitly:
+            # lib.evalModules does not honor optional function-argument defaults.
+            osConfig = null;
           };
 
           modules =
@@ -128,6 +132,7 @@ in {
               policyMaterializers.homePolicyMaterializerModule
               policyMaterializers.nixpkgsPolicyModule
               {
+                local.context.homeConfigurationName = lib.mkDefault name;
                 programs.home-manager.enable = lib.mkDefault true;
                 xdg.enable = lib.mkDefault true;
                 home.preferXdgDirectories = lib.mkDefault true;

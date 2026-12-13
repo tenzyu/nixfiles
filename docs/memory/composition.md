@@ -29,9 +29,7 @@ let
 in projection.run source
 ```
 
-The NixOS and Home Manager seed materializers each identify
-the phases `read-typed`, `compact-optional-fields` and
-`emit-native-module`. The materializers preserve typed options, nixd completion and native definition priority.
+The shared seed projection pipeline uses `read-typed-seed`, `project-local` and `emit-native-module`. Target-specific field mappings are ordinary Nix data; standalone native identity defaults use a separate imported module so native definition priorities remain authoritative. The materializers preserve typed options and nixd completion.
 
 ## Edge cases and limits
 

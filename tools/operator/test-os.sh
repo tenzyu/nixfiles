@@ -8,7 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
-cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/progress.py" "$scratch/repo/tools/operator/"
+cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$scratch/repo/tools/operator/"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
@@ -31,6 +31,7 @@ else
   [[ $* == "build --builder daemon --log-format bar --out-link result $TARGET" ]] || exit 61
 fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 62
+if [[ -n ${BUILD_DELAY:-} ]]; then sleep "$BUILD_DELAY"; fi
 ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
 '
@@ -48,6 +49,8 @@ echo valid >> "$FIXTURE/events"
 [[ $* == "--store daemon --check-validity $OUT" && ${INVALID:-0} == 0 ]]
 '
 stub nh '
+exec {contender}<.
+if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
 echo "nh $2" >> "$FIXTURE/events"
 [[ $# == 3 && $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
 if [[ ${TTY_PROMPT:-0} == 1 ]]; then
@@ -71,6 +74,7 @@ if [[ ${FAIL_NH:-0} == 1 ]]; then
 fi
 '
 cat > tools/operator/remote-realise.sh <<'REMOTE'
+remote_realise() (
 set -euo pipefail
 echo "remote $*" >> "$FIXTURE/events"
 if [[ $1 == --plan ]]; then
@@ -81,6 +85,8 @@ fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 66
 ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
+)
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then remote_realise "$@"; fi
 REMOTE
 
 run() { bash tools/operator/os.sh "$@"; }
@@ -181,4 +187,117 @@ test "$status" = 42
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/failed")" in *"Full NH transcript:"*"Starting [systemd-run]"*"error: fixture activation failed"*) ;; *) exit 77 ;; esac
 case "$(cat "$FIXTURE/failed")" in *"switch complete"*) exit 78 ;; esac
+# One lock for both local realization and activation. A rejected concurrent
+# operation must not reach a build, result write, or NH.
+reset
+exec {held}<.
+flock -n "$held"
+fail switch
+test ! -e "$FIXTURE/events"
+exec {held}<&-
+run build
+expect iets valid
+reset
+result_lock_fd=1 fail build
+test ! -e "$FIXTURE/events"
+# A signal to the renderer alone must close the next-stage admission
+# channel and reap its adapter, even when the build is still in flight.
+python3 - <<'CANCEL'
+import os, pathlib, signal, subprocess, time
+events = pathlib.Path(os.environ["FIXTURE"]) / "events"
+proc = subprocess.Popen(
+    ["python3", "tools/operator/progress.py", "tools/operator/os.sh", "switch", "iets"],
+    env=dict(os.environ, BUILD_DELAY="0.8"),
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+)
+try:
+    deadline = time.monotonic() + 6
+    while not events.exists() and proc.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert events.exists(), "build did not start"
+    proc.send_signal(signal.SIGINT)
+    stdout, stderr = proc.communicate(timeout=10)
+    assert proc.returncode == 130, (proc.returncode, stdout, stderr)
+    assert "nh " not in events.read_text(), events.read_text()
+    assert "Switch complete" not in stderr, stderr
+finally:
+    if proc.poll() is None:
+        proc.kill()
+        proc.wait()
+CANCEL
+# Use an isolated PTY for actual terminal resize and Ctrl-C delivery.
+python3 - <<'TERMINAL'
+import errno, fcntl, os, pathlib, pty, select, signal, struct, termios, time
+
+events = pathlib.Path(os.environ["FIXTURE"]) / "events"
+
+def terminal_case(cancel):
+    events.unlink(missing_ok=True)
+    pathlib.Path("result").unlink(missing_ok=True)
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ.update(TERM="xterm", BUILD_DELAY="2.5")
+        os.execvp("bash", ["bash", "tools/operator/os.sh", "switch", "iets"])
+    status = None
+    chunks = []
+    start = time.monotonic()
+    changed = None
+    expanded = False
+    def resize(rows, cols):
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+    try:
+        resize(30, 100)
+        while time.monotonic() - start < 10:
+            if select.select([fd], [], [], 0.05)[0]:
+                try:
+                    chunks.append(os.read(fd, 65536))
+                except OSError as e:
+                    if e.errno != errno.EIO:
+                        raise
+            if changed is None and events.exists():
+                changed = time.monotonic()
+                if cancel:
+                    os.write(fd, bytes([3]))
+                else:
+                    resize(8, 30)
+            if not cancel and changed is not None and not expanded and time.monotonic() - changed > 0.6:
+                resize(30, 100)
+                expanded = True
+            result = os.waitpid(pid, os.WNOHANG)
+            if result[0]:
+                status = os.waitstatus_to_exitcode(result[1])
+                # Drain terminal output already queued before the process exit.
+                while select.select([fd], [], [], 0)[0]:
+                    try:
+                        data = os.read(fd, 65536)
+                        if not data:
+                            break
+                        chunks.append(data)
+                    except OSError as e:
+                        if e.errno != errno.EIO:
+                            raise
+                        break
+                break
+        output = b"".join(chunks).decode(errors="replace")
+        assert changed is not None and status is not None, (status, output)
+        if cancel:
+            assert status == 130 and "nh " not in events.read_text(), (status, output, events.read_text())
+            assert "Switch complete" not in output, output
+        else:
+            assert expanded and status == 0 and "Switch complete" in output, (status, output)
+            assert events.read_text().splitlines() == ["iets", "valid", "nh switch"]
+    finally:
+        os.close(fd)
+        if status is None:
+            # This test created the isolated session and owns its process group.
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            os.waitpid(pid, 0)
+
+terminal_case(False)
+terminal_case(True)
+print("PTY resize and terminal Ctrl-C contracts passed")
+TERMINAL
 echo 'NixOS lifecycle adapter tests passed'

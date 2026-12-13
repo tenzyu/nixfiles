@@ -4,7 +4,7 @@
 
 - Preserve the explicit typed feature interface and native NixOS/Home Manager merging. See [architecture](architecture.md) and [ADR-0001](../adr/0001-canonical-feature-semantics.md).
 - Prefer native application settings and on-demand inspection; no global HOME authority or automatic moves. See [native HOME settings](../adr/0003-home-layout-reuse-first.md).
-- NixOS and Home Manager state compatibility targets are 26.11 for the configured hosts, workload images, and game containers. The Immich guest retains PostgreSQL 17 explicitly; do not start a new database cluster or run a major-version migration as part of a host switch.
+- State compatibility targets belong to the evaluated host and workload configurations. Preserve them and the Immich guest's declared PostgreSQL major version; do not start a new database cluster or run a major-version migration as part of a host switch.
 - Preserve ambiguous copies and mutable state. A generation rollback does not reverse data movement or application schema changes.
 - Use native Nix GC. Do not add another reachability or generation-pruning system. See [store maintenance](../cookbook/nix-store-clean.md).
 

@@ -5,7 +5,7 @@
     pkgs,
     ...
   }: let
-    jay = pkgs.unstable.jay;
+    jay = config.local.jay.package;
     startJay = pkgs.writeShellScriptBin "start-jay" ((import ../../../lib/local-vt-guard.nix) "Jay" + ''
       export XDG_CURRENT_DESKTOP=jay
       export XDG_SESSION_DESKTOP=jay
@@ -31,6 +31,11 @@
       '';
     };
   in {
+    options.local.jay.package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.unstable.jay;
+      description = "Jay compositor, portal, client commands and matching configuration schema.";
+    };
     config = lib.mkIf config.local.features.jay.enable {
       environment.systemPackages = [jay startJay pkgs.adwaita-icon-theme];
       services.dbus.packages = [portalActivation];
@@ -66,11 +71,11 @@
       text = builtins.readFile ../../../scripts/desktop/jay-screenshot.sh;
     };
     # Application scopes are optional and distinct from Jay's own session.
-    appPrefix = lib.optionals config.local.features.app2unit.enable [
-      (lib.getExe pkgs.app2unit) "-t" "scope" "-s" "app.slice" "-C" "--"
-    ];
+    appPrefix = config.local.app2unit.scope.argv;
     # Native actions are data; one encoder owns the TOML boundary.
     inherit (config.local) jay;
+    jayPackage = if osConfig == null then throw "Jay requires its NixOS session owner" else osConfig.local.jay.package;
+    composition = import ../../../lib/composition.nix {inherit lib;};
     exec = argv: {type = "exec"; exec = argv;};
     privilegedExec = prog: args: {type = "exec"; exec = {inherit prog args; privileged = true;};};
     named = name: "$" + name;
@@ -95,7 +100,7 @@
     ]) (lib.range 1 10));
     nativeScreenshot = pkgs.writeShellApplication {
       name = "jay-native-screenshot";
-      runtimeInputs = [pkgs.unstable.jay pkgs.wl-clipboard pkgs.coreutils];
+      runtimeInputs = [jayPackage pkgs.wl-clipboard pkgs.coreutils];
       text = builtins.readFile ../../../scripts/desktop/jay-native-screenshot.sh;
     };
     lock = {type = "exec"; exec = {prog = lib.getExe pkgs.swaylock; tag = "nixfiles-lock";};};
@@ -138,10 +143,22 @@
       logo-ctrl-l = "$lock";
       logo-Print = privilegedExec (lib.getExe screenshot) ["full"];
     };
-    allShortcuts = baseShortcuts // workspaceBindings // jay.shortcuts // nativeBindings;
-    nativeMode.shortcuts = lib.mapAttrs (_: modeAction) (
-      allShortcuts // lib.listToAttrs (map (entry: lib.nameValuePair entry.key entry.action) desktopModeEntries)
-    );
+    allShortcuts = (composition.namedDisjoint {
+      label = "jay-base-shortcuts";
+      layers = [
+        {name = "core"; attrs = baseShortcuts;}
+        {name = "workspace"; attrs = workspaceBindings;}
+        {name = "integration"; attrs = jay.shortcuts;}
+        {name = "native"; attrs = nativeBindings;}
+      ];
+    }).merged;
+    nativeMode.shortcuts = lib.mapAttrs (_: modeAction) (composition.namedDisjoint {
+      label = "jay-desktop-mode";
+      layers = [{name = "base"; attrs = allShortcuts;}] ++ map (entry: {
+        name = "mode-" + entry.key;
+        attrs.${entry.key} = entry.action;
+      }) desktopModeEntries;
+    }).merged;
     outputSettings = lib.optional (jay.output != null) ({
       match.connector = jay.output.connector;
       mode = {inherit (jay.output) width height;};
@@ -226,9 +243,9 @@
         default = {};
       };
       applicationShortcuts = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+        type = lib.types.attrsOf (lib.types.uniq (lib.types.listOf lib.types.str));
         default = {};
-        description = "Non-privileged interactive application argv by shortcut.";
+        description = "Single-owner non-privileged application argv by shortcut.";
       };
       idleLockMinutes = lib.mkOption {
         type = lib.types.nullOr lib.types.ints.positive;
@@ -255,12 +272,8 @@
       home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils pkgs.swaylock];
       assertions = [
         {
-          assertion = osConfig != null && osConfig.security.pam.services ? swaylock;
-          message = "Jay native controls require NixOS swaylock PAM integration.";
-        }
-        {
-          assertion = lib.intersectLists (lib.attrNames (baseShortcuts // workspaceBindings // nativeBindings)) (lib.attrNames jay.shortcuts) == [];
-          message = "A Jay integration attempted to replace a core shortcut.";
+          assertion = osConfig != null && osConfig.local.features.jay.enable && osConfig.security.pam.services ? swaylock;
+          message = "Jay native controls require the NixOS Jay session and swaylock PAM integration.";
         }
       ];
       local.jay.shortcuts = lib.mkMerge [

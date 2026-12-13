@@ -1,6 +1,8 @@
 {inputs, ...}: {
   flake.modules.homeManager.zed-editor = {
     config,
+    name,
+    osConfig,
     lib,
     pkgs,
     ...
@@ -25,7 +27,7 @@
       if config.local.context.nixosConfigurationName != null
       then config.local.context.nixosConfigurationName
       else config.local.context.hostName;
-    userName = config.local.user.name;
+    userName = name;
 
     nixosOptionsExpr = "(${flakeExpr}).nixosConfigurations.\"${nixosConfigurationName}\".options";
     nixosLocalFeaturesOptionsExpr = "(${nixosOptionsExpr}).local.features";
@@ -219,12 +221,17 @@
                 formatting = {command = ["alejandra"];};
                 options = {
                   flake-parts = {expr = flakePartsOptionsExpr;};
+                } // lib.optionalAttrs (osConfig != null) {
                   nixos-current = {expr = nixosOptionsExpr;};
                   nixos-current-local-features = {expr = nixosLocalFeaturesOptionsExpr;};
                   nixos-current-local-user = {expr = nixosLocalUserOptionsExpr;};
                   nixos-current-local-user-features = {expr = nixosLocalUserFeaturesOptionsExpr;};
                   embedded-home-current-user = {expr = embeddedHomeUserOptionsExpr;};
                   embedded-home-current-user-local-features = {expr = embeddedHomeUserLocalFeaturesOptionsExpr;};
+                } // lib.optionalAttrs (osConfig == null) {
+                  standalone-home = {
+                    expr = "(${flakeExpr}).homeConfigurations.${lib.strings.escapeNixString config.local.context.homeConfigurationName}.options";
+                  };
                 };
               };
             };

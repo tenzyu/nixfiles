@@ -3,9 +3,7 @@
 Optimise time to an identical locally usable output and minimise total
 network traffic, not individual package build times. A slow client WAN
 makes per-derivation remote scheduling and intermediate output transfers
-expensive. In the December 13 neko5 upgrade, the Nix and raw NAR
-throughputs were about 20–30 Mbps. Many small derivation names appeared
-on both hosts. Build-log mtimes are not individual build timings.
+expensive. Use matched native phase timings and actual transfer counters for performance comparisons.
 
 ## Daily system operations
 
@@ -34,8 +32,7 @@ The recipes infer the local hostname and use the existing SSH-NG machine
 policy when configured; otherwise they realise through the local daemon.
 The default evaluator is the pinned iets, with the native evaluator
 available explicitly. No build failure triggers an implicit fallback.
-The script verifies the returned system path and result link before
-passing that path to NH. It never activates a previously saved result
+The local OS adapter and standalone remote realisation share a nonblocking directory-inode lock for the checkout's result resource. It is held through realization, publication and (for switch/boot) NH activation. Concurrent cooperating operations fail before building or modifying result; plan does not acquire the result lock. Different working directories and direct native Nix/NH calls are outside this lock. The script verifies the returned system path and result link before passing that exact path to NH. It never activates a previously saved result
 after a failed build. NH owns generation/specialisation handling.
 No global changes are made to Nix, NH, or iets command semantics. Normal activation
 output hides known successful systemd-run housekeeping messages while
@@ -45,10 +42,9 @@ transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
 unfiltered native output. Explicit NH confirmation or elevation settings
 also bypass the filter to preserve interactive prompts.
 Interactive `just build`, `just switch`, and `just boot` render a phase
-view: evaluation, authentication, remote realisation, runtime import,
-local root and activation, as applicable. Each phase reports its actual
+view: evaluation, remote realisation, runtime import, local root and activation, as applicable. The execution adapter declares the ordered phase plan; authentication pauses the active remote/import phase rather than restarting a completed phase. Each phase reports its actual
 monotonic duration and pending/running/done/skipped/failed state. A local
-output hit skips remote authentication, realisation and import; the local
+output hit skips remote realisation and import, including their authentication checks; the local
 route has a single native evaluate-and-realise phase.
 
 The renderer consumes Nix and iets internal-json Activity events. It shows
@@ -57,7 +53,7 @@ reports both values. A silent daemon has unknown progress; elapsed time
 and individual activity stop events are not completion percentages.
 Authentication and NH activation suspend redraws, retaining the controlling
 terminal and compact diagnostics. Failure preserves the original exit
-status and does not activate a partial result.
+status and does not activate a partial result. Cancellation closes the acknowledged control channel before another stage can begin; the renderer waits for its execution adapter to exit. It cannot undo an already-started NH activation or guarantee that an independent Nix daemon has stopped its work. Inspect native state before retrying.
 
 The existing NIXFILES_VERBOSE=1 mode, explicit NH interactive overrides,
 non-terminal output, terminals without Python, and just plan retain line-oriented/native behaviour.
@@ -84,8 +80,7 @@ It uses native Nix evaluation. The shell entrypoint additionally accepts
 a pre-instantiated .drv or the explicit `--iets` evaluator option. The
 latter resolves the root and uses iets's `--no-build` to register sources
 and derivations as the user; these phases may instantiate inputs or
-substitute sources even with `--plan`. The production default remains
-Nix's evaluator. Check native/iets derivation identity before using the
+substitute sources even with `--plan`. The standalone remote-realise recipe defaults to native Nix; the daily OS recipes default to iets. Check native/iets derivation identity before using the
 alternative evaluator for an activation. The result is the selected output,
 not every output of a multi-output package.
 
