@@ -51,12 +51,12 @@ is Type=dbus and part of graphical-session.target, not an independently
 required eager daemon. Replacing only FileChooser with Skwir or mahkoh's
 GTK4 backend does not replace settings, permission dialogs or app choice.
 
-The locked xdg-desktop-portal 1.20.4 frontend
-[initialization](https://github.com/flatpak/xdg-desktop-portal/blob/1.20.4/src/xdg-desktop-portal.c)
-constructs implementations at startup, including
-[Settings](https://github.com/flatpak/xdg-desktop-portal/blob/1.20.4/src/settings.c)
+The locked xdg-desktop-portal 1.22.1 frontend
+[initialization](https://github.com/flatpak/xdg-desktop-portal/blob/1.22.1/src/xdp-context.c)
+calls xdp_context_register at bus acquisition and initializes permission and document proxies, lockdown/access proxies and the configured implementations at startup, including
+[Settings](https://github.com/flatpak/xdg-desktop-portal/blob/1.22.1/src/settings.c)
 and
-[ScreenCast](https://github.com/flatpak/xdg-desktop-portal/blob/1.20.4/src/screen-cast.c)
+[ScreenCast](https://github.com/flatpak/xdg-desktop-portal/blob/1.22.1/src/screen-cast.c)
 using synchronous GDBus proxies with G_DBUS_PROXY_FLAGS_NONE. Proxy
 construction can auto-start the backend and load its properties before
 a chooser or screencast session exists. A D-Bus-activatable backend is
