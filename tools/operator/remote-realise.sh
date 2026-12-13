@@ -72,12 +72,19 @@ drv=$(jq -r .drv <<< "$plan")
 out=$(jq -r .out <<< "$plan")
 nix-store --store daemon --check-validity "$drv"
 if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
+  authenticate() {
+    if ! sudo -n -v 2>/dev/null; then
+      echo "==> authentication (sudo): enter password" >&2
+      sudo -v || die "Authentication failed; no further store operations attempted."
+    fi
+  }
   remote_nix() {
-    sudo -- env 'NIX_SSHOPTS=-oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes' \
+    sudo -n -- env 'NIX_SSHOPTS=-oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes' \
       /run/current-system/sw/bin/nix "$@"
   }
   # The remote daemon uses its own capacity settings, not the laptop's.
-  actual=$(phase_run "remote-realisation (builder)" remote_nix build --log-format bar --store "$peer" --eval-store daemon \
+  authenticate
+  actual=$(phase_interval=0 phase_run "remote-realisation (builder)" remote_nix build --log-format bar-with-logs --store "$peer" --eval-store daemon \
     --no-link --print-out-paths "$drv^$output")
   [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'
   # Signed HTTP caches (including an enrolled selector4nix/Harmonia)
@@ -88,7 +95,8 @@ if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
   # Use the local Store directly here: SSH options must reach the process
   # opening the connections, rather than being lost at the daemon boundary.
   # Only the already trusted builder may provide unsigned outputs.
-  phase_run "runtime-closure-import (parallel substitution)" remote_nix build --log-format bar \
+  authenticate
+  phase_interval=0 phase_run "runtime-closure-import (parallel substitution)" remote_nix build --log-format bar-with-logs \
     --store local --max-jobs 0 --option builders "" \
     --option narinfo-cache-negative-ttl 0 \
     --option extra-substituters "$peer&priority=1000&trusted=true" \
