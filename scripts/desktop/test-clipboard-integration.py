@@ -149,6 +149,26 @@ printf "image"
         self.assertEqual(capture("invalid").returncode, 64)
         self.assertEqual(list(self.root.glob("jay-screenshot.*")), [])
 
+    def test_native_screenshot_commit_boundary(self):
+        self.stub("jay", """[[ "$1" == screenshot && "$2" == --format && "$3" == png && "$#" == 4 ]] || exit 7
+[[ "${CAPTURE_FAIL:-0}" != 1 ]] || exit 1
+[[ "${EMPTY_CAPTURE:-0}" != 1 ]] || exit 0
+printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
+        self.stub("wl-copy", '[[ "$*" == "--type image/png" ]] || exit 7; cat > "$FIXTURE/selection"')
+        selection = self.root / "selection"
+        selection.write_text("incumbent")
+        def capture(**env):
+            return subprocess.run(["bash", str(HERE / "jay-native-screenshot.sh")],
+                                  env=dict(self.env, **env), capture_output=True)
+        for env in ({"CAPTURE_FAIL": "1"}, {"EMPTY_CAPTURE": "1"}):
+            self.assertNotEqual(capture(**env).returncode, 0)
+            self.assertEqual(selection.read_text(), "incumbent")
+            self.assertEqual(list(self.root.glob("jay-native-screenshot.*")), [])
+        result = capture()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(selection.read_text(), "native-image")
+        self.assertEqual(list(self.root.glob("jay-native-screenshot.*")), [])
+
     def test_launcher_modes(self):
         script = self.root / "actions.sh"
         script.write_text((HERE / "rofi-actions.sh").read_text())

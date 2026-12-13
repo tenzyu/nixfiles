@@ -58,3 +58,19 @@ lab name image="images:debian/13":
 # Stopping an ephemeral instance deletes it; export evidence first.
 lab-stop name:
     incus stop "lab:$1"
+
+# Read-only, full-system PSS and interval activity. JSON to stdout.
+desktop-audit seconds="10":
+    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --audit --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"
+
+# Optional system-wide scheduler wakeup tracepoints (requires perf and kernel access).
+desktop-audit-wakeups seconds="10":
+    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --audit --wakeups --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"
+
+# Jay-native read-only JSONL inspection; no root privileges required.
+jay-audit:
+    @python3 scripts/desktop/memory-snapshot.py --jay-only
+
+# Observe actual UNIX protocol consumers and selected D-Bus registrations.
+desktop-paths:
+    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --paths-only

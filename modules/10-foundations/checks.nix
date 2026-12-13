@@ -23,10 +23,10 @@
       && !((builtins.elemAt startup 2) ? tag)
       && keys.logo-ctrl-i.exec == builtins.elemAt startup 2
       && builtins.length (builtins.filter privileged startup) == 2
-      && (jay.clients or []) == [];
+      && jay.clients == [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}];
     shortcutPrivileges = lib.attrNames (lib.filterAttrs (_: action:
       builtins.isAttrs action && privileged (action.exec or null)) keys)
-      == ["Print" "logo-ctrl-i" "logo-shift-s"];
+      == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"];
     workspaceContract = jay.workspace-display-order == "sorted"
       && jay.actions.next-workspace == "$workspace-2"
       && jay.actions.previous-workspace == "$workspace-10"
@@ -96,6 +96,8 @@
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
+      neko5-demand-driven = desktop.demandDriven;
+      neko5-jay-controls = desktop.jayControls;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
@@ -156,7 +158,7 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot" "jay-config-schema" "cclip-data-control"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
@@ -309,6 +311,7 @@
         cp ${../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
         cp ${../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
         cp ${../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
+        cp ${../../scripts/desktop/jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
         cp ${../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
         cp ${../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
         chmod u+w desktop/test-clipboard-integration.py
@@ -318,12 +321,34 @@
         touch "$out"
       '';
 
+      cclip-data-control = pkgs.runCommand "cclip-ext-data-control" {
+        nativeBuildInputs = [pkgs.python3];
+      } ''
+        python3 ${../../scripts/desktop/test-cclip-data-control.py} ${package "cclip"}/bin
+        touch "$out"
+      '';
+
+      jay-config-schema = let
+        python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
+        upstream = hosts.neko5.pkgs.unstable.jay.src;
+        # Schema validation reads argv as data; never realize application closures.
+        # Actual Home Manager configuration retains every store reference.
+        daily = pkgs.writeText "jay-neko5.toml" (builtins.unsafeDiscardStringContext desktop.jay);
+        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (builtins.unsafeDiscardStringContext desktop.jayIdleToml);
+      in pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
+        python3 ${../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
+        touch "$out"
+      '';
+
       memory-snapshot = pkgs.runCommand "memory-snapshot-tests" {
         nativeBuildInputs = [pkgs.python3];
       } ''
         cp ${../../scripts/desktop/memory-snapshot.py} memory-snapshot.py
         cp ${../../scripts/desktop/test-memory-snapshot.py} test-memory-snapshot.py
+        cp ${../../scripts/desktop/capability_paths.py} capability_paths.py
+        cp ${../../scripts/desktop/test-capability-paths.py} test-capability-paths.py
         python3 test-memory-snapshot.py
+        python3 test-capability-paths.py
         touch "$out"
       '';
 

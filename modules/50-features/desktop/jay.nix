@@ -34,6 +34,7 @@
     config = lib.mkIf config.local.features.jay.enable {
       environment.systemPackages = [jay startJay pkgs.adwaita-icon-theme];
       services.dbus.packages = [portalActivation];
+      security.pam.services.swaylock = {};
 
       # GTK portal writes GSettings through dconf; without the writer service,
       # file chooser preferences fail to persist (ServiceUnknown).
@@ -54,6 +55,7 @@
 
   flake.modules.homeManager.jay = {
     config,
+    osConfig ? null,
     lib,
     pkgs,
     ...
@@ -67,42 +69,154 @@
     appPrefix = lib.optionals config.local.features.app2unit.enable [
       (lib.getExe pkgs.app2unit) "-t" "scope" "-s" "app.slice" "-C" "--"
     ];
-    # Native named actions; no resident helper or additional IPC.
-    workspaceActions = lib.concatMapStringsSep "\n" (n: let
+    # Native actions are data; one encoder owns the TOML boundary.
+    inherit (config.local) jay;
+    exec = argv: {type = "exec"; exec = argv;};
+    privilegedExec = prog: args: {type = "exec"; exec = {inherit prog args; privileged = true;};};
+    named = name: "$" + name;
+    workspaceActions = lib.listToAttrs (map (n: let
       name = toString n;
       next = toString (if n == 10 then 1 else n + 1);
       prev = toString (if n == 1 then 10 else n - 1);
-    in ''
-      workspace-${name} = [
-        { type = "show-workspace", name = "${name}" },
-        { type = "define-action", name = "next-workspace", action = "$workspace-${next}" },
-        { type = "define-action", name = "previous-workspace", action = "$workspace-${prev}" },
-      ]
-    '') (lib.range 1 10);
-    workspaceBindings = lib.concatMapStringsSep "\n" (n: let
+    in lib.nameValuePair "workspace-${name}" [
+      {type = "show-workspace"; inherit name;}
+      {type = "define-action"; name = "next-workspace"; action = named "workspace-${next}";}
+      {type = "define-action"; name = "previous-workspace"; action = named "workspace-${prev}";}
+    ]) (lib.range 1 10));
+    workspaceBindings = lib.listToAttrs (lib.concatMap (n: let
       name = toString n;
       key = if n == 10 then "0" else name;
-    in ''
-      logo-${key} = "$workspace-${name}"
-      logo-shift-${key} = [{ type = "move-to-workspace", name = "${name}" }, "$workspace-${name}"]
-    '') (lib.range 1 10);
+    in [
+      (lib.nameValuePair "logo-${key}" (named "workspace-${name}"))
+      (lib.nameValuePair "logo-shift-${key}" [
+        {type = "move-to-workspace"; inherit name;}
+        (named "workspace-${name}")
+      ])
+    ]) (lib.range 1 10));
+    nativeScreenshot = pkgs.writeShellApplication {
+      name = "jay-native-screenshot";
+      runtimeInputs = [pkgs.unstable.jay pkgs.wl-clipboard pkgs.coreutils];
+      text = builtins.readFile ../../../scripts/desktop/jay-native-screenshot.sh;
+    };
+    lock = {type = "exec"; exec = {prog = lib.getExe pkgs.swaylock; tag = "nixfiles-lock";};};
+    nativeActions = {
+      inherit lock;
+      share-output-create = {type = "create-virtual-output"; name = "neko5-share";};
+      share-output-remove = {type = "remove-virtual-output"; name = "neko5-share";};
+    };
+    nativeBindings = {
+      logo-semicolon = {type = "latch-mode"; name = "desktop";};
+      logo-ctrl-l = "$lock";
+      logo-Print = privilegedExec (lib.getExe screenshot) ["full"];
+    };
+    nativeMode = {
+      shortcuts = {
+        m = "toggle-mono";
+        p = "focus-parent";
+        b = "toggle-bar";
+        t = "toggle-titles";
+        d = "toggle-visualize-compositing";
+        s = {type = "toggle-overlay"; name = "scratch";};
+        h = "hide-overlays";
+        a = "create-mark";
+        j = "jump-to-mark";
+        o = "$share-output-create";
+        x = "$share-output-remove";
+        Escape = "clear-modes";
+      };
+    };
+    outputSettings = lib.optional (jay.output != null) ({
+      match.connector = jay.output.connector;
+      mode = {inherit (jay.output) width height;};
+      inherit (jay.output) scale;
+    } // lib.optionalAttrs (jay.output.tearingMode != null) {
+      tearing.mode = jay.output.tearingMode;
+    }) ++ [{
+      name = "share";
+      match.connector = "VO-neko5-share";
+      enabled = true;
+      mode = {width = 1280; height = 720; refresh-rate = 60.0;};
+    }];
+    baseShortcuts = {
+      logo-h = "focus-left";
+      logo-j = "focus-down";
+      logo-k = "focus-up";
+      logo-l = "focus-right";
+      logo-shift-h = "move-left";
+      logo-shift-j = "move-down";
+      logo-shift-k = "move-up";
+      logo-shift-l = "move-right";
+      logo-d = "split-horizontal";
+      logo-shift-v = "split-vertical";
+      logo-shift-s = privilegedExec (lib.getExe screenshot) ["area"];
+      Print = privilegedExec (lib.getExe nativeScreenshot) [];
+      logo-Tab = "$next-workspace";
+      logo-shift-Tab = "$previous-workspace";
+      logo-f = "toggle-fullscreen";
+      logo-u = "toggle-fullscreen";
+      logo-c = "open-control-center";
+      logo-shift-c = "close";
+      logo-t = "toggle-floating";
+      logo-q = "close";
+      logo-ctrl-shift-q = "quit";
+      ctrl-alt-F1 = {type = "switch-to-vt"; num = 1;};
+      ctrl-alt-F2 = {type = "switch-to-vt"; num = 2;};
+      ctrl-alt-F3 = {type = "switch-to-vt"; num = 3;};
+    };
+    settings = {
+      keymap = "    xkb_keymap {\n        xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n        xkb_types    { include \"complete\"              };\n        xkb_compat   { include \"complete\"              };\n        xkb_symbols  { include \"pc+us+inet(evdev)\"     };\n    };\n    ";
+      workspace-display-order = "sorted";
+      show-bar = true;
+      direct-scanout = true;
+      tearing.mode = "variant3";
+      vrr.mode = "never";
+      on-graphics-initialized = [
+        (exec ["${pkgs.dbus}/bin/dbus-update-activation-environment" "--systemd" "WAYLAND_DISPLAY" "XDG_CURRENT_DESKTOP" "XDG_SESSION_TYPE" "XDG_SESSION_DESKTOP" "XCURSOR_THEME" "XCURSOR_SIZE" "XCURSOR_PATH" "QT_IM_MODULE"])
+      ] ++ jay.startupActions;
+      xwayland.enabled = false;
+      theme = {
+        bg-color = "#1e1e2e";
+        bar-bg-color = "#181825";
+        bar-status-text-color = "#cdd6f4";
+        border-width = 1;
+        bar-height = 24;
+        font = "Fira Code 11";
+      };
+      actions = {next-workspace = "$workspace-2"; previous-workspace = "$workspace-10";}
+        // workspaceActions // nativeActions;
+      shortcuts = baseShortcuts // workspaceBindings // jay.shortcuts // nativeBindings;
+    } // lib.optionalAttrs (outputSettings != []) {outputs = outputSettings;}
+      // {
+        modes.desktop = nativeMode;
+        workspaces.scratch.type = "overlay";
+        clients = [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}];
+        device-config-filter = "new";
+        auto-reload = false;
+      } // lib.optionalAttrs (jay.idleLockMinutes != null) {
+        idle = {minutes = jay.idleLockMinutes; grace-period.seconds = 5;};
+        on-idle = "$lock";
+      };
+    render = import ../../../lib/jay-toml.nix {inherit lib;};
   in {
-    # Native HM option merge points for Jay's existing TOML sections.
-    # Keep raw TOML action syntax (including heterogeneous action arrays).
-    # Each integration owns its shortcut keys and startup contributions.
+    # Each integration contributes action data and owns its shortcut keys.
     options.local.jay = {
       startupActions = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
+        type = lib.types.listOf lib.types.anything;
         default = [];
       };
       shortcuts = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
+        type = lib.types.attrsOf (lib.types.uniq lib.types.anything);
         default = {};
       };
       applicationShortcuts = lib.mkOption {
         type = lib.types.attrsOf (lib.types.listOf lib.types.str);
         default = {};
         description = "Non-privileged interactive application argv by shortcut.";
+      };
+      idleLockMinutes = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "Opt-in native on-idle lock interval; null preserves existing idle policy.";
       };
       output = lib.mkOption {
         type = lib.types.nullOr (lib.types.submodule {
@@ -120,92 +234,26 @@
         default = null;
       };
     };
-
     config = lib.mkIf config.local.features.jay.enable {
-      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils];
+      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils pkgs.swaylock];
+      assertions = [
+        {
+          assertion = osConfig != null && osConfig.security.pam.services ? swaylock;
+          message = "Jay native controls require NixOS swaylock PAM integration.";
+        }
+        {
+          assertion = lib.intersectLists (lib.attrNames (baseShortcuts // workspaceBindings // nativeBindings)) (lib.attrNames jay.shortcuts) == [];
+          message = "A Jay integration attempted to replace a core shortcut.";
+        }
+      ];
       local.jay.shortcuts = lib.mkMerge [
         {
-          logo-shift-r = lib.mkDefault ''"reload-config-toml"'';
-          logo-ctrl-shift-r = ''"reload-config-toml"'';
+          logo-shift-r = lib.mkDefault "reload-config-toml";
+          logo-ctrl-shift-r = "reload-config-toml";
         }
-        (lib.mapAttrs (_: argv: ''{ type = "exec", exec = ${builtins.toJSON (appPrefix ++ argv)} }'') config.local.jay.applicationShortcuts)
+        (lib.mapAttrs (_: argv: exec (appPrefix ++ argv)) jay.applicationShortcuts)
       ];
-      xdg.configFile."jay/config.toml".text = ''
-          # Native Wayland desktop.
-          keymap = """
-              xkb_keymap {
-                  xkb_keycodes { include "evdev+aliases(qwerty)" };
-                  xkb_types    { include "complete"              };
-                  xkb_compat   { include "complete"              };
-                  xkb_symbols  { include "pc+us+inet(evdev)"     };
-              };
-              """
-
-          workspace-display-order = "sorted"
-          show-bar = true
-          direct-scanout = true
-          # Restore the known-good upstream policy; do not force async eligibility.
-          tearing.mode = "variant3"
-          vrr.mode = "never"
-          on-graphics-initialized = [
-            { type = "exec", exec = ["${pkgs.dbus}/bin/dbus-update-activation-environment", "--systemd", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XCURSOR_THEME", "XCURSOR_SIZE", "XCURSOR_PATH", "QT_IM_MODULE"] },
-            ${lib.concatMapStringsSep "\n" (action: "${action},") config.local.jay.startupActions}
-          ]
-
-          ${lib.optionalString (config.local.jay.output != null) (let
-            output = config.local.jay.output;
-          in ''
-            [[outputs]]
-            match.connector = ${builtins.toJSON output.connector}
-            mode = { width = ${toString output.width}, height = ${toString output.height} }
-            scale = ${builtins.toJSON output.scale}
-            ${lib.optionalString (output.tearingMode != null) "tearing.mode = ${builtins.toJSON output.tearingMode}"}
-          '')}
-
-          [xwayland]
-          enabled = false
-
-          [theme]
-          bg-color = "#1e1e2e"
-          bar-bg-color = "#181825"
-          bar-status-text-color = "#cdd6f4"
-          border-width = 1
-          bar-height = 24
-          font = "Fira Code 11"
-
-          [actions]
-          next-workspace = "$workspace-2"
-          previous-workspace = "$workspace-10"
-          ${workspaceActions}
-
-          [shortcuts]
-          logo-h = "focus-left"
-          logo-j = "focus-down"
-          logo-k = "focus-up"
-          logo-l = "focus-right"
-          logo-shift-h = "move-left"
-          logo-shift-j = "move-down"
-          logo-shift-k = "move-up"
-          logo-shift-l = "move-right"
-          logo-d = "split-horizontal"
-          logo-shift-v = "split-vertical"
-          logo-shift-s = { type = "exec", exec = { prog = "${lib.getExe screenshot}", args = ["area"], privileged = true } }
-          Print = { type = "exec", exec = { prog = "${lib.getExe screenshot}", args = ["full"], privileged = true } }
-          logo-Tab = "$next-workspace"
-          logo-shift-Tab = "$previous-workspace"
-          logo-f = "toggle-fullscreen"
-          logo-u = "toggle-fullscreen"
-          logo-c = "open-control-center"
-          logo-shift-c = "close"
-          logo-t = "toggle-floating"
-          logo-q = "close"
-          logo-ctrl-shift-q = "quit"
-          ${lib.concatStringsSep "\n" (lib.mapAttrsToList (key: action: "${key} = ${action}") config.local.jay.shortcuts)}
-          ${workspaceBindings}
-          ctrl-alt-F1 = { type = "switch-to-vt", num = 1 }
-          ctrl-alt-F2 = { type = "switch-to-vt", num = 2 }
-          ctrl-alt-F3 = { type = "switch-to-vt", num = 3 }
-      '';
+      xdg.configFile."jay/config.toml".text = render settings;
     };
   };
 }
