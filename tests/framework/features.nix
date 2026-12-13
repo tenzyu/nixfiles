@@ -1,4 +1,4 @@
-{lib}: let
+{lib, ...}: let
   featuresLib = import ../../lib/features.nix {inherit lib;};
   evaluateEnable = optionsFor: values:
     (lib.evalModules {

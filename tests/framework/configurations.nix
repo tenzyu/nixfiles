@@ -1,4 +1,4 @@
-{flake}: let
+{flake, ...}: let
   inherit (flake.inputs.nixpkgs) lib;
   fixture = flake.debug.extendModules {
       modules = [
@@ -135,8 +135,8 @@
     allowed = true;
     unrelatedAllowed = false;
   };
-in {
-  failures = lib.runTests ({
+in
+  {
     testWorkloadAdmissionFollowsEffectiveHomeFeatures = {
       expr = let
         probe = seed: effective: let
@@ -992,5 +992,4 @@ in {
         homeManager = true;
       };
     };
-  } // import ./native-policy.nix {inherit flake lib;});
-}
+  }

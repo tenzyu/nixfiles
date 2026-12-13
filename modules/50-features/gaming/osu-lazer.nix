@@ -9,8 +9,6 @@
     "dotnet-runtime-6.0.36"
   ];
 
-  flake.modules.nixos.osu-lazer = {};
-
   flake.modules.homeManager.osu-lazer = {
     config,
     lib,

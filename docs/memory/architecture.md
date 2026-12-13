@@ -36,7 +36,7 @@ Feature selection has three distinct levels: the typed host `null | false | true
 
 ## Cross-scope feature invariant
 
-A feature selected through `local.users.<user>.features` implies the same-named NixOS feature via `mkDefault true` when a NixOS counterpart exists. The NixOS module asserts that the implied feature is enabled. For example, neko5 selects Steam in the user feature list and the adapter enables its NixOS module, which sets `programs.steam.enable`. For Zsh, the NixOS feature also assigns Zsh as the login shell to users who select it through that path.
+A feature selected through `local.users.<user>.features` implies the same-named NixOS feature via `mkDefault true` when a NixOS counterpart exists. The NixOS module asserts that the implied feature is enabled. For example, neko5 selects Steam in the user feature list and the adapter enables its NixOS module, which sets `programs.steam.enable`. Register a NixOS counterpart only for an actual system capability. A Home Manager-only application's policy is collected from the enabled user selection; it needs no empty system module or system-only admission switch. Empty Home Manager registrations for real system-managed user capabilities (such as group membership) retain their user-selection role. For Zsh, the NixOS feature also assigns Zsh as the login shell to users who select it through that path.
 
 ## Package policy
 
@@ -50,7 +50,7 @@ Value transformations (`lib.pipe`), overlay fixed points (`lib.composeManyExtens
 
 ## Verification interfaces
 
-`nix build -L --no-link .#checks.x86_64-linux.framework` runs native Nix tests of typed options, projection, priority, direct imports, user policy and standalone Home Manager. Host-policy checks separately cover actual NixOS configurations. Verify live nixd completion and activation separately.
+`nix build -L --no-link .#checks.x86_64-linux.framework` runs native Nix tests of typed options, projection, priority, direct imports, user policy and standalone Home Manager. The framework's independently runnable suites and automatic discovery are described in [validation](../cookbook/ci-validation.md). Host-policy checks separately cover actual NixOS configurations. Verify live nixd completion and activation separately.
 
 See [host declarations](../../modules/00-hosts/), [decisions](decisions.md), and [roadmap](../../ROADMAP.md).
 

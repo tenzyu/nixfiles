@@ -1,6 +1,6 @@
 # Named composition of ordinary Nix values
 
-[Implementation](../../lib/composition.nix) · [Tests](../../lib/tests.nix)
+[Implementation](../../lib/composition.nix) · [Tests](../../tests/framework/shared.nix)
 
 Nix has three forms of composition:
 - Pure value transformation: `lib.pipe`.

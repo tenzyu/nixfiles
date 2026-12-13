@@ -2,31 +2,20 @@
   perSystem = {pkgs, system, ...}: let
     inherit (inputs.nixpkgs) lib;
     suitesRoot = ../../tests/framework;
-    shared = ../../lib;
-    suites = {
-      shared = import (shared + "/tests.nix") {inherit lib;};
-      features = import (suitesRoot + "/features.nix") {inherit lib;};
-      users = import (suitesRoot + "/users.nix") {inherit lib;};
-      policies = import (suitesRoot + "/policies.nix") {inherit lib;};
-      seed = import (suitesRoot + "/seed.nix") {
-        inherit lib;
-        composition = import (shared + "/composition.nix") {inherit lib;};
-      };
-      modules = import (suitesRoot + "/modules.nix") {inherit lib;};
-      steam = import (suitesRoot + "/integrations-steam.nix") {
-        inherit lib;
-        integrationModule = (import ../60-integrations/desktop/steam-hyprland.nix).flake.modules.homeManager.steam;
-      };
-      parsec = import (suitesRoot + "/integrations.nix") {
-        inherit lib;
-        integrationModule = (import ../60-integrations/desktop/parsec-hyprland.nix).flake.modules.homeManager.parsec;
-      };
-    };
-    unitFailures = lib.concatLists (lib.mapAttrsToList
-      (suite: tests: map (failure: suite + "." + failure.name) (lib.runTests tests))
-      suites);
-    adapterFailures = map (failure: failure.name)
-      (import (suitesRoot + "/configurations.nix") {flake = self;}).failures;
+    # Every direct .nix entry is a suite. Fixtures live below fixtures/.
+    suites = lib.mapAttrs' (file: _: lib.nameValuePair (lib.removeSuffix ".nix" file)
+      (import (suitesRoot + "/${file}") {inherit lib; flake = self;}))
+      (lib.filterAttrs (file: _: lib.hasSuffix ".nix" file) (builtins.readDir suitesRoot));
+    suiteChecks = lib.mapAttrs (name: cases: let
+      # runTests ordinarily filters by name and permits a selection list.
+      # At the admission boundary every case is mandatory.
+      failures = lib.runTests (cases // {tests = lib.attrNames cases;});
+    in
+      assert lib.assertMsg (cases != {} && !(cases ? tests)) ("Invalid or empty framework suite: " + name);
+      assert lib.assertMsg (failures == [])
+        ("Nix configuration regressions: " + builtins.toJSON (map (failure: name + "." + failure.name) failures));
+      pkgs.runCommand ("framework-" + name) {} "touch $out")
+      suites;
     types = let
       inherit (self.debug.options.configurations) nixos homeManager;
       localOptions = kind: name: (((kind.type.getSubOptions [name]).module.type.getSubOptions []).local);
@@ -49,19 +38,23 @@
     );
     orphanPolicies = lib.subtractLists registered (lib.attrNames self.local.featurePolicies);
     failures = map (name: "unregistered feature policy: " + name) orphanPolicies
-      ++ unitFailures ++ adapterFailures ++ lib.optional
+      ++ lib.optional
       (types != ["attrsOf" "attrsOf" "nullOr" "nullOr" "nullOr"])
       "typed host and user feature options";
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       framework =
       assert lib.assertMsg (failures == []) ("Nix configuration regressions: " + builtins.toJSON failures);
-      pkgs.runCommand "framework-check" {} "touch $out";
+      (pkgs.linkFarm "framework-check" (lib.mapAttrsToList (name: path: {
+        inherit name path;
+      }) suiteChecks)).overrideAttrs (old: {
+        passthru = (old.passthru or {}) // {suites = suiteChecks;};
+      });
       composition-diagnostics = pkgs.runCommand "composition-diagnostics" {
         nativeBuildInputs = [pkgs.nix pkgs.gnugrep];
       } ''
         export NIX_STATE_DIR="$TMPDIR/nix-state"
-        bash ${../../tests/framework/test-composition-diagnostics.sh} ${inputs.nixpkgs}/lib ${../../lib/composition.nix} ${../../tests/framework/composition-diagnostics.nix}
+        bash ${../../tests/framework/test-composition-diagnostics.sh} ${inputs.nixpkgs}/lib ${../../lib/composition.nix} ${../../tests/framework/fixtures/composition-diagnostics.nix}
         touch "$out"
       '';
     };
