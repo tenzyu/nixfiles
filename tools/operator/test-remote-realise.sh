@@ -41,6 +41,9 @@ stub iets '
 case "$1 $2" in
   "plumbing resolve")
     echo resolve >> "$FIXTURE/events"
+    if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+      printf "iets: input \047nixpkgs\047 is not in the store (%s), fetching it\n" "$OUT" >&2
+    fi
     printf "{\"roots\":[{\"drv\":\"%s\",\"output\":\"out\"}]}\n" "$DRV" ;;
   "build --builder")
     echo register >> "$FIXTURE/events"
@@ -103,7 +106,7 @@ case "$1" in
           "@nix {\"action\":\"start\",\"id\":3,\"type\":103}" \
           "@nix {\"action\":\"start\",\"id\":4,\"type\":100,\"fields\":[\"/nix/store/22222222222222222222222222222222-system\"]}" \
           "@nix {\"action\":\"result\",\"id\":3,\"type\":105,\"fields\":[1,2,1,0]}" >&2
-        sleep 1
+        sleep 1.3
       fi
       [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
       touch "$FIXTURE/valid"
@@ -118,7 +121,7 @@ case "$1" in
         "@nix {\"action\":\"start\",\"id\":1,\"type\":104}" \
         "@nix {\"action\":\"start\",\"id\":2,\"type\":105,\"fields\":[\"/nix/store/11111111111111111111111111111111-ffmpeg.drv\"]}" \
         "@nix {\"action\":\"result\",\"id\":1,\"type\":105,\"fields\":[3,4,1,0]}" >&2
-      sleep 1
+      sleep 1.3
     fi
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
@@ -198,6 +201,7 @@ expect resolve register plan auth-check auth-prompt remote auth-check auth-promp
 "$REAL_GREP" -F '1/2 paths completed' ui-log >/dev/null
 "$REAL_GREP" -F 'Building ffmpeg' ui-log >/dev/null
 "$REAL_GREP" -F 'Switch complete' ui-log >/dev/null
+! "$REAL_GREP" -F 'is not in the store' ui-log >/dev/null
 "$REAL_GREP" -F 'nixos-activation.service' ui-log >/dev/null
 ! "$REAL_GREP" -F 'Starting [systemd-run]' ui-log >/dev/null
 python3 - ui-log <<'CHECK'

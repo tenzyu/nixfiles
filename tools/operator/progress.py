@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from urllib.parse import urlsplit
 
 PHASES = {
     "evaluation": "Evaluation",
@@ -25,10 +26,17 @@ PHASES = {
 COPY_PATH, FILE_TRANSFER, COPY_PATHS, BUILDS, BUILD = 100, 101, 103, 104, 105
 SUBSTITUTE, PROGRESS, BUILD_LOG = 108, 105, 101
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+INPUT_FETCH = re.compile(r"iets: input '([^'\n]+)' is not in the store \(/nix/store/[^)\n]+\), fetching it")
+SOURCE_TRACE = re.compile(r"trace: (?:LazyVim/LazyVim|folke/lazy\.nvim): Using source \([^()\n]+\)")
+
 
 
 def clean(text):
     return "".join(c for c in ANSI.sub("", str(text)) if c in "\n\t" or c.isprintable())
+
+
+def cell_width(text):
+    return sum(0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
 
 
 def fit(text, width):
@@ -47,10 +55,31 @@ class NativeProgress:
         self.activities = {}
         self.counts = {}
         self.tail = collections.deque(maxlen=12)
+        self.inputs = set()
+        self.notice = ""
+        self.routine = collections.deque(maxlen=12)
+
+    def message(self, text):
+        match = INPUT_FETCH.fullmatch(text)
+        if match:
+            self.inputs.add(match[1])
+            self.notice = f"Fetching locked inputs ({len(self.inputs)} requested): {match[1]}"
+        elif SOURCE_TRACE.fullmatch(text):
+            self.notice = text.removeprefix("trace: ")
+        elif re.fullmatch(r"re-evaluating: [^\n]+", text):
+            self.notice = "Refreshing evaluation cache"
+        else:
+            first = clean(text).split("\n", 1)[0]
+            if re.match(r"^(these [0-9]+ (derivations|paths) will be (built|fetched)|this (derivation|path) will be (built|fetched))", first):
+                self.notice = first.rstrip(":")
+            else:
+                return text
+        self.routine.append(text)
+        return None
 
     def ingest(self, line):
         if not line.startswith("@nix "):
-            return line
+            return self.message(line)
         try:
             event = json.loads(line[5:])
         except ValueError:
@@ -64,10 +93,7 @@ class NativeProgress:
             message = event.get("msg")
             if not isinstance(message, str):
                 return line
-            first = clean(message).split("\n", 1)[0]
-            if re.match(r"^(these [0-9]+ (derivations|paths) will be (built|fetched)|this (derivation|path) will be (built|fetched))", first):
-                return first
-            return message
+            return self.message(message)
         if type(aid) is not int:
             return None
         if action == "start" and type(typ) is int:
@@ -75,6 +101,14 @@ class NativeProgress:
             if name.startswith("/nix/store/"):
                 name = name.rsplit("/", 1)[-1]
                 name = re.sub(r"^[0-9a-z]{32}-", "", name).removesuffix(".drv")
+            elif typ == FILE_TRANSFER and name.startswith(("https://", "http://")):
+                try:
+                    url = urlsplit(name)
+                    host = url.hostname
+                    if host:
+                        name = "from " + host + (f":{url.port}" if url.port else "")
+                except ValueError:
+                    name = "from HTTP cache"
             self.activities[aid] = (typ, name)
         elif action == "stop":
             self.activities.pop(aid, None)
@@ -96,6 +130,8 @@ class NativeProgress:
             detail = f"{names[typ]} {name}".strip()
             if len(active) > 1:
                 detail += f" · {len(active)} active"
+            if phase == "evaluation" and self.inputs:
+                detail += f" · {len(self.inputs)} inputs requested"
         # Multiple overlapping aggregates are not an invocation-wide denominator.
         kinds = (COPY_PATHS,) if phase == "import" else (BUILDS, COPY_PATHS)
         for kind in kinds:
@@ -108,8 +144,8 @@ class NativeProgress:
                 count = f"{done}/{expected} {unit} completed · {running} running"
                 if failed:
                     count += f" · {failed} failed"
-                return detail, count, done / expected
-        return detail, ("Total not reported" if active else ""), None
+                return detail or self.notice, count, done / expected
+        return detail or self.notice, ("Total not reported" if active else ""), None
 
 
 @dataclasses.dataclass
@@ -136,7 +172,8 @@ class View:
         self.peer = ""
         self.current = None
         self.paused = False
-        self.lines = 0
+        self.frame = ()
+        self.frame_size = size
         self.native = NativeProgress()
         self.last_paint = 0.0
 
@@ -152,9 +189,45 @@ class View:
         self.stream.flush()
 
     def clear(self):
-        if self.lines:
-            self.write(f"\x1b[{self.lines}A\r\x1b[J")
-            self.lines = 0
+        if self.frame and self.frame_size == self.size():
+            self.write(f"\x1b[{len(self.frame)}A\r\x1b[J")
+        self.frame = ()
+
+    def draw(self, rendered, final):
+        """Patch changed rows; never erase the dashboard on a timer tick."""
+        size = self.size()
+        old, new = self.frame, tuple(rendered)
+        if old and self.frame_size != size:
+            # Reflow invalidates physical cursor coordinates. Leave the old
+            # frame in scrollback instead of erasing unrelated terminal text.
+            old = ()
+        if not self.live or len(new) >= size.lines:
+            self.live = False
+            self.frame = ()
+            if final is not None:
+                self.write("\n".join(new) + "\n")
+            return
+        chunks = []
+        if not old:
+            chunks.append("\n".join(new) + "\n")
+        elif len(old) == len(new):
+            for i, (before, after) in enumerate(zip(old, new)):
+                if before != after:
+                    distance = len(old) - i
+                    chunks.append(f"\x1b[{distance}A\r{after}\x1b[K\x1b[{distance}B\r")
+        else:
+            chunks.append(f"\x1b[{len(old)}A\r")
+            chunks.extend(row + "\x1b[K\n" for row in new)
+            if len(old) > len(new):
+                chunks.append("\x1b[J")
+                # The cursor already stands immediately below the new frame.
+        if chunks:
+            # DEC synchronized output is optional; terminals that do not
+            # implement it ignore these private mode sequences. The row
+            # diff still works without it.
+            self.write("\x1b[?2026h" + "".join(chunks) + "\x1b[?2026l")
+        self.frame = new if final is None else ()
+        self.frame_size = size
 
     def log(self, message):
         if message:
@@ -216,10 +289,9 @@ class View:
         if not self.title or self.paused or (not self.live and final is None):
             return
         now = time.monotonic()
-        if final is None and not force and now - self.last_paint < 0.25:
+        if final is None and not force and now - self.last_paint < 1.0:
             return
         self.last_paint = now
-        self.clear()
         width = max(20, self.size().columns - 1)
         header = self.title
         if self.peer:
@@ -230,7 +302,7 @@ class View:
                    "skipped": ("–", "90"), "failed": ("✗", "31")}
         for key, phase in self.phases.items():
             symbol, color = symbols[phase.state]
-            status = (f"{phase.duration(now):.1f}s" if phase.state in ("running", "done", "failed")
+            status = (f"{int(phase.duration(now))}s" if phase.state == "running" else f"{phase.duration(now):.1f}s" if phase.state in ("done", "failed")
                       else "Skipped" if phase.state == "skipped" else "Pending")
             detail = phase.detail
             if phase.state == "running":
@@ -263,14 +335,12 @@ class View:
                 continue
             room = max(1, width - len(right) - (2 if right else 0))
             left = fit(left, room)
-            # Padding only needs ASCII width for the status column; Unicode here is narrow.
-            text = left + (" " * max(2, width - len(left) - len(right)) + right if right else "")
+            text = left + (" " * max(2, width - cell_width(left) - len(right)) + right if right else "")
             if self.color and left and left[0] in "○●✓–✗":
                 color = next(c for s, c in symbols.values() if s == left[0])
                 text = f"\x1b[{color}m{text}\x1b[0m"
             rendered.append(text)
-        self.write("\n".join(rendered) + "\n")
-        self.lines = len(rendered) if final is None and self.live else 0
+        self.draw(rendered, final)
 
     def finish(self, status):
         self.paused = False
@@ -278,6 +348,10 @@ class View:
             phase = self.phases[self.current]
             phase.elapsed = phase.duration(time.monotonic())
             phase.state = "failed"
+        if status and self.native.routine:
+            self.log("Last routine evaluation/build messages:")
+            for line in self.native.routine:
+                self.log(line)
         if status and self.native.tail:
             self.log("Last native build log lines:")
             for line in self.native.tail:
@@ -327,7 +401,7 @@ def run(script, args):
                     if kind == "control":
                         verb, phase, detail = text.split("\t", 2)
                         view.event(verb, phase, detail)
-                        view.paint(force=True)
+                        view.paint(force=verb != "detail")
                         parent.sendall(b"ok\n")
                     else:
                         view.log(view.native.ingest(text))
