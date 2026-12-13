@@ -31,6 +31,13 @@ if [[ $action != plan && -z ${NIXFILES_UI_FD:-} && -t 2 && ${TERM:-dumb} != dumb
       ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} && -z ${NH_ELEVATION_STRATEGY:-} &&
       -z ${NH_ELEVATION_PROGRAM:-} && -z ${NH_SUDO_ASKPASS:-} &&
       -z ${NH_SUDOOPTS:-} && -z ${NIX_SUDOOPTS:-} ]] && command -v python3 >/dev/null; then
+  if ! command -v nixfiles-rom >/dev/null; then
+    [[ ${NIXFILES_ROM_BOOTSTRAP:-0} != 1 ]] || die 'Build monitor unavailable; use NIXFILES_VERBOSE=1 for native output.'
+    printf '> Preparing build monitor (first use)\n' >&2
+    export NIXFILES_ROM_BOOTSTRAP=1
+    exec nix shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs \
+      .#operator-rom --command bash tools/operator/os.sh "$action" "$evaluator"
+  fi
   exec python3 tools/operator/progress.py tools/operator/os.sh "$action" "$evaluator"
 fi
 
@@ -106,9 +113,16 @@ else
   fi
   # Filter only known successful activation chatter, not arbitrary stderr.
   # Preserve the complete transcript on failure and never retry activation.
+  nh_args=(--no-rom --offline)
+  if [[ ! -s /etc/specialisation && $(readlink -e /run/current-system || :) == "$out" ]]; then
+    nh_args+=(--diff never)
+    printf '> No package changes (same system closure)\n' >&2
+  fi
   log=$(mktemp)
   trap 'rm -f -- "$log"' EXIT
-  if nh os "$action" "$out" 2>&1 | tee "$log" | awk '
+  if nh os "$action" "$out" "${nh_args[@]}" 2>&1 | tee "$log" | awk '
+    { plain = $0; gsub(/\033\[[0-9;]*m/, "", plain) }
+    plain == "> Building NixOS configuration" { next }
     /^Starting \[systemd-run\] \/nix\/store\/[a-z0-9]{32}-[^[:space:]]+\/bin\/switch-to-configuration (test|boot)\.\.\.$/ { next }
     /^Started \[systemd-run\] \/nix\/store\/[a-z0-9]{32}-[^[:space:]]+\/bin\/switch-to-configuration (test|boot)\.$/ { next }
     /^Checking switch inhibitors\.\.\. done$/ { next }

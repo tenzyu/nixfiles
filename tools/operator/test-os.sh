@@ -36,6 +36,13 @@ ln -sfn "$OUT" result
 echo "${WRONG_OUT:-$OUT}"
 '
 stub nix '
+if [[ $1 == shell ]]; then
+  echo bootstrap >> "$FIXTURE/events"
+  [[ $* == "shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs .#operator-rom --command bash tools/operator/os.sh switch iets" ]] || exit 63
+  [[ ${NIXFILES_ROM_BOOTSTRAP:-0} == 1 ]] || exit 63
+  export PATH="$BOOTSTRAP_FULL_PATH"
+  exec bash tools/operator/os.sh switch iets
+fi
 echo nix >> "$FIXTURE/events"
 format=bar
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
@@ -52,7 +59,11 @@ stub nh '
 exec {contender}<.
 if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
 echo "nh $2" >> "$FIXTURE/events"
-[[ $# == 3 && $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
+[[ $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
+if [[ ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} ]]; then
+  [[ $4 == --no-rom && $5 == --offline ]] || exit 67
+fi
+printf "> Building NixOS configuration\n"
 if [[ ${TTY_PROMPT:-0} == 1 ]]; then
   printf "fixture authentication: " >/dev/tty
   read -r response </dev/tty
@@ -149,7 +160,7 @@ reset
 run switch > "$FIXTURE/compact" 2>&1
 expect iets valid 'nh switch'
 # Match only exact known routine lines; real warnings and unit changes remain.
-case "$(cat "$FIXTURE/compact")" in *"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 74 ;; esac
+case "$(cat "$FIXTURE/compact")" in *"Building NixOS configuration"*|*"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 74 ;; esac
 test "$(sed -n '/^PATHS: 1 -> 2 (+1, -0)$/p' "$FIXTURE/compact")" = 'PATHS: 1 -> 2 (+1, -0)'
 test "$(sed -n '/^warning: fixture warning$/p' "$FIXTURE/compact")" = 'warning: fixture warning'
 test "$(sed -n '/^restarting the following units: example.service$/p' "$FIXTURE/compact")" = 'restarting the following units: example.service'
@@ -162,8 +173,23 @@ case "$(cat "$FIXTURE/tty")" in
   *"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 79 ;;
 esac
 case "$(cat "$FIXTURE/tty")" in
-  *"fixture authentication: "*"fixture authentication complete"*"warning: fixture warning"*"Switch complete"*) ;;
+  *"fixture authentication: "*"fixture authentication complete"*"warning: fixture warning"*"Switch complete ("*) ;;
   *) exit 80 ;;
+esac
+reset
+# First invocation on the previous generation, without the new monitor.
+# The package acquisition boundary is a fixture; the subsequent monitor
+# and the complete interactive command run normally.
+export BOOTSTRAP_FULL_PATH="$PATH" BOOTSTRAP_PATH="$scratch/bootstrap-bin"
+mkdir -p "$BOOTSTRAP_PATH"
+for bin in bash python3 dirname hostname iets nix; do
+  ln -s "$(type -P "$bin")" "$BOOTSTRAP_PATH/$bin"
+done
+TERM=xterm script -qec 'stty rows 30 cols 100; export PATH="$BOOTSTRAP_PATH"; bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/first-use"
+expect bootstrap iets valid 'nh switch'
+case "$(cat "$FIXTURE/first-use")" in
+  *"Preparing build monitor (first use)"*"Switch complete ("*) ;;
+  *) exit 83 ;;
 esac
 reset
 status=0
@@ -171,7 +197,7 @@ TERM=xterm FAIL_NH=1 script -qec 'stty rows 30 cols 100; bash tools/operator/os.
 test "$status" = 42
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/tty-failure")" in
-  *"Full NH transcript:"*"error: fixture activation failed"*"Switch failed (exit 42)"*) ;;
+  *"Full NH transcript:"*"error: fixture activation failed"*"Switch failed (exit 42,"*) ;;
   *) exit 82 ;;
 esac
 reset

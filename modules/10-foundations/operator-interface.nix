@@ -22,7 +22,7 @@
     && domain.origins.nixos.neko5.home.tenzyu.jay.locations != [];
 in {
   flake.operator = domain;
-  perSystem = {pkgs, system, ...}: let
+  perSystem = {pkgs, config, system, ...}: let
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
@@ -41,7 +41,7 @@ in {
     };
     operator = pkgs.writeShellApplication {
       name = "nixfiles-operator";
-      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3 pkgs.util-linux];
+      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3 pkgs.util-linux config.packages.operator-rom];
       text = ''
         root=$(git rev-parse --show-toplevel)
         [[ -f "$root/flake.nix" && -f "$root/tools/operator/justfile" ]] || {
@@ -64,7 +64,7 @@ in {
     checks.operator-interface =
       assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent)
         "Feature inventory lost the real Jay selection, registration or native origins";
-      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux pkgs.python3];} ''
+      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
         just --justfile ${../../tools/operator/justfile} --list
         just --justfile ${../../tools/operator/justfile} --dry-run store-clean
         just --justfile ${../../tools/operator/justfile} --dry-run validation-plan

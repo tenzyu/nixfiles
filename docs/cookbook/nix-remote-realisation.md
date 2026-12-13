@@ -3,7 +3,9 @@
 Optimise time to an identical locally usable output and minimise total
 network traffic, not individual package build times. A slow client WAN
 makes per-derivation remote scheduling and intermediate output transfers
-expensive. Use matched native phase timings and actual transfer counters for performance comparisons.
+expensive. In the December 13 neko5 upgrade, the Nix and raw NAR
+throughputs were about 20–30 Mbps. Many small derivation names appeared
+on both hosts. Build-log mtimes are not individual build timings.
 
 ## Daily system operations
 
@@ -32,7 +34,8 @@ The recipes infer the local hostname and use the existing SSH-NG machine
 policy when configured; otherwise they realise through the local daemon.
 The default evaluator is the pinned iets, with the native evaluator
 available explicitly. No build failure triggers an implicit fallback.
-The local OS adapter and standalone remote realisation share a nonblocking directory-inode lock for the checkout's result resource. It is held through realization, publication and (for switch/boot) NH activation. Concurrent cooperating operations fail before building or modifying result; plan does not acquire the result lock. Different working directories and direct native Nix/NH calls are outside this lock. The script verifies the returned system path and result link before passing that exact path to NH. It never activates a previously saved result
+The script verifies the returned system path and result link before
+passing that path to NH. It never activates a previously saved result
 after a failed build. NH owns generation/specialisation handling.
 No global changes are made to Nix, NH, or iets command semantics. Normal activation
 output hides known successful systemd-run housekeeping messages while
@@ -41,24 +44,16 @@ A nonzero activation exits with the failure status and prints its full
 transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
 unfiltered native output. Explicit NH confirmation or elevation settings
 also bypass the filter to preserve interactive prompts.
-Interactive `just build`, `just switch`, and `just boot` render a phase
-view: evaluation, remote realisation, runtime import, local root and activation, as applicable. The execution adapter declares the ordered phase plan; authentication pauses the active remote/import phase rather than restarting a completed phase. Each phase reports its actual
-monotonic duration and pending/running/done/skipped/failed state. A local
-output hit skips remote realisation and import, including their authentication checks; the local
-route has a single native evaluate-and-realise phase.
+Interactive commands present a compact append-only transcript. The execution adapter owns the ordered phase plan; the ROM monitor renders native Nix and iets activity records, not inferred percentages. ROM starts only when a monitored phase has native activity records, and gives up the terminal before authentication or NH activation. Authentication pauses/resumes the active remote/import phase. A local closure hit skips both remote phases; an unchanged current system does not need a second package diff. NH receives the exact verified store output.
 
-The renderer consumes Nix and iets internal-json Activity events. It shows
-active work and a completed/expected count only when a native aggregate
-reports both values. A silent daemon has unknown progress; elapsed time
-and individual activity stop events are not completion percentages.
-Authentication and NH activation suspend redraws, retaining the controlling
-terminal and compact diagnostics. Failure preserves the original exit
-status and does not activate a partial result. Cancellation closes the acknowledged control channel before another stage can begin; the renderer waits for its execution adapter to exit. It cannot undo an already-started NH activation or guarantee that an independent Nix daemon has stopped its work. Inspect native state before retrying.
+The operator ROM package fixes explicit SSH loopback store identity in the pinned upstream implementation. Its upstream presentation and visual fixtures are otherwise unchanged; avoid a local cosmetic fork. The executable is named nixfiles-rom so a separately installed upstream ROM is not shadowed. On first interactive use without it, the pinned flake provisions the dependency. Verbose and non-interactive routes retain native output.
 
-The existing NIXFILES_VERBOSE=1 mode, explicit NH interactive overrides,
-non-terminal output, terminals without Python, and just plan retain line-oriented/native behaviour.
-The renderer is an invocation-local Python standard-library process, not a
-daemon, scheduler or privilege provider.
+Cancellation closes the acknowledged control channel before another phase can begin and waits for the adapter. It cannot undo already-started activation or guarantee that an independent Nix daemon has stopped. Inspect native state before retrying. No additional daemon or progress scheduler is introduced.
+
+Verification includes terminal-cell assertions, prompt handoff,
+resize and Ctrl+C using a PTY, and real mixed-provider Nix transfer
+events in the isolated loopback profile. Activation and privileged
+commands in the PTY fixture are not production commands.
 
 ## Use the existing Nix stores
 
@@ -80,7 +75,8 @@ It uses native Nix evaluation. The shell entrypoint additionally accepts
 a pre-instantiated .drv or the explicit `--iets` evaluator option. The
 latter resolves the root and uses iets's `--no-build` to register sources
 and derivations as the user; these phases may instantiate inputs or
-substitute sources even with `--plan`. The standalone remote-realise recipe defaults to native Nix; the daily OS recipes default to iets. Check native/iets derivation identity before using the
+substitute sources even with `--plan`. The production default remains
+Nix's evaluator. Check native/iets derivation identity before using the
 alternative evaluator for an activation. The result is the selected output,
 not every output of a multi-output package.
 

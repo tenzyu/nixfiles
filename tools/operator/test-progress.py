@@ -1,153 +1,241 @@
-import io
+"""Verify the visible terminal, not the presence of strings in an ANSI stream."""
+import errno
+import fcntl
 import json
 import os
+import pathlib
+import pty
+import select
+import struct
+import tempfile
+import subprocess
 import sys
+import termios
+import time
 
-from progress import NativeProgress, View
+from progress import Transcript, message, routine
+import io
 
 
-def event(progress, action, aid, typ=None, fields=None):
-    return progress.ingest("@nix " + json.dumps(dict(action=action, id=aid, type=typ, fields=fields)))
-
-
-def test():
-    p = NativeProgress()
-    assert p.ingest("warning: diagnostic") == "warning: diagnostic"
-    assert p.ingest("@nix invalid") == "@nix invalid"
-    assert p.ingest('@nix {"action":"msg","level":1,"msg":"warning: native"}') == "warning: native"
-    plan = {"action": "msg", "msg": "these 2 paths will be fetched:\n  /nix/store/a\n  /nix/store/b"}
-    assert p.ingest("@nix " + json.dumps(plan)) is None
-    assert p.notice == "these 2 paths will be fetched"
-    p = NativeProgress()
+def test_diagnostics():
     fetch = "iets: input 'nixpkgs' is not in the store (/nix/store/" + "a" * 32 + "-source), fetching it"
-    assert p.ingest(fetch) is None
-    assert p.ingest("@nix " + json.dumps({"action": "msg", "msg": fetch})) is None
-    assert p.inputs == {"nixpkgs"}
-    assert p.notice == "Fetching locked inputs (1 requested): nixpkgs"
-    assert p.ingest("trace: LazyVim/LazyVim: Using source (v16.0.3)") is None
-    assert p.ingest("trace: arbitrary diagnostic") == "trace: arbitrary diagnostic"
-    assert p.ingest("error: fetch failed") == "error: fetch failed"
-    assert fetch in p.routine
-    event(p, "start", 8, 101, ["http://neko7:5000/nar/very-long-hash.nar?hash=abcdef"])
-    assert p.view("evaluation")[0] == "Fetching from neko7:5000 · 1 inputs requested"
-    p = NativeProgress()
-    event(p, "start", 1, 105, ["/nix/store/" + "a" * 32 + "-fixture.drv"])
-    assert p.view("remote") == ("Building fixture", "Total not reported", None)
-    event(p, "stop", 1)
-    assert p.view("remote") == ("", "", None)
-    event(p, "start", 2, 104)
-    event(p, "result", 2, 105, [3, 4, 1, 0])
-    assert p.view("remote")[1:] == ("3/4 builds completed · 1 running", 0.75)
-    event(p, "result", 2, 105, [3, 4, -1, 0])
-    assert p.view("remote")[2] == 0.75
-    event(p, "start", 3, 104)
-    assert p.view("remote")[2] is None
-    event(p, "stop", 3)
-    assert p.view("remote")[2] == 0.75
-    event(p, "stop", 2)
-    assert p.view("remote")[2] is None
-    event(p, "start", 4, 103)
-    event(p, "result", 4, 105, [1, 2, 0, 1])
-    assert p.view("import")[1:] == ("1/2 paths completed · 0 running · 1 failed", 0.5)
-    print("Native progress decoding tests passed")
-
-
-def test_renderer():
-    stream = io.StringIO()
-    view = View(stream, "switch")
-    view.size = lambda: os.terminal_size((100, 30))
-    view.live = True
-    view.draw(["phase", "static", "0s"], None)
-    stream.seek(0)
-    stream.truncate()
-    view.draw(["phase", "static", "0s"], None)
-    assert stream.getvalue() == "", "unchanged frame must produce no output"
-    view.draw(["phase", "static", "1s"], None)
-    delta = stream.getvalue()
-    assert "static" not in delta and "phase" not in delta
-    assert "\x1b[J" not in delta and "1s" in delta, delta
-    assert delta.count("\x1b[?2026h") == delta.count("\x1b[?2026l") == 1
-    stream.seek(0)
-    stream.truncate()
-    view.draw(["phase", "new", "static", "1s"], None)
-    assert "\x1b[J" not in stream.getvalue()
-    stream.seek(0)
-    stream.truncate()
-    view.draw(["phase", "static", "1s"], None)
-    assert stream.getvalue().index("phase") < stream.getvalue().index("\x1b[J")
-    stream.seek(0)
-    stream.truncate()
-    view.size = lambda: os.terminal_size((80, 30))
-    view.draw(["phase", "static", "2s"], None)
-    assert "\x1b[3A" not in stream.getvalue()
-    print("Stable terminal frame tests passed")
+    record = lambda text: b"@nix " + json.dumps({"action": "msg", "msg": text}).encode()
+    assert routine(message(record(fetch)))
+    assert routine(message(fetch.encode()))
+    assert not routine(message(record("warning: native warning")))
+    assert not routine(message(record("trace: arbitrary diagnostic")))
+    assert message(b"@nix invalid") == "@nix invalid"
+    print("Diagnostic admission tests passed")
 
 
 def test_phase_contract():
-    view = View(io.StringIO(), "switch")
-    def reject(verb, key, detail="fixture"):
+    transcript = Transcript(io.StringIO(), "switch")
+    def reject(verb, phase, detail="fixture"):
         try:
-            view.event(verb, key, detail)
+            transcript.event(verb, phase, detail)
         except ValueError:
             return
-        raise AssertionError(f"Accepted invalid {verb} {key}")
+        raise AssertionError(f"Accepted invalid {verb} {phase}")
     reject("start", "local")
     reject("init", "local")
-    view.event("init", "evaluation,remote,import,root,activation", "fixture")
+    transcript.event("init", "evaluation,remote,import,root,activation", "fixture · switch · nix")
     reject("init", "local,activation")
     reject("start", "activation")
     reject("skip", "evaluation")
-    view.event("start", "evaluation", "evaluate")
+    transcript.event("start", "evaluation", "evaluate")
     reject("done", "remote")
-    view.event("done", "evaluation", "registered")
-    view.event("start", "remote", "build")
-    view.event("pause", "remote", "authenticate")
-    reject("start", "import")
-    reject("pause", "remote")
-    view.event("resume", "remote", "authorised")
-    view.event("done", "remote", "built")
-    reject("start", "remote")
-    view.event("start", "import", "import")
-    view.event("pause", "import", "reauthenticate")
-    view.event("resume", "import", "authorised")
-    view.event("done", "import", "imported")
+    transcript.event("done", "evaluation", "registered")
+    for phase in ("remote", "import"):
+        transcript.event("start", phase, "work")
+        transcript.event("pause", phase, "authenticate")
+        reject("start", "activation")
+        reject("pause", phase)
+        reject("done", phase)
+        transcript.event("resume", phase, "authorised")
+        reject("resume", phase)
+        transcript.event("done", phase, "complete")
+        reject("start", phase)
     reject("skip", "root")
-    view.event("start", "root", "publish")
-    view.event("done", "root", "verified")
-    view.event("start", "activation", "activate")
-    view.event("done", "activation", "done")
-    assert all(p.state == "done" for p in view.phases.values())
-    # A small terminal is a presentation condition, not a permanent state.
-    view.live = True
-    view.size = lambda: os.terminal_size((30, 8))
-    view.paint(force=True)
-    assert not view.frame
-    view.size = lambda: os.terminal_size((100, 30))
-    view.paint(force=True)
-    assert view.frame
-    print("Ordered phase, authentication and resize contracts passed")
+    transcript.event("start", "root", "publish")
+    transcript.event("done", "root", "verified")
+    transcript.event("start", "activation", "activate")
+    transcript.event("done", "activation", "done")
+    assert set(transcript.phases.values()) == {"done"}
+    assert transcript.monitor is None  # No native activity, no ROM process.
+    print("Ordered phase and authentication contracts passed")
+
+
+def test_rejected_protocol_never_acknowledges_activation():
+    # Exercise the actual socket protocol rather than only the in-memory
+    # state projection. A failed admission must never execute the next stage.
+    with tempfile.TemporaryDirectory() as tmp:
+        script = pathlib.Path(tmp) / "adapter.sh"
+        marker = pathlib.Path(tmp) / "activated"
+        script.write_text(
+            'set -euo pipefail\n'
+            f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
+            'phase_event init local,activation "fixture · switch · nix"\n'
+            'phase_event start activation "invalid transition"\n'
+            f'touch "{marker}"\n'
+        )
+        result = subprocess.run(
+            [sys.executable, str(pathlib.Path(__file__).with_name("progress.py")),
+             str(script), "switch"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+        )
+        assert result.returncode != 0 and not marker.exists(), result
+        assert b"phase protocol rejected" in result.stderr, result.stderr
+        assert b"Switch complete" not in result.stderr, result.stderr
+    print("Invalid phase admission rejected by actual adapter channel")
+
+
+def test_rom_contract():
+    # Nix uses nested Substitute and CopyPath activities for a single path.
+    # This trace reproduces the real SSH-NG loopback failure independently
+    # of the transfer scheduler and the availability of a remote machine.
+    path = "/nix/store/" + "a" * 32 + "-fixture"
+    peer = "ssh-ng://localhost"
+    events = [
+        {"action": "msg", "level": 3, "msg": "this path will be fetched:"},
+        {"action": "msg", "level": 3, "msg": "  " + path},
+        {"action": "msg", "level": 1, "msg": "warning: fixture warning"},
+        {"action": "start", "level": 3, "id": 1, "parent": 0,
+         "text": "substituting", "type": 108, "fields": [path, peer]},
+        {"action": "start", "level": 3, "id": 2, "parent": 1,
+         "text": "copying", "type": 100, "fields": [path, peer, "local://"]},
+        {"action": "stop", "id": 2},
+        {"action": "stop", "id": 1},
+    ]
+    data = b"".join(b"@nix " + json.dumps(e).encode() + b"\n" for e in events)
+    result = subprocess.run(
+        ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
+        input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        env=dict(os.environ, TERM="dumb"), timeout=15,
+    )
+    text = result.stdout.decode(errors="replace")
+    assert result.returncode == 0, text
+    assert "unfinished activities" not in text and "Finished after" in text, text
+    assert "warning: fixture warning" in text, text
+    print("ROM transfer identity and diagnostic contract passed")
+
+
+def screen_for(data, width=100, height=30):
+    import pyte
+    screen = pyte.Screen(width, height)
+    pyte.ByteStream(screen).feed(data)
+    return screen
+
+
+def visible(screen):
+    return "\n".join(line.rstrip() for line in screen.display)
+
+
+def assert_transcript(screen, success):
+    text = visible(screen)
+    assert "Pending" not in text and "Local GC root" not in text, text
+    assert "@nix " not in text and "is not in the store" not in text, text
+    assert "Building NixOS configuration" not in text, text
+    assert "Starting [systemd-run]" not in text, text
+    assert not screen.cursor.hidden, text
+    if success:
+        assert "unfinished activities" not in text and "Monitor ended abnormally" not in text, text
+        assert text.count("Switch complete") == 1, text
+        assert text.count("Activating configuration") == 1, text
+    else:
+        assert "Switch complete" not in text, text
+    return text
+
+
+def verify_screens(hit_path, cold_path, fail_path):
+    hit = assert_transcript(screen_for(pathlib.Path(hit_path).read_bytes()), True)
+    assert hit.count("System closure already available") == 1, hit
+    assert hit.count("No package changes (same system closure)") == 1, hit
+    assert "PATHS:" not in hit and "Importing system closure" not in hit, hit
+    cold = assert_transcript(screen_for(pathlib.Path(cold_path).read_bytes()), True)
+    assert cold.count("Building on neko7") == 1, cold
+    assert cold.count("Importing system closure") == 1, cold
+    assert cold.count("Authentication required") == 2, cold
+    fail = assert_transcript(screen_for(pathlib.Path(fail_path).read_bytes()), False)
+    assert "Switch failed (exit 70," in fail and "Activating configuration" not in fail, fail
+    print("Terminal cell verification: cold, local hit, failure")
+
+
+def exercise(mode):
+    """Use the real terminal renderer in a PTY; drive resize/Ctrl+C externally."""
+    import pyte
+    screen = pyte.Screen(100, 30)
+    stream = pyte.ByteStream(screen)
+    pid, fd = pty.fork()
+    if pid == 0:
+        fcntl.ioctl(2, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        os.environ["TERM"] = "xterm"
+        os.execvp("just", ["just", "switch"])
+    data = bytearray()
+    acted = False
+    deadline = time.monotonic() + 20
+    try:
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([fd], [], [], 0.1)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError as error:
+                if error.errno == errno.EIO:
+                    break
+                raise
+            if not chunk:
+                break
+            data.extend(chunk)
+            stream.feed(chunk)
+            if not acted and "ffmpeg" in visible(screen):
+                acted = True
+                if mode == "interrupt":
+                    os.write(fd, b"\x03")
+                else:
+                    screen.resize(lines=20, columns=65)
+                    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 65, 0, 0))
+        else:
+            raise RuntimeError("terminal scenario timed out")
+        _, status = os.waitpid(pid, 0)
+        assert acted, "ROM never rendered the running derivation"
+        assert not screen.cursor.hidden, visible(screen)
+        if mode == "interrupt":
+            assert os.waitstatus_to_exitcode(status) != 0, visible(screen)
+            assert b"Activating configuration" not in data, visible(screen)
+            assert b"Switch complete" not in data, visible(screen)
+        else:
+            assert os.waitstatus_to_exitcode(status) == 0, visible(screen)
+            assert_transcript(screen, True)
+        print(f"Real PTY {mode}: passed")
+    finally:
+        os.close(fd)
 
 
 def replay(path):
-    p = NativeProgress()
-    peak = 0
-    samples = set()
-    with open(path) as log:
-        for line in log:
-            p.ingest(line.rstrip("\n"))
-            _, count, ratio = p.view("import")
-            peak = max(peak, sum(v[0] == 100 for v in p.activities.values()))
-            if ratio is not None:
-                assert 0 <= ratio <= 1
-                samples.add(count)
-    assert peak > 1
-    print(f"Native replay: peak {peak} concurrent copy activities")
-    print("Native aggregate samples:", sorted(samples)[:5] or "not reported; no percentage rendered")
+    # Exercise ROM itself on native events from the isolated Nix stores.
+    with open(path, "rb") as log:
+        result = subprocess.run(["nixfiles-rom", "--platform", "nix", "--legend", "compact",
+                                 "--summary", "concise"], stdin=log,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env=dict(os.environ, TERM="dumb"))
+    text = result.stdout.decode(errors="replace")
+    assert result.returncode == 0, text
+    assert "@nix " not in text and "Finished after" in text, text
+    assert "unfinished activities" not in text, text
+    print("Native Nix event replay through ROM passed")
 
 
 if __name__ == "__main__":
-    test()
-    test_renderer()
-    test_phase_contract()
-    if len(sys.argv) == 2:
-        replay(sys.argv[1])
+    if len(sys.argv) == 1:
+        test_diagnostics()
+        test_phase_contract()
+        test_rejected_protocol_never_acknowledges_activation()
+        test_rom_contract()
+    else:
+        if sys.argv[1] == "--screen":
+            verify_screens(*sys.argv[2:])
+        elif sys.argv[1] == "--exercise":
+            exercise(sys.argv[2])
+        else:
+            replay(sys.argv[1])
