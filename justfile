@@ -74,3 +74,7 @@ jay-audit:
 # Observe actual UNIX protocol consumers and selected D-Bus registrations.
 desktop-paths:
     @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --paths-only
+
+# Optional session-bus portal method headers only; no payload or root access.
+portal-audit seconds="30":
+    @timeout "$1" dbus-monitor --session --profile "type='method_call',path_namespace='/org/freedesktop/portal/desktop'" || test "$?" -eq 124

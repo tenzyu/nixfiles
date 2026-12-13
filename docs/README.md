@@ -30,6 +30,7 @@
 - [Configuration architecture](memory/architecture.md) and [value composition](memory/composition.md).
 - [Jay Book native control-plane design](memory/jay-book-native-design.md).
 - [neko5 capability paths and compatibility decisions](memory/neko5-capability-paths.md).
+- [neko5 service lifecycle: GCR, portals, audio and receiver](memory/neko5-service-lifecycle.md).
 - [Compute architecture](cookbook/compute-host-design.md).
 - [Decisions](memory/decisions.md), [evidence criteria](memory/evidence.md), [ADRs](adr/).
 - [Outstanding acceptance](../ROADMAP.md) and [historical evidence](archive/README.md).

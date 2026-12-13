@@ -4,8 +4,16 @@
     lib,
     ...
   }: {
-    config = lib.mkIf config.local.features.gnome-keyring.enable {
-      services.gnome.gnome-keyring.enable = true;
-    };
+    config = lib.mkIf config.local.features.gnome-keyring.enable (lib.mkMerge [
+      {
+        services.gnome.gnome-keyring.enable = true;
+      }
+      (lib.mkIf config.services.gnome.gcr-ssh-agent.enable {
+        # GCR already owns a systemd socket and publishes SSH_AUTH_SOCK.
+        # Drop only the eager boot dependency; retain the agent, keyring,
+        # socket, passphrase prompts and unlocked identities after first use.
+        systemd.user.services.gcr-ssh-agent.wantedBy = lib.mkForce [];
+      })
+    ]);
   };
 }
