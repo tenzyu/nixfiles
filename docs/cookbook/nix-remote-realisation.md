@@ -9,6 +9,17 @@ on both hosts. Build-log mtimes are not individual build timings.
 
 ## Daily system operations
 
+Use `just update` to refresh the lock file, or `just update nixpkgs home-manager`
+to update selected inputs. The recipe reads the existing `gh auth token`
+for github.com and appends an invocation-local `extra-access-tokens`
+setting to `NIX_CONFIG`, preserving existing credentials and settings.
+An explicitly configured GitHub token takes precedence. If login is missing,
+run `gh auth login --hostname github.com` first. The recipe does not write
+credentials to files, commit the lock file, or activate a generation.
+Avoid dumping the child process environment or Nix configuration while
+credentials are in use.
+
+
 From the nixfiles checkout on a configured NixOS host:
 
 ```sh

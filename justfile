@@ -5,6 +5,10 @@ set positional-arguments
 default:
     @just --list
 
+# Update flake.lock using the existing GitHub CLI login; optionally select inputs.
+update *inputs:
+    @bash tools/operator/update.sh "$@"
+
 # Build the local NixOS system without activation.
 build evaluator="iets":
     @bash tools/operator/os.sh build "$1"
