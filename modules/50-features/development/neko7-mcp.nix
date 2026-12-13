@@ -82,6 +82,7 @@ in {
       exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} "$@"
     '';
     runtimePath = lib.makeBinPath [
+      inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
       pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
       pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
       pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch

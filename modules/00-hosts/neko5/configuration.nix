@@ -46,6 +46,7 @@
         gnome-keyring.enable = true;
 
         nix.enable = true;
+        iets.enable = true;
         nix-remote-client.enable = true;
         stub-ld.enable = true;
 

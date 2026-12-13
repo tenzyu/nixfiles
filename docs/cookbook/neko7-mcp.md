@@ -165,6 +165,9 @@ SMT sibling、周波数変動の影響を排除しない。厳密な性能比較
 worker の cleanup が完了しない場合は管理者が unit の状態を確認する。
 
 `neko7-exec capabilities` は profile、利用可能な PATH と batch contract を返す。
+`iets` is available as an explicit evaluation client. The isolated store is
+local and has no daemon socket; use `iets eval --readonly-mode` for locked
+local flakes, and keep `neko7-build` for all builds. See [iets](iets.md).
 基底 PATH には jq、taskset、time、hyperfine、strace、file、ip、および
 固定 nixpkgs の tlc/tlasany/pcal を追加する。perf、FFmpeg、Rust toolchain 等は
 必要に応じてプロジェクトの DevShell で用意する。capabilities は PATH 検出であり、

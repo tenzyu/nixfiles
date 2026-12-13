@@ -346,7 +346,7 @@ def main():
         print(json.dumps({
             "cwd": str(Path.cwd()), "home": str(HOME),
             "runtimes": {name: shutil.which(name) for name in
-                         ("bash", "node", "bun", "git", "python3", "nix", "neko7-build", "neko7-exec",
+                         ("bash", "node", "bun", "git", "python3", "nix", "iets", "neko7-build", "neko7-exec",
                           "jq", "taskset", "time", "hyperfine", "strace", "file", "ip",
                           "tlc", "tlaplus", "java", "rustc", "cargo", "rustfmt", "cargo-clippy",
                           "ffmpeg", "perf", "gdb")},

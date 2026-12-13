@@ -4,6 +4,7 @@
     local.features = {
       wsl-integration.enable = true;
       nix.enable = true;
+      iets.enable = true;
       time.enable = true;
       locale.enable = true;
       passwordless-sudo.enable = true;

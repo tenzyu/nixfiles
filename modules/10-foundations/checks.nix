@@ -77,6 +77,12 @@
         && hosts.${host}.config.home-manager.users.tenzyu.home.stateVersion == "26.11"
       ) ["neko5" "neko6" "neko7"]
         && lib.all (home: home.config.home.stateVersion == "26.11") (lib.attrValues self.homeConfigurations);
+      iets-client = lib.all (host:
+        host.config.local.features.iets.enable
+        && lib.any (p: p.outPath == inputs.iets.packages.${system}.default.outPath)
+          host.config.environment.systemPackages
+        && host.config.nix.package.outPath == host.pkgs.nixVersions.stable.outPath
+      ) (lib.attrValues hosts);
       remote-builder-trust = lib.all (host: !hosts.${host}.config.nix.settings.accept-flake-config) ["neko5" "neko7"]
         && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
         && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "/bin/nix-daemon --stdio" key && lib.hasInfix "ssh-ed25519 " key)
@@ -150,7 +156,7 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "iets-smoke" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
@@ -160,6 +166,22 @@
       host-policy =
         assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
+
+      # No daemon, store mutation, network or evaluator fallback in this test.
+      iets-smoke = pkgs.runCommand "iets-evaluator-smoke" {
+        nativeBuildInputs = [inputs.iets.packages.${system}.default pkgs.nix pkgs.diffutils];
+      } ''
+        export HOME="$TMPDIR/home" XDG_CACHE_HOME="$TMPDIR/cache"
+        mkdir -p "$HOME" "$XDG_CACHE_HOME"
+        expr='{ arithmetic = 6 * 7; toml = builtins.fromTOML "a = 5"; }'
+        nix-instantiate --eval --strict --json -E "$expr" > native.json
+        iets eval --readonly-mode --json --no-cache -E "$expr" > iets.json
+        diff -u native.json iets.json
+        mkdir fixture
+        printf '%s\n' "{ outputs = { self }: { value = builtins.foldl' (a: b: a + b) 0 [1 2 3]; }; }" > fixture/flake.nix
+        test "$(iets eval --readonly-mode --json --no-cache ./fixture#value)" = 6
+        touch "$out"
+      '';
 
       neko7-mcp-build = pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
         python3 ${../50-features/development/_internal/test-neko7-build.py} ${../50-features/development/_internal/neko7-build.py}

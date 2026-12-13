@@ -28,6 +28,8 @@
     catppuccin.url = "github:catppuccin/nix/release-26.11";
 
     # -- Nix ecosystems
+    # Preserve the upstream build identity for the signed Numtide cache.
+    iets.url = "github:numtide/iets/v0.4.1";
     home-manager = {
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";

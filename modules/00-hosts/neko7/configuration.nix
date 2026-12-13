@@ -45,6 +45,7 @@
 
         # Nix and execution substrate
         nix.enable = true;
+        iets.enable = true;
         nix-remote-builder.enable = true;
         incus.enable = true;
         docker-rootless.enable = true;
