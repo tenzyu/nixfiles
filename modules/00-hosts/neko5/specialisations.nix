@@ -6,6 +6,9 @@
     packages.neko5-iwd = (self.nixosConfigurations.neko5.extendModules {
       modules = [self.lib.neko5IwdModule];
     }).config.system.build.toplevel;
+    packages.neko5-jay-native = (self.nixosConfigurations.neko5.extendModules {
+      modules = [self.lib.neko5JayNativeModule];
+    }).config.system.build.toplevel;
     packages.neko5-no-gvfs = (self.nixosConfigurations.neko5.extendModules {
       modules = [self.lib.neko5NoGvfsModule];
     }).config.system.build.toplevel;
@@ -44,6 +47,12 @@
       programs.zsh.shellAliases.wifi = lib.mkForce "iwctl";
       local.jay.applicationShortcuts.logo-n = [(lib.getExe pkgs.iwmenu) "-l" "rofi"];
     };
+  };
+
+  # Manual lock first; automatic native idle locking is opt-in after PAM acceptance.
+  flake.lib.neko5JayNativeModule = {...}: {
+    security.pam.services.swaylock = {};
+    home-manager.users.tenzyu.local.jay.nativeControls = true;
   };
 
   flake.lib.neko5NoGvfsModule = {...}: {

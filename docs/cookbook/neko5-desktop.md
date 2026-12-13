@@ -66,6 +66,65 @@ Use a numbered workspace key to resynchronise. Rofi retains its native run
 and drun modes; use an explicit shell or terminal for shell operators.
 Custom and desktop action menus use fixed allowlists.
 
+## Jay-native control trial
+
+The source model in [the Jay Book decision record](../memory/jay-book-native-design.md)
+is versioned with nixfiles. The baseline configuration is generated from Nix
+action data instead of interpolated TOML fragments; the parsed baseline must
+remain equivalent to the accepted configuration. The normal generation is
+unchanged by the following optional controls.
+
+Build the independent candidate without activation:
+
+```sh
+nix eval --raw .#packages.x86_64-linux.neko5-jay-native.drvPath
+nix build --no-link .#neko5-jay-native
+nix build --no-link .#checks.x86_64-linux.jay-config-schema
+```
+
+This candidate intentionally does not combine the iwd or no-GVFS trials.
+After operator approval and a fresh local login into the candidate generation,
+verify the existing workspace/launcher/IME/clipboard/audio/game contracts first.
+
+| Shortcut | Candidate-only action |
+| --- | --- |
+| Print | Native full-compositor PNG capture to clipboard |
+| Super+Print | Existing full-capture path for comparison |
+| Super+Shift+S | Existing frozen interactive area selection (unchanged) |
+| Super+Ctrl+L | Tagged swaylock, manual only |
+| Super+; then m / p | Mono / focus parent |
+| Super+; then b / t | Toggle bar / titles |
+| Super+; then d | Visualize compositing (diagnostic; turn off after observation) |
+| Super+; then s / h | Toggle scratch overlay / hide overlays |
+| Super+; then a / j | Create / jump to mark |
+| Super+; then o / x | Create / remove VO-neko5-share (1280x720 at 60 Hz) |
+| Super+; then Escape | Clear modes |
+
+The second keystroke is a native one-shot mode. The virtual output and scratch
+overlay are not created at startup. Before removing the virtual output, move
+or save any windows there. Validate physical output restoration and capture
+routing before using it for streaming. Native full capture is a separate
+path, not an implementation of frozen area selection. Compare resolution,
+cursor, color, multiple-output behavior and failure/cancel clipboard semantics.
+
+Do not rely on the new locker until an approved local PAM/lock/unlock test has
+succeeded. Prepare another local VT/SSH recovery path first. Automatic idle
+locking remains off; `local.jay.idleLockMinutes` can opt in only on the native
+profile after manual acceptance. Keep the known-good boot generation.
+
+```sh
+just jay-audit
+just desktop-audit 10
+```
+
+The first command uses only read-only Jay JSONL queries as the session user.
+The full audit also includes Jay's version, PID, output, input, idle, Xwayland
+and color-management state. The privileged Linux memory sampler drops to the
+invoking user for Jay queries. No automatic trace, tree dump, keypress capture
+or clipboard capture is performed. Review the output for local device and
+unit identifiers before sharing. A missing display/query is reported, not
+silently substituted. The existing I/O PSI exclusion remains in force.
+
 ## Application scopes and on-demand CPU weight
 
 Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind

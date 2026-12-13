@@ -22,7 +22,7 @@
     };
     # Keep stock Rofi modes and D-Bus activation. Scope command launches
     # through app2unit without replacing desktop entries or app binaries.
-    launch = mode: builtins.toJSON (
+    launch = mode: (
       [(lib.getExe rofi) "-show" mode "-replace"]
       ++ lib.optionals hasTerminal ["-terminal" "alacritty"]
       ++ lib.optionals scoped [
@@ -34,11 +34,11 @@
     config = lib.mkIf (config.local.features.jay.enable && config.local.features.rofi.enable) {
       home.packages = [rofiActions] ++ lib.optional scoped appWeight;
       local.jay.shortcuts = {
-        logo-space = ''{ type = "exec", exec = ${launch "drun"} }'';
-        logo-r = ''{ type = "exec", exec = ${launch "run"} }'';
-        logo-shift-space = ''{ type = "exec", exec = ["${lib.getExe rofiActions}", "desktop"] }'';
+        logo-space = {type = "exec"; exec = launch "drun";};
+        logo-r = {type = "exec"; exec = launch "run";};
+        logo-shift-space = {type = "exec"; exec = ["${lib.getExe rofiActions}" "desktop"];};
       } // lib.optionalAttrs hasTerminal {
-        logo-shift-r = ''{ type = "exec", exec = ["${lib.getExe rofiActions}", "custom"] }'';
+        logo-shift-r = {type = "exec"; exec = ["${lib.getExe rofiActions}" "custom"];};
       };
     };
   };

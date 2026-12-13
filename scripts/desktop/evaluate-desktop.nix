@@ -12,6 +12,14 @@
   noGvfs = (f.nixosConfigurations.neko5.extendModules {
     modules = [f.lib.neko5NoGvfsModule];
   }).config;
+  native = (f.nixosConfigurations.neko5.extendModules {
+    modules = [f.lib.neko5JayNativeModule];
+  }).config;
+  nativeIdle = (f.nixosConfigurations.neko5.extendModules {
+    modules = [f.lib.neko5JayNativeModule {
+      home-manager.users.tenzyu.local.jay.idleLockMinutes = 10;
+    }];
+  }).config;
   audioRulePath = "pipewire/client.conf.d/90-neko5-osu-quantum.conf";
   clientRtPath = "pipewire/client.conf.d/90-neko5-rtkit.conf";
   rtArgs = { "rtportal.enabled" = false; "rtkit.enabled" = true; };
@@ -94,6 +102,49 @@ in {
   result = {
   primary = check "jay" c;
   probe = check "gamescope" probe;
+  jayNativeCandidate = let
+    parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
+    baseline = parse h;
+    nh = native.home-manager.users.tenzyu;
+    actual = parse nh;
+    idle = parse nativeIdle.home-manager.users.tenzyu;
+    additions = ["logo-semicolon" "logo-ctrl-l" "logo-Print" "Print"];
+  in !h.local.jay.nativeControls && h.local.jay.idleLockMinutes == null
+    && nh.local.jay.nativeControls && nh.local.jay.idleLockMinutes == null
+    && builtins.removeAttrs actual ["actions" "shortcuts" "outputs" "modes" "workspaces" "clients" "auto-reload" "device-config-filter"] == builtins.removeAttrs baseline ["actions" "shortcuts" "outputs"]
+    && builtins.removeAttrs actual.shortcuts additions == builtins.removeAttrs baseline.shortcuts ["Print"]
+    && builtins.removeAttrs actual.actions ["lock" "share-output-create" "share-output-remove"] == baseline.actions
+    && actual.shortcuts.logo-Print == baseline.shortcuts.Print
+    && actual.shortcuts.logo-shift-s == baseline.shortcuts.logo-shift-s
+    && actual.shortcuts.Print.exec.privileged
+    && lib.hasSuffix "/bin/jay-native-screenshot" actual.shortcuts.Print.exec.prog
+    && actual.shortcuts.Print.exec.args == []
+    && actual.shortcuts.logo-semicolon == {type = "latch-mode"; name = "desktop";}
+    && actual.shortcuts.logo-ctrl-l == "$lock"
+    && actual.actions.lock.exec.tag == "nixfiles-lock"
+    && !(actual.actions.lock.exec ? privileged)
+    && lib.hasSuffix "/bin/swaylock" actual.actions.lock.exec.prog
+    && actual.clients == [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}]
+    && native.security.pam.services ? swaylock
+    && actual.modes.desktop.shortcuts.o == "$share-output-create"
+    && actual.modes.desktop.shortcuts.x == "$share-output-remove"
+    && actual.modes.desktop.shortcuts.Escape == "clear-modes"
+    && actual.actions.share-output-create == {type = "create-virtual-output"; name = "neko5-share";}
+    && actual.actions.share-output-remove == {type = "remove-virtual-output"; name = "neko5-share";}
+    && actual.workspaces.scratch.type == "overlay"
+    && lib.init actual.outputs == baseline.outputs
+    && (lib.last actual.outputs) == {
+      name = "share"; match.connector = "VO-neko5-share"; enabled = true;
+      mode = {width = 1280; height = 720; refresh-rate = 60.0;};
+    }
+    && actual.device-config-filter == "new" && !actual.auto-reload
+    && !(actual ? on-idle) && !(actual ? idle)
+    && idle.on-idle == "$lock" && idle.idle == {minutes = 10; grace-period.seconds = 5;}
+    && builtins.removeAttrs idle ["on-idle" "idle"] == actual
+    && native.services.tailscale.enable && native.services.pipewire.enable
+    && native.i18n.inputMethod.type == c.i18n.inputMethod.type
+    && nh.local.osuLazer.disableIntelCcs == h.local.osuLazer.disableIntelCcs;
+  jayNativeToml = native.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
   demandDrivenCandidates = let
     ih = iwd.home-manager.users.tenzyu;
     gh = noGvfs.home-manager.users.tenzyu;

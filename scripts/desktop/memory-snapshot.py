@@ -377,7 +377,57 @@ def user_manager():
                            "systemctl", "--user"])
 
 
-def audit(seconds, wakeups=False):
+def jay_inventory(binary, display):
+    """Query the running compositor, never the root user's Wayland socket."""
+    if not display:
+        return {"unavailable": "WAYLAND_DISPLAY not set"}
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", display):
+        return {"unavailable": "Unsupported Wayland socket name"}
+    if not binary or not os.path.isabs(binary):
+        return {"unavailable": "Jay executable not found"}
+    prefix = []
+    if os.geteuid() == 0:
+        uid = os.environ.get("SUDO_UID", "")
+        if not uid.isdecimal() or int(uid) == 0:
+            return {"unavailable": "Run from the desktop user via sudo"}
+        try:
+            user = pwd.getpwuid(int(uid))
+        except KeyError:
+            return {"unavailable": "Invoking desktop user not found"}
+        # The executable and socket belong to the desktop user. No privileged
+        # query process, inherited root environment, or arbitrary shell.
+        prefix = ["runuser", "-u", user.pw_name, "--", "env", "-i",
+                  "HOME=" + user.pw_dir, "PATH=/run/current-system/sw/bin",
+                  "XDG_RUNTIME_DIR=/run/user/" + uid]
+    else:
+        prefix = ["env"]
+    prefix += ["WAYLAND_DISPLAY=" + display, binary, "--json", "--all-json-fields"]
+    queries = {
+        "version": ["version"], "pid": ["pid"], "graphics": ["randr", "show"],
+        "input": ["input", "show"], "idle": ["idle", "status"],
+        "xwayland": ["xwayland", "status"],
+        "color_management": ["color-management", "status"],
+    }
+    result = {"display": display, "queries": {}}
+    for name, args in queries.items():
+        value = command_output(prefix + args, timeout=4)
+        if value.get("exit_code") != 0:
+            result["queries"][name] = value
+            # Avoid six additional failed socket connections outside a session.
+            if name == "pid":
+                break
+            continue
+        try:
+            rows = [json.loads(line) for line in value["stdout"].splitlines() if line.strip()]
+            if not rows:
+                raise ValueError("Empty JSONL")
+            result["queries"][name] = {"records": rows}
+        except (ValueError, KeyError) as error:
+            result["queries"][name] = {"error": "Invalid Jay JSONL: " + str(error)}
+    return result
+
+
+def audit(seconds, wakeups=False, jay_binary=None, jay_display=None):
     before = scheduler_sample()
     # Do not infer wakeups from context switches. Use actual tracepoints if explicitly requested.
     if wakeups and shutil.which("perf"):
@@ -392,13 +442,14 @@ def audit(seconds, wakeups=False):
         wakeup_result = {"unavailable": "perf not on PATH" if wakeups else "not requested"}
     after = scheduler_sample()
     result = snapshot(detailed=True)
-    result["audit_schema_version"] = 1
+    result["audit_schema_version"] = 2
     result["memory_totals"] = memory_totals(result["processes"])
     result["memory_by_cgroup"] = group_memory(result["processes"])
     result["cgroup_memory_stat"] = cgroup_counters(result["memory_by_cgroup"], "memory.stat")
     result["activity"] = group_activity(before, after, os.sysconf("SC_CLK_TCK"))
     result["wakeups"] = wakeup_result
     result["units"] = {"system": unit_inventory(["systemctl"]), "user": user_manager()}
+    result["jay"] = jay_inventory(jay_binary, jay_display)
     result["measurement_notes"] = [
         "I/O PSI retained as telemetry, excluded from neko5 optimization gate.",
         "Memory capture follows the scheduler window; not atomic; collector included.",
@@ -409,19 +460,35 @@ def audit(seconds, wakeups=False):
         "Null totals mean a constituent field was unavailable; never interpret as zero.",
         "Unit inventory covers loaded units, not all installed D-Bus activators.",
         "Command lines and environment variables of userspace processes are intentionally not collected.",
+        "Jay queries run as the desktop user after the measurement window. No client titles, seat events or Wayland traces are collected.",
+        "Review device identifiers, cgroups and unit names before sharing.",
     ]
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--audit", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audit", action="store_true")
+    mode.add_argument("--jay-only", action="store_true")
+    parser.add_argument("--jay-bin")
+    parser.add_argument("--jay-display")
     parser.add_argument("--seconds", type=int, default=10)
     parser.add_argument("--wakeups", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.seconds <= 300 or (args.wakeups and not args.audit):
         parser.error("seconds must be 1..300; wakeups requires --audit")
-    print(json.dumps(audit(args.seconds, args.wakeups) if args.audit else snapshot(), indent=2))
+    if args.jay_only:
+        if os.geteuid() == 0:
+            result = jay_inventory(args.jay_bin, args.jay_display)
+        else:
+            result = jay_inventory(args.jay_bin or shutil.which("jay"),
+                                   args.jay_display or os.environ.get("WAYLAND_DISPLAY"))
+    elif args.audit:
+        result = audit(args.seconds, args.wakeups, args.jay_bin, args.jay_display)
+    else:
+        result = snapshot()
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

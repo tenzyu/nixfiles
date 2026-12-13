@@ -15,6 +15,7 @@ scheduler_sample = module["scheduler_sample"]
 schedstat_wakeups = module["schedstat_wakeups"]
 memory_totals = module["memory_totals"]
 unit_inventory = module["unit_inventory"]
+jay_inventory = module["jay_inventory"]
 
 
 class ProcessAccounting(unittest.TestCase):
@@ -99,6 +100,30 @@ class ProcessAccounting(unittest.TestCase):
             self.assertEqual(unit_inventory(["systemctl"])["units"][0]["TriggeredBy"], "b.socket")
         with patch.dict(unit_inventory.__globals__, {"command_output": lambda args: {"error": "no bus"}}):
             self.assertEqual(unit_inventory(["systemctl"]), {"error": "no bus"})
+
+    def test_jay_jsonl_and_read_only_queries(self):
+        calls = []
+        def run(args, timeout=15):
+            calls.append(args)
+            return {"exit_code": 0, "stdout": '{"test":1}\n{"test":2}\n', "stderr": ""}
+        with patch.dict(jay_inventory.__globals__, {"command_output": run}), patch("os.geteuid", return_value=1000):
+            result = jay_inventory("/nix/store/test/bin/jay", "wayland-1")
+            self.assertEqual(result["queries"]["graphics"]["records"], [{"test": 1}, {"test": 2}])
+            self.assertEqual(len(calls), 7)
+            self.assertTrue(all("WAYLAND_DISPLAY=wayland-1" in cmd and "--json" in cmd for cmd in calls))
+            self.assertFalse(any("trace" in cmd or "clients" in cmd or "tree" in cmd for cmd in calls))
+            self.assertIn("unavailable", jay_inventory("/bin/jay", "../other"))
+        with patch("os.geteuid", return_value=0), patch.dict("os.environ", {"SUDO_UID": "0"}):
+            self.assertIn("unavailable", jay_inventory("/bin/jay", "wayland-1"))
+
+    def test_jay_missing_socket_stops_queries(self):
+        calls = []
+        def run(args, timeout=15):
+            calls.append(args)
+            return {"exit_code": 1, "stdout": "", "stderr": "no socket"}
+        with patch.dict(jay_inventory.__globals__, {"command_output": run}), patch("os.geteuid", return_value=1000):
+            self.assertEqual(list(jay_inventory("/bin/jay", "wayland-1")["queries"]), ["version", "pid"])
+            self.assertEqual(len(calls), 2)
 
     def test_directory_identity_survives_path_replacement(self):
         with tempfile.TemporaryDirectory() as root:

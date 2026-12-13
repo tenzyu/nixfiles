@@ -97,6 +97,7 @@
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       neko5-demand-driven-candidates = desktop.demandDrivenCandidates;
+      neko5-jay-native = desktop.jayNativeCandidate;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
@@ -157,7 +158,7 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot" "jay-config-schema"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
@@ -310,12 +311,25 @@
         cp ${../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
         cp ${../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
         cp ${../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
+        cp ${../../scripts/desktop/jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
         cp ${../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
         cp ${../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
         chmod u+w desktop/test-clipboard-integration.py
         # Fixture subprocesses use /bin/bash; the sandbox does not provide it.
         substituteInPlace desktop/test-clipboard-integration.py --replace-fail /bin/bash ${pkgs.bash}/bin/bash
         python3 desktop/test-clipboard-integration.py
+        touch "$out"
+      '';
+
+      jay-config-schema = let
+        python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
+        upstream = hosts.neko5.pkgs.unstable.jay.src;
+        # Schema validation reads argv as data; never realize application closures.
+        # Actual Home Manager configuration retains every store reference.
+        base = pkgs.writeText "jay-baseline.toml" (builtins.unsafeDiscardStringContext desktop.jay);
+        trial = pkgs.writeText "jay-native-trial.toml" (builtins.unsafeDiscardStringContext desktop.jayNativeToml);
+      in pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
+        python3 ${../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${base} ${trial}
         touch "$out"
       '';
 
