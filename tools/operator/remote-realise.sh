@@ -80,9 +80,16 @@ if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
   actual=$(phase_run "remote-realisation (builder)" remote_nix build --log-format bar --store "$peer" --eval-store daemon \
     --no-link --print-out-paths "$drv^$output")
   [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'
-  # Explicitly scoped to the same trusted builder identity already used by Nix.
-  phase_run "runtime-closure-import (discover, substitute, copy)" remote_nix copy --log-format bar --from "$peer" --to daemon --substitute-on-destination \
-    --no-check-sigs "$out"
+  # The SSH-NG AddMultipleToStore RPC is single threaded. Treat the
+  # authenticated builder as a low-priority, per-invocation substituter
+  # instead, so native Nix schedules missing dependencies in parallel.
+  # Use the local Store directly here: SSH options must reach the process
+  # opening the connections, rather than being lost at the daemon boundary.
+  # Only the already trusted builder may provide unsigned outputs.
+  phase_run "runtime-closure-import (parallel substitution)" remote_nix build --log-format bar \
+    --store local --max-jobs 0 --option builders "" \
+    --option extra-substituters "$peer&priority=1000&trusted=true" \
+    --no-link "$out" >&2
 else
   echo 'Output already valid; no remote build or transfer.' >&2
 fi

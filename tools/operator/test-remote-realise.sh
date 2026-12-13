@@ -63,19 +63,24 @@ shift 4
 peer="ssh-ng://nixbuilder@neko7?ssh-key=/root/.ssh/neko7-nixbuilder&compress=true&max-connections=4"
 case "$1" in
   build)
+    if [[ ${5:-} == local ]]; then
+      echo import >> "$FIXTURE/events"
+      [[ $# == 15 && $2 == --log-format && $3 == bar && $4 == --store &&
+         $6 == --max-jobs && $7 == 0 && $8 == --option &&
+         $9 == builders && -z ${10} && ${11} == --option &&
+         ${12} == extra-substituters &&
+         ${13} == "$peer&priority=1000&trusted=true" &&
+         ${14} == --no-link && ${15} == "$OUT" ]] || exit 71
+      [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
+      touch "$FIXTURE/valid"
+      exit 0
+    fi
     echo remote >> "$FIXTURE/events"
     [[ $# == 10 && $2 == --log-format && $3 == bar && $4 == --store && $5 == "$peer" &&
        $6 == --eval-store && $7 == daemon &&
        $8 == --no-link && $9 == --print-out-paths && ${10} == "$DRV^out" ]] || exit 69
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
-  copy)
-    echo copy >> "$FIXTURE/events"
-    [[ $# == 10 && $2 == --log-format && $3 == bar && $4 == --from && $5 == "$peer" && $6 == --to &&
-       $7 == daemon && $8 == --substitute-on-destination &&
-       $9 == --no-check-sigs && ${10} == "$OUT" ]] || exit 71
-    [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
-    touch "$FIXTURE/valid" ;;
   *) exit 73 ;;
 esac'
 reset() { rm -f events valid result; }
@@ -85,17 +90,17 @@ bash "$script" --plan .#fixture | jq -e --arg drv "$DRV" --arg out "$OUT" '.drv 
 expect plan
 reset
 bash "$script" .#fixture > out
-expect plan remote copy root
+expect plan remote import root
 test "$(cat out)" = "$OUT"
 rm events
 bash "$script" .#fixture > out
 expect plan root
 reset
 bash "$script" --iets .#fixture > out
-expect resolve register plan remote copy root
+expect resolve register plan remote import root
 reset
 bash "$script" "$DRV" > out
-expect plan remote copy root
+expect plan remote import root
 reset
 WRONG_OUT=/nix/store/wrong fail .#fixture
 expect plan remote
@@ -104,7 +109,7 @@ FAIL_REMOTE=1 fail .#fixture
 expect plan remote
 reset
 FAIL_COPY=1 fail .#fixture
-expect plan remote copy
+expect plan remote import
 reset
 MISSING_DRV=1 fail .#fixture
 expect plan

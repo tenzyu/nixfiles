@@ -73,12 +73,17 @@ not every output of a multi-output package.
 The common execution boundary is an instantiated derivation and an
 expected static output path. A native remote-store build sends the
 derivation closure; the remote daemon realises the whole DAG with its
-own capacity limits. The client daemon attempts substitution from its
-configured signed caches and imports only still-missing runtime paths
-from the authenticated builder. Build-only intermediates do not need to
-return. The SSH transport uses compression and a connection bound equal
-to the configured machine's slots. The script records phase wall times,
-checks the output identity, and creates the ordinary local result GC root.
+own capacity limits. The client then realises the opaque output path
+using Nix's ordinary substitution scheduler. Configured signed caches
+retain precedence over the authenticated private builder, which is
+added only for this invocation with priority 1000. Independent NARs can
+be fetched concurrently from both classes of provider; there is no
+closure-wide cache-then-SSH import barrier. Build-only intermediates do
+not need to return. The SSH transport uses compression and a connection
+bound equal to the configured machine's slots (currently four). Overall
+substitution concurrency follows the existing Nix setting
+`max-substitution-jobs` (default 16). The script records phase wall times,
+checks output identity, and creates the ordinary local result GC root.
 An already-valid output skips the remote phases.
 
 Once the output is present locally, any Nix frontend can reuse it:
@@ -95,10 +100,25 @@ and recovery; `max-jobs=0` continues to protect the gaming desktop.
 
 ## Why not automatically switch the frontends?
 
-The pinned [Nix daemon](https://github.com/NixOS/nix/blob/2.35.6/src/libstore/daemon.cc#L324-L340)
-honours the substitution flag on QueryValidPaths; the destination must
-be explicitly the local daemon, not a direct local store. Native
-`nix copy --substitute-on-destination` exposes that capability.
+The original cache-first `nix copy --substitute-on-destination`
+route still serialises imports through
+[RemoteStore::addMultipleToStore](https://github.com/NixOS/nix/blob/2.35.6/src/libstore/remote-store.cc#L470-L506).
+It first discovers the entire source closure, then attempts destination
+substitution, then copies the remaining paths in a single stream. Increasing
+`max-connections` does not parallelise that import. Using the existing
+SSH-NG endpoint as a substituter instead makes the
+[native substitution scheduler](https://github.com/NixOS/nix/blob/2.35.6/src/libstore/build/substitution-goal.cc#L195-L236)
+responsible for the dependency graph and concurrent NAR transfers.
+
+The import invokes native Nix with `--store local` as root. This is the same
+physical store/database, not a new store, and ensures the strict
+`NIX_SSHOPTS` and existing root-only SSH identity reach the process opening
+SSH connections. Passing that environment to a daemon client alone does
+not configure the daemon's SSH subprocesses. The import takes an opaque
+store path, sets max-jobs to zero, and disables distributed builders; it
+cannot request a derivation build. The trust exemption applies solely to
+the existing private SSH-NG store for this invocation. No global
+`require-sigs` or daemon settings are changed.
 
 NH v4.5.1 [remote-to-local copy](https://github.com/nix-community/nh/blob/v4.5.1/crates/nh-remote/src/copy.rs#L31-L41)
 does not set that flag. The pinned iets v0.4.1
@@ -135,11 +155,13 @@ features and ordinary SSH host-key validation. Other configurations fail
 closed; native distributed builds remain available. Sudo is limited to
 native store operations on the instantiated derivation and its expected
 output. The root-only key and forced command remain unchanged. Importing
-unsigned products from that already-trusted private builder is scoped to
-this operation, not a global signature bypass. No key, sudoers grant,
+unsigned products from that already-trusted private builder via its
+`trusted=true` store parameter is scoped to this operation, not a global
+signature bypass. Public caches retain their existing signature policy.
+Nix still verifies the NAR hash during import. No key, sudoers grant,
 network listener, sandbox change, or cache service is introduced.
 
-If remote GC removes an output between build and copy, the command
+If remote GC removes an output between build and import, the command
 fails before activation. Retry the same locked input. The single-output
 contract intentionally excludes unknown content-addressed output paths.
 
@@ -148,3 +170,16 @@ stores, phase elapsed times and total WAN bytes. Never delete live
 generations or clear the production store to force a cold run.
 The whole-DAG route reduces unnecessary intermediate transfer and WAN
 scheduling; no real-host speedup is claimed without a matched measurement.
+
+The isolated Nix 2.35.6 regression fixture can be run with a small unsigned
+input-addressed, reference-free store path (e.g. the operator-interface
+check output) using the loopback execution profile:
+```sh
+bash tools/operator/test-parallel-substitution.sh /nix/store/...-operator-interface
+```
+It uses two isolated stores, a file binary cache and SSH-NG's localhost
+stdio transport, and requires concurrent copy activities, including
+multiple SSH-NG copies. This verifies scheduler behaviour and signature
+boundaries, not WAN throughput, TCP fairness or real SSH host-key
+handling. For actual bandwidth use NIC counters; Nix's copied GiB
+measure uncompressed NARs, not wire bytes. No fixed speedup is claimed.
