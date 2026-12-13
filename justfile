@@ -5,6 +5,22 @@ set positional-arguments
 default:
     @just --list
 
+# Build the local NixOS system without activation.
+build evaluator="iets":
+    @bash tools/operator/os.sh build "$1"
+
+# Build and switch to the exact realised system.
+switch evaluator="iets":
+    @bash tools/operator/os.sh switch "$1"
+
+# Build and register the next boot generation without live activation.
+boot evaluator="iets":
+    @bash tools/operator/os.sh boot "$1"
+
+# Inspect the evaluated derivation/output; does not activate.
+plan evaluator="iets":
+    @bash tools/operator/os.sh plan "$1"
+
 # Discover immutable workload image outputs; does not build or deploy.
 images:
     @nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "")'

@@ -7,6 +7,30 @@ expensive. In the December 13 neko5 upgrade, the Nix and raw NAR
 throughputs were about 20–30 Mbps. Many small derivation names appeared
 on both hosts. Build-log mtimes are not individual build timings.
 
+## Daily system operations
+
+From the nixfiles checkout on a configured NixOS host:
+
+```sh
+just plan          # inspect the selected system
+just build         # realise, keep result, no activation
+just switch        # realise and activate the exact output with NH
+just boot          # realise and stage the next boot generation
+just switch nix    # use the native evaluator instead of iets
+```
+
+The recipes infer the local hostname and use the existing SSH-NG machine
+policy when configured; otherwise they realise through the local daemon.
+The default evaluator is the pinned iets, with the native evaluator
+available explicitly. No build failure triggers an implicit fallback.
+The script verifies the returned system path and result link before
+passing that path to NH. It never activates a previously saved result
+after a failed build. NH owns generation/specialisation handling.
+No global changes are made to Nix, NH, or iets command semantics.
+If `just` is not yet installed, bootstrap from the checkout with
+`bash tools/operator/os.sh switch` (or `build`, `boot`, `plan`).
+The existing NH feature installs just in subsequent generations.
+
 ## Use the existing Nix stores
 
 From a checkout on a client with one configured SSH-NG build machine:

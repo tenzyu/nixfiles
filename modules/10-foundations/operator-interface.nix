@@ -33,6 +33,12 @@ in {
       runtimeInputs = [pkgs.coreutils pkgs.less];
       text = builtins.readFile ../../lib/operator/store-policy.sh + "\n" + builtins.readFile ../../tools/operator/store-gc.sh;
     };
+    lifecycleFixture = pkgs.writeTextFile {
+      name = "nixos-system-fixture-26.11";
+      destination = "/bin/switch-to-configuration";
+      executable = true;
+      text = "#!${pkgs.runtimeShell}\nexit 99\n";
+    };
     operator = pkgs.writeShellApplication {
       name = "nixfiles-operator";
       runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq];
@@ -69,6 +75,7 @@ in {
 
         bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
         bash ${../../tools/operator/test-remote-realise.sh} ${../../tools/operator/remote-realise.sh}
+        bash ${../../tools/operator/test-os.sh} ${../../tools/operator/os.sh} ${lifecycleFixture}
 
         # Test only our admission rule; never run actual GC in CI.
         source ${../../lib/operator/store-policy.sh}
