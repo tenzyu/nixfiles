@@ -13,7 +13,7 @@ import-tree -> flake-parts -> flake.modules registrations
 
 ## Responsibility boundary
 
-`default.nix` imports the flake-parts registry and exposes `debug.options`. `configurations.nix` instantiates NixOS and standalone Home Manager. `materializers/options.nix` shares the common user and context declarations between the typed seed and the target modules. Feature names in both stages come from the public `flake.modules` entries.
+`default.nix` imports the flake-parts registry and exposes `debug.options`. `configurations.nix` instantiates NixOS and standalone Home Manager. `materializers/options.nix` shares the common user and context declarations between the typed seed and the target modules. Feature names in both stages come from the public `flake.modules` entries. `lib/features.nix` owns selection, schema and projection semantics; the runtime helper interface exposes the same enable predicates.
 
 The typed `attrsOf` / `submodule` entries expose `local.features`, `local.users` and context fields to nixd through `debug.options`. Plain `types.deferredModule` would forward definitions to the target evaluator directly. Its `getSubOptions` in the pinned Nixpkgs exposes only `_module`, so this adapter retains the typed seed.
 
@@ -22,9 +22,9 @@ The typed `attrsOf` / `submodule` entries expose `local.features`, `local.users`
 - `local.features.<name>.enable` selects a system feature. `local.users.<user>.features.<name>.enable` selects a user feature.
 - The seed drops nullable `null` definitions and forwards explicit `false` / `true` into NixOS and standalone Home Manager at regular priority. The adapter retains the typed host seed's user selection separately from the evaluated NixOS user feature value. Embedded Home Manager emits a definition when the host selection is non-null **or** the native NixOS user feature is effectively true. The emitted value is the native-effective bool. When the effective NixOS user feature is `false` and the host does not select it, the adapter emits no definition. Home Manager defaults then determine the value.
 - `local.context.systemStateVersion` accepts the host's verified initial NixOS compatibility version. The adapter projects it as a regular `system.stateVersion` definition. It wins over native `mkDefault`, conflicts with a different regular definition, and yields to native `mkForce`. Leaving it unset uses the Nixpkgs definition.
-- For enabled users, `local.users.<user>.context` supplies the account home directory, wheel membership, and Home Manager's `local.user` fields. It also supplies the defaults for `home.homeDirectory` and `home.stateVersion`. Embedded Home Manager uses `useGlobalPkgs = true` and `useUserPackages = true` and loads the registered Home Manager modules through `sharedModules`.
+- For enabled users, `local.users.<user>.context` supplies the account home directory, wheel membership, email metadata and `home.stateVersion` default. The native Home Manager NixOS integration derives `home.username` and `home.homeDirectory` from the effective NixOS account. Consume native identity options; `local.user.email` is the only additional runtime user metadata. Embedded Home Manager uses `useGlobalPkgs = true` and `useUserPackages = true` and loads registrations through `sharedModules`. The native `osConfig` argument identifies the embedded OS; the standalone adapter explicitly supplies null.
 - The Home Manager `nh` feature installs `nh` and sets its `NH_OS_FLAKE` session variable when `local.context.flakePath` is set.
-- Standalone `configurations.homeManager` uses the same Home Manager feature registrations. The three current host declarations are NixOS configurations.
+- Standalone `configurations.homeManager.<name>.module` uses the same registrations. Its typed `local.user.{name,homeDirectory,stateVersion}` fields emit native `home.{username,homeDirectory,stateVersion}` defaults through a separate imported module. Direct native definitions retain their normal priorities; the identity fields do not survive in the target metadata. The configuration name defaults to the flake output key. The three current host declarations are NixOS configurations.
 
 Priorities on typed seed fields resolve against other seed definitions before projection. For example, a seed `mkForce` can win inside the seed, then a target `mkForce` can override the compacted value. Freeform target options and a literal `imports` list can pass through the seed. Target imports and registered feature modules evaluate against the native target `config`; a function evaluated as a seed sees the seed's `config`.
 
@@ -44,7 +44,7 @@ Feature policy declarations are not blanket package authorization. The NixOS mat
 
 ## Semantic value composition
 
-The shared [composition library](composition.md) supplies `namedPipeline`, `namedDisjoint` and `overrideExisting` **for ordinary Nix values**. The adapter uses named stages when projecting typed seeds and explicitly checks disjoint or intentionally replaced fields when composing its input data. These functions do not introduce an alternate NixOS module evaluator.
+The shared [composition library](composition.md) supplies `namedPipeline`, `namedDisjoint` and `overrideExisting` **for ordinary Nix values**. The adapter runs one named seed projection pipeline for both target types, with their respective field mappings. It checks disjoint or intentionally replaced fields when composing reusable option schemas. These functions do not introduce an alternate NixOS module evaluator.
 
 Value transformations (`lib.pipe`), overlay fixed points (`lib.composeManyExtensions`) and option definitions (`imports`, `lib.mkMerge`, type/priority merging) have different semantics. For actual NixOS/Home Manager settings, retain native module definitions and inspect `options.<path>.definitionsWithLocations` when source provenance matters.
 

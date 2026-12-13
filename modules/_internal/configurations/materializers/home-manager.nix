@@ -32,18 +32,13 @@ in {
         userName: user: {
           imports = [
             {
-              local.user = {
-                name = userName;
-                inherit (user.context) email homeDirectory;
-                stateVersion = user.context.homeStateVersion;
-              };
+              local.user.email = user.context.email;
 
               local.context = {
                 flakePath = config.local.context.flakePath;
                 hostName = config.local.context.hostName;
                 nixosConfigurationName = config.local.context.nixosConfigurationName;
                 homeConfigurationName = "${userName}@${config.local.context.nixosConfigurationName}";
-                embeddedInNixOS = true;
               };
 
               # Respect host explicit false without converting implicit native false into
@@ -56,8 +51,6 @@ in {
               programs.home-manager.enable = lib.mkDefault true;
               xdg.enable = lib.mkDefault true;
               home.preferXdgDirectories = lib.mkDefault true;
-              home.username = lib.mkDefault userName;
-              home.homeDirectory = lib.mkDefault user.context.homeDirectory;
               home.stateVersion = lib.mkDefault user.context.homeStateVersion;
             }
           ];

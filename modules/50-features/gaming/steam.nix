@@ -93,7 +93,7 @@ in {
             text = builtins.readFile ../../../assets/steam-gaming/launch.sh;
           })
         ]
-        ++ lib.optionals (!config.local.context.embeddedInNixOS) [(steamPackage pkgs)];
+        ++ lib.optionals (osConfig == null) [(steamPackage pkgs)];
 
       xdg.desktopEntries.steam-gaming = lib.mkIf gamescopeSession {
         name = "Steam Gaming";

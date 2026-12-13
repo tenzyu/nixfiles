@@ -8,13 +8,12 @@
               environment.variables.ADAPTER_SYSTEM = "enabled";
             };
           };
-          flake.modules.homeManager.adapter-check = {config, ...}: {
+          flake.modules.homeManager.adapter-check = {config, osConfig, ...}: {
             config = lib.mkIf config.local.features.adapter-check.enable {
               home.sessionVariables.ADAPTER_HOME = "enabled";
               # Standalone seed defaults already win over these target defaults.
               local.user.email = lib.mkDefault "fallback@example.invalid";
-              local.user.stateVersion = lib.mkDefault "24.11";
-              local.context.embeddedInNixOS = lib.mkDefault true;
+              home.sessionVariables.ADAPTER_SCOPE = if osConfig == null then "standalone" else "embedded";
             };
           };
           flake.modules.homeManager.adapter-home-default.local.features.adapter-home-default.enable =
@@ -76,16 +75,14 @@
           configurations.homeManager.adapter-standalone.module = {
             local.features.adapter-check.enable = true;
             local.features.nh.enable = true;
+            local.features.zed-editor.enable = true;
             local.user = {
               name = "alice";
               homeDirectory = "/fixture/alice";
             };
-            local.context.homeConfigurationName = "adapter-standalone";
-            home = {
-              username = "alice";
-              homeDirectory = "/fixture/alice";
-              stateVersion = "25.11";
-            };
+            # The native identity is projected by the seed. Direct native
+            # options remain able to override defaults.
+            home.stateVersion = "25.11";
           };
         }
         {
@@ -605,7 +602,7 @@ in {
         inherit (active.config.users.users.alice) linger home extraGroups;
         homeDirectory = embedded.home.homeDirectory;
         authorizedKeys = active.config.users.users.alice.openssh.authorizedKeys.keys;
-        inherit (embedded.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_DIRECT;
+        inherit (embedded.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_DIRECT ADAPTER_SCOPE;
         inherit (embedded.local) user context;
       };
       expected = {
@@ -625,18 +622,13 @@ in {
         ADAPTER_HOME = "enabled";
         ADAPTER_EXTRA = "included";
         ADAPTER_DIRECT = "direct";
-        user = {
-          name = "alice";
-          email = "alice@example.invalid";
-          homeDirectory = "/fixture/alice";
-          stateVersion = "25.11";
-        };
+        ADAPTER_SCOPE = "embedded";
+        user.email = "alice@example.invalid";
         context = {
           flakePath = "/fixture";
           hostName = "adapter-active";
           nixosConfigurationName = "adapter-active";
           homeConfigurationName = "alice@adapter-active";
-          embeddedInNixOS = true;
         };
       };
     };
@@ -896,11 +888,88 @@ in {
       };
     };
 
+    # The actual HM integration derives the account identity from native
+    # NixOS users. No local.user.{name,homeDirectory,stateVersion} can drift.
+    testEmbeddedHomeUsesNativeAccountIdentity = {
+      expr = let
+        host = (active.extendModules {
+          modules = [{
+            users.users.alice.home = lib.mkForce "/native/alice";
+            home-manager.users.alice.home.stateVersion = "24.11";
+          }];
+        }).config;
+        home = host.home-manager.users.alice;
+      in {
+        accountHome = host.users.users.alice.home;
+        inherit (home.home) username homeDirectory stateVersion;
+        metadata = home.local.user;
+      };
+      expected = {
+        accountHome = "/native/alice";
+        username = "alice";
+        homeDirectory = "/native/alice";
+        stateVersion = "24.11";
+        metadata.email = "alice@example.invalid";
+      };
+    };
+
+    testStandaloneSeedProvidesNativeDefaults = {
+      expr = let
+        projected = (fixture.extendModules {
+          modules = [{
+            configurations.homeManager.adapter-defaults.module = {
+              local.user = {
+                name = "bob";
+                homeDirectory = "/fixture/bob";
+              };
+              local.features.adapter-check.enable = true;
+            };
+          }];
+        }).config.flake.homeConfigurations.adapter-defaults.config;
+      in {
+        inherit (projected.home) username homeDirectory stateVersion;
+        inherit (projected.local.context) homeConfigurationName;
+        scope = projected.home.sessionVariables.ADAPTER_SCOPE;
+        metadata = projected.local.user;
+      };
+      expected = {
+        username = "bob";
+        homeDirectory = "/fixture/bob";
+        stateVersion = "26.11";
+        homeConfigurationName = "adapter-defaults";
+        scope = "standalone";
+        metadata.email = "";
+      };
+    };
+
+    testEditorUsesActualConfigurationScope = {
+      expr = let
+        embeddedEditor = (active.extendModules {
+          modules = [{
+            local.users.alice.features.zed-editor.enable = true;
+            users.users.alice.name = lib.mkForce "alice-login";
+          }];
+        }).config.home-manager.users.alice;
+        editorOptions = home: home.programs.zed-editor.userSettings.lsp.nixd.settings.options;
+        standaloneOptions = editorOptions standalone;
+        embeddedOptions = editorOptions embeddedEditor;
+      in {
+        standaloneScope = lib.attrNames standaloneOptions;
+        standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
+        embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
+      };
+      expected = {
+        standaloneScope = ["flake-parts" "standalone-home"];
+        standaloneTarget = true;
+        embeddedKey = true;
+      };
+    };
+
     testStandaloneHomeOptions = {
       expr = {
         inherit (standalone.home) username homeDirectory stateVersion preferXdgDirectories;
         inherit (standalone.local) user context;
-        inherit (standalone.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA;
+        inherit (standalone.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_SCOPE;
         xdg = standalone.xdg.enable;
         homeManager = standalone.programs.home-manager.enable;
       };
@@ -909,21 +978,16 @@ in {
         homeDirectory = "/fixture/alice";
         stateVersion = "25.11";
         preferXdgDirectories = true;
-        user = {
-          name = "alice";
-          email = "";
-          homeDirectory = "/fixture/alice";
-          stateVersion = "26.11";
-        };
+        user.email = "";
         context = {
           flakePath = null;
           hostName = null;
           nixosConfigurationName = null;
           homeConfigurationName = "adapter-standalone";
-          embeddedInNixOS = false;
         };
         ADAPTER_HOME = "enabled";
         ADAPTER_EXTRA = "included";
+        ADAPTER_SCOPE = "standalone";
         xdg = true;
         homeManager = true;
       };
