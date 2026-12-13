@@ -6,22 +6,24 @@ phase_run() (
   shift
   local began=$SECONDS ticker status
   printf '==> %s ...\n' "$label" >&2
-  (
-    nap=
-    trap 'if [[ -n $nap ]]; then kill "$nap" 2>/dev/null || :; fi; exit 0' TERM HUP
-    while :; do
-      sleep "$phase_interval" &
-      nap=$!
-      wait "$nap" || exit 0
+  if (( phase_interval > 0 )); then
+    (
       nap=
-      # This is a wait timer, not evidence of forward progress. Native Nix
-      # can be silent while discovering the closure or waiting on a daemon.
-      if [[ -t 2 ]]; then printf '\r\033[K' >&2; fi
-      printf '    %s: waiting (%ss elapsed)\n' "$label" "$((SECONDS - began))" >&2
-    done
-  ) </dev/null >/dev/null &
-  ticker=$!
+      trap 'if [[ -n $nap ]]; then kill "$nap" 2>/dev/null || :; fi; exit 0' TERM HUP
+      while :; do
+        sleep "$phase_interval" &
+        nap=$!
+        wait "$nap" || exit 0
+        nap=
+        # This is a wait timer, not evidence of forward progress. Native Nix
+        # can be silent while discovering the closure or waiting on a daemon.
+        printf '    %s: waiting (%ss elapsed)\n' "$label" "$((SECONDS - began))" >&2
+      done
+    ) </dev/null >/dev/null &
+    ticker=$!
+  fi
   stop_ticker() {
+    [[ -n ${ticker:-} ]] || return 0
     kill "$ticker" 2>/dev/null || :
     wait "$ticker" 2>/dev/null || :
   }

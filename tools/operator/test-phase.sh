@@ -18,4 +18,8 @@ test "$status" = 42
 test ! -s "$scratch/out"
 grep -F 'error' "$scratch/log"
 grep -E '^fixture failure: failed \([0-9]+s, exit 42\)$' "$scratch/log"
+phase_interval=0 phase_run "native" bash -c 'sleep 2; echo output' >"$scratch/out" 2>"$scratch/log"
+test "$(cat "$scratch/out")" = output
+! grep -F waiting "$scratch/log"
+grep -E '^native: [0-9]+s$' "$scratch/log"
 echo 'Phase progress and exit-status tests passed'

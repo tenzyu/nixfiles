@@ -56,6 +56,18 @@ if [[ $1 == -e && $2 == result && -L result ]]; then
 fi
 exec '"$(type -P readlink)"' "$@"'
 stub sudo '
+if [[ $* == "-n -v" ]]; then
+  echo auth-check >> "$FIXTURE/events"
+  [[ ${AUTH_REQUIRED:-0} == 0 ]]
+  exit $?
+fi
+if [[ $* == -v ]]; then
+  echo auth-prompt >> "$FIXTURE/events"
+  [[ ${AUTH_FAIL:-0} == 0 ]]
+  exit $?
+fi
+[[ $1 == -n ]] || exit 68
+shift
 [[ $1 == -- && $2 == env &&
    $3 == "NIX_SSHOPTS=-oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes" &&
    $4 == /run/current-system/sw/bin/nix ]] || exit 68
@@ -65,7 +77,7 @@ case "$1" in
   build)
     if [[ ${5:-} == local ]]; then
       echo import >> "$FIXTURE/events"
-      [[ $# == 18 && $2 == --log-format && $3 == bar && $4 == --store &&
+      [[ $# == 18 && $2 == --log-format && $3 == bar-with-logs && $4 == --store &&
          $6 == --max-jobs && $7 == 0 && $8 == --option &&
          $9 == builders && -z ${10} && ${11} == --option &&
          ${12} == narinfo-cache-negative-ttl && ${13} == 0 &&
@@ -77,7 +89,7 @@ case "$1" in
       exit 0
     fi
     echo remote >> "$FIXTURE/events"
-    [[ $# == 10 && $2 == --log-format && $3 == bar && $4 == --store && $5 == "$peer" &&
+    [[ $# == 10 && $2 == --log-format && $3 == bar-with-logs && $4 == --store && $5 == "$peer" &&
        $6 == --eval-store && $7 == daemon &&
        $8 == --no-link && $9 == --print-out-paths && ${10} == "$DRV^out" ]] || exit 69
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
@@ -91,26 +103,32 @@ bash "$script" --plan .#fixture | jq -e --arg drv "$DRV" --arg out "$OUT" '.drv 
 expect plan
 reset
 bash "$script" .#fixture > out
-expect plan remote import root
+expect plan auth-check remote auth-check import root
 test "$(cat out)" = "$OUT"
 rm events
 bash "$script" .#fixture > out
 expect plan root
 reset
 bash "$script" --iets .#fixture > out
-expect resolve register plan remote import root
+expect resolve register plan auth-check remote auth-check import root
 reset
 bash "$script" "$DRV" > out
-expect plan remote import root
+expect plan auth-check remote auth-check import root
 reset
 WRONG_OUT=/nix/store/wrong fail .#fixture
-expect plan remote
+expect plan auth-check remote
 reset
 FAIL_REMOTE=1 fail .#fixture
-expect plan remote
+expect plan auth-check remote
 reset
 FAIL_COPY=1 fail .#fixture
-expect plan remote import
+expect plan auth-check remote auth-check import
+reset
+AUTH_REQUIRED=1 bash "$script" .#fixture > out
+expect plan auth-check auth-prompt remote auth-check auth-prompt import root
+reset
+AUTH_REQUIRED=1 AUTH_FAIL=1 fail .#fixture
+expect plan auth-check auth-prompt
 reset
 MISSING_DRV=1 fail .#fixture
 expect plan

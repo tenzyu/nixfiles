@@ -70,7 +70,7 @@ else
   # NH handles specialisations, elevation, test/boot phases and generation
   # bookkeeping using the exact realised store installable, not the flake.
   # Keep native confirmation/elevation prompts on their terminal when requested.
-  if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
+  if [[ -t 2 || ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
     exec nh os "$action" "$out"
   fi
 
