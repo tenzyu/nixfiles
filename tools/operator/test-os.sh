@@ -45,6 +45,12 @@ echo valid >> "$FIXTURE/events"
 stub nh '
 echo "nh $2" >> "$FIXTURE/events"
 [[ $# == 3 && $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
+if [[ ${TTY_PROMPT:-0} == 1 ]]; then
+  printf "fixture authentication: " >/dev/tty
+  read -r response </dev/tty
+  [[ $response == fixture-response ]] || exit 81
+  printf "\nfixture authentication complete\n" >/dev/tty
+fi
 echo "PATHS: 1 -> 2 (+1, -0)"
 echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
 echo "Started [systemd-run] $OUT/bin/switch-to-configuration test."
@@ -138,6 +144,16 @@ test "$(sed -n '/^warning: fixture warning$/p' "$FIXTURE/compact")" = 'warning: 
 test "$(sed -n '/^restarting the following units: example.service$/p' "$FIXTURE/compact")" = 'restarting the following units: example.service'
 test "$(sed -n '/^==> activation (switch) \.\.\.$/p' "$FIXTURE/compact")" = '==> activation (switch) ...'
 test "$(sed -n '/^==> fixture: switch complete$/p' "$FIXTURE/compact")" = '==> fixture: switch complete'
+reset
+printf 'fixture-response\n' | TTY_PROMPT=1 script -qec 'bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/tty"
+expect iets valid 'nh switch'
+case "$(cat "$FIXTURE/tty")" in
+  *"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 79 ;;
+esac
+case "$(cat "$FIXTURE/tty")" in
+  *"fixture authentication: "*"fixture authentication complete"*"warning: fixture warning"*"switch complete"*) ;;
+  *) exit 80 ;;
+esac
 reset
 NIXFILES_VERBOSE=1 run switch > "$FIXTURE/verbose" 2>&1
 case "$(cat "$FIXTURE/verbose")" in *"Starting [systemd-run]"*"Consumed 192ms"*) ;; *) exit 75 ;; esac
