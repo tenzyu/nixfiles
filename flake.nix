@@ -18,18 +18,18 @@
       flake = false;
     };
     # -- nixpkgs
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
     nixpkgs-opencode.url = "github:NixOS/nixpkgs/1c89083e451e891152365b799595cf7790a43325";
 
     # -- Theme
     # NOTE: omit follows, for cache hit.
     # catppuccin using "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.xz" btw
-    catppuccin.url = "github:catppuccin/nix/release-26.05";
+    catppuccin.url = "github:catppuccin/nix/release-26.11";
 
     # -- Nix ecosystems
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     sops-nix = {

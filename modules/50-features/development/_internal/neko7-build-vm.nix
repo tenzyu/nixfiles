@@ -13,7 +13,7 @@ pkgs.testers.runNixOSTest {
       virtualisation.cores = 2;
       virtualisation.diskSize = 12288;
       environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps];
-      system.stateVersion = "26.05";
+      system.stateVersion = "26.11";
     };
   };
   testScript = {nodes, ...}: let

@@ -1,5 +1,6 @@
 {...}: {
   configurations.nixos.neko6.module = {
+    local.context.systemStateVersion = "26.11";
     local.features = {
       wsl-integration.enable = true;
       nix.enable = true;
@@ -19,7 +20,7 @@
       enable = true;
       context = {
         isAdmin = true;
-        homeStateVersion = "26.05";
+        homeStateVersion = "26.11";
         email = "tenzyu.on@gmail.com";
         homeDirectory = "/home/tenzyu";
       };

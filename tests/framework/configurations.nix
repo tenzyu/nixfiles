@@ -270,12 +270,12 @@ in {
       };
     };
 
-    testGameContainersKeepTheirOwnStateVersion = {
+    testGameContainersDeclareTheirOwnStateVersion = {
       expr =
         lib.mapAttrs (_: container: container.config.system.stateVersion)
         flake.nixosConfigurations.neko7.config.containers;
       expected = {
-        neko7-mc = "26.05";
+        neko7-mc = "26.11";
       };
     };
 
@@ -913,7 +913,7 @@ in {
           name = "alice";
           email = "";
           homeDirectory = "/fixture/alice";
-          stateVersion = "26.05";
+          stateVersion = "26.11";
         };
         context = {
           flakePath = null;

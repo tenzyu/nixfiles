@@ -24,7 +24,7 @@
     local = {
       context = {
         flakePath = "/home/tenzyu/.nixfiles";
-        systemStateVersion = "26.05";
+        systemStateVersion = "26.11";
       };
       features = {
         # Physical machine, boot, kernel, storage
@@ -82,7 +82,7 @@
       enable = true;
       context = {
         isAdmin = true;
-        homeStateVersion = "26.05";
+        homeStateVersion = "26.11";
         email = "tenzyu.on@gmail.com";
         homeDirectory = "/home/tenzyu";
       };

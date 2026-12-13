@@ -6,7 +6,7 @@
       "${nixpkgs}/nixos/maintainers/scripts/incus/incus-virtual-machine-image.nix"
       ({lib, ...}: {
         networking.hostName = "neko7-${name}";
-        system.stateVersion = "26.05";
+        system.stateVersion = "26.11";
         documentation.enable = lib.mkForce false;
         documentation.nixos.enable = lib.mkForce false;
         system.installer.channel.enable = false;

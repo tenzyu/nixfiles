@@ -72,7 +72,11 @@
     checks = {
       host-evaluation = lib.all (host: lib.hasSuffix ".drv" host.config.system.build.toplevel.drvPath)
         (lib.attrValues hosts);
-      state-versions = lib.all (host: hosts.${host}.config.system.stateVersion == "26.05") ["neko5" "neko7"];
+      state-versions = lib.all (host:
+        hosts.${host}.config.system.stateVersion == "26.11"
+        && hosts.${host}.config.home-manager.users.tenzyu.home.stateVersion == "26.11"
+      ) ["neko5" "neko6" "neko7"]
+        && lib.all (home: home.config.home.stateVersion == "26.11") (lib.attrValues self.homeConfigurations);
       remote-builder-trust = lib.all (host: !hosts.${host}.config.nix.settings.accept-flake-config) ["neko5" "neko7"]
         && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
         && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "/bin/nix-daemon --stdio" key && lib.hasInfix "ssh-ed25519 " key)

@@ -8,7 +8,7 @@ and the Virtio initrd module lists. Both are source declarations, not
 proof of guest-agent runtime operation.
 
 NixOS already exposes the native option
-[`services.qemuGuest.enable`](https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/virtualisation/qemu-guest-agent.nix).
+[`services.qemuGuest.enable`](https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/virtualisation/qemu-guest-agent.nix).
 The host can select the profile directly without a Proxmox-specific wrapper:
 
 ```nix

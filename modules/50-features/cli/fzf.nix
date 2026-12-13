@@ -14,13 +14,13 @@
 
         defaultCommand = myDefaultCommand;
 
-        fileWidgetCommand = myDefaultCommand;
-        fileWidgetOptions = [
+        fileWidget.command = myDefaultCommand;
+        fileWidget.options = [
           "--preview '${pkgs.bat}/bin/bat -n --color=always --line-range :500 {}'"
         ];
 
-        changeDirWidgetCommand = "${pkgs.fd}/bin/fd --type=d --hidden --strip-cwd-prefix --exclude .git";
-        changeDirWidgetOptions = [
+        changeDirWidget.command = "${pkgs.fd}/bin/fd --type=d --hidden --strip-cwd-prefix --exclude .git";
+        changeDirWidget.options = [
           "--preview '${pkgs.eza}/bin/eza --tree --color=always {} | head -200'"
         ];
       };

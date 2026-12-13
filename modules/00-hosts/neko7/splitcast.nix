@@ -14,7 +14,7 @@
               home = {
                 username = "tenzyu";
                 homeDirectory = "/home/tenzyu";
-                stateVersion = "26.05";
+                stateVersion = "26.11";
               };
               xdg.enable = true;
               services.splitcast = {
