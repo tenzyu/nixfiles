@@ -68,6 +68,7 @@ in {
         test "$status" = 2
 
         bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
+        bash ${../../tools/operator/test-remote-realise.sh} ${../../tools/operator/remote-realise.sh}
 
         # Test only our admission rule; never run actual GC in CI.
         source ${../../lib/operator/store-policy.sh}

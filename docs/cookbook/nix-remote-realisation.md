@@ -1,0 +1,112 @@
+# Whole-DAG remote realisation
+
+Optimise time to an identical locally usable output and minimise total
+network traffic, not individual package build times. A slow client WAN
+makes per-derivation remote scheduling and intermediate output transfers
+expensive. In the December 13 neko5 upgrade, the Nix and raw NAR
+throughputs were about 20–30 Mbps. Many small derivation names appeared
+on both hosts. Build-log mtimes are not individual build timings.
+
+## Use the existing Nix stores
+
+From a checkout on a client with one configured SSH-NG build machine:
+
+```sh
+# Evaluate a single named static output; do not activate.
+target=.#nixosConfigurations.neko5.config.system.build.toplevel
+bash tools/operator/remote-realise.sh --plan "$target"
+bash tools/operator/remote-realise.sh "$target"
+# Opt in to the pinned alternative evaluator:
+bash tools/operator/remote-realise.sh --iets "$target"
+# Also accepts an instantiated derivation or another flake package.
+# An optional second argument selects an output other than "out".
+```
+
+The operator recipe is `nix run .#operator -- remote-realise "$target"`.
+It uses native Nix evaluation. The shell entrypoint additionally accepts
+a pre-instantiated .drv or the explicit `--iets` evaluator option. The
+latter resolves the root and uses iets's `--no-build` to register sources
+and derivations as the user; these phases may instantiate inputs or
+substitute sources even with `--plan`. The production default remains
+Nix's evaluator. Check native/iets derivation identity before using the
+alternative evaluator for an activation. The result is the selected output,
+not every output of a multi-output package.
+
+The common execution boundary is an instantiated derivation and an
+expected static output path. A native remote-store build sends the
+derivation closure; the remote daemon realises the whole DAG with its
+own capacity limits. The client daemon attempts substitution from its
+configured signed caches and imports only still-missing runtime paths
+from the authenticated builder. Build-only intermediates do not need to
+return. The SSH transport uses compression and a connection bound equal
+to the configured machine's slots. The script records phase wall times,
+checks the output identity, and creates the ordinary local result GC root.
+An already-valid output skips the remote phases.
+
+Once the output is present locally, any Nix frontend can reuse it:
+`nix`, `iets`, NH, or nixos-rebuild. Activation is a separate explicit
+operation. For example, after inspection:
+
+```sh
+nh os boot "$(readlink -e result)"
+```
+
+There is no automatic activation, fallback, GC, profile or generation
+change. Ordinary distributed builds remain available for small updates
+and recovery; `max-jobs=0` continues to protect the gaming desktop.
+
+## Why not automatically switch the frontends?
+
+The pinned [Nix daemon](https://github.com/NixOS/nix/blob/2.35.6/src/libstore/daemon.cc#L324-L340)
+honours the substitution flag on QueryValidPaths; the destination must
+be explicitly the local daemon, not a direct local store. Native
+`nix copy --substitute-on-destination` exposes that capability.
+
+NH v4.5.1 [remote-to-local copy](https://github.com/nix-community/nh/blob/v4.5.1/crates/nh-remote/src/copy.rs#L31-L41)
+does not set that flag. The pinned iets v0.4.1
+[SSH closure copy implementation](https://github.com/numtide/iets/blob/v0.4.1/src/remote/copy.rs)
+queries the valid local paths without substitution; its gRPC path differs.
+Neither is a reason to replace the existing Nix daemon, change global
+SSH trust, or introduce a second binary-cache service.
+
+If an existing user SSH identity is authorised on the build host, the
+native iets direct builder can also be used explicitly:
+
+```sh
+# Optional, requires existing user SSH and local Nix trust.
+out=$(NIX_SSHOPTS='-oBatchMode=yes -oStrictHostKeyChecking=yes' \
+  iets build --timings --builder 'ssh-ng://tenzyu@neko7?compress=true' "$target")
+# Only import from the same authenticated private builder; do not use this
+# unsigned-import flag with arbitrary public stores.
+NIX_SSHOPTS='-oBatchMode=yes -oStrictHostKeyChecking=yes' \
+  nix copy --from 'ssh-ng://tenzyu@neko7?compress=true' --to daemon \
+    --substitute-on-destination --no-check-sigs "$out"
+nix build --store daemon --offline "$out"
+```
+
+This route has no local derivation registration round-trip on the way
+out. Do not enable it by changing SSH key ownership or globally setting
+`iets`'s builder: remote outputs can otherwise be mistaken for local
+outputs, and development shells have different locality requirements.
+
+## Security and limitations
+
+The script reads the existing root-controlled NixOS /etc/nix/machines
+format, accepts a single SSH-NG host with a root-only key, no mandatory
+features and ordinary SSH host-key validation. Other configurations fail
+closed; native distributed builds remain available. Sudo is limited to
+native store operations on the instantiated derivation and its expected
+output. The root-only key and forced command remain unchanged. Importing
+unsigned products from that already-trusted private builder is scoped to
+this operation, not a global signature bypass. No key, sudoers grant,
+network listener, sandbox change, or cache service is introduced.
+
+If remote GC removes an output between build and copy, the command
+fails before activation. Retry the same locked input. The single-output
+contract intentionally excludes unknown content-addressed output paths.
+
+For benchmarks, compare identical locked roots, equivalent starting
+stores, phase elapsed times and total WAN bytes. Never delete live
+generations or clear the production store to force a cold run.
+The whole-DAG route reduces unnecessary intermediate transfer and WAN
+scheduling; no real-host speedup is claimed without a matched measurement.

@@ -64,8 +64,10 @@ a reclaimed-space estimate. Nix rechecks actual liveness. Opening the menu or ru
 | failed-services / failed-user-services / journal | systemctl / journalctl |
 | images / instances | existing root justfile compute recipes |
 
-No new remote execution, restart, activation, or deployment command is
-introduced. Incus inventory retains the existing explicit privilege boundary.
+The `remote-realise` recipe uses the existing restricted SSH-NG builder
+to realise a derivation DAG remotely and import its runtime closure.
+It never activates a generation. See [whole-DAG realisation](nix-remote-realisation.md).
+Incus inventory retains the existing explicit privilege boundary.
 
 ## Design boundaries
 

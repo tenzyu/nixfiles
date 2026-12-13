@@ -9,6 +9,10 @@ features:
 inspect:
     nix run --no-update-lock-file .#operator-inspect -- -p "$PWD"
 
+# Whole-DAG remote realisation with cache-first runtime import (no activation).
+remote-realise installable output="out":
+    bash tools/operator/remote-realise.sh {{quote(installable)}} {{quote(output)}}
+
 # Read current/booted/next-boot generation identities and filesystem usage.
 store-summary:
     readlink -e /run/current-system /run/booted-system /nix/var/nix/profiles/system
