@@ -38,13 +38,13 @@ The script verifies the returned system path and result link before
 passing that path to NH. It never activates a previously saved result
 after a failed build. NH owns generation/specialisation handling.
 No global changes are made to Nix, NH, or iets command semantics. Normal activation
-output on non-terminal streams hides known successful systemd-run housekeeping messages while
+output hides known successful systemd-run housekeeping messages while
 preserving the package diff, unit changes, warnings and other output.
 A nonzero activation exits with the failure status and prints its full
 transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
 unfiltered native output. Explicit NH confirmation or elevation settings
 also bypass the filter to preserve interactive prompts.
-Evaluation phases print a start marker and a non-erasing waiting/elapsed message every 15 seconds. Remote build and import use native Nix bar-with-logs without a competing heartbeat. Sudo authentication is checked outside progress phases, repeated before import if expired, and store operations use noninteractive sudo to fail closed if credentials expire. Interactive NH output remains on the terminal. Waiting means the command has not returned; it is not a transfer
+Evaluation phases print a start marker and a non-erasing waiting/elapsed message every 15 seconds. Remote build and import use native Nix bar-with-logs without a competing heartbeat. Sudo authentication is checked outside progress phases, repeated before import if expired, and store operations use noninteractive sudo to fail closed if credentials expire. Default NH activation keeps the compact log on terminals; sudo retains its controlling terminal. Explicit interactive overrides and verbose mode retain native output. Waiting means the command has not returned; it is not a transfer
 counter or proof that the daemon is making progress. Import can be silent
 while traversing the remote closure and querying caches. Native Nix's
 progress bar reports actual paths and bytes once available. Detailed iets

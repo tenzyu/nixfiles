@@ -64,7 +64,7 @@ in {
     checks.operator-interface =
       assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent)
         "Feature inventory lost the real Jay selection, registration or native origins";
-      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused];} ''
+      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux];} ''
         just --justfile ${../../tools/operator/justfile} --list
         just --justfile ${../../tools/operator/justfile} --dry-run store-clean
         test -x ${operator}/bin/nixfiles-operator

@@ -69,8 +69,10 @@ if [[ $action == build ]]; then
 else
   # NH handles specialisations, elevation, test/boot phases and generation
   # bookkeeping using the exact realised store installable, not the flake.
-  # Keep native confirmation/elevation prompts on their terminal when requested.
-  if [[ -t 2 || ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
+  # Explicit confirmation/elevation overrides retain native output. Default sudo
+  # uses the controlling terminal; the activation filter does not read stdin or
+  # clear terminal lines. A terminal alone is not a reason to disable it.
+  if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
     exec nh os "$action" "$out"
   fi
 
