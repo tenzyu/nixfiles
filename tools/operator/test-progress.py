@@ -1,7 +1,9 @@
+import io
 import json
+import os
 import sys
 
-from progress import NativeProgress
+from progress import NativeProgress, View
 
 
 def event(progress, action, aid, typ=None, fields=None):
@@ -14,7 +16,21 @@ def test():
     assert p.ingest("@nix invalid") == "@nix invalid"
     assert p.ingest('@nix {"action":"msg","level":1,"msg":"warning: native"}') == "warning: native"
     plan = {"action": "msg", "msg": "these 2 paths will be fetched:\n  /nix/store/a\n  /nix/store/b"}
-    assert p.ingest("@nix " + json.dumps(plan)) == "these 2 paths will be fetched:"
+    assert p.ingest("@nix " + json.dumps(plan)) is None
+    assert p.notice == "these 2 paths will be fetched"
+    p = NativeProgress()
+    fetch = "iets: input 'nixpkgs' is not in the store (/nix/store/" + "a" * 32 + "-source), fetching it"
+    assert p.ingest(fetch) is None
+    assert p.ingest("@nix " + json.dumps({"action": "msg", "msg": fetch})) is None
+    assert p.inputs == {"nixpkgs"}
+    assert p.notice == "Fetching locked inputs (1 requested): nixpkgs"
+    assert p.ingest("trace: LazyVim/LazyVim: Using source (v16.0.3)") is None
+    assert p.ingest("trace: arbitrary diagnostic") == "trace: arbitrary diagnostic"
+    assert p.ingest("error: fetch failed") == "error: fetch failed"
+    assert fetch in p.routine
+    event(p, "start", 8, 101, ["http://neko7:5000/nar/very-long-hash.nar?hash=abcdef"])
+    assert p.view("evaluation")[0] == "Fetching from neko7:5000 · 1 inputs requested"
+    p = NativeProgress()
     event(p, "start", 1, 105, ["/nix/store/" + "a" * 32 + "-fixture.drv"])
     assert p.view("remote") == ("Building fixture", "Total not reported", None)
     event(p, "stop", 1)
@@ -36,6 +52,37 @@ def test():
     print("Native progress decoding tests passed")
 
 
+def test_renderer():
+    stream = io.StringIO()
+    view = View(stream, "switch")
+    view.size = lambda: os.terminal_size((100, 30))
+    view.live = True
+    view.draw(["phase", "static", "0s"], None)
+    stream.seek(0)
+    stream.truncate()
+    view.draw(["phase", "static", "0s"], None)
+    assert stream.getvalue() == "", "unchanged frame must produce no output"
+    view.draw(["phase", "static", "1s"], None)
+    delta = stream.getvalue()
+    assert "static" not in delta and "phase" not in delta
+    assert "\x1b[J" not in delta and "1s" in delta, delta
+    assert delta.count("\x1b[?2026h") == delta.count("\x1b[?2026l") == 1
+    stream.seek(0)
+    stream.truncate()
+    view.draw(["phase", "new", "static", "1s"], None)
+    assert "\x1b[J" not in stream.getvalue()
+    stream.seek(0)
+    stream.truncate()
+    view.draw(["phase", "static", "1s"], None)
+    assert stream.getvalue().index("phase") < stream.getvalue().index("\x1b[J")
+    stream.seek(0)
+    stream.truncate()
+    view.size = lambda: os.terminal_size((80, 30))
+    view.draw(["phase", "static", "2s"], None)
+    assert "\x1b[3A" not in stream.getvalue()
+    print("Stable terminal frame tests passed")
+
+
 def replay(path):
     p = NativeProgress()
     peak = 0
@@ -55,5 +102,6 @@ def replay(path):
 
 if __name__ == "__main__":
     test()
+    test_renderer()
     if len(sys.argv) == 2:
         replay(sys.argv[1])
