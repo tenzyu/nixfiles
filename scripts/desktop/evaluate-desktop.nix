@@ -6,6 +6,12 @@
   probe = (f.nixosConfigurations.neko5.extendModules {
     modules = [f.lib.neko5GamescopeModule];
   }).config;
+  iwd = (f.nixosConfigurations.neko5.extendModules {
+    modules = [f.lib.neko5IwdModule];
+  }).config;
+  noGvfs = (f.nixosConfigurations.neko5.extendModules {
+    modules = [f.lib.neko5NoGvfsModule];
+  }).config;
   audioRulePath = "pipewire/client.conf.d/90-neko5-osu-quantum.conf";
   clientRtPath = "pipewire/client.conf.d/90-neko5-rtkit.conf";
   rtArgs = { "rtportal.enabled" = false; "rtkit.enabled" = true; };
@@ -88,6 +94,41 @@ in {
   result = {
   primary = check "jay" c;
   probe = check "gamescope" probe;
+  demandDrivenCandidates = let
+    ih = iwd.home-manager.users.tenzyu;
+    gh = noGvfs.home-manager.users.tenzyu;
+    it = builtins.fromTOML (builtins.unsafeDiscardStringContext ih.xdg.configFile."jay/config.toml".text);
+    bt = builtins.fromTOML (builtins.unsafeDiscardStringContext h.xdg.configFile."jay/config.toml".text);
+    equalExceptWifi = builtins.removeAttrs it.shortcuts ["logo-n"] == bt.shortcuts;
+  in
+    c.networking.networkmanager.enable && c.services.gvfs.enable
+    && !c.networking.wireless.iwd.enable && h.programs.zsh.shellAliases.wifi == "nmtui"
+    && !iwd.networking.networkmanager.enable && !iwd.networking.wireless.enable
+    && iwd.networking.wireless.iwd.enable
+    && !iwd.local.users.tenzyu.features.networkmanager-access.enable
+    && !(lib.elem "networkmanager" iwd.users.users.tenzyu.extraGroups)
+    && iwd.networking.wireless.iwd.settings.General.EnableNetworkConfiguration
+    && iwd.networking.wireless.iwd.settings.Network.NameResolvingService == "resolvconf"
+    && iwd.networking.resolvconf.enable && iwd.networking.dhcpcd.allowInterfaces == ["en*" "eth*"]
+    && iwd.networking.nameservers == c.networking.nameservers
+    && iwd.services.tailscale.enable && iwd.services.openssh.enable
+    && iwd.networking.firewall.interfaces == c.networking.firewall.interfaces
+    && iwd.services.gvfs.enable && iwd.services.udisks2.enable
+    && ih.programs.zsh.shellAliases.wifi == "iwctl"
+    && lib.any (p: lib.getName p == "iwmenu") ih.home.packages
+    && equalExceptWifi && builtins.isList it.shortcuts.logo-n.exec
+    && lib.hasSuffix "/bin/iwmenu" (builtins.elemAt it.shortcuts.logo-n.exec ((builtins.length it.shortcuts.logo-n.exec) - 3))
+    && lib.drop ((builtins.length it.shortcuts.logo-n.exec) - 2) it.shortcuts.logo-n.exec == ["-l" "rofi"]
+    && it.on-graphics-initialized == bt.on-graphics-initialized
+    && !noGvfs.services.gvfs.enable && noGvfs.services.udisks2.enable
+    && noGvfs.networking.networkmanager.enable
+    && gh.xdg.mimeApps.defaultApplications == h.xdg.mimeApps.defaultApplications
+    && gh.xdg.mime.enable && noGvfs.xdg.mime.enable && noGvfs.xdg.menus.enable
+    && gh.xdg.configFile."jay/config.toml".text == h.xdg.configFile."jay/config.toml".text
+    && lib.all (candidate: candidate.services.pipewire.enable
+      && candidate.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs == h.local.osuLazer.disableIntelCcs
+      && candidate.i18n.inputMethod.enable && candidate.i18n.inputMethod.type == c.i18n.inputMethod.type
+      && candidate.services.tailscale.enable) [iwd noGvfs];
   onlyProbe = c.specialisation == {} && probe.specialisation == {};
   audioIsolated = lib.all (name: let
     otherSystem = f.nixosConfigurations.${name}.config;

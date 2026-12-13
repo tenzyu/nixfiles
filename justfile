@@ -58,3 +58,11 @@ lab name image="images:debian/13":
 # Stopping an ephemeral instance deletes it; export evidence first.
 lab-stop name:
     incus stop "lab:$1"
+
+# Read-only, full-system PSS and interval activity. JSON to stdout.
+desktop-audit seconds="10":
+    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --audit --seconds "$1"
+
+# Optional system-wide scheduler wakeup tracepoints (requires perf and kernel access).
+desktop-audit-wakeups seconds="10":
+    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --audit --wakeups --seconds "$1"

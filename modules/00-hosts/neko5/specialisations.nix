@@ -3,6 +3,12 @@
     packages.neko5-gamescope = (self.nixosConfigurations.neko5.extendModules {
       modules = [self.lib.neko5GamescopeModule];
     }).config.system.build.toplevel;
+    packages.neko5-iwd = (self.nixosConfigurations.neko5.extendModules {
+      modules = [self.lib.neko5IwdModule];
+    }).config.system.build.toplevel;
+    packages.neko5-no-gvfs = (self.nixosConfigurations.neko5.extendModules {
+      modules = [self.lib.neko5NoGvfsModule];
+    }).config.system.build.toplevel;
   };
 
   flake.lib.neko5GamescopeModule = {lib, ...}: {
@@ -10,5 +16,37 @@
     local.users.tenzyu.features.jay.enable = lib.mkForce false;
     local.features.gamescope.enable = true;
     home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = lib.mkForce false;
+  };
+
+  # Independent trial outputs; normal neko5 and Gamescope remain unchanged.
+  flake.lib.neko5IwdModule = {lib, pkgs, ...}: {
+    local.features.networkmanager.enable = lib.mkForce false;
+    local.users.tenzyu.features.networkmanager-access.enable = lib.mkForce false;
+    networking = {
+      useDHCP = true;
+      wireless.iwd = {
+        enable = true;
+        settings = {
+          General.EnableNetworkConfiguration = true;
+          Network = {
+            EnableIPv6 = true;
+            NameResolvingService = "resolvconf";
+            RoutePriorityOffset = 300;
+          };
+        };
+      };
+      # iwd owns wireless IP configuration. dhcpcd is restricted to Ethernet.
+      dhcpcd.allowInterfaces = ["en*" "eth*"];
+      nameservers = self.nixosConfigurations.neko5.config.networking.nameservers;
+    };
+    home-manager.users.tenzyu = {
+      home.packages = [pkgs.iwmenu];
+      programs.zsh.shellAliases.wifi = lib.mkForce "iwctl";
+      local.jay.applicationShortcuts.logo-n = [(lib.getExe pkgs.iwmenu) "-l" "rofi"];
+    };
+  };
+
+  flake.lib.neko5NoGvfsModule = {...}: {
+    services.gvfs.enable = false;
   };
 }

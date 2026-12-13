@@ -5,7 +5,7 @@
     ...
   }: {
     config = lib.mkIf config.local.features.file-services.enable {
-      services.gvfs.enable = true;
+      services.gvfs.enable = lib.mkDefault true;
       xdg.mime.enable = true;
       xdg.menus.enable = true;
     };

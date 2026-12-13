@@ -277,6 +277,91 @@ CI checks both profiles, parsed TOML, audio and identity invariants,
 selected package builds and offline routing. It does not prove KMS,
 physical latency, audio, IME, permission delivery, memory or host acceptance.
 
+## Demand-driven desktop trials
+
+The normal neko5 generation is unchanged. Keep IME, Tailscale, audio,
+clipboard history and Jay process separation. I/O PSI is retained as
+telemetry, not an optimization gate for the known Jay interaction.
+
+From the desktop user's reviewed nixfiles checkout:
+
+```sh
+just desktop-audit > before.json
+# Optional real scheduler tracepoint counts, when perf is installed:
+just desktop-audit-wakeups > before-wakeups.json
+```
+
+The audit is read-only (sudo is needed for complete smaps access). It
+preserves the old memory-snapshot JSON interface without --audit.
+The default scheduler interval is ten seconds; pass 1..300 to change it.
+It reports PSS/USS/RSS/anonymous/swap PSS, per-cgroup memory, matched
+thread CPU ticks and context switches, hierarchical cgroup cpu.stat and
+memory.stat, system CPU/context switches, PSI, and loaded system/user
+services, sockets, timers and paths with activation relationships.
+Schedstat wakeup accounting is included only if already enabled;
+the optional perf tracepoint counts are system-wide, not per-cgroup.
+Missing counters, inaccessible units and task churn are explicit.
+Do not sum hierarchical cgroup counters with ancestors; do not equate
+context switches with wakeups. Do not use one capture as an atomic
+snapshot. Audit work is included; compare identical capture procedures.
+Do not share unreviewed output; process argv and environment are omitted.
+
+Take three matching captures after a five-minute settling period with
+foreground applications closed. Compare PSS, anonymous PSS, kernel memory,
+and CPU/context-switch deltas; do not infer savings from RSS alone.
+Then repeat after exercising file selection, clipboard and screencast.
+The submitted Firefox-present sample is a workload sample, not a clean idle baseline.
+
+Two independent trial builds are available:
+
+```sh
+nix eval --raw .#packages.x86_64-linux.neko5-iwd.drvPath
+nix eval --raw .#packages.x86_64-linux.neko5-no-gvfs.drvPath
+nix build --no-link .#neko5-iwd
+nix build --no-link .#neko5-no-gvfs
+```
+
+Builds do not activate. Follow the reviewed generation staging and
+local VT recovery procedure above; do not switch networking over SSH.
+
+- **iwd:** iwd owns Wi-Fi association and IP configuration; dhcpcd is
+  restricted to Ethernet names matching en* or eth*. Keep resolvconf,
+  the existing configured nameservers, Tailscale, SSH firewall admission,
+  IME and audio. Super+N opens iwmenu via Rofi; the shell alias wifi opens
+  iwctl. No tray daemon is added. NixOS's iwd D-Bus policy must allow the
+  existing admin user; never loosen the system bus policy for all users.
+  NetworkManager profiles are not converted automatically. Prepare iwd
+  credentials through iwctl in the local VT, keep NM profiles for recovery,
+  and do not export passwords to logs, argv or the Nix store. Verify
+  scan/selection, hidden and saved networks, password masking, cancellation,
+  reconnect after suspend, Ethernet preference, IPv4/IPv6, DNS and MagicDNS,
+  tailnet SSH both directions, and cache/remote builds. Captive portals,
+  enterprise EAP and unusual interface names require explicit validation.
+- **no GVFS:** only the GVFS service/activation registration is disabled.
+  MIME, menus, Zex, Ark, udisks2 and the existing GTK FileChooser remain.
+  Verify file opening, osu beatmap/skin associations, removable media,
+  chooser recent files, trash and any remote URI usage before promotion.
+  If any required capability regresses, return to the normal generation.
+
+Do not combine trials until each passes its own gates. Static host-policy
+assertions and successful derivation evaluation are not physical UX,
+network, KMS, latency or audio acceptance. Preserve the original
+screenshot freeze/cancel/clipboard semantics: Jay v1.15.1 has a native
+whole-compositor screenshot command but it is not yet proven equivalent
+to the existing output/area pipeline. Jay v1.15.1 starts its portal in
+start_compositor before configuration; changing D-Bus activation alone
+does not remove this eager process. Retain ScreenCast/RemoteDesktop and
+permission isolation until a tested upstream-compatible opt-out exists.
+
+The observed transcript-receiver.service is not declared in this
+repository. Obtain its unit/source and listener contract before changing
+it; avoid a socket proxy that still keeps Node resident. Socket activation
+must preserve the address, access policy, request semantics and durable
+writes. A server that binds its own address cannot simply be put behind
+a listening socket; it must accept the inherited listener and drain
+in-flight work before idle exit. Do not stop or replace the live service
+without these tests.
+
 ## Native GUI trial
 
 Skwir (minimal, including its archive worker), zex, tty7, Quiet.md,

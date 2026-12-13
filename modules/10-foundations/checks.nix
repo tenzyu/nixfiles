@@ -96,6 +96,7 @@
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
+      neko5-demand-driven-candidates = desktop.demandDrivenCandidates;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
