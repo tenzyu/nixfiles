@@ -1,34 +1,47 @@
-# Explicit enrollment. The argument must be obtained from the authenticated
-# server console/SSH session, never from an unsigned HTTP endpoint.
+# Enrollment only; the active NixOS generation supplies all configuration.
+# The public key must come from an authenticated server console or SSH.
 set -euo pipefail
-(( $# == 1 )) || { echo 'Usage: just cache-trust PUBLIC_KEY' >&2; exit 2; }
+render_only=false
+if [[ ${1:-} == --render ]]; then render_only=true; shift; fi
+(( $# == 1 )) || { echo 'Usage: nixfiles-cache-trust [--render] PUBLIC_KEY' >&2; exit 2; }
 key=$1
-[[ $key =~ ^neko7-cache-1:[A-Za-z0-9+/]{43}=$ ]] || {
-  echo 'Expected the neko7-cache-1 Ed25519 public key.' >&2; exit 2;
+[[ $key == "$key_name:"* && ${key#*:} =~ ^[A-Za-z0-9+/]{43}=$ ]] || {
+  echo "Expected the $key_name Ed25519 public key." >&2; exit 2;
 }
-grep -Fxq '!include /var/lib/nix-cache-client/nix.conf' /etc/nix/nix.conf || {
+# An optional static include also permits rollback to a generation without
+# this file: the public pin survives, and native public caches still work.
+record=$(printf '%s\n' "!include $cache_config" "extra-trusted-public-keys = $key")
+if "$render_only"; then printf '%s\n' "$record"; exit 0; fi
+grep -Fxq "!include $enrollment" /etc/nix/nix.conf || {
   echo 'Activate the nix-cache-client generation first.' >&2; exit 1;
 }
-# Do not enroll an endpoint that is not reachable yet.
-curl -fsS --connect-timeout 4 --max-time 8 http://neko7:5000/nix-cache-info >/dev/null
+curl -fsS --connect-timeout 4 --max-time 8 "${server_url}nix-cache-info" >/dev/null
 # Explicit operator action; run only with no active Nix builds.
-sudo -- bash -s -- "$key" <<'ROOT'
+sudo -- "$root_bash" -s -- "$enrollment" "$record" "$lock_command" <<'ROOT'
 set -euo pipefail
-dir=/var/lib/nix-cache-client
+pin=$1
+dir=$(dirname -- "$pin")
 install -d -m 0755 -o root -g root "$dir"
+exec {lock}<"$dir"
+"$3" -x "$lock"
+mapfile -t desired <<< "$2"
+for previous in "$pin" "$pin.disabled"; do
+  [[ -e $previous || -L $previous ]] || continue
+  [[ -f $previous && ! -L $previous ]] || { echo 'Not a regular cache enrollment file.' >&2; exit 1; }
+  mapfile -t existing < "$previous"
+  if (( ${#existing[@]} != 2 )) || [[ ${existing[1]:-} != "${desired[1]}" ]] ||
+     [[ ${existing[0]:-} != "${desired[0]}" && ${existing[0]:-} != 'extra-substituters = '* ]]; then
+    echo 'An existing cache pin differs or is unrecognized; refusing replacement.' >&2
+    exit 1
+  fi
+done
 tmp=$(mktemp "$dir/.nix.conf.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-printf '%s\n' 'extra-substituters = http://127.0.0.1:5496/?priority=10 http://neko7:5000/?priority=90' \
-  "extra-trusted-public-keys = $1" > "$tmp"
+printf '%s\n' "$2" > "$tmp"
 chmod 0644 "$tmp"
-if [[ -e $dir/nix.conf ]] && ! cmp -s "$tmp" "$dir/nix.conf"; then
-  echo 'An existing cache pin differs; refusing implicit key rotation.' >&2
-  exit 1
-fi
-mv -T "$tmp" "$dir/nix.conf"
+mv -T "$tmp" "$pin"
 ROOT
 sudo systemctl start selector4nix.service
-curl -fsS --retry 3 --retry-connrefused --max-time 3 http://127.0.0.1:5496/nix-cache-info
-# Daemon settings are loaded on startup. This command is not called by a build.
+curl -fsS --retry 3 --retry-connrefused --max-time 3 "${proxy_url}nix-cache-info"
 sudo systemctl restart nix-daemon.service
 echo 'Cache enrolled. Nix signature verification remains enabled.'

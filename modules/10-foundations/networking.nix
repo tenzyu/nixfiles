@@ -8,8 +8,9 @@
   };
 in {
   # Evaluation-time topology only. Native services own listeners and routes.
-  options.networking.hosts = entries ({config, ...}: let
+  options.networking.hosts = entries ({config, name, ...}: let
     host = config;
+    hostName = name;
   in {
     options = {
       interfaces = entries {
@@ -38,7 +39,7 @@ in {
           bind = mkOption {
             type = types.str;
             default = "loopback";
-            description = "Loopback or a named private interface in this host.";
+            description = "Loopback, tailnet (the host name via MagicDNS), or a named private interface.";
           };
           inherit port;
           scheme = mkOption {
@@ -51,6 +52,8 @@ in {
             default =
               if config.bind == "loopback"
               then "127.0.0.1"
+              else if config.bind == "tailnet"
+              then hostName
               else host.interfaces.${config.bind}.address;
           };
           authority = mkOption {

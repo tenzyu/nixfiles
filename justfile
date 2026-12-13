@@ -27,12 +27,11 @@ plan evaluator="iets":
 
 # Read the private cache's public key on the server (never the secret).
 cache-key:
-    @sudo systemctl start nix-cache-signing.service
-    @sudo cat /var/lib/nix-cache-signing/public
+    @nixfiles-cache-key
 
 # Enroll a verified public key on the client; run with Nix idle.
 cache-trust key:
-    @bash tools/operator/cache-trust.sh "$1"
+    @nixfiles-cache-trust "$1"
 
 # Discover immutable workload image outputs; does not build or deploy.
 images:

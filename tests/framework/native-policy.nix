@@ -94,14 +94,18 @@ in {
       ports = host: iface: lib.attrByPath ["networking" "firewall" "interfaces" iface "allowedTCPPorts"] [] host;
     in {
       default = lib.elem 22 (ports enabled "tailscale0");
-      overridden = ports changed "tailnet-fixture";
+      overridden = lib.intersectLists changed.services.openssh.ports (ports changed "tailnet-fixture");
+      unrelatedPreserved =
+        lib.subtractLists enabled.services.openssh.ports (ports enabled "tailscale0")
+        == lib.subtractLists changed.services.openssh.ports (ports changed "tailnet-fixture");
       stalePort = lib.elem 22 (ports changed "tailscale0");
       globalOpen = changed.services.openssh.openFirewall;
-      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) [2222 2223 5000];
+      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) changed.services.openssh.ports;
     };
     expected = {
       default = true;
-      overridden = [2222 2223 5000];
+      overridden = [2222 2223];
+      unrelatedPreserved = true;
       stalePort = false;
       globalOpen = false;
       globalPorts = false;
