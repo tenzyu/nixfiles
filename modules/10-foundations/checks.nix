@@ -159,7 +159,7 @@
       "framework" "host-policy" "iets-smoke" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
-      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
+      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
     ] ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames config.checks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -180,6 +180,15 @@
         mkdir fixture
         printf '%s\n' "{ outputs = { self }: { value = builtins.foldl' (a: b: a + b) 0 [1 2 3]; }; }" > fixture/flake.nix
         test "$(iets eval --readonly-mode --json --no-cache ./fixture#value)" = 6
+        touch "$out"
+      '';
+
+      neko7-mcp-ordering = let
+        names = ["neko7-mcp-build.path" "neko7-mcp-exec.path" "neko7-mcp-exec-loopback.path" "neko7-mcp-exec-benchmark.path"];
+        units = lib.genAttrs names (name: server.systemd.units.${name}.text);
+        fixture = pkgs.writeText "neko7-mcp-watchers.json" (builtins.toJSON units);
+      in pkgs.runCommand "neko7-mcp-ordering" {nativeBuildInputs = [pkgs.python3];} ''
+        python3 ${../50-features/development/_internal/test-neko7-ordering.py} ${fixture} --static
         touch "$out"
       '';
 

@@ -253,6 +253,7 @@ Build Worker だけが Nix に必要な User/Mount/PID/Network/IPC/UTS namespace
 停止・ロールバック時は上記の停止手順を使い、別途承認を得る。構成を戻すには `sudo nixos-rebuild switch --rollback` を実行する。両 store、workspace、volume は保持する。Cloudflare route/policy/credential の失効は Cloudflare 側で管理する。
 
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build
+    nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-ordering
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-admission-syntax
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
 

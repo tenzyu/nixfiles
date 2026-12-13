@@ -1,7 +1,7 @@
 {pkgs, module, nixPackage}:
 pkgs.testers.runNixOSTest {
   name = "neko7-mcp-build";
-  nodes.machine = {lib, ...}: {
+  nodes.machine = {config, lib, ...}: {
     imports = [module];
     options.local.features.neko7-mcp.enable = lib.mkEnableOption "isolated MCP fixture";
     config = {
@@ -12,7 +12,13 @@ pkgs.testers.runNixOSTest {
       virtualisation.memorySize = 4096;
       virtualisation.cores = 2;
       virtualisation.diskSize = 12288;
-      environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps];
+      environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps pkgs.python3];
+      # systemd-analyze 262 needs /run/systemd; exercise its transaction
+      # solver inside the VM, rather than relaxing the Nix build sandbox.
+      environment.etc."neko7-ordering-test.py".source = ./test-neko7-ordering.py;
+      environment.etc."neko7-watchers.json".text = builtins.toJSON (lib.genAttrs
+        ["neko7-mcp-build.path" "neko7-mcp-exec.path" "neko7-mcp-exec-loopback.path" "neko7-mcp-exec-benchmark.path"]
+        (name: config.systemd.units.${name}.text));
       system.stateVersion = "26.11";
     };
   };
@@ -28,6 +34,7 @@ pkgs.testers.runNixOSTest {
     import textwrap
 
     machine.wait_for_unit("multi-user.target")
+    machine.succeed("python3 /etc/neko7-ordering-test.py /etc/neko7-watchers.json ${nodes.machine.systemd.package}/bin/systemd-analyze ${pkgs.coreutils}/bin/true")
     machine.succeed(textwrap.dedent("""
       truncate -s 6G /var/lib/neko7-mcp-storage.img
       mkfs.ext4 -q -F /var/lib/neko7-mcp-storage.img
@@ -43,7 +50,22 @@ pkgs.testers.runNixOSTest {
       systemctl start neko7-mcp.service
     """))
     machine.wait_for_unit("neko7-mcp.service")
-    machine.wait_for_unit("neko7-mcp-build.path")
+    # Check the effective dependency graph, not only successful startup:
+    # systemd may silently delete a job to break an ordering cycle.
+    for watcher in ("build", "exec", "exec-loopback", "exec-benchmark"):
+        unit = "neko7-mcp-" + watcher + ".path"
+        machine.wait_for_unit(unit)
+        def properties(name):
+            return machine.succeed("systemctl show -p " + name + " --value " + unit).split()
+        assert properties("DefaultDependencies") == ["no"], unit
+        assert "paths.target" not in properties("Before"), unit
+        assert "shutdown.target" in properties("Before"), unit
+        assert "shutdown.target" in properties("Conflicts"), unit
+        assert "neko7-mcp-seed.service" in properties("After"), unit
+        assert "neko7-mcp-seed.service" in properties("Requires"), unit
+        assert "sysinit.target" in properties("Requires"), unit
+    # Re-enqueue the same target implicated in the 26.11 activation failure.
+    machine.succeed("systemctl start basic.target")
     # systemd can ignore an overlong PathExistsGlob without failing the unit.
     watched = machine.succeed("systemctl show -p Paths --value neko7-mcp-build.path")
     assert "PathExistsGlob" in watched and "/pending/" in watched, watched

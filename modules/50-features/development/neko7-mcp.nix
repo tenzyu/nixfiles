@@ -147,8 +147,15 @@ in {
     execState = "${home}/.local/state/neko7-exec";
     watchJobs = unit: state: {
       description = "Watch persistent ${unit} requests";
-      after = ["${seedName}.service"] ++ storageUnits;
-      requires = ["${seedName}.service"] ++ storageUnits;
+      # These are late, listener-owned watches, not early boot paths.
+      # The implicit Before=paths.target closes a cycle through
+      # basic.target -> seed.service -> this path -> paths.target.
+      # Retain the other default path dependencies explicitly.
+      unitConfig.DefaultDependencies = false;
+      after = ["sysinit.target" "${seedName}.service"] ++ storageUnits;
+      requires = ["sysinit.target" "${seedName}.service"] ++ storageUnits;
+      before = ["shutdown.target"];
+      conflicts = ["shutdown.target"];
       bindsTo = storageUnits;
       pathConfig = {
         PathExistsGlob = "${state}/pending/[0-9a-f]${lib.concatStrings (lib.replicate 31 "?")}";
