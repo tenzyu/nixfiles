@@ -1,11 +1,36 @@
 {self, ...}: {
   perSystem = {pkgs, lib, system, ...}: let
-    client = self.nixosConfigurations.neko5.config;
-    server = self.nixosConfigurations.neko7.config;
+    host = name: self.nixosConfigurations.${name};
+    client = (host "neko5").config;
+    server = (host "neko7").config;
     selector = client.services.selector4nix;
     harmonia = server.services.harmonia.cache;
     tailnet = server.services.tailscale.interfaceName;
     toml = (pkgs.formats.toml {}).generate "selector4nix-check.toml" selector.settings;
+    mutated = (self.debug.extendModules {
+      modules = [{
+        networking.hosts.neko7.endpoints.nix-cache.port = lib.mkForce 15000;
+      }];
+    }).config.flake.nixosConfigurations;
+    changedClient = (mutated.neko5.extendModules {
+      modules = [{services.selector4nix.settings.server.port = lib.mkForce 15496;}];
+    }).config;
+    changedServer = mutated.neko7.config;
+    trust = cfg: lib.getExe (lib.findFirst (p: lib.getName p == "nixfiles-cache-trust")
+      (throw "Missing cache enrollment command") cfg.environment.systemPackages);
+    # The command and /etc file are actual evaluated artifacts, not mock
+    # copies of the two extra-substituters lines.
+    staticConfig = cfg: cfg.environment.etc."nix/nixfiles-cache.conf".source;
+    ingress = cfg: port: let
+      iface = cfg.services.tailscale.interfaceName;
+    in
+      cfg.systemd.sockets.harmonia.socketConfig.ListenStream == "0.0.0.0:${toString port}"
+      && lib.elem port cfg.networking.firewall.interfaces.${iface}.allowedTCPPorts
+      && !(lib.elem port cfg.networking.firewall.allowedTCPPorts)
+      && lib.hasInfix "tcp dport ${toString port} drop" cfg.networking.nftables.tables.nix_cache_ingress.content;
+    broken = ((host "neko7").extendModules {
+      modules = [{services.harmonia.cache.settings.bind = lib.mkForce "0.0.0.0:15001";}];
+    }).config;
     contract =
       client.local.features.nix-cache-client.enable
       && server.local.features.nix-cache-server.enable
@@ -23,18 +48,26 @@
       && harmonia.enable
       && harmonia.settings.enable_compression
       && harmonia.signKeyPaths == ["/var/lib/nix-cache-signing/secret"]
-      && lib.elem 5000 server.networking.firewall.interfaces.${tailnet}.allowedTCPPorts
-      && !(lib.elem 5000 server.networking.firewall.allowedTCPPorts)
-      && lib.hasInfix "tcp dport 5000 drop" server.networking.nftables.tables.nix_cache_ingress.content
+      && ingress server 5000
+      && ingress changedServer 15000
+      && lib.elem (staticConfig client) client.systemd.services.nix-daemon.restartTriggers
+      && lib.elem (staticConfig changedClient) changedClient.systemd.services.nix-daemon.restartTriggers
+      && staticConfig client != staticConfig changedClient
+      && !(lib.elem 5000 changedServer.networking.firewall.interfaces.${tailnet}.allowedTCPPorts)
+      && !(lib.hasInfix "tcp dport 5000 drop" changedServer.networking.nftables.tables.nix_cache_ingress.content)
+      && lib.any (s: s.url == "http://neko7:15000/") changedClient.services.selector4nix.settings.substituters
+      && !(lib.any (s: s.url == "http://neko7:5000/") changedClient.services.selector4nix.settings.substituters)
+      && lib.any (a: !a.assertion && lib.hasPrefix "The cache listener must match" a.message) broken.assertions
       && lib.elem "nix-cache-signing.service" server.systemd.services.harmonia.requires
       && lib.hasInfix "LoadCredential=sign-key-0:/var/lib/nix-cache-signing/secret" server.systemd.units."harmonia.service".text;
   in lib.mkIf (system == "x86_64-linux") {
     checks.cache-pipeline =
       assert lib.assertMsg contract "Nix cache pipeline contract violated";
-      pkgs.runCommand "cache-pipeline" {nativeBuildInputs = [pkgs.bash pkgs.nix pkgs.gnugrep];} ''
+      pkgs.runCommand "cache-pipeline" {nativeBuildInputs = [pkgs.bash pkgs.nix pkgs.gnugrep pkgs.gnused pkgs.util-linux pkgs.coreutils];} ''
         ${selector.package}/bin/selector4nix --config-file ${toml} check
         bash -n ${../../tools/operator/cache-trust.sh}
         bash -n ${../../tools/operator/test-http-cache-pipeline.sh}
+        bash ${../../tools/operator/test-cache-trust.sh} ${../../tools/operator/cache-trust.sh}
         export HOME="$TMPDIR/home" NIX_CONF_DIR="$TMPDIR/conf" NIX_USER_CONF_FILES=/dev/null
         unset NIX_CONFIG
         mkdir -p "$HOME" "$NIX_CONF_DIR"
@@ -46,15 +79,28 @@
         !include $NIX_CONF_DIR/enrolled.conf
         CONF
         nix config show > before
-        grep -F 'substituters = https://cache.nixos.org/ https://cache.numtide.com' before
-        cat > "$NIX_CONF_DIR/enrolled.conf" <<CONF
-        extra-substituters = http://127.0.0.1:5496/?priority=10 http://neko7:5000/?priority=90
-        extra-trusted-public-keys = neko7-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-        CONF
+        grep -Fx 'substituters = https://cache.nixos.org/ https://cache.numtide.com' before
+        key=neko7-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        verify_enrollment() {
+          local program=$1 config=$2 expected=$3
+          if "$program" --render wrong-key > /dev/null; then exit 1; fi
+          "$program" --render "$key" > record
+          grep -Fx '!include /etc/nix/nixfiles-cache.conf' record
+          grep -Fx "extra-trusted-public-keys = $key" record
+          # Relocate only the /etc path for the hermetic Nix config parser.
+          sed "s|/etc/nix/nixfiles-cache.conf|$config|" record > "$NIX_CONF_DIR/enrolled.conf"
+          nix config show > after
+          grep -Fx "substituters = https://cache.nixos.org/ https://cache.numtide.com $expected" after
+          grep -F "$key" after
+          grep -Fx 'require-sigs = true' after
+        }
+        verify_enrollment ${trust client} ${staticConfig client} 'http://127.0.0.1:5496/?priority=10 http://neko7:5000/?priority=90'
+        verify_enrollment ${trust changedClient} ${staticConfig changedClient} 'http://127.0.0.1:15496/?priority=10 http://neko7:15000/?priority=90'
+        # Removing enrollment removes the cache routes without changing the
+        # immutable generation config or the public cache configuration.
+        rm "$NIX_CONF_DIR/enrolled.conf"
         nix config show > after
-        grep -Fx 'substituters = https://cache.nixos.org/ https://cache.numtide.com http://127.0.0.1:5496/?priority=10 http://neko7:5000/?priority=90' after
-        grep -F 'neko7-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' after
-        grep -Fx 'require-sigs = true' after
+        grep -Fx 'substituters = https://cache.nixos.org/ https://cache.numtide.com' after
         touch "$out"
       '';
   };

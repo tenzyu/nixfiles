@@ -11,7 +11,15 @@ nix run .#operator -- store-summary
 
 The operator uses upstream `just` to run recipes and `fzf` to select entries. The menu is not a
 daemon, state database, service orchestrator or second configuration system.
-The existing nixpkgs input pins both tools. The operator needs no new input or runtime language. Direct native commands remain available.
+The existing nixpkgs input pins both tools. The menu itself needs no new evaluator or state database. System lifecycle presentation delegates native activities to ROM. Direct native commands remain available.
+
+## Lock updates
+
+Use `just update` or `just update nixpkgs home-manager`. The recipe reuses
+the authenticated GitHub CLI token for this invocation, preserves explicit
+GitHub access-token configuration and does not write credentials or
+activate. If login is missing, run `gh auth login --hostname github.com`.
+Do not dump process environments or Nix configuration during an update.
 
 ## Feature navigation
 

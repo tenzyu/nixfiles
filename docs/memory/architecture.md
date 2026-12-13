@@ -62,7 +62,7 @@ Jay's NixOS feature owns the selected compositor package, including portal, Home
 
 ## Host networking
 
-Register static addresses, bridges, private links and shared HTTP endpoints in `modules/00-hosts/<host>/network.nix` under `networking.hosts.<host>`. The typed flake-parts option is defined in `modules/10-foundations/networking.nix`. Consumers reference the named entry; `authority` and `url` derive from the bind target and port. Native options remain authoritative where they already describe the complete listener (for example OpenSSH).
+Register static addresses, bridges, private links and shared HTTP endpoints in `modules/00-hosts/<host>/network.nix` under `networking.hosts.<host>`. Tailnet endpoints use the host key as its MagicDNS name; this is distinct from the native listener address. The typed flake-parts option is defined in `modules/10-foundations/networking.nix`. Consumers reference the named entry; `authority` and `url` derive from the bind target and port. Native options remain authoritative where they already describe the complete listener (for example OpenSSH).
 
 Endpoint registration is not ingress permission. The separate `tailnetHttpsRoutes` entry describes a target for the existing explicitly approved Serve restore; it does not create a route. Keep firewall, service lifecycle and external-provider state with their native owners. Incus/DHCP own dynamic addresses. Do not add a second runtime registry.
 
