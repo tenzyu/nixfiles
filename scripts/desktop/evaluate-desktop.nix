@@ -97,6 +97,12 @@ in {
     parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
     actual = parse h;
     idle = parse nativeIdle.home-manager.users.tenzyu;
+    modeOperations = {
+      m = "toggle-mono"; p = "focus-parent"; b = "toggle-bar"; t = "toggle-titles";
+      d = "toggle-visualize-compositing"; s = {type = "toggle-overlay"; name = "scratch";};
+      h = "hide-overlays"; a = "create-mark"; j = "jump-to-mark";
+      o = "$share-output-create"; x = "$share-output-remove"; Escape = "clear-modes";
+    };
   in h.local.jay.idleLockMinutes == null
     && actual.shortcuts.Print.exec.privileged
     && lib.hasSuffix "/bin/jay-native-screenshot" actual.shortcuts.Print.exec.prog
@@ -105,19 +111,23 @@ in {
     && lib.hasSuffix "/bin/jay-screenshot" actual.shortcuts.logo-Print.exec.prog
     && actual.shortcuts.logo-Print.exec.args == ["full"]
     && actual.shortcuts.logo-shift-s.exec == (actual.shortcuts.logo-Print.exec // {args = ["area"];})
-    && actual.shortcuts.logo-semicolon == {type = "latch-mode"; name = "desktop";}
+    && builtins.length actual.shortcuts.logo-semicolon == 3
+    && builtins.head actual.shortcuts.logo-semicolon == {type = "latch-mode"; name = "desktop";}
+    && builtins.elemAt actual.shortcuts.logo-semicolon 1 == {type = "set-theme"; theme.bar-bg-color = "#454f84";}
+    && lib.hasSuffix "/bin/notify-send" (builtins.head (lib.last actual.shortcuts.logo-semicolon).exec)
+    && lib.all (key: lib.hasInfix (key + "  ") (lib.last (lib.last actual.shortcuts.logo-semicolon).exec))
+      (lib.attrNames modeOperations)
+    && h.services.mako.settings."app-name=Jay".height == 360
     && actual.shortcuts.logo-ctrl-l == "$lock"
     && actual.actions.lock.exec.tag == "nixfiles-lock"
     && !(actual.actions.lock.exec ? privileged)
     && lib.hasSuffix "/bin/swaylock" actual.actions.lock.exec.prog
     && actual.clients == [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}]
     && c.security.pam.services ? swaylock
-    && actual.modes.desktop.shortcuts == {
-      m = "toggle-mono"; p = "focus-parent"; b = "toggle-bar"; t = "toggle-titles";
-      d = "toggle-visualize-compositing"; s = {type = "toggle-overlay"; name = "scratch";};
-      h = "hide-overlays"; a = "create-mark"; j = "jump-to-mark";
-      o = "$share-output-create"; x = "$share-output-remove"; Escape = "clear-modes";
-    }
+    && actual.modes.desktop.shortcuts == lib.mapAttrs (_: action: [
+      {type = "set-theme"; theme.bar-bg-color = actual.theme.bar-bg-color;}
+      action
+    ]) (actual.shortcuts // modeOperations)
     && actual.actions.share-output-create == {type = "create-virtual-output"; name = "neko5-share";}
     && actual.actions.share-output-remove == {type = "remove-virtual-output"; name = "neko5-share";}
     && actual.workspaces.scratch.type == "overlay"
@@ -172,6 +182,19 @@ in {
     && lib.hasSuffix "/bin/iwmenu" (builtins.elemAt actual.shortcuts.logo-n.exec ((builtins.length actual.shortcuts.logo-n.exec) - 3))
     && lib.drop ((builtins.length actual.shortcuts.logo-n.exec) - 2) actual.shortcuts.logo-n.exec == ["-l" "rofi"]
     && !(lib.any (p: lib.getName p == "iwmenu") probe.home-manager.users.tenzyu.home.packages);
+  xwaylandPolicy = let
+    names = host: map lib.getName (host.environment.systemPackages ++ host.home-manager.users.tenzyu.home.packages);
+    absent = ["xclip" "parsec-xwayland" "parsec-xwayland.desktop" "xwayland" "gamescope" "steam-gamescope" "steam-gaming" "steam-gaming.desktop" "game-scope"];
+    comparison = names probe;
+  in !c.programs.gamescope.enable && !c.programs.steam.gamescopeSession.enable
+    && c.programs.steam.enable && c.programs.gamemode.enable
+    && !h.local.features.parsec.enable && !h.local.features.xclip.enable
+    && lib.all (name: !(lib.elem name (names c))) absent
+    && probe.programs.gamescope.enable && probe.programs.steam.gamescopeSession.enable
+    && lib.elem "xwayland" comparison
+    && lib.elem "steam-gaming" comparison
+    && lib.elem "game-scope" comparison
+    && lib.all (name: f.nixosConfigurations.${name}.config.home-manager.users.tenzyu.local.features.xclip.enable) ["neko6" "neko7"];
   onlyProbe = c.specialisation == {} && probe.specialisation == {};
   audioIsolated = lib.all (name: let
     otherSystem = f.nixosConfigurations.${name}.config;

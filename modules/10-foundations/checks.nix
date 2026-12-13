@@ -98,6 +98,7 @@
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       neko5-demand-driven = desktop.demandDriven;
       neko5-jay-controls = desktop.jayControls;
+      neko5-xwayland-policy = desktop.xwaylandPolicy;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let

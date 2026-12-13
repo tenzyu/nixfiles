@@ -74,3 +74,7 @@ jay-audit:
 # Observe actual UNIX protocol consumers and selected D-Bus registrations.
 desktop-paths:
     @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --paths-only
+
+# Native realised runtime closure, exact NAR sizes and reference graph (no build).
+closure-audit root="/run/current-system":
+    @nix path-info --store daemon --recursive --json --json-format 2 "$1"

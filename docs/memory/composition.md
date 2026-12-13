@@ -31,7 +31,7 @@ in projection.run source
 
 The NixOS and Home Manager seed materializers each identify
 the phases `read-typed`, `compact-optional-fields` and
-`emit-native-module`. The materializers retain the previous result, typed options, nixd completion, and definition priority.
+`emit-native-module`. The materializers preserve typed options, nixd completion and native definition priority.
 
 ## Edge cases and limits
 
@@ -47,7 +47,7 @@ the phases `read-typed`, `compact-optional-fields` and
   `pkgs.lib` or the native module system.
 
 Tests cover stage order, identity, invalid stages and Nix module wrapper
-preservation. Existing `framework-seed` and all-host evaluations cover
+preservation. The framework and all-host evaluations cover
 the real projection contract.
 
 Sources: [Nixpkgs lib](https://nixos.org/manual/nixpkgs/stable/),
@@ -67,7 +67,7 @@ let
 		label = "home-context";
 		layers = [
 			{name = "shared"; attrs = {flakePath = "/repo";};}
-			{name = "home"; attrs = {homeStateVersion = "26.05";};}
+			{name = "home"; attrs = {homeStateVersion = "26.11";};}
 		];
 	};
 in {

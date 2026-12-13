@@ -1,6 +1,6 @@
 # nixfiles
 
-Personal NixOS and Home Manager configuration.
+Personal NixOS and Home Manager configuration. The develop branch defines the current supported configuration; operate from that checkout. Prior versions are available through Git history, not parallel configuration or migration guides.
 
 | Host | Purpose | Configuration |
 | --- | --- | --- |

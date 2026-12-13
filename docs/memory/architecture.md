@@ -32,7 +32,7 @@ NixOS uses `system.stateVersion` to select defaults for persistent state. The Ni
 
 ## Selection vs. effective feature state
 
-Feature selection has three distinct levels: the typed host `null | false | true` authoring decision, the NixOS `local.users.<name>.features` effective `bool`, and the Home Manager `local.features` effective `bool`. The two module systems merge independently. A host explicit `false` defeats an HM `mkDefault true`, while host `null` allows that soft default. NixOS user-level `mkForce` can change the value emitted into HM, but does not transport its priority wrapper into HM. Existing external positive user-feature contributions continue to project into HM. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
+Feature selection has three distinct levels: the typed host `null | false | true` authoring decision, the NixOS `local.users.<name>.features` effective `bool`, and the Home Manager `local.features` effective `bool`. The two module systems merge independently. A host explicit `false` defeats an HM `mkDefault true`, while host `null` allows that soft default. NixOS user-level `mkForce` can change the value emitted into HM, but does not transport its priority wrapper into HM. Positive native user-feature contributions project into HM. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
 
 ## Cross-scope feature invariant
 
@@ -40,7 +40,7 @@ A feature selected through `local.users.<user>.features` implies the same-named 
 
 ## Package policy
 
-Feature policy declarations are not blanket package authorization. The NixOS materializer aggregates enabled system and user feature policy into `local.nixpkgsPolicy`, then maps to `nixpkgs.config.allowUnfreePredicate` and `permittedInsecurePackages`. The unfree predicate uses a name-indexed `lib.genAttrs` set and `builtins.hasAttr`; the original scoped policy semantics remain unchanged. Standalone Home Manager has a separate materializer.
+Feature policy declarations are not blanket package authorization. The NixOS materializer aggregates enabled system and user feature policy into `local.nixpkgsPolicy`, then maps to `nixpkgs.config.allowUnfreePredicate` and `permittedInsecurePackages`. The unfree predicate uses a name-indexed `lib.genAttrs` set and `builtins.hasAttr`; authorization remains feature-scoped. Standalone Home Manager has a separate materializer.
 
 ## Semantic value composition
 

@@ -20,6 +20,7 @@
 
   flake.modules.homeManager.zsh = {
     config,
+    osConfig ? null,
     lib,
     ...
   }: let
@@ -53,7 +54,6 @@
           ls = "eza --color=always --long --git --no-filesize --icons=always --no-time --no-user --no-permissions";
           ll = "eza -al --icons=always";
           lt = "eza -a --tree --level=3 --icons=always";
-          wifi = "nmtui";
           zed = "zeditor";
           wget = "wget --hsts-file='${config.xdg.dataHome}/wget-hsts'";
           grep = "rg";
@@ -61,6 +61,7 @@
           fk = "thefuck";
           tk = "thefuck";
         }
+        // lib.optionalAttrs (osConfig == null || osConfig.networking.networkmanager.enable) {wifi = "nmtui";}
         // lib.optionalAttrs (editor != null) {
           v = editor;
           vi = editor;

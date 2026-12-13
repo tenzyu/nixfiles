@@ -60,6 +60,10 @@
             default-timeout = 0;
             border-color = "#f38ba8ff";
           };
+        } // lib.optionalAttrs config.local.features.jay.enable {
+          "app-name=Jay" = {
+            height = 360;
+          };
         };
       };
     };

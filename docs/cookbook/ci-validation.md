@@ -7,8 +7,9 @@ Use a local checkout on neko7 for focused checks: `neko7-build submit .#checks.x
 | Evidence | Native command |
 | --- | --- |
 | Typed adapter and pure Nix functions | `nix build -L --no-link .#checks.x86_64-linux.framework` |
-| Host evaluation, trust, desktop policy | `nix build -L --no-link .#checks.x86_64-linux.host-policy` |
+| Host evaluation, trust, desktop policy and XWayland selection | `nix build -L --no-link .#checks.x86_64-linux.host-policy` |
 | Built desktop packages, clipboard, T3 Serve | `nix build -L --no-link .#checks.x86_64-linux.desktop-packages .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.t3-serve` |
+| Jay generated configuration and clipboard protocol | `nix build -L --no-link .#checks.x86_64-linux.jay-config-schema .#checks.x86_64-linux.cclip-data-control` |
 | Discord Phoenix launcher and VA-API runtime | `nix build -L --no-link .#checks.x86_64-linux.phoenix-runtime` |
 | Local Markdown links | `nix build -L --no-link .#checks.x86_64-linux.docs` |
 | Aggregate validation (all focused checks) | `nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation` |

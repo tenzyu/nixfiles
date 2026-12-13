@@ -74,8 +74,7 @@ Incus inventory retains the existing explicit privilege boundary.
 Feature inventory and source identity are the Nixfiles supporting subdomain
 (lib/operator/feature-inventory.nix); GC admission is the local operator
 policy (lib/operator/store-policy.sh). UI adapters under tools/operator
-compose native commands without duplicating their algorithms. There is no
-compatibility wrapper for the retired Framework CLI. Add a recipe instead
+compose native commands without duplicating their algorithms. Add a recipe instead
 of a new parser when a native command already covers a use case. Prefer a
 packaged upstream UI when it satisfies the same safety contract.
 NH's ordinary cleanup also manages generations/roots; this interface

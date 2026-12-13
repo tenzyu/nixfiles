@@ -31,7 +31,6 @@ uses the existing daemon. On neko7 MCP, there is no daemon in the
 hermetic root: use `neko7-exec submit -- iets eval --readonly-mode ...`
 for evaluation, and `neko7-build submit` for actual builds.
 Never disable the existing sandbox or connect the host daemon to MCP
-for this client. Continue using native Nix for flake updates and
-system activation.
+for this client. Use `just update` for flake updates and the [operator interface](operator-interface.md) for system activation.
 
 The native smoke check is `nix build --no-link .#checks.x86_64-linux.iets-smoke`.

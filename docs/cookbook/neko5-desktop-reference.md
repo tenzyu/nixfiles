@@ -23,12 +23,11 @@
   No global quantum override or manual RT promotion.
 - Native 1366×768 (~60 Hz), scale 1, Jay direct scanout requested,
   tearing `variant2` on eDP-1 only (generic default `variant3`), VRR never,
-  XWayland disabled. Keep official osu! fullscreen, OpenGL, embedded OTD,
+  XWayland disabled; Parsec and xclip unselected; Gamescope is comparison-only. Keep official osu! fullscreen, OpenGL, embedded OTD,
   `Limit8x` (~480 Draw Hz). The normal neko5 osu! launcher exports
   `INTEL_DEBUG=noccs` only to its process tree; the Gamescope probe and other
   hosts retain defaults. Nix does not overwrite mutable in-game settings.
   Keep the default 1.5 ms flip margin and i915 FBC/PSR/DC/DDB policies.
-  See [dated presentation evidence](https://github.com/tenzyu/nixfiles/blob/050bd373eaa20e65134b33d79888d77c784a9371/docs/research/neko5-presentation-log.md).
 - The physical performance policy enables HuC authentication only
   (`i915.enable_guc=2`) on neko5. GuC submission stays disabled; applications
   still choose their own VA-API entrypoint. This is intended to enable
@@ -38,9 +37,8 @@
   osu! lazer owns .osz/.osk via standard XDG MIME registration, independent of
   file managers. Ark remains available for ordinary archives. GTK FileChooser
   portal unchanged. cclip 3.3.1 builds pinned C/Meson source (no official binary
-  found). Alacritty, dua-cli and GitUI replace Kitty, ncdu and Lazygit.
-  Restore stock Rofi 2.0 (native Wayland) after the operator observed slow
-  or missing Tofi launches; cclip/Herdr capture remains unchanged. QDirStat and dust remain available.
+  found). Alacritty, dua-cli and GitUI are selected.
+  Rofi is the native Wayland launcher; cclip and Herdr provide clipboard/history and terminal integration. QDirStat and dust are independent tools.
 
 ## Interactive resource policy
 
@@ -62,11 +60,7 @@
   local fallback is configured.
   See [Nix max-jobs](https://nix.dev/manual/nix/2.34/command-ref/conf-file#conf-max-jobs).
 - The shared [Firefox feature](../../modules/50-features/desktop/firefox.nix)
-  leaves graphics capability detection and process priority to upstream
-  defaults, omitting force-enable preferences and the unverified old VA-API
-  preference. Low-memory tab unloading remains enabled. No host override,
-  preference reset or compatibility migration is added; existing profile
-  values are not rewritten by this removal. Firefox 161.0 already trims
+  leaves graphics capability detection and process priority to upstream defaults. Low-memory tab unloading is enabled. Firefox 161.0 already trims
   transient WebRender resources when a renderer pauses
   (mode 2 by default). Jay 1.15.1 and GTK 3.24.52 support forwarding hidden
   toplevel state to Firefox's occlusion handling. Forced-active windows and
