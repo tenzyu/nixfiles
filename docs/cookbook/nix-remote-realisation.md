@@ -52,9 +52,6 @@ while traversing the remote closure and querying caches. Native Nix's
 progress bar reports actual paths and bytes once available. Detailed iets
 timings are enabled by `NIXFILES_VERBOSE=1`; overall phase timings always
 remain visible.
-If `just` is not yet installed, bootstrap from the checkout with
-`bash tools/operator/os.sh switch` (or `build`, `boot`, `plan`).
-The existing NH feature installs just in subsequent generations.
 
 ## Use the existing Nix stores
 

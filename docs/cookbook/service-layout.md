@@ -5,7 +5,7 @@ invent a second option-merging framework and does not wrap `lib.mkIf`,
 `lib.mkMerge` or native service modules.
 
 `mkGameDirectories` derives the game directory layout from a service HOME.
-It accepts an independent `gameDir` for `/srv` migrations. It validates name components and absolute paths before
+It requires an independent `gameDir` for data. It validates name components and absolute paths before
 rendering tmpfiles and bind mount sources. It does **not** inspect the
 runtime filesystem or claim that a directory has been provisioned.
 
@@ -13,9 +13,7 @@ Use `mkStaticServiceAccount` to declare identical host and container UID/GID val
 bind mounts. **Do not enable private-user remapping without a separate
 UID mapping test.**
 
-Internal modules access the API through a normal Nix import. Public
-`flake.lib.helpers`, host `configuration.nix`, and native NixOS
-options stay unchanged.
+`mkGameOperation` derives unit names, backup source, lock path and service identity. It rejects data roots overlapping the root-owned lock directory and escaping relative backup paths. Internal modules import this pure API directly.
 
 ## Edge cases
 

@@ -2,7 +2,7 @@
 
 Local packages are defined in pkgs/NAME/package.nix and exported as
 flake packages using nixpkgs' packagesFromDirectoryRecursive.
-The existing host overlay exposes the same derivations as pkgs.NAME;
+The host overlay exposes the same derivations as pkgs.NAME;
 Local packages use the host's stable nixpkgs pin by default, so
 libraries and subprocess tools share store paths with the system.
 Host modules select packages and own services, permissions and
@@ -24,7 +24,7 @@ accept-flake-config or disable signature verification.
 
 Update flake inputs normally:
 
-    nix flake update
+    just update
 
 For a local package, use the pinned nix-update tool in the repository
 root:
@@ -33,7 +33,7 @@ root:
       nix-update --flake --use-github-releases \
         --override-filename pkgs/zex/package.nix zex
 
-Replace zex with aviary, cclip, quiet-md, sysman or tty7 as appropriate.
+Use the intended local package and its actual fetcher; cclip builds C/Meson source and generates ext-data-control-v1 bindings. Do not apply a release-binary updater indiscriminately.
 Check the resulting version, hash and release artifact. If the updater
 cannot prefetch a release-file hash in an isolated build environment,
 use the new URL with nix store prefetch-file --json URL and enter the
@@ -44,7 +44,7 @@ Skwir needs both pins to move together: update its binary package with
 the same nix-update command, change the skwir input's tag in flake.nix
 to the same release, then run:
 
-    nix flake update skwir
+    just update skwir
 
 Updating a fixed tag in flake.lock alone does not select a newer tag.
 

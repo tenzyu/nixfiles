@@ -104,27 +104,44 @@
       share-output-create = {type = "create-virtual-output"; name = "neko5-share";};
       share-output-remove = {type = "remove-virtual-output"; name = "neko5-share";};
     };
+    desktopModeEntries = [
+      {key = "m"; label = "Mono"; action = "toggle-mono";}
+      {key = "p"; label = "Focus parent"; action = "focus-parent";}
+      {key = "b"; label = "Toggle bar"; action = "toggle-bar";}
+      {key = "t"; label = "Toggle titles"; action = "toggle-titles";}
+      {key = "d"; label = "Show compositing"; action = "toggle-visualize-compositing";}
+      {key = "s"; label = "Scratch overlay"; action = {type = "toggle-overlay"; name = "scratch";};}
+      {key = "h"; label = "Hide overlays"; action = "hide-overlays";}
+      {key = "a"; label = "Create mark"; action = "create-mark";}
+      {key = "j"; label = "Jump to mark"; action = "jump-to-mark";}
+      {key = "o"; label = "Create virtual output"; action = "$share-output-create";}
+      {key = "x"; label = "Remove virtual output"; action = "$share-output-remove";}
+      {key = "Escape"; label = "Cancel mode"; action = "clear-modes";}
+    ];
+    normalBarColor = "#181825";
+    desktopModeBarColor = "#454f84";
+    modeTheme = color: {type = "set-theme"; theme.bar-bg-color = color;};
+    modeExit = modeTheme normalBarColor;
+    # The pinned ShortcutFnBuilder cancels a latch before running its action.
+    # Project that transition to the bar without querying state or adding a timer.
+    modeAction = action: if action == "none" then action else [modeExit action];
+    desktopModeHelp = exec [
+      (lib.getExe' pkgs.libnotify "notify-send")
+      "--app-name=Jay"
+      "--expire-time=6000"
+      "Desktop mode | blue bar = active; one shortcut or Escape to exit"
+      (lib.concatMapStringsSep "\n" (entry: entry.key + "  " + entry.label) desktopModeEntries)
+    ];
     nativeBindings = {
-      logo-semicolon = {type = "latch-mode"; name = "desktop";};
+      logo-semicolon = [{type = "latch-mode"; name = "desktop";} (modeTheme desktopModeBarColor)]
+        ++ lib.optional config.local.features.mako.enable desktopModeHelp;
       logo-ctrl-l = "$lock";
       logo-Print = privilegedExec (lib.getExe screenshot) ["full"];
     };
-    nativeMode = {
-      shortcuts = {
-        m = "toggle-mono";
-        p = "focus-parent";
-        b = "toggle-bar";
-        t = "toggle-titles";
-        d = "toggle-visualize-compositing";
-        s = {type = "toggle-overlay"; name = "scratch";};
-        h = "hide-overlays";
-        a = "create-mark";
-        j = "jump-to-mark";
-        o = "$share-output-create";
-        x = "$share-output-remove";
-        Escape = "clear-modes";
-      };
-    };
+    allShortcuts = baseShortcuts // workspaceBindings // jay.shortcuts // nativeBindings;
+    nativeMode.shortcuts = lib.mapAttrs (_: modeAction) (
+      allShortcuts // lib.listToAttrs (map (entry: lib.nameValuePair entry.key entry.action) desktopModeEntries)
+    );
     outputSettings = lib.optional (jay.output != null) ({
       match.connector = jay.output.connector;
       mode = {inherit (jay.output) width height;};
@@ -176,7 +193,7 @@
       xwayland.enabled = false;
       theme = {
         bg-color = "#1e1e2e";
-        bar-bg-color = "#181825";
+        bar-bg-color = normalBarColor;
         bar-status-text-color = "#cdd6f4";
         border-width = 1;
         bar-height = 24;
@@ -184,7 +201,7 @@
       };
       actions = {next-workspace = "$workspace-2"; previous-workspace = "$workspace-10";}
         // workspaceActions // nativeActions;
-      shortcuts = baseShortcuts // workspaceBindings // jay.shortcuts // nativeBindings;
+      shortcuts = allShortcuts;
     } // lib.optionalAttrs (outputSettings != []) {outputs = outputSettings;}
       // {
         modes.desktop = nativeMode;

@@ -27,7 +27,7 @@
   flake.modules.homeManager.iwd = {config, lib, pkgs, ...}: {
     config = lib.mkIf config.local.features.iwd.enable (lib.mkMerge [
       (lib.mkIf config.local.features.zsh.enable {
-        programs.zsh.shellAliases.wifi = lib.mkForce "iwctl";
+        programs.zsh.shellAliases.wifi = "iwctl";
       })
       (lib.mkIf (config.local.features.jay.enable && config.local.features.rofi.enable) {
         home.packages = [pkgs.iwmenu];

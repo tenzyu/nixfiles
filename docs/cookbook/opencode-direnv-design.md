@@ -16,7 +16,7 @@ Direnv finds the nearest `.envrc` from the invocation's working directory. The p
 
 ## Cache and garbage collection
 
-`nix develop -c` reconstructs the development shell for each command. Nix reuses an unchanged environment already in the store rather than downloading every package on each invocation. Repeated copy messages require another cause, such as a changed store path or garbage collection. A cold run and an immediate repeat on neko7 confirmed downloads on the first run and none on the repeat.
+`nix develop -c` reconstructs the development shell for each command. Nix reuses an unchanged environment already in the store rather than downloading every package on each invocation. Repeated copy messages require another cause, such as a changed store path or garbage collection.
 
 Nix-direnv caches the output of `nix print-dev-env --profile` under `.direnv/`. It registers GC roots for the environment and flake inputs. Subsequent exports load the cached shell environment instead of entering `nix develop` again. The plugin does not cache JSON exports. This preserves direnv's file watching, environment-dependent exports and approval revocation.
 
@@ -40,6 +40,5 @@ The first load and a changed devShell can still download packages. Cache logs ar
 - [Direnv execution and approval model](https://direnv.net/man/direnv.1.html)
 - [Direnv 2.37.1 approval states](https://github.com/direnv/direnv/blob/v2.37.1/internal/cmd/rc.go)
 - [Nix-direnv 3.1.2 cache, watches, and GC roots](https://github.com/nix-community/nix-direnv/blob/3.1.2/direnvrc)
-- [Rejected session-start plugin: global process.env mutation](https://github.com/simonwjackson/opencode-direnv/blob/main/src/index.ts)
 
 See the [repository setup and verification procedure](opencode-devshells.md).

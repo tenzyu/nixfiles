@@ -258,5 +258,3 @@ Build Worker だけが Nix に必要な User/Mount/PID/Network/IPC/UTS namespace
     nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-build-vm
 
 VM は実際の root、Nix sandbox、旧 store の保持、Listener 再起動中の build、cancel、interrupt、共有 slice に加え、IPv4/IPv6 TCP/UDP loopback、host loopback の遮断、TLC の実行、benchmark の排他と affinity、batch recovery を検証する。KVM が必要。実機の acceptance とは別の証拠。
-
-[過去の実験・障害観測](../archive/README.md) は現行手順と分離する。

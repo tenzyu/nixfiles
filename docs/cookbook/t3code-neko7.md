@@ -2,17 +2,12 @@
 
 ## Ownership and scope
 
-For the independent runtime deployment and first cutover, follow the [workload migration procedure](compute-workload-migration.md). The earlier observations below are historical, not proof of profile activation.
+Deploy the native runtime profile using [workload releases](workload-releases.md).
 
 The neko7 Home Manager feature `t3code-neko7` enables a dedicated
-`t3code-neko7.service` user unit (loopback 127.0.0.1:3773) and exposes the T3 CLI through its independent native Nix runtime profile. The existing `codex` feature installs the Codex CLI from the
-`llm-agents.nix` revision pinned by `flake.lock`. T3 comes from the
-`nixpkgs-unstable` input pinned by the same lockfile. The configuration does not update flake inputs.
+`t3code-neko7.service` user unit (loopback 127.0.0.1:3773) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixpkgs-unstable and Codex from llm-agents, pinned in flake.lock.
 
-This is a *new* server with its own T3 state, not a migration of existing
-OpenCode sessions. Do not run T3's own `t3 service install` for this server.
-The declarative unit already manages it. The old OpenCode service and
-`opencode-direnv` feature are not modified.
+The declarative systemd unit owns T3; do not install a second T3 service.
 
 ## Preconditions for activation
 
@@ -20,7 +15,7 @@ The declarative unit already manages it. The old OpenCode service and
   `ss -lntp | grep ':3773' || true`
 - Confirm Codex and T3 are available from the pinned lock:
   `nix eval --raw .#nixosConfigurations.neko7.pkgs.unstable.t3code.version`
-- Inspect pending NixOS changes with `nh os build` (or
+- Inspect pending NixOS changes with `just build` (or
   `nix build .#nixosConfigurations.neko7.config.system.build.toplevel`).
 - **Do not automatically switch or reboot.** The user must approve OS
   activation separately. If there is a build error, keep the existing system.
@@ -50,7 +45,7 @@ Tailscale persists node routes. The NixOS oneshot has no boot target. Restoring
 one missing route uses the native CLI and preserves the other Serve ports.
 T3 client pairing and provider approvals remain separate.
 
-The pinned Tailscale named-Service configuration does not restore the incumbent node-level Serve route. Use the existing node CLI and preserve other routes. [Prior evaluation and rationale](https://github.com/tenzyu/nixfiles/blob/12f85998d7e3a579702536ffcf441bd750f34060/docs/cookbook/t3code-serve-design.md).
+Use the native node-level Serve route; preserve other routes.
 
 To check the route without changing it, run `tailscale serve status --json` locally. Compare port 8445 with the feature declaration. Keep the raw inventory private. From the intended
 tailnet client, GET the node's HTTPS root on 8445 with TLS verification enabled.

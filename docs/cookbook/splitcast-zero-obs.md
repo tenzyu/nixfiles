@@ -6,8 +6,8 @@ It is pinned by flake.lock to an exact source revision and NAR hash.
 The upstream stable branch advances only to verified, published releases
 (not arbitrary development commits). The Splitcast product input is independent.
 
-Update normally with `nix flake update`, or update only capture with
-`nix flake update splitcast-zero`. No version edits are necessary.
+Update with `just update`, or update only capture with
+`just update splitcast-zero`. No version edits are necessary.
 Review the lock diff and build the neko5 generation before activation.
 
 neko5 imports the upstream overlay and selects the ordinary packages:
@@ -21,10 +21,7 @@ programs.obs-studio.plugins = [
 home.packages = [pkgs.osu-lazer-capture];
 ```
 
-There is no custom enable option, Phase4ms plugin, or alternate fallback.
-For the initial migration only, close OBS and osu! and remove the old manually
-installed plugin with its own uninstall.sh before switching.
-Do not load duplicate module IDs.
+Nix owns the OBS plugin and capture launcher. Do not load duplicate module IDs.
 
 Choose **osu! lazer (Capture)** in the app launcher. No terminal, no Enter.
 Capture is authorized until osu! exits; focus or fullscreen changes do not
