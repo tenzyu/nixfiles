@@ -158,7 +158,7 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot" "jay-config-schema"
+      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot" "jay-config-schema" "cclip-data-control"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"
@@ -321,6 +321,13 @@
         touch "$out"
       '';
 
+      cclip-data-control = pkgs.runCommand "cclip-ext-data-control" {
+        nativeBuildInputs = [pkgs.python3];
+      } ''
+        python3 ${../../scripts/desktop/test-cclip-data-control.py} ${package "cclip"}/bin
+        touch "$out"
+      '';
+
       jay-config-schema = let
         python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
         upstream = hosts.neko5.pkgs.unstable.jay.src;
@@ -338,7 +345,10 @@
       } ''
         cp ${../../scripts/desktop/memory-snapshot.py} memory-snapshot.py
         cp ${../../scripts/desktop/test-memory-snapshot.py} test-memory-snapshot.py
+        cp ${../../scripts/desktop/capability_paths.py} capability_paths.py
+        cp ${../../scripts/desktop/test-capability-paths.py} test-capability-paths.py
         python3 test-memory-snapshot.py
+        python3 test-capability-paths.py
         touch "$out"
       '';
 

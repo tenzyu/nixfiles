@@ -70,3 +70,7 @@ desktop-audit-wakeups seconds="10":
 # Jay-native read-only JSONL inspection; no root privileges required.
 jay-audit:
     @python3 scripts/desktop/memory-snapshot.py --jay-only
+
+# Observe actual UNIX protocol consumers and selected D-Bus registrations.
+desktop-paths:
+    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --paths-only

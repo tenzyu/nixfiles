@@ -10,6 +10,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from capability_paths import collect_paths, activation_transitions
 
 
 def meminfo():
@@ -442,13 +443,15 @@ def audit(seconds, wakeups=False, jay_binary=None, jay_display=None):
         wakeup_result = {"unavailable": "perf not on PATH" if wakeups else "not requested"}
     after = scheduler_sample()
     result = snapshot(detailed=True)
-    result["audit_schema_version"] = 2
+    result["audit_schema_version"] = 3
     result["memory_totals"] = memory_totals(result["processes"])
     result["memory_by_cgroup"] = group_memory(result["processes"])
     result["cgroup_memory_stat"] = cgroup_counters(result["memory_by_cgroup"], "memory.stat")
     result["activity"] = group_activity(before, after, os.sysconf("SC_CLK_TCK"))
     result["wakeups"] = wakeup_result
     result["units"] = {"system": unit_inventory(["systemctl"]), "user": user_manager()}
+    result["capability_paths"] = collect_paths(command_output, result["processes"])
+    result["unit_activation_transitions"] = {name: activation_transitions(data) for name, data in result["units"].items()}
     result["jay"] = jay_inventory(jay_binary, jay_display)
     result["measurement_notes"] = [
         "I/O PSI retained as telemetry, excluded from neko5 optimization gate.",
@@ -462,6 +465,7 @@ def audit(seconds, wakeups=False, jay_binary=None, jay_display=None):
         "Command lines and environment variables of userspace processes are intentionally not collected.",
         "Jay queries run as the desktop user after the measurement window. No client titles, seat events or Wayland traces are collected.",
         "Review device identifiers, cgroups and unit names before sharing.",
+        "Protocol edges are an after-window snapshot. Unit transition times are not end-to-end client readiness.",
     ]
     return result
 
@@ -471,6 +475,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--audit", action="store_true")
     mode.add_argument("--jay-only", action="store_true")
+    mode.add_argument("--paths-only", action="store_true")
     parser.add_argument("--jay-bin")
     parser.add_argument("--jay-display")
     parser.add_argument("--seconds", type=int, default=10)
@@ -484,6 +489,8 @@ def main():
         else:
             result = jay_inventory(args.jay_bin or shutil.which("jay"),
                                    args.jay_display or os.environ.get("WAYLAND_DISPLAY"))
+    elif args.paths_only:
+        result = collect_paths(command_output)
     elif args.audit:
         result = audit(args.seconds, args.wakeups, args.jay_bin, args.jay_display)
     else:

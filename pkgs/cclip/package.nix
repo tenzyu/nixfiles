@@ -8,6 +8,7 @@
   git,
   wayland,
   wayland-scanner,
+  wayland-protocols,
   sqlite,
   xxhash,
 }:
@@ -22,11 +23,28 @@ stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-rjDCYag0aG9mZuwzWNS5z/CzeEtpdjc9iMypKqIZK60=";
   };
 
+  # Direct ext-data-control-v1 client bindings. PRIMARY is supported at v1
+  # (the legacy wlroots interface required v2). Use official protocol XML.
+  # No additional runtime adapter, daemon, or dual-protocol negotiation.
+  postPatch = ''
+    cp ${wayland-protocols}/share/wayland-protocols/staging/ext-data-control/ext-data-control-v1.xml protocol/
+    substituteInPlace protocol/meson.build \
+      --replace-fail wlr-data-control-unstable-v1 ext-data-control-v1
+    for source in src/cclipd/wayland.c src/cclip/actions/copy.c; do
+      substituteInPlace "$source" \
+        --replace-fail wlr-data-control-unstable-v1 ext-data-control-v1 \
+        --replace-fail zwlr_data_control_ ext_data_control_ \
+        --replace-fail '&ext_data_control_manager_v1_interface, 2' '&ext_data_control_manager_v1_interface, 1'
+    done
+    substituteInPlace src/cclipd/wayland.c --replace-fail wlr_data_control_offer ext_data_control_offer
+    substituteInPlace src/cclip/actions/copy.c --replace-fail wlr-data-control-manager ext-data-control-manager
+  '';
+
   nativeBuildInputs = [meson ninja pkg-config git wayland-scanner];
   buildInputs = [wayland sqlite xxhash];
 
   meta = {
-    description = "Event-driven Wayland clipboard history manager";
+    description = "Event-driven ext-data-control-v1 Wayland clipboard history manager";
     homepage = "https://github.com/heather7283/cclip";
     license = lib.licenses.gpl3Plus;
     platforms = lib.platforms.linux;

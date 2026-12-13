@@ -51,6 +51,8 @@ previous NixOS generation are the configuration and rollback boundaries.
 | wl-copy, cclip | Clipboard ownership and durable history are separate from compositor capture; retain the verified semantics. |
 | Fcitx5/Mozc, PipeWire/WirePlumber, Tailscale | Independent required capabilities, not compositor compatibility layers. |
 
+The [capability-path audit](neko5-capability-paths.md) records the actual
+consumer paths, legacy protocol migration and remaining evidence gates.
 Further removal requires per-capability evidence and a regression test.
 Do not expand the control menu merely because Jay exposes another action.
 Preserve osu! presentation, input and audio policy; retain I/O PSI as

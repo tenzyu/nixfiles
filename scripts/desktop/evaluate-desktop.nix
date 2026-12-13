@@ -133,9 +133,19 @@ in {
   jayIdleToml = nativeIdle.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
   demandDriven = let
     actual = builtins.fromTOML (builtins.unsafeDiscardStringContext h.xdg.configFile."jay/config.toml".text);
-    networkPolicy = host:
-      let home = host.home-manager.users.tenzyu;
-      in host.local.features.iwd.enable
+    networkPolicy = host: let
+      home = host.home-manager.users.tenzyu;
+      registrations = map (p: lib.toLower (lib.getName p))
+        (host.services.dbus.packages ++ host.systemd.packages ++ host.environment.systemPackages);
+      legacy = ["networkmanager" "wpa_supplicant" "gvfs"];
+    in host.local.features.iwd.enable
+        && lib.elem "wheel" host.users.users.tenzyu.extraGroups
+        && host.systemd.services ? iwd
+        && !(host.systemd.services ? NetworkManager)
+        && !(host.systemd.services ? wpa_supplicant)
+        && lib.elem "iwd" registrations
+        && lib.all (name: !(lib.elem name registrations)) legacy
+        && host.services.pipewire.socketActivation
         && home.local.features.iwd.enable
         && !host.networking.networkmanager.enable && !host.networking.wireless.enable
         && host.networking.wireless.iwd.enable

@@ -230,6 +230,8 @@ Only trusted capture/restore, screenshots and Fcitx5 use the privileged
 Wayland socket (all Jay protocol capabilities, not root). Rofi runs on the
 ordinary socket. cclipd uses a private 0700 directory and singleton flock;
 regular clipboard only, 512-entry retention target, 160-byte previews.
+Both cclip and cclipd use official ext-data-control-v1 instead of the
+legacy wlroots protocol; the original database and clipboard semantics remain.
 One MIME representation is retained; grouped HTML/file semantics are not
 preserved. Upstream password-manager hints are honoured, but unmarked
 secrets can be captured; upstream payload/queue sizes are not hard-bounded.
@@ -334,6 +336,9 @@ physical latency, audio, IME, permission delivery, memory or host acceptance.
 
 ## Demand-driven desktop
 
+See the [capability-path audit](../memory/neko5-capability-paths.md) for
+per-layer ownership, evidence and remaining removal gates.
+
 Keep IME, Tailscale, audio,
 clipboard history and Jay process separation. I/O PSI is retained as
 telemetry, not an optimization gate for the known Jay interaction.
@@ -341,6 +346,7 @@ telemetry, not an optimization gate for the known Jay interaction.
 From the desktop user's reviewed nixfiles checkout:
 
 ```sh
+just desktop-paths > paths-idle.json
 just desktop-audit > before.json
 # Optional real scheduler tracepoint counts, when perf is installed:
 just desktop-audit-wakeups > before-wakeups.json
@@ -356,6 +362,9 @@ services, sockets, timers and paths with activation relationships.
 Schedstat wakeup accounting is included only if already enabled;
 the optional perf tracepoint counts are system-wide, not per-cgroup.
 Missing counters, inaccessible units and task churn are explicit.
+The audit also reports observed AF_UNIX peer relationships and selected
+D-Bus name registrations. Missing peers or names do not prove non-use.
+Unit transition times are not end-to-end application readiness.
 Do not sum hierarchical cgroup counters with ancestors; do not equate
 context switches with wakeups. Do not use one capture as an atomic
 snapshot. Audit work is included; compare identical capture procedures.
