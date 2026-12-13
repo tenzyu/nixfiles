@@ -1,5 +1,6 @@
 # Isolated real-Nix integration test. Run with the loopback profile.
 set -euo pipefail
+operator_dir=$(dirname -- "$(realpath "$0")")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export NIX_CONFIG="experimental-features = nix-command flakes
@@ -62,4 +63,5 @@ print("peak copy activities:", peak, "peak SSH-NG:", peak_ssh,
       "overlapping providers:", mixed, "providers:", sorted(providers))
 assert peak > 1 and peak_ssh > 1 and len(providers) == 2
 PY
+python3 "$operator_dir/test-progress.py" "$work/log"
 echo 'PASS: opaque output substituted from private SSH-NG and public cache, strict signatures default'

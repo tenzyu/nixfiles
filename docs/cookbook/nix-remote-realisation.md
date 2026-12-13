@@ -44,12 +44,25 @@ A nonzero activation exits with the failure status and prints its full
 transcript. Set `NIXFILES_VERBOSE=1 just switch` (or `boot`) to see the
 unfiltered native output. Explicit NH confirmation or elevation settings
 also bypass the filter to preserve interactive prompts.
-Evaluation phases print a start marker and a non-erasing waiting/elapsed message every 15 seconds. Remote build and import use native Nix bar-with-logs without a competing heartbeat. Sudo authentication is checked outside progress phases, repeated before import if expired, and store operations use noninteractive sudo to fail closed if credentials expire. Default NH activation keeps the compact log on terminals; sudo retains its controlling terminal. Explicit interactive overrides and verbose mode retain native output. Waiting means the command has not returned; it is not a transfer
-counter or proof that the daemon is making progress. Import can be silent
-while traversing the remote closure and querying caches. Native Nix's
-progress bar reports actual paths and bytes once available. Detailed iets
-timings are enabled by `NIXFILES_VERBOSE=1`; overall phase timings always
-remain visible.
+Interactive `just build`, `just switch`, and `just boot` render a phase
+view: evaluation, authentication, remote realisation, runtime import,
+local root and activation, as applicable. Each phase reports its actual
+monotonic duration and pending/running/done/skipped/failed state. A local
+output hit skips remote authentication, realisation and import; the local
+route has a single native evaluate-and-realise phase.
+
+The renderer consumes Nix and iets internal-json Activity events. It shows
+active work and a completed/expected count only when a native aggregate
+reports both values. A silent daemon has unknown progress; elapsed time
+and individual activity stop events are not completion percentages.
+Authentication and NH activation suspend redraws, retaining the controlling
+terminal and compact diagnostics. Failure preserves the original exit
+status and does not activate a partial result.
+
+The existing NIXFILES_VERBOSE=1 mode, explicit NH interactive overrides,
+non-terminal output, terminals without Python, and just plan retain line-oriented/native behaviour.
+The renderer is an invocation-local Python standard-library process, not a
+daemon, scheduler or privilege provider.
 
 ## Use the existing Nix stores
 

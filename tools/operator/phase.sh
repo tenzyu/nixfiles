@@ -1,9 +1,24 @@
 # A phase label and elapsed-time heartbeat; native tools still own progress.
 # Stdout is untouched so callers can capture exact output paths.
 phase_interval=15
+phase_event() {
+  [[ -n ${NIXFILES_UI_FD:-} ]] || return 0
+  local ack
+  printf '%s\t%s\t%s\n' "$1" "${2:-}" "${3:-}" >&"$NIXFILES_UI_FD" || return 1
+  IFS= read -r -u "$NIXFILES_UI_FD" ack && [[ $ack == ok ]]
+}
 phase_run() (
   local label=$1
   shift
+  if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+    case "$label" in
+      "resolve (iets)") phase_event detail "" "Resolve locked input" || exit 1 ;;
+      "register derivations (iets)") phase_event detail "" "Register derivations" || exit 1 ;;
+      "inspect derivation") phase_event detail "" "Inspect output identity" || exit 1 ;;
+    esac
+    "$@"
+    exit $?
+  fi
   local began=$SECONDS ticker status
   printf '==> %s ...\n' "$label" >&2
   if (( phase_interval > 0 )); then
