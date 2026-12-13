@@ -80,6 +80,8 @@ if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
   actual=$(phase_run "remote-realisation (builder)" remote_nix build --log-format bar --store "$peer" --eval-store daemon \
     --no-link --print-out-paths "$drv^$output")
   [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'
+  # Signed HTTP caches (including an enrolled selector4nix/Harmonia)
+  # share the native scheduler; SSH-NG remains the last-resort provider.
   # The SSH-NG AddMultipleToStore RPC is single threaded. Treat the
   # authenticated builder as a low-priority, per-invocation substituter
   # instead, so native Nix schedules missing dependencies in parallel.
@@ -88,6 +90,7 @@ if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
   # Only the already trusted builder may provide unsigned outputs.
   phase_run "runtime-closure-import (parallel substitution)" remote_nix build --log-format bar \
     --store local --max-jobs 0 --option builders "" \
+    --option narinfo-cache-negative-ttl 0 \
     --option extra-substituters "$peer&priority=1000&trusted=true" \
     --no-link "$out" >&2
 else

@@ -156,7 +156,7 @@
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
     fastChecks = [
-      "framework" "host-policy" "iets-smoke" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
+      "framework" "host-policy" "iets-smoke" "cache-pipeline" "desktop-packages" "desktop-mime" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
       "t3-serve" "network-authority" "opencode-direnv"
       "rtk-rewrites" "steam-gaming" "safety-shell"
       "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-ordering" "neko7-mcp-discovery" "neko7-mcp-admission-syntax"

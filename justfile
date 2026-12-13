@@ -21,6 +21,15 @@ boot evaluator="iets":
 plan evaluator="iets":
     @bash tools/operator/os.sh plan "$1"
 
+# Read the private cache's public key on the server (never the secret).
+cache-key:
+    @sudo systemctl start nix-cache-signing.service
+    @sudo cat /var/lib/nix-cache-signing/public
+
+# Enroll a verified public key on the client; run with Nix idle.
+cache-trust key:
+    @bash tools/operator/cache-trust.sh "$1"
+
 # Discover immutable workload image outputs; does not build or deploy.
 images:
     @nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "")'

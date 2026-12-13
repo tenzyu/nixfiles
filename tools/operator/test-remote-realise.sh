@@ -65,12 +65,13 @@ case "$1" in
   build)
     if [[ ${5:-} == local ]]; then
       echo import >> "$FIXTURE/events"
-      [[ $# == 15 && $2 == --log-format && $3 == bar && $4 == --store &&
+      [[ $# == 18 && $2 == --log-format && $3 == bar && $4 == --store &&
          $6 == --max-jobs && $7 == 0 && $8 == --option &&
          $9 == builders && -z ${10} && ${11} == --option &&
-         ${12} == extra-substituters &&
-         ${13} == "$peer&priority=1000&trusted=true" &&
-         ${14} == --no-link && ${15} == "$OUT" ]] || exit 71
+         ${12} == narinfo-cache-negative-ttl && ${13} == 0 &&
+         ${14} == --option && ${15} == extra-substituters &&
+         ${16} == "$peer&priority=1000&trusted=true" &&
+         ${17} == --no-link && ${18} == "$OUT" ]] || exit 71
       [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
       touch "$FIXTURE/valid"
       exit 0

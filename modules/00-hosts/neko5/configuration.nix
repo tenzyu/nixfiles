@@ -48,6 +48,7 @@
         nix.enable = true;
         iets.enable = true;
         nix-remote-client.enable = true;
+        nix-cache-client.enable = true;
         stub-ld.enable = true;
 
         networkmanager.enable = true;

@@ -86,6 +86,120 @@ substitution concurrency follows the existing Nix setting
 checks output identity, and creates the ordinary local result GC root.
 An already-valid output skips the remote phases.
 
+## Signed HTTP cache pipeline
+
+The neko7 `nix-cache-server` feature uses the native NixOS Harmonia
+3.3.0 cache module. It serves the existing Nix store on TCP 5000 with
+socket activation and zstd HTTP compression. The separate nftables
+input chain drops that port on all interfaces except loopback and
+Tailscale. The native firewall permits it only on the Tailnet interface.
+Restrict Tailnet access to intended clients in the Tailnet ACL: the cache
+exposes valid store paths and build metadata to permitted peers, and is
+not a per-user authorization service. Do not publish it via Funnel.
+
+On neko5, `nix-cache-client` reuses the selector4nix v0.11.0 upstream
+service module. Its official static musl release is hash-pinned in
+`pkgs/selector4nix` rather than building a second Rust toolchain. The
+proxy listens only on 127.0.0.1:5496. It races narinfo queries to the
+configured public caches and Harmonia, with a small preference for
+public caches. The returned narinfo keeps the signature and rewrites
+the NAR URL to the winning upstream. Native Nix continues to schedule
+and verify concurrent NAR imports directly; neither a second NAR store
+nor a new downloader is required. The direct public caches and direct
+Harmonia remain lower-priority providers. The existing authenticated
+SSH-NG substitution route remains the last candidate during whole-DAG
+import, including the first deployment before enrollment.
+
+Range streaming is deliberately disabled: Harmonia 3.3.0 serves raw
+NAR byte ranges and skips through the NAR stream to reach an offset.
+Its zstd middleware excludes partial responses. Moreover, selector4nix
+v0.11.0 only forwards User-Agent, not Accept-Encoding, on proxied NAR
+requests. Unconditional chunking or proxying would sacrifice compressed
+wire volume. Upstream URL rewrite preserves Nix's compression negotiation.
+Range scheduling can be revisited with materialized compressed NARs or a
+validated upstream implementation; the primary route is compression-first
+multi-object scheduling, not single-file segmented downloading.
+
+### First deployment
+
+Activate the server first, using a recovery-capable console. On neko7:
+
+```sh
+git pull --ff-only origin develop
+just switch
+just cache-key
+```
+
+The one-shot signing service generates its identity once outside the Nix
+store, under root-only `/var/lib/nix-cache-signing`, and Harmonia receives
+the secret through systemd LoadCredential. It refuses implicit rotation
+if an existing public key disagrees. Back up that secret securely.
+`just cache-key` prints only the public key. Copy it from the authenticated
+console or SSH session; do not discover trust through unsigned HTTP.
+
+Then on neko5:
+
+```sh
+git pull --ff-only origin develop
+just switch
+just cache-trust 'neko7-cache-1:REPLACE_WITH_VERIFIED_PUBLIC_KEY'
+```
+
+Run enrollment with no Nix builds in progress: it writes the root-owned
+optional Nix configuration include, starts selector4nix, checks its local
+endpoint, and restarts the Nix daemon to load the new configuration.
+An existing different key is rejected. Before enrollment there is no
+new dependency on the HTTP cache or proxy.
+
+After enrollment, existing commands (`just switch`, `nix build`, NH,
+and daemon-backed iets) use the configured cache pipeline.
+Open [the local selector dashboard](http://127.0.0.1:5496/) for its
+provider status; direct NAR transfers are tracked by Nix, not the proxy.
+The default Nix substitution slots and HTTP connection pool remain the
+data-plane concurrency limits. Do not interpret the dashboard as a
+complete WAN transfer meter.
+
+### Recovery and verification
+
+Check the effective configuration and endpoints:
+
+```sh
+nix config show | grep -E '^(substituters|trusted-public-keys|require-sigs) ='
+curl -fsS http://neko7:5000/nix-cache-info
+curl -fsS http://127.0.0.1:5496/nix-cache-info
+systemctl status selector4nix.service
+```
+
+The proxy metadata TTL is 30 seconds, and whole-DAG import bypasses
+Nix's negative narinfo cache after remote realisation. Nix's positive
+metadata cache can still contain a stale upstream URL after server GC.
+A chosen provider's failed NAR download is not guaranteed to fail over
+transparently; retry after refreshing metadata or disable enrollment.
+No failed import is activated.
+
+To disable the new route without removing its key backup, run with Nix
+idle on neko5:
+
+```sh
+sudo mv /var/lib/nix-cache-client/nix.conf /var/lib/nix-cache-client/nix.conf.disabled
+sudo systemctl stop selector4nix.service
+sudo systemctl restart nix-daemon.service
+```
+
+The previous signed public caches and SSH-NG path remain available.
+Restore the include and restart the services to re-enable. Key rotation
+requires an explicit authenticated new public-key enrollment; never set
+`require-sigs = false` to work around a failed signature.
+
+The loopback integration test is
+`tools/operator/test-http-cache-pipeline.sh SELECTOR_PACKAGE HARMONIA_PACKAGE UNSIGNED_FIXTURE_PATH`.
+It runs the actual release binaries with isolated stores, asserts that
+both providers are selected, checks zstd response headers and wire size,
+rejects an untrusted signature, and imports byte-identical paths using
+the pinned fixture key. It does not measure the production Tailnet
+throughput or exercise systemd activation on the live hosts.
+
+
 Once the output is present locally, any Nix frontend can reuse it:
 `nix`, `iets`, NH, or nixos-rebuild. Activation is a separate explicit
 operation. For example, after inspection:
@@ -124,8 +238,8 @@ NH v4.5.1 [remote-to-local copy](https://github.com/nix-community/nh/blob/v4.5.1
 does not set that flag. The pinned iets v0.4.1
 [SSH closure copy implementation](https://github.com/numtide/iets/blob/v0.4.1/src/remote/copy.rs)
 queries the valid local paths without substitution; its gRPC path differs.
-Neither is a reason to replace the existing Nix daemon, change global
-SSH trust, or introduce a second binary-cache service.
+Neither requires replacing the existing Nix daemon or changing SSH trust.
+The signed HTTP cache above complements, rather than replaces, the existing store.
 
 If an existing user SSH identity is authorised on the build host, the
 native iets direct builder can also be used explicitly:
@@ -158,8 +272,9 @@ output. The root-only key and forced command remain unchanged. Importing
 unsigned products from that already-trusted private builder via its
 `trusted=true` store parameter is scoped to this operation, not a global
 signature bypass. Public caches retain their existing signature policy.
-Nix still verifies the NAR hash during import. No key, sudoers grant,
-network listener, sandbox change, or cache service is introduced.
+Nix still verifies the NAR hash during import. The SSH fallback itself introduces no new key, sudoers grant or sandbox
+change. The separately enrolled HTTP pipeline has its own signing key
+and restricted listeners described above.
 
 If remote GC removes an output between build and import, the command
 fails before activation. Retry the same locked input. The single-output

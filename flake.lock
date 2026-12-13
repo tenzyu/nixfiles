@@ -473,12 +473,30 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "onair": "onair",
         "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
+        "selector4nix": "selector4nix",
         "skwir": "skwir",
         "sops-nix": "sops-nix",
         "splitcast": "splitcast",
         "splitcast-zero": "splitcast-zero",
         "systems": "systems_2",
         "treefmt-nix": "treefmt-nix"
+      }
+    },
+    "selector4nix": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790148982,
+        "narHash": "sha256-B+sDna+3Hu2k52ImEaXlKSuuw9m0DE0vcVwoWBaAEco=",
+        "owner": "StarryReverie",
+        "repo": "selector4nix",
+        "rev": "2ad2060251b9b54aa54eebb570a136e53822f954",
+        "type": "github"
+      },
+      "original": {
+        "owner": "StarryReverie",
+        "ref": "v0.11.0",
+        "repo": "selector4nix",
+        "type": "github"
       }
     },
     "skwir": {

@@ -30,6 +30,12 @@
     # -- Nix ecosystems
     # Preserve the upstream build identity for the signed Numtide cache.
     iets.url = "github:numtide/iets/v0.4.1";
+    # Reuse the release's native service module; the official static
+    # executable is hash-pinned by pkgs/selector4nix.
+    selector4nix = {
+      url = "github:StarryReverie/selector4nix/v0.11.0";
+      flake = false;
+    };
     home-manager = {
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";

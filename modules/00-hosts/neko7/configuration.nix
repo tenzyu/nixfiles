@@ -47,6 +47,7 @@
         nix.enable = true;
         iets.enable = true;
         nix-remote-builder.enable = true;
+        nix-cache-server.enable = true;
         incus.enable = true;
         docker-rootless.enable = true;
         codex-sandbox.enable = true;
