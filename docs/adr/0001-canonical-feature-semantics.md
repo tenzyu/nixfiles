@@ -20,14 +20,7 @@ The typed flake-parts host seed projects into native NixOS and Home Manager modu
 
 Seed-side `mkDefault` and `mkForce` wrappers are resolved by flake-parts **before** target projection. Projection does not carry their priority into the target evaluator. Native target priorities and conflict behavior remain authoritative.
 
-For embedded Home Manager, retain the typed host user selection `selected` separately from the evaluated NixOS `local.users.<user>.features` boolean `effective`. For each feature:
-
-```text
-emit_definition := selected != null OR effective == true
-emitted_value   := effective
-```
-
-This keeps positive user-option contributions, honors native NixOS user `mkForce` results, preserves explicit host `false`, and never turns an unselected native `false` into an HM definition. Home Manager receives a regular-priority definition. Its `mkForce` takes precedence, and a conflict at equal priority raises an error. The host authoring API, target option types, disabled-user filtering, and soft projection and assertion from user to system remain unchanged.
+For embedded Home Manager, the NixOS user option remains a nullable selection. Resolve native NixOS priorities before projecting it into HM. Only non-null selections are emitted as regular-priority definitions. An explicit native false suppresses an HM default; forcing null restores the HM default. The effective Home Manager feature remains boolean.
 
 ## Feature dependencies and provenance
 

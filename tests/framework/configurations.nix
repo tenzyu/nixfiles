@@ -712,15 +712,19 @@ in
         nativePositiveWithoutHostSelection =
           (withModule {local.users.alice.features.adapter-unselected-empty.enable = lib.mkDefault true;})
           .adapter-unselected-empty.enable;
-        nativeFalseWithoutHostSelectionDoesNotSuppressHmDefault =
+        nativeFalseWithoutHostSelectionSuppressesHmDefault =
           (withModule {local.users.alice.features.adapter-unselected-on.enable = lib.mkForce false;})
           .adapter-unselected-on.enable;
+        resetToDefault =
+          (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce null;})
+          .adapter-home-default.enable;
       };
       expected = {
+        resetToDefault = true;
         forceTrueOverSeedFalse = true;
         forceFalseOverSeedTrue = false;
         nativePositiveWithoutHostSelection = true;
-        nativeFalseWithoutHostSelectionDoesNotSuppressHmDefault = true;
+        nativeFalseWithoutHostSelectionSuppressesHmDefault = false;
       };
     };
 

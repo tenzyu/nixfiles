@@ -20,7 +20,7 @@ The typed `attrsOf` / `submodule` entries expose `local.features`, `local.users`
 ## Projection rules
 
 - `local.features.<name>.enable` selects a system feature. `local.users.<user>.features.<name>.enable` selects a user feature.
-- The seed drops nullable `null` definitions and forwards explicit `false` / `true` into NixOS and standalone Home Manager at regular priority. The adapter retains the typed host seed's user selection separately from the evaluated NixOS user feature value. Embedded Home Manager emits a definition when the host selection is non-null **or** the native NixOS user feature is effectively true. The emitted value is the native-effective bool. When the effective NixOS user feature is `false` and the host does not select it, the adapter emits no definition. Home Manager defaults then determine the value.
+- The seed drops nullable `null` definitions and forwards explicit `false` / `true` at regular priority. NixOS user selections remain nullable until native evaluation; embedded Home Manager emits only non-null selections. This preserves explicit native false and allows resetting to null to restore Home Manager defaults.
 - `local.context.systemStateVersion` accepts the host's verified initial NixOS compatibility version. The adapter projects it as a regular `system.stateVersion` definition. It wins over native `mkDefault`, conflicts with a different regular definition, and yields to native `mkForce`. Leaving it unset uses the Nixpkgs definition.
 - For enabled users, `local.users.<user>.context` supplies the account home directory, wheel membership, email metadata and `home.stateVersion` default. The native Home Manager NixOS integration derives `home.username` and `home.homeDirectory` from the effective NixOS account. Consume native identity options; `local.user.email` is the only additional runtime user metadata. Embedded Home Manager uses `useGlobalPkgs = true` and `useUserPackages = true` and loads registrations through `sharedModules`. The native `osConfig` argument identifies the embedded OS; the standalone adapter explicitly supplies null.
 - The Home Manager `nh` feature installs `nh` and sets its `NH_OS_FLAKE` session variable when `local.context.flakePath` is set.
@@ -32,7 +32,7 @@ NixOS uses `system.stateVersion` to select defaults for persistent state. The Ni
 
 ## Selection vs. effective feature state
 
-Feature selection has three distinct levels: the typed host `null | false | true` authoring decision, the NixOS `local.users.<name>.features` effective `bool`, and the Home Manager `local.features` effective `bool`. The two module systems merge independently. A host explicit `false` defeats an HM `mkDefault true`, while host `null` allows that soft default. NixOS user-level `mkForce` can change the value emitted into HM, but does not transport its priority wrapper into HM. Positive native user-feature contributions project into HM. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
+Feature selection is nullable in both the typed host seed and native NixOS user options. Home Manager's effective feature is boolean. Native NixOS user priorities resolve before projection; only non-null selections are emitted at regular priority into Home Manager. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
 
 ## Cross-scope feature invariant
 

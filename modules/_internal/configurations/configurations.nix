@@ -39,7 +39,7 @@
     inherit homeModuleList;
     inherit (optionsMaterializers) homeFeatureOptionsModule;
 
-    inherit (featuresLib) embeddedHomeFeatures;
+    inherit (featuresLib) compactFeatureSet;
     inherit (usersLib) enabledUsers;
   };
 
@@ -89,7 +89,7 @@ in {
               {
                 nixpkgs.overlays = nixosOverlays;
               }
-              (embeddedHome (cfg.module.local.users or {}))
+              embeddedHome
               {
                 networking.hostName = lib.mkDefault name;
               }

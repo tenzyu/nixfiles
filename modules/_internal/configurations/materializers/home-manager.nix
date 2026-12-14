@@ -1,9 +1,9 @@
 {
   homeFeatureOptionsModule,
   homeModuleList,
-  embeddedHomeFeatures,
+  compactFeatureSet,
   enabledUsers,
-}: selectedUsers: {
+}: {
   config,
   lib,
   helpers,
@@ -41,12 +41,7 @@ in {
                 homeConfigurationName = "${userName}@${config.local.context.nixosConfigurationName}";
               };
 
-              # Respect host explicit false without converting implicit native false into
-              # an HM false definition.
-              local.features =
-                embeddedHomeFeatures
-                (selectedUsers.${userName}.features or {})
-                user.features;
+              local.features = compactFeatureSet user.features;
 
               programs.home-manager.enable = lib.mkDefault true;
               xdg.enable = lib.mkDefault true;

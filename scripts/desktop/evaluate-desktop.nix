@@ -181,7 +181,7 @@ in {
         && home.local.features.iwd.enable
         && !host.networking.networkmanager.enable && !host.networking.wireless.enable
         && host.networking.wireless.iwd.enable
-        && !host.local.users.tenzyu.features.networkmanager-access.enable
+        && (host.local.users.tenzyu.features.networkmanager-access.enable != true)
         && !(lib.elem "networkmanager" host.users.users.tenzyu.extraGroups)
         && host.networking.wireless.iwd.settings.General.EnableNetworkConfiguration
         && host.networking.wireless.iwd.settings.Network.NameResolvingService == "resolvconf"

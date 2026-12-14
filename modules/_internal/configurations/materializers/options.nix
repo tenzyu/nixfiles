@@ -74,7 +74,7 @@
               default = "26.11";
             };
           };
-          features = featureOptions homeFeatureNames;
+          features = featuresLib.selectionOptions homeFeatureNames;
         };
       }));
     };
@@ -108,7 +108,7 @@ in {
     features = featuresLib.actualFeatureOptions homeFeatureNames;
   };
 
-  nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.seedFeatureOptions);
+  nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.selectionOptions);
 
   homeConfigurationModuleType = seedModuleType {
     # Typed authoring fields are consumed at projection, never mirrored
@@ -142,6 +142,6 @@ in {
       replacements.homeConfigurationName =
         nullable homeContext.homeConfigurationName.type;
     };
-    features = featuresLib.seedFeatureOptions homeFeatureNames;
+    features = featuresLib.selectionOptions homeFeatureNames;
   };
 }
