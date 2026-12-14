@@ -85,7 +85,7 @@
       ) (lib.attrValues hosts);
       remote-builder-trust = lib.all (host: !hosts.${host}.config.nix.settings.accept-flake-config) ["neko5" "neko7"]
         && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
-        && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "/bin/nix-daemon --stdio" key && lib.hasInfix "ssh-ed25519 " key)
+        && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "-nixfiles-builder-command\" ssh-ed25519 " key)
           server.users.users.nixbuilder.openssh.authorizedKeys.keys
         && lib.elem "nixbuilder" server.nix.settings.trusted-users
         && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;

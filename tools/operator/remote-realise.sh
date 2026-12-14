@@ -38,6 +38,7 @@ remote_realise() (
        $required == - && $hostkey == - && -z ${extra:-} ]] ||
       die 'Unsupported machine specification; use native distributed builds.'
     phase_event peer "" "${peer##*@}"
+    destination="${peer#ssh-ng://}"
     peer="$peer?ssh-key=$key&compress=true&max-connections=$jobs"
   fi
 
@@ -102,6 +103,7 @@ remote_realise() (
     # The remote daemon uses its own capacity settings, not the laptop's.
     phase_event start remote "Awaiting native build activity"
     authenticate remote
+    phase_event telemetry remote "$destination $key"
     actual=$(phase_interval=0 phase_run "remote-realisation (builder)" remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
       --no-link --print-out-paths "$drv^$output")
     [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'

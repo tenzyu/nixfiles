@@ -31,6 +31,29 @@ is filtered without suppressing failure transcripts. Use
 or elevation settings retain native presentation. See the
 [operator interface](operator-interface.md) and [adapter](../../tools/operator/os.sh).
 
+### Remote host telemetry
+
+During interactive remote realisation, the existing restricted builder key
+can request the exact read-only command `nixfiles-build-telemetry-v1`.
+Other SSH requests retain the forced Nix daemon command; shell access,
+forwarding and PTY allocation remain prohibited. No new listener or
+always-on monitoring process is needed.
+
+ROM renders a single status row from the peer's one-second aggregate CPU
+and declared uplink NIC counters: RX/TX Mbps, CPU busy percentage and
+cumulative received bytes. The sampler starts after authentication; the
+final summary reports the actual sampled interval, not an inferred build
+total. NIC counters include other host traffic and protocol overhead, not
+just Nix downloads. CPU excludes idle, I/O wait and hypervisor steal time.
+Network interruption, an old server, malformed counters or unavailable
+telemetry must not affect build or activation success. A partial sample
+is labelled accordingly. No private key contents are read or transmitted.
+
+Deploy the neko7 host configuration first, then update neko5 (which
+installs the patched ROM). The first switch on an old client can show the
+final observation without the live row; subsequent switches use the new
+renderer. The native verbose mode remains unchanged.
+
 For an explicit non-activating package or system realisation:
 
 ~~~sh

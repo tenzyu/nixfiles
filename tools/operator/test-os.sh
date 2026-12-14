@@ -8,7 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
-cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$scratch/repo/tools/operator/"
+cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$(dirname "$script")/telemetry.py" "$scratch/repo/tools/operator/"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
