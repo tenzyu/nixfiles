@@ -52,23 +52,40 @@ pkgs.testers.runNixOSTest {
       systemctl start neko7-mcp.service
     """))
     machine.wait_for_unit("neko7-mcp.service")
-    # Real locked backend, through the authenticated HTTP origin. Count the
-    # listener's direct Node child before/after deliberately abandoned clients.
-    def backend_pid():
-        return machine.succeed("p=$(systemctl show neko7-mcp.service -p MainPID --value); pgrep -P $p -x node").split()
-    machine.wait_until_succeeds("p=$(systemctl show neko7-mcp.service -p MainPID --value); pgrep -P $p -x node")
-    before_backend = backend_pid()
-    assert len(before_backend) == 1, before_backend
+    # Readiness is a real authenticated MCP handshake, not systemd active
+    # (Type=simple) or an executable's mutable Linux comm field.
+    ready_probe = textwrap.dedent("""
+        import runpy
+        from pathlib import Path
+        MCP = runpy.run_path('/etc/neko7-origin-test.py')['MCP']
+        client = MCP('http://10.254.0.1:18788/mcp',
+                     Path('/var/lib/neko7-mcp-credentials/bearer').read_text().strip())
+        client.open()
+    """)
+    ready_command = "python3 -c " + shlex.quote(ready_probe)
+    def backend_identity():
+        parent = machine.succeed("systemctl show neko7-mcp.service -p MainPID --value").strip()
+        assert int(parent) > 0, parent
+        # Direct parent/child relationship is the stdio transport contract.
+        # Node 24 reports comm=MainThread; comm is not executable identity.
+        children = machine.succeed("pgrep -P " + parent).split()
+        assert len(children) == 1, (parent, children)
+        return parent, children[0]
+
+    machine.wait_until_succeeds(ready_command, timeout=90)
+    before_listener, before_backend = backend_identity()
     machine.succeed("python3 /etc/neko7-origin-test.py --endpoint http://10.254.0.1:18788/mcp --bearer-file /var/lib/neko7-mcp-credentials/bearer --count 20 --parallel 4 --churn 128 --output /tmp/neko7-origin.json")
     report = json.loads(machine.succeed("cat /tmp/neko7-origin.json"))
     assert report["ok"] and report["stateless"] and report["abandoned_initializations"] == 128
-    assert backend_pid() == before_backend, "HTTP initialization changed the backend process"
-    # A backend death invalidates transient handles, not durable jobs. The
-    # listener exits and systemd restarts the service cgroup, not a new child
-    # for every incoming request.
-    machine.succeed("kill -KILL " + before_backend[0])
-    machine.wait_until_succeeds("p=$(systemctl show neko7-mcp.service -p MainPID --value); test $p -gt 0 && pgrep -P $p -x node | grep -vx " + before_backend[0])
-    assert len(backend_pid()) == 1
+    assert backend_identity() == (before_listener, before_backend), "HTTP initialization changed the backend process"
+    # Backend death must restart the service, not merely replace the child.
+    machine.succeed("kill -KILL " + before_backend)
+    machine.wait_until_succeeds("p=$(systemctl show neko7-mcp.service -p MainPID --value); test $p -gt 0 && test $p != " + before_listener, timeout=90)
+    machine.wait_until_succeeds(ready_command, timeout=90)
+    after_listener, after_backend = backend_identity()
+    assert after_listener != before_listener and after_backend != before_backend
+    machine.fail("test -d /proc/" + before_listener)
+    machine.fail("test -d /proc/" + before_backend)
     # Check the effective dependency graph, not only successful startup:
     # systemd may silently delete a job to break an ordering cycle.
     for unit in json.loads(machine.succeed("cat /etc/neko7-watchers.json")):
