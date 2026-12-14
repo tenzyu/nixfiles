@@ -18,6 +18,7 @@ test("stateless SDK HTTP requests share one backend but isolate RPC responses", 
   const backend = {
     getServerVersion: () => ({ name: "fixture", version: "1" }),
     getInstructions: () => "fixture backend",
+    getServerCapabilities: () => ({ tools: { listChanged: true }, logging: {} }),
     async request(request) {
       seen.push(request.method);
       if (request.method === "tools/list") return { tools: [{ name: "echo", description: "fixture", inputSchema: { type: "object" } }] };
@@ -46,6 +47,7 @@ test("stateless SDK HTTP requests share one backend but isolate RPC responses", 
     assert.equal(init.headers.get("mcp-session-id"), null);
     const message = await init.json();
     assert.equal(message.result.instructions, "fixture backend");
+    assert.deepEqual(message.result.capabilities, { tools: {} });
   }
   assert.equal(seen.length, 0);
   const listed = await (await rpc("tools/list", {})).json();
@@ -60,4 +62,37 @@ test("stateless SDK HTTP requests share one backend but isolate RPC responses", 
   }));
   assert.deepEqual(results, values);
   assert.equal(calls, values.length);
+});
+
+test("relay capability families follow negotiation and omit unsupported flags", async t => {
+  const seen = [];
+  const backend = {
+    getServerVersion: () => ({ name: "fixture", version: "1" }),
+    getInstructions: () => undefined,
+    getServerCapabilities: () => ({ prompts: { listChanged: true }, resources: { subscribe: true, listChanged: true }, logging: {} }),
+    async request(request) {
+      seen.push(request.method);
+      if (request.method === "prompts/list") return { prompts: [{ name: "fixture" }] };
+      if (request.method === "prompts/get") return { messages: [{ role: "user", content: { type: "text", text: "fixture" } }] };
+      if (request.method === "resources/list") return { resources: [] };
+      if (request.method === "resources/templates/list") return { resourceTemplates: [] };
+      assert.fail("unexpected forwarded request");
+    },
+  };
+  const listener = createListener(backend, { secret: "fixture", origin: "http://127.0.0.1" });
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  t.after(() => new Promise(resolve => { listener.close(resolve); listener.closeAllConnections(); }));
+  const url = "http://127.0.0.1:" + listener.address().port + "/mcp";
+  const headers = { Authorization: "Bearer fixture", Accept: "application/json, text/event-stream", "Content-Type": "application/json" };
+  const rpc = async (method, params) => (await fetch(url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json();
+  const init = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } });
+  assert.deepEqual(init.result.capabilities, { prompts: {}, resources: {} });
+  assert.equal((await rpc("prompts/list", {})).result.prompts[0].name, "fixture");
+  assert.equal((await rpc("prompts/get", { name: "fixture" })).result.messages[0].content.text, "fixture");
+  assert.deepEqual((await rpc("resources/list", {})).result.resources, []);
+  assert.deepEqual((await rpc("resources/templates/list", {})).result.resourceTemplates, []);
+  assert.ok((await rpc("tools/list", {})).error);
+  assert.ok((await rpc("resources/subscribe", { uri: "fixture://resource" })).error);
+  assert.deepEqual(seen, ["prompts/list", "prompts/get", "resources/list", "resources/templates/list"]);
 });
