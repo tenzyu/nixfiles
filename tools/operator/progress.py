@@ -11,6 +11,8 @@ import subprocess
 import sys
 import time
 
+from telemetry import RemoteTelemetry
+
 ROUTINE = (
     re.compile(r"iets: input '[^'\n]+' is not in the store \(/nix/store/[^)\n]+\), fetching it"),
     re.compile(r"trace: (?:LazyVim/LazyVim|folke/lazy\.nvim): Using source \([^()\n]+\)"),
@@ -68,6 +70,8 @@ class Transcript:
         self.tty = stream.isatty() and os.environ.get("TERM") != "dumb"
         self.color = self.tty and "NO_COLOR" not in os.environ
         self.evaluator = ""
+        self.telemetry = None
+        self.telemetry_requested = False
 
     def write(self, text):
         self.stream.write(text)
@@ -86,9 +90,13 @@ class Transcript:
             return
         if self.rom is not None:
             try:
+                env = dict(os.environ)
+                env.pop("NIXFILES_ROM_TELEMETRY_FILE", None)
+                if self.telemetry is not None and self.current == "remote":
+                    env["NIXFILES_ROM_TELEMETRY_FILE"] = str(self.telemetry.path)
                 self.monitor = subprocess.Popen(
                     [self.rom, "--platform", "nix", "--legend", "compact", "--summary", "concise"],
-                    stdin=subprocess.PIPE, stdout=self.stream, stderr=self.stream,
+                    stdin=subprocess.PIPE, stdout=self.stream, stderr=self.stream, env=env,
                 )
                 return
             except OSError:
@@ -116,6 +124,25 @@ class Transcript:
                 proc.wait()
         self.reset_terminal()
         return proc.returncode
+
+    def poll_telemetry(self):
+        if self.telemetry is not None:
+            self.telemetry.poll()
+
+    def end_remote(self, interrupted=False):
+        telemetry, self.telemetry = self.telemetry, None
+        if telemetry is None:
+            return self.stop_monitor()
+        telemetry.poll()
+        summary = telemetry.observation.summary(time.monotonic(), telemetry.disconnected or interrupted)
+        # End sampling at the phase boundary, not after the renderer exits.
+        telemetry.stop()
+        try:
+            status = self.stop_monitor()
+        finally:
+            telemetry.close()
+        self.heading(summary)
+        return status
 
     def native(self, data):
         text = message(data)
@@ -154,6 +181,18 @@ class Transcript:
         if verb == "peer":
             self.peer = detail
             return
+        if verb == "telemetry":
+            if key != "remote" or self.current != key or self.paused or self.telemetry_requested:
+                raise ValueError("telemetry outside remote realisation")
+            self.telemetry_requested = True
+            if self.tty:
+                try:
+                    self.telemetry = RemoteTelemetry(*detail.split(" ", 1))
+                except (OSError, ValueError, TypeError):
+                    self.heading("Remote host telemetry unavailable")
+                else:
+                    self.start_monitor()
+            return
         if key not in self.phases:
             raise ValueError(f"unknown lifecycle phase: {key}")
         pending = next((p for p, state in self.phases.items() if state == "pending"), None)
@@ -190,7 +229,7 @@ class Transcript:
         elif verb == "done":
             if self.current != key or self.paused:
                 raise ValueError("completion outside running phase")
-            monitor_status = self.stop_monitor()
+            monitor_status = self.end_remote() if key == "remote" else self.stop_monitor()
             if monitor_status not in (None, 0):
                 self.write("! Monitor ended abnormally; operation status comes from the native adapter\n")
             self.phases[key] = "done"
@@ -200,7 +239,7 @@ class Transcript:
             raise ValueError(f"unknown lifecycle event: {verb}")
 
     def finish(self, status):
-        self.stop_monitor()
+        self.end_remote(interrupted=bool(status))
         if status and self.recent:
             self.heading("Recent evaluation messages")
             for text in self.recent:
@@ -253,7 +292,7 @@ def run(script, args):
             parent.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
-        view.stop_monitor()
+        view.end_remote(interrupted=True)
         view.reset_terminal()
         view.write(detail + "\n")
         if proc.poll() is None:
@@ -332,6 +371,7 @@ def run(script, args):
                     selector.unregister(key.fileobj)
                 else:
                     output.extend(data)
+            view.poll_telemetry()
         status = proc.wait()
         status = status if status >= 0 else 128 - status
         if abort_code is not None:
@@ -349,7 +389,7 @@ def run(script, args):
     finally:
         selector.close()
         parent.close()
-        view.stop_monitor()
+        view.end_remote(interrupted=True)
         view.reset_terminal()
         if proc.poll() is None:
             proc.terminate()

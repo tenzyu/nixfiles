@@ -69,6 +69,7 @@ if [[ $1 == -e && $2 == result && -L result ]]; then
   exec '"$(type -P readlink)"' result
 fi
 exec '"$(type -P readlink)"' "$@"'
+stub ssh 'exit 77'
 stub sudo '
 if [[ $* == "-n -v" ]]; then
   echo auth-check >> "$FIXTURE/events"
@@ -88,6 +89,15 @@ if [[ $* == -v ]]; then
 fi
 [[ $1 == -n ]] || exit 68
 shift
+if [[ $1 == -- && $2 == */ssh && ${*: -1} == nixfiles-build-telemetry-v1 ]]; then
+  [[ $* == *"-oStrictHostKeyChecking=yes"* && $* == *"-oIdentitiesOnly=yes"* &&
+     $* == *"-i /root/.ssh/neko7-nixbuilder -- nixbuilder@neko7 nixfiles-build-telemetry-v1" ]] || exit 75
+  if [[ ${TELEMETRY_FAIL:-0} == 1 ]]; then exit 76; fi
+  printf "%s\n" \
+    "{\"version\":1,\"interface\":\"ens18\",\"monotonic_ns\":1000000000,\"rx_bytes\":0,\"tx_bytes\":0,\"cpu_busy\":0,\"cpu_total\":0}" \
+    "{\"version\":1,\"interface\":\"ens18\",\"monotonic_ns\":2000000000,\"rx_bytes\":62500000,\"tx_bytes\":1000000,\"cpu_busy\":40,\"cpu_total\":100}"
+  exec sleep 60
+fi
 [[ $1 == -- && $2 == env &&
    $3 == "NIX_SSHOPTS=-oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes" &&
    $4 == /run/current-system/sw/bin/nix ]] || exit 68
@@ -208,13 +218,16 @@ echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
 mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py} tools/operator/
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py,telemetry.py} tools/operator/
 cp "$justfile" justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-log "$OPERATOR_EVIDENCE/cold.ansi"; fi
 expect resolve register plan auth-check auth-prompt remote auth-check auth-prompt import root nh
 "$REAL_GREP" -F 'Building on neko7' ui-log >/dev/null
+"$REAL_GREP" -F 'RX 500 Mbps' ui-log >/dev/null
+"$REAL_GREP" -F 'CPU 40%' ui-log >/dev/null
+"$REAL_GREP" -F 'RX 59.6 MiB observed over 1.0s' ui-log >/dev/null
 "$REAL_GREP" -F 'Importing system closure' ui-log >/dev/null
 "$REAL_GREP" -F 'ffmpeg' ui-log >/dev/null
 "$REAL_GREP" -F 'Switch complete' ui-log >/dev/null
@@ -251,6 +264,11 @@ test "$status" = 70 || test "$status" = 1
 expect resolve register plan auth-check remote
 "$REAL_GREP" -F 'Switch failed (exit 70,' ui-fail >/dev/null
 python3 "$OPERATOR_DIR/test-progress.py" --screen ui-switch-hit ui-log ui-fail
+reset
+TERM=xterm TELEMETRY_FAIL=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-telemetry-fail
+expect resolve register plan auth-check remote auth-check import root nh
+"$REAL_GREP" -F 'telemetry unavailable' ui-telemetry-fail >/dev/null
+"$REAL_GREP" -F 'Switch complete' ui-telemetry-fail >/dev/null
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise resize
 expect resolve register plan auth-check remote auth-check import root nh

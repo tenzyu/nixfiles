@@ -14,6 +14,7 @@ import termios
 import time
 
 from progress import Transcript, message, routine
+from telemetry import Observation, cpu_counters, decode, delta
 import io
 
 
@@ -26,6 +27,52 @@ def test_diagnostics():
     assert not routine(message(record("trace: arbitrary diagnostic")))
     assert message(b"@nix invalid") == "@nix invalid"
     print("Diagnostic admission tests passed")
+
+
+def test_host_telemetry():
+    def row(seconds, rx, tx, busy, total, **overrides):
+        return {"version": 1, "interface": "ens18", "monotonic_ns": seconds * 10**9,
+                "rx_bytes": rx, "tx_bytes": tx, "cpu_busy": busy,
+                "cpu_total": total, **overrides}
+
+    def reject(record):
+        try:
+            decode(json.dumps(record))
+        except ValueError:
+            return
+        raise AssertionError(f"Accepted malformed telemetry: {record}")
+
+    # user/nice already include guest. Exclude idle, iowait, and steal.
+    assert cpu_counters("cpu 100 20 30 500 50 10 40 25 100 20") == (200, 775)
+    first = decode(json.dumps(row(1, 10, 20, 100, 200)))
+    second = decode(json.dumps(row(2, 62500010, 1000020, 140, 300)))
+    obs = Observation("neko7")
+    started = obs.started
+    assert "measuring" in obs.live(started)
+    assert "unavailable" in obs.live(started + 5)
+    obs.ingest(first, started)
+    obs.ingest(second, started + 1)
+    assert obs.rates == (500.0, 8.0, 40.0)
+    assert "RX 500 Mbps" in obs.live(started + 1)
+    assert "CPU 40%" in obs.live(started + 1)
+    assert "total 59.6 MiB" in obs.live(started + 1)
+    assert "RX 59.6 MiB observed over 1.0s" in obs.summary(started + 1)
+    assert "unavailable" in obs.live(started + 6)
+    assert "partial observation" in obs.summary(started + 6)
+    assert "unavailable" in obs.live(started + 1, disconnected=True)
+    obs.ingest(row(3, 1, 1000030, 160, 400), started + 2)
+    assert obs.invalid and "partial observation" in obs.summary(started + 2)
+    for bad in (row(1, -1, 0, 0, 1), row(1, True, 0, 0, 1),
+                row(1, 0, 0, 2, 1), row(1, 0, 0, 0, 1, version=2),
+                row(1, 0, 0, 0, 1, interface="ens18\\x1b")):
+        reject(bad)
+    try:
+        delta(first, row(2, 30, 30, 120, 220, interface="eth0"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted changed interface")
+    print("Host telemetry rates, CPU, cumulative bytes, stale/reset contracts passed")
 
 
 def test_phase_contract():
@@ -41,6 +88,7 @@ def test_phase_contract():
     transcript.event("init", "evaluation,remote,import,root,activation", "fixture · switch · nix")
     reject("init", "local,activation")
     reject("start", "activation")
+    reject("telemetry", "remote")
     reject("skip", "evaluation")
     transcript.event("start", "evaluation", "evaluate")
     reject("done", "remote")
@@ -52,7 +100,13 @@ def test_phase_contract():
         reject("start", "activation")
         reject("pause", phase)
         reject("done", phase)
+        reject("telemetry", phase)
         transcript.event("resume", phase, "authorised")
+        if phase == "remote":
+            transcript.event("telemetry", phase, "nixbuilder@neko7 /root/.ssh/neko7-nixbuilder")
+            reject("telemetry", phase)
+        else:
+            reject("telemetry", phase)
         reject("resume", phase)
         transcript.event("done", phase, "complete")
         reject("start", phase)
@@ -156,6 +210,8 @@ def verify_screens(hit_path, cold_path, fail_path):
     assert cold.count("Building on neko7") == 1, cold
     assert cold.count("Importing system closure") == 1, cold
     assert cold.count("Authentication required") == 2, cold
+    assert "RX 59.6 MiB observed over 1.0s" in cold, cold
+    assert "neko7 host" not in hit, hit
     fail = assert_transcript(screen_for(pathlib.Path(fail_path).read_bytes()), False)
     assert "Switch failed (exit 70," in fail and "Activating configuration" not in fail, fail
     print("Terminal cell verification: cold, local hit, failure")
@@ -230,6 +286,7 @@ def replay(path):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         test_diagnostics()
+        test_host_telemetry()
         test_phase_contract()
         test_rejected_protocol_never_acknowledges_activation()
         test_rom_contract()

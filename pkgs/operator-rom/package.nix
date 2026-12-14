@@ -3,7 +3,7 @@
   runCommand,
 }: let
   monitor = rom.overrideAttrs (old: {
-    patches = (old.patches or []) ++ [./ssh-store-identity.patch];
+    patches = (old.patches or []) ++ [./ssh-store-identity.patch ./host-telemetry.patch];
   });
 in
   runCommand "nixfiles-rom-${rom.version}" {

@@ -1,0 +1,225 @@
+"""Versioned, read-only host counters over the restricted builder SSH key."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+COMMAND = "nixfiles-build-telemetry-v1"
+STALE_SECONDS = 4
+FIELDS = ("monotonic_ns", "rx_bytes", "tx_bytes", "cpu_busy", "cpu_total")
+INTERFACE = re.compile(r"[A-Za-z0-9_.-]{1,15}")
+DESTINATION = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
+KEY = re.compile(r"/root/\.ssh/[A-Za-z0-9._-]+")
+
+
+def cpu_counters(line):
+    # Guest ticks are already included in user/nice. I/O wait and stolen
+    # hypervisor time are not CPU time executed by this host.
+    fields = line.split()
+    if fields[0] != "cpu" or len(fields) < 9:
+        raise ValueError("invalid aggregate CPU counters")
+    ticks = [int(field) for field in fields[1:9]]
+    return sum(ticks[i] for i in (0, 1, 2, 5, 6)), sum(ticks)
+
+
+def sample(interface):
+    stats = Path("/sys/class/net") / interface / "statistics"
+    busy, total = cpu_counters(Path("/proc/stat").read_text().splitlines()[0])
+    return {
+        "version": 1, "interface": interface, "monotonic_ns": time.monotonic_ns(),
+        "rx_bytes": int((stats / "rx_bytes").read_text()),
+        "tx_bytes": int((stats / "tx_bytes").read_text()),
+        "cpu_busy": busy, "cpu_total": total,
+    }
+
+
+def serve(interface):
+    if not INTERFACE.fullmatch(interface):
+        return 2
+    try:
+        while True:
+            print(json.dumps(sample(interface), separators=(",", ":")), flush=True)
+            time.sleep(1)
+    except (OSError, ValueError, IndexError):
+        # An SSH disconnect or disappearing interface ends this read-only stream.
+        return 1
+
+
+def decode(line):
+    row = json.loads(line)
+    if not isinstance(row, dict) or type(row.get("version")) is not int or row["version"] != 1:
+        raise ValueError("invalid telemetry protocol")
+    if not isinstance(row.get("interface"), str) or not INTERFACE.fullmatch(row["interface"]):
+        raise ValueError("invalid interface")
+    if any(type(row.get(k)) is not int or not 0 <= row[k] < 2**64 for k in FIELDS):
+        raise ValueError("invalid counters")
+    if row["cpu_busy"] > row["cpu_total"]:
+        raise ValueError("invalid CPU counters")
+    return row
+
+
+def delta(previous, current):
+    if previous["interface"] != current["interface"]:
+        raise ValueError("interface changed")
+    values = {k: current[k] - previous[k] for k in FIELDS}
+    if any(v < 0 for v in values.values()) or not values["monotonic_ns"]:
+        raise ValueError("counter reset")
+    if values["cpu_busy"] > values["cpu_total"]:
+        raise ValueError("invalid CPU delta")
+    return values
+
+
+def size(value):
+    return f"{value / 2**30:.2f} GiB" if value >= 2**30 else f"{value / 2**20:.1f} MiB"
+
+
+class Observation:
+    """Host-wide counters, not Nix-only bytes. Never silently rebase a reset."""
+    def __init__(self, host):
+        self.host = host
+        self.started = time.monotonic()
+        self.first = self.last = None
+        self.last_seen = None
+        self.rates = None
+        self.peak = 0.0
+        self.invalid = False
+
+    def ingest(self, row, now):
+        if self.invalid:
+            return
+        if self.last is not None:
+            try:
+                d = delta(self.last, row)
+                elapsed = d["monotonic_ns"] / 1e9
+                if d["cpu_total"] == 0:
+                    raise ValueError("empty CPU interval")
+                self.rates = (d["rx_bytes"] * 8 / elapsed / 1e6,
+                              d["tx_bytes"] * 8 / elapsed / 1e6,
+                              100 * d["cpu_busy"] / d["cpu_total"])
+                self.peak = max(self.peak, self.rates[0])
+            except ValueError:
+                self.invalid = True
+                return
+        else:
+            self.first = row
+        self.last = row
+        self.last_seen = now
+
+    def live(self, now, disconnected=False):
+        name = f"{self.host} host"
+        if self.invalid or disconnected or now - (self.last_seen if self.last_seen is not None else self.started) > STALE_SECONDS:
+            return f"{name} | telemetry unavailable"
+        if self.rates is None:
+            return f"{name} | measuring host counters..."
+        rx, tx, cpu = self.rates
+        received = self.last["rx_bytes"] - self.first["rx_bytes"]
+        return (f"{self.host}/{self.last['interface']} host RX {rx:.0f} Mbps"
+                f" | CPU {cpu:.0f}% | total {size(received)} | TX {tx:.0f} Mbps")
+
+    def summary(self, now, disconnected=False):
+        if self.rates is None:
+            return f"{self.host} host | telemetry unavailable (no complete sample interval)"
+        received = self.last["rx_bytes"] - self.first["rx_bytes"]
+        seconds = (self.last["monotonic_ns"] - self.first["monotonic_ns"]) / 1e9
+        qualifier = "partial observation" if self.invalid or disconnected or now - self.last_seen > STALE_SECONDS else "observed"
+        return (f"{self.host} host | RX {size(received)} {qualifier} over {seconds:.1f}s"
+                f" | avg {received * 8 / seconds / 1e6:.0f} Mbps"
+                f" | peak {self.peak:.0f} Mbps")
+
+
+class RemoteTelemetry:
+    """Optional sidecar; no terminal ownership and no blocking on remote I/O."""
+    def __init__(self, destination, key):
+        if not DESTINATION.fullmatch(destination) or not KEY.fullmatch(key):
+            raise ValueError("invalid telemetry SSH endpoint")
+        ssh = shutil.which("ssh")
+        if not ssh:
+            raise OSError("SSH unavailable")
+        self.observation = Observation(destination.split("@", 1)[1])
+        self.directory = tempfile.TemporaryDirectory(prefix="nixfiles-telemetry-")
+        self.path = Path(self.directory.name) / "status"
+        self.buffer = bytearray()
+        self.process = None
+        self.disconnected = False
+        self.display = None
+        try:
+            self.publish()
+            self.process = subprocess.Popen(
+                ["sudo", "-n", "--", ssh, "-T", "-oBatchMode=yes",
+                 "-oStrictHostKeyChecking=yes", "-oIdentitiesOnly=yes",
+                 "-oClearAllForwardings=yes", "-oControlMaster=no", "-oControlPath=none",
+                 "-oConnectTimeout=3", "-oServerAliveInterval=3", "-oServerAliveCountMax=2",
+                 "-i", key, "--", destination, COMMAND],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            )
+            os.set_blocking(self.process.stdout.fileno(), False)
+        except (OSError, ValueError):
+            self.close()
+            raise
+
+    def publish(self):
+        status = self.observation.live(time.monotonic(), self.disconnected)
+        if status != self.display:
+            pending = self.path.with_suffix(".tmp")
+            pending.write_text(status + "\n", encoding="ascii")
+            os.replace(pending, self.path)
+            self.display = status
+
+    def poll(self):
+        try:
+            if self.process is not None and not self.disconnected:
+                # Bound work per event-loop iteration, even on a faulty peer.
+                for _ in range(4):
+                    try:
+                        chunk = os.read(self.process.stdout.fileno(), 4096)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        self.disconnected = True
+                        break
+                    self.buffer.extend(chunk)
+                    while b"\n" in self.buffer:
+                        line, _, rest = self.buffer.partition(b"\n")
+                        self.buffer[:] = rest
+                        if len(line) > 1024:
+                            raise ValueError("oversized telemetry record")
+                        self.observation.ingest(decode(line), time.monotonic())
+                    if len(self.buffer) > 1024:
+                        raise ValueError("oversized telemetry record")
+            self.publish()
+        except (OSError, ValueError, UnicodeError):
+            self.disconnected = True
+            try:
+                self.publish()
+            except OSError:
+                pass
+
+    def stop(self):
+        proc, self.process = self.process, None
+        if proc is not None:
+            try:
+                proc.stdout.close()
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=0.5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=0.5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    def close(self):
+        self.stop()
+        try:
+            self.directory.cleanup()
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    sys.exit(serve(sys.argv[1]) if len(sys.argv) == 2 else 2)
