@@ -9,11 +9,8 @@ in {
   }: let
     inherit (lib) mkIf;
     name = "neko7-mcp";
-    workerName = "neko7-mcp-build";
-    execName = "neko7-mcp-exec";
-    profiles = ["loopback" "benchmark"];
-    profileUnit = profile: "${execName}-${profile}";
-    profileState = profile: "${execState}-${profile}";
+    plan = import ./_internal/neko7-workers.nix {inherit lib pkgs;};
+    workerPaths = map (worker: worker.unit + ".path") plan.workers;
     sliceName = "system-neko7mcp.slice";
     capacity = config.local.neko7McpCapacity;
     storeInitName = "neko7-mcp-store-init";
@@ -79,7 +76,7 @@ in {
     };
     buildCli = pkgs.writeShellScriptBin "neko7-build" ''
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
-      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} "$@"
+      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} "$@"
     '';
     runtimePath = lib.makeBinPath [
       inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
@@ -93,7 +90,7 @@ in {
     execCli = pkgs.writeShellScriptBin "neko7-exec" ''
       export PATH="${runtimePath}:${buildCli}/bin"
       export PATH="$(dirname "$0"):$PATH"
-      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} --exec "$@"
+      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} --exec "$@"
     '';
     nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
     executionEnvironment = {
@@ -143,8 +140,6 @@ in {
       RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
       SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
     };
-    jobState = "${home}/.local/state/neko7-build";
-    execState = "${home}/.local/state/neko7-exec";
     watchJobs = unit: state: {
       description = "Watch persistent ${unit} requests";
       # These are late, listener-owned watches, not early boot paths.
@@ -163,26 +158,48 @@ in {
         Unit = "${unit}.service";
       };
     };
-    isolatedWorker = profile: {
-      description = "Persistent MCP ${profile} execution worker";
+    workerService = worker: let
+      build = worker.profile == null;
+      isolated = worker.privateNetwork;
+      cli = if build then "${buildCli}/bin/neko7-build" else
+        "${execCli}/bin/neko7-exec" + lib.optionalString (worker.profile != "default") " --profile ${worker.profile}";
+    in {
+      description =
+        if build then "Hermetic MCP Nix build worker"
+        else if isolated then "Persistent MCP ${worker.profile} execution worker"
+        else "Persistent noninteractive MCP command worker";
       restartIfChanged = false;
-      after = ["${seedName}.service" "nftables.service"] ++ storageUnits;
-      requires = ["${seedName}.service" "nftables.service"] ++ storageUnits;
+      after = (lib.optional (!isolated) "network-online.target")
+        ++ (if isolated then ["${seedName}.service" "nftables.service"] else ["nftables.service" "${seedName}.service"])
+        ++ storageUnits;
+      requires = (if isolated then ["${seedName}.service" "nftables.service"] else ["nftables.service" "${seedName}.service"]) ++ storageUnits;
       bindsTo = storageUnits ++ ["nftables.service"];
+      wants = lib.optional (!isolated) "network-online.target";
       environment = executionEnvironment;
       serviceConfig = executionSandbox // {
         Type = "oneshot";
-        ExecStart = "${execCli}/bin/neko7-exec --profile ${profile} worker";
-        ExecStopPost = "${execCli}/bin/neko7-exec --profile ${profile} recover";
+        ExecStart = "${cli} worker";
+        ExecStopPost = "${cli} recover";
         TimeoutStartSec = "2h";
         TimeoutStopSec = "30s";
         KillMode = "control-group";
         RestrictNamespaces = true;
-        # A private network namespace with only lo. Never relax the
-        # listener, ordinary exec worker, or build worker.
+      } // lib.optionalAttrs build {
+        # Nix needs these namespaces and unmasked procfs. The build worker
+        # retains the shared unprivileged identity and network restrictions.
+        RestrictNamespaces = "user mnt pid net ipc uts";
+        ProtectKernelTunables = false;
+      } // lib.optionalAttrs isolated {
+        # Only in a new private namespace may the worker bind TCP sockets.
         PrivateNetwork = true;
         SocketBindDeny = [];
       };
+    };
+    workerModule = {
+      systemd.paths = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit
+        (watchJobs worker.unit "${home}/.local/state/${worker.queue}")) plan.workers);
+      systemd.services = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit
+        (workerService worker)) plan.workers);
     };
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
       export PATH="${runtimePath}:${buildCli}/bin:${execCli}/bin"
@@ -227,7 +244,7 @@ in {
         };
       });
     };
-    config = mkIf config.local.features.neko7-mcp.enable {
+    config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [workerModule {
       assertions = [
         {
           assertion = config.networking.nftables.enable && config.networking.firewall.enable;
@@ -404,63 +421,11 @@ in {
         TasksMax = 4096;
       };
 
-      systemd.paths.${workerName} = watchJobs workerName jobState;
-      systemd.paths.${execName} = watchJobs execName execState;
-      systemd.paths.${profileUnit "loopback"} = watchJobs (profileUnit "loopback") (profileState "loopback");
-      systemd.paths.${profileUnit "benchmark"} = watchJobs (profileUnit "benchmark") (profileState "benchmark");
-      systemd.services.${profileUnit "loopback"} = isolatedWorker "loopback";
-      systemd.services.${profileUnit "benchmark"} = isolatedWorker "benchmark";
-
-      systemd.services.${execName} = {
-        description = "Persistent noninteractive MCP command worker";
-        restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
-        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
-        bindsTo = storageUnits ++ ["nftables.service"];
-        wants = ["network-online.target"];
-        environment = executionEnvironment;
-        serviceConfig = executionSandbox // {
-          Type = "oneshot";
-          ExecStart = "${execCli}/bin/neko7-exec worker";
-          ExecStopPost = "${execCli}/bin/neko7-exec recover";
-          TimeoutStartSec = "2h";
-          TimeoutStopSec = "30s";
-          KillMode = "control-group";
-          RestrictNamespaces = true;
-        };
-      };
-
-      systemd.services.${workerName} = {
-        description = "Hermetic MCP Nix build worker";
-        restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
-        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
-        bindsTo = storageUnits ++ ["nftables.service"];
-        wants = ["network-online.target"];
-        environment = executionEnvironment;
-        serviceConfig = executionSandbox // {
-          Type = "oneshot";
-          ExecStart = "${buildCli}/bin/neko7-build worker";
-          ExecStopPost = "${buildCli}/bin/neko7-build recover";
-          TimeoutStartSec = "2h";
-          TimeoutStopSec = "30s";
-          KillMode = "control-group";
-          # Nix 2.34 supports sandboxing as a single unprivileged user
-          # by mapping that user inside a fresh user namespace.
-          RestrictNamespaces = "user mnt pid net ipc uts";
-          # ProtectKernelTunables masks parts of /proc. Nix's unprivileged
-          # mount/PID namespace probe then cannot mount a fresh procfs.
-          # Keep the listener's protection, the worker's empty capability
-          # bounding set, NoNewPrivileges, private root and network policy.
-          ProtectKernelTunables = false;
-        };
-      };
-
       systemd.services.${name} = {
         description = "Isolated Desktop Commander MCP";
         restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ map (profile: "${profileUnit profile}.path") profiles ++ storageUnits ++ ["${endpointName}.service"];
-        requires = ["nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ map (profile: "${profileUnit profile}.path") profiles ++ storageUnits ++ ["${endpointName}.service"];
+        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ workerPaths ++ storageUnits ++ ["${endpointName}.service"];
+        requires = ["nftables.service" "${seedName}.service"] ++ workerPaths ++ storageUnits ++ ["${endpointName}.service"];
         bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
         wants = ["network-online.target"];
         environment = executionEnvironment // {
@@ -561,6 +526,6 @@ in {
           PrivateDevices = true;
         };
       };
-    };
+    }]);
   };
 }

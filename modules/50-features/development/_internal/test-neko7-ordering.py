@@ -18,7 +18,7 @@ expected = {
     "neko7-mcp-exec-loopback.path",
     "neko7-mcp-exec-benchmark.path",
 }
-assert set(units) == expected, units.keys()
+assert expected <= set(units), units.keys()
 # Assert the generated fragments in the hermetic build sandbox as well.
 storage = {r"var-lib-neko7\x2dmcp\x2droot.mount", r"var-lib-neko7\x2dmcp.mount"}
 prerequisites = storage | {"sysinit.target", "neko7-mcp-seed.service"}
@@ -100,4 +100,4 @@ with tempfile.TemporaryDirectory() as tmp:
         + "\nAfter=" + all_paths + "\n" + service)
     fixed = verify()
     assert fixed.returncode == 0 and not cyclic(fixed.stdout), fixed.stdout
-    print("All four watchers: acyclic transaction", flush=True)
+    print(f"All {len(units)} watchers: acyclic transaction", flush=True)

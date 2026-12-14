@@ -18,25 +18,29 @@ import time
 import uuid
 
 HOME = Path.home().resolve()
+# Private argument supplied by the generated Nix wrappers, not a user
+# option or writable persistent configuration. The shared UID remains
+# a cooperative scheduling boundary, not protection from hostile code.
+WORKERS = {w["queue"]: w for w in json.loads(Path(sys.argv.pop(1)).read_text())}
+PROFILES = {w["profile"]: w for w in WORKERS.values() if w["profile"] is not None}
 EXEC = len(sys.argv) > 1 and sys.argv[1] == "--exec"
 if EXEC:
     del sys.argv[1]
-# Profile selection is a fixed CLI namespace. Requests cannot select a
-# service's privileges or override its systemd isolation.
-PROFILES = ("default", "loopback", "benchmark")
 PROFILE = "default"
 if EXEC and sys.argv[1:2] == ["--profile"]:
     if len(sys.argv) < 3 or sys.argv[2] not in PROFILES:
         sys.exit("unknown execution profile")
     PROFILE = sys.argv[2]
     del sys.argv[1:3]
+WORKER = PROFILES[PROFILE] if EXEC else next(w for w in WORKERS.values() if w["profile"] is None)
 STATE = HOME / ".local/state"
-QUEUE = "neko7-exec" if EXEC else "neko7-build"
-if PROFILE != "default":
-    QUEUE += "-" + PROFILE
+QUEUE = WORKER["queue"]
 ROOT = STATE / QUEUE
-BENCHMARK = "neko7-exec-benchmark"
-QUEUES = ("neko7-build", "neko7-exec", "neko7-exec-loopback", BENCHMARK)
+def exclusions(worker):
+    return [q for q, other in WORKERS.items() if q != worker["queue"]
+            and (worker["exclusiveSingleCpu"] or other["exclusiveSingleCpu"])]
+
+EXCLUDES = exclusions(WORKER)
 MAX_BATCH = 64
 JOBS = ROOT / "jobs"
 PENDING = ROOT / "pending"
@@ -201,9 +205,7 @@ def claim(marker):
                 state(job, Phase.CANCELLED)
                 marker.unlink(missing_ok=True)
                 return False
-            others = (q for q in QUEUES if q != QUEUE
-                      and (QUEUE == BENCHMARK or q == BENCHMARK))
-            if not any((STATE / q / "active").exists() for q in others):
+            if not any((STATE / q / "active").exists() for q in EXCLUDES):
                 atomic(ACTIVE, marker.name)
                 state(job, Phase.RUNNING)
                 marker.unlink()
@@ -247,7 +249,7 @@ def run_one():
         try:
             req = request(**json.loads((job / "request.json").read_text()))
             argv = req.command(job)
-            if PROFILE == "benchmark":
+            if WORKER["exclusiveSingleCpu"]:
                 # Pin the worker before spawning; every ordinary descendant
                 # inherits the affinity. This does not reserve a host core.
                 cpu = min(os.sched_getaffinity(0))
@@ -352,11 +354,11 @@ def main():
                           "ffmpeg", "perf", "gdb")},
             "profile": PROFILE,
             "profiles": {
-                "default": {"network": "existing UID policy"},
-                "loopback": {"network": "private namespace, loopback only"},
-                "benchmark": {"network": "private namespace, loopback only",
-                              "affinity": "one allowed CPU",
-                              "excludes": list(q for q in QUEUES if q != BENCHMARK)},
+                profile: {
+                    "network": "private namespace, loopback only" if w["privateNetwork"] else "existing UID policy",
+                    **({"affinity": "one allowed CPU", "excludes": exclusions(w)}
+                       if w["exclusiveSingleCpu"] else {}),
+                } for profile, w in PROFILES.items()
             },
             "batch": {"submit": "neko7-build submit-batch --id ID INSTALLABLE...",
                       "status": "neko7-build batch-status ID", "maxJobs": MAX_BATCH},
