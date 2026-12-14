@@ -1,7 +1,7 @@
 name: Compute host integration
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
     branches: [develop, main]
   workflow_dispatch:
@@ -46,7 +46,7 @@ jobs:
       - id: outputs
         run: |
           set -euo pipefail
-          workloads=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c '[.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "") | select(. != "immich")]')
+          workloads=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c '[.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "")]')
           echo "workloads=$workloads" >> "$GITHUB_OUTPUT"
           nix build -L --no-link .#checks.x86_64-linux.instance-recipes
   personal-workloads:
@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          out=$(nix build -L --no-link --print-out-paths ".#neko7-$WORKLOAD-image")
+          out=$(nix build -L --no-link --option sandbox true --option sandbox-fallback false --print-out-paths ".#neko7-$WORKLOAD-image")
           test -s "$out/nixos.qcow2"
           test -s "$out/metadata.tar.xz"
           nix build -L --no-link ".#neko7-$WORKLOAD-system"

@@ -24,15 +24,23 @@
     ] ++ extraModules;
   };
   build = guest.config.system.build;
-  diskImage = if (build.qemuImage or null) != null then build.qemuImage else build.repartImage;
+  # Both pinned nixpkgs releases use the native repart builder. Its
+  # unshare --map-root-user requires a nested uid_map which a CI build
+  # sandbox need not permit. Keep the original image builder and run it
+  # inside Nixpkgs' KVM build environment, not outside the Nix sandbox.
+  diskImage = pkgs.vmTools.runInLinuxVM (build.repartImage.overrideAttrs (_: {
+    memSize = 8192;
+  }));
 in {
   "neko7-${name}-system" = guest.config.system.build.toplevel;
-  "neko7-${name}-image" = pkgs.runCommand "${name}-incus-image" {} ''
+  "neko7-${name}-image" = pkgs.runCommand "${name}-incus-image" {nativeBuildInputs = [pkgs.qemu-utils];} ''
     mkdir -p "$out"
+    test -s ${diskImage}/nixos.qcow2
+    qemu-img check -f qcow2 ${diskImage}/nixos.qcow2
     ln -s ${diskImage}/nixos.qcow2 "$out/nixos.qcow2"
     set -- ${guest.config.system.build.metadata}/*/*.tar.xz
     test "$#" = 1
-    test -f "$1"
+    test -s "$1"
     ln -s "$1" "$out/metadata.tar.xz"
   '';
 }
