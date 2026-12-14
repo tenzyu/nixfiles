@@ -16,6 +16,7 @@ pkgs.testers.runNixOSTest {
       # systemd-analyze 262 needs /run/systemd; exercise its transaction
       # solver inside the VM, rather than relaxing the Nix build sandbox.
       environment.etc."neko7-ordering-test.py".source = ./test-neko7-ordering.py;
+      environment.etc."neko7-origin-test.py".source = ../../../../scripts/test-neko7-mcp-lifecycle.py;
       environment.etc."neko7-watchers.json".text = builtins.toJSON (lib.genAttrs
         (lib.filter (name: lib.hasPrefix "neko7-mcp-" name && lib.hasSuffix ".path" name)
           config.systemd.services.neko7-mcp.requires)
@@ -51,6 +52,23 @@ pkgs.testers.runNixOSTest {
       systemctl start neko7-mcp.service
     """))
     machine.wait_for_unit("neko7-mcp.service")
+    # Real locked backend, through the authenticated HTTP origin. Count the
+    # listener's direct Node child before/after deliberately abandoned clients.
+    def backend_pid():
+        return machine.succeed("p=$(systemctl show neko7-mcp.service -p MainPID --value); pgrep -P $p -x node").split()
+    machine.wait_until_succeeds("p=$(systemctl show neko7-mcp.service -p MainPID --value); pgrep -P $p -x node")
+    before_backend = backend_pid()
+    assert len(before_backend) == 1, before_backend
+    machine.succeed("python3 /etc/neko7-origin-test.py --endpoint http://10.254.0.1:18788/mcp --bearer-file /var/lib/neko7-mcp-credentials/bearer --count 20 --parallel 4 --churn 128 --output /tmp/neko7-origin.json")
+    report = json.loads(machine.succeed("cat /tmp/neko7-origin.json"))
+    assert report["ok"] and report["stateless"] and report["abandoned_initializations"] == 128
+    assert backend_pid() == before_backend, "HTTP initialization changed the backend process"
+    # A backend death invalidates transient handles, not durable jobs. The
+    # listener exits and systemd restarts the service cgroup, not a new child
+    # for every incoming request.
+    machine.succeed("kill -KILL " + before_backend[0])
+    machine.wait_until_succeeds("p=$(systemctl show neko7-mcp.service -p MainPID --value); test $p -gt 0 && pgrep -P $p -x node | grep -vx " + before_backend[0])
+    assert len(backend_pid()) == 1
     # Check the effective dependency graph, not only successful startup:
     # systemd may silently delete a job to break an ordering cycle.
     for unit in json.loads(machine.succeed("cat /etc/neko7-watchers.json")):
@@ -313,11 +331,8 @@ pkgs.testers.runNixOSTest {
 
     machine.succeed("test $(systemctl show neko7-mcp.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-build.service -p Slice --value) = system-neko7mcp.slice")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p TasksMax --value) = 4096")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p MemoryMax --value) = 17179869184")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p MemoryHigh --value) = 8589934592")
-    machine.succeed("test $(systemctl show neko7-mcp.service -p TasksMax --value) = 2048")
-    machine.succeed("test $(systemctl show neko7-mcp.service -p MemoryMax --value) = 8589934592")
-    machine.succeed("systemctl show neko7-mcp.service -p Environment --value | grep -w NEKO7_MCP_MAX_SESSIONS=64")
+    for unit in ("system-neko7mcp.slice", "neko7-mcp.service"):
+        for prop in ("TasksMax", "MemoryMax", "MemoryHigh"):
+            machine.succeed("test $(systemctl show " + unit + " -p " + prop + " --value) = infinity")
   '';
 }

@@ -1,8 +1,8 @@
 # neko7 Remote MCP
 
-Cloudflare MCP Portal → private CIDR route → cloudflared → Supergateway → Desktop Commander。neko7 の public origin や inbound port は開けない。
+Cloudflare MCP Portal → private CIDR route → cloudflared → Stateless MCP HTTP listener → 単一 Desktop Commander backend。neko7 の public origin や inbound port は開けない。
 
-- [NixOS module](../../modules/50-features/development/neko7-mcp.nix): systemd、隔離、容量制限。
+- [NixOS module](../../modules/50-features/development/neko7-mcp.nix): systemd、隔離、backend lifecycle。
 - [Network declaration](../../modules/00-hosts/neko7/network.nix): private interface と endpoint。
 - [Package lock](../../modules/50-features/development/_internal/neko7-mcp-package-lock.json): upstream のバージョン。
 - [Discovery contract](../../modules/50-features/development/_internal/neko7-mcp-discovery.mjs): MCP の利用契約。
@@ -82,38 +82,31 @@ systemd が mount、private interface、nftables、MCP を順に準備する。�
 
 private endpoint の listen、Tunnel Healthy、Portal Capability Sync を確認する。Tunnel credential の交換は停止・再登録・再起動で行う。NixOS の再ビルドは不要。Bearer を交換する場合は Portal header と MCP も更新・再起動する。
 
-## 隔離と容量
+## 隔離とライフサイクル
 
-| 予算 | 共有 slice | Listener の既定上限 |
-| --- | --- | --- |
-| CPUQuota | 800% | 400% |
-| MemoryMax | 16 GiB | 8 GiB |
-| TasksMax | 4096 | 2048 |
-| Logical sessions | — | 64 |
+MCP HTTP は stateless / JSON response。各 request は SDK の独立した protocol/transport で処理し、単一 principal 専用の Desktop Commander stdio backend へ中継する。Initialize は子プロセスを生成せず、GET SSE / DELETE は 405、旧 session ID は 404。HTTP 再接続で backend の process/search registry が消えない。backend が停止した場合は listener も失敗終了し systemd が cgroup 全体を再起動する。自動再送はしない。進捗通知・server initiated requests・SSE resumability は提供しない。非対話の長時間処理には永続 Job ID を使用する。
 
-共有 slice の MemoryHigh は 8 GiB。64 は admission ceiling であり物理的な同時稼働保証ではない。idle timeout 240 秒は HTTP stream/request 終了後の cleanup であり、永続 job の寿命とは独立する。
+Listener と Worker（[worker plan](../../modules/50-features/development/_internal/neko7-workers.nix) 参照）は同じ accounting slice と既存100 GiB volumeを共有する。旧 session 数制限、idle timeout、SSE lease、独自 CPUQuota、MemoryHigh/Max、TasksMax を削除した。物理資源や親 cgroup の制約は残る。Volume はデータ保持のため今回は移行しない。Worker は各 profile で1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。
 
-Listener と Worker（[worker plan](../../modules/50-features/development/_internal/neko7-workers.nix) 参照）は同じ slice と100 GiB volumeを共有する。Worker はそれぞれ1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。MCP UID 29871 と tunnel UID 29872 を分離する。nftables は private listener への直接アクセスを connector/root に限定する。host HOME、Nix daemon、管理ソケットは渡さない。
-
-同 UID の実行コード間の隔離や store の耐タンパー性は保証しない。MCP bearer は同 UID の信頼境界内にあり、Tunnel credential は別 UID。origin までの独立した end-to-end TLS はない。資格情報は root-only の host file（directory 0700、files 0400）で管理する。
+専用 UID、chroot、Nix sandbox、nftables、private endpoint、root-only credential の境界は従来通り。単一 bearer / 単一信頼 principal を前提とする。異なる principal 間で process registry を共有する設計ではない。新規クライアントは同一 backend lifetime 内で既存 handle を使用できるが、サービス restart 後の PID は無効。HTTP Timeout は実行失敗とは限らない。旧 backend の PID を推測して kill しない。
 
     systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
-    systemctl show neko7-mcp.service -p Requires -p Slice
-    systemctl list-dependencies neko7-mcp.service --plain --no-pager
+    systemctl show neko7-mcp.service -p MainPID,ControlGroup,NRestarts
+    sudo cat /sys/fs/cgroup/system.slice/system-neko7mcp.slice/neko7-mcp.service/{memory.events,pids.events,cpu.stat,io.pressure,memory.pressure}
 
-上限に近づいた場合は新規操作を止める。稼働中のジョブを終了し、必要なら承認を得て MCP と Tunnel を停止・再起動する。永続データは削除しない。
+障害時は host 側で cgroup counters とプロセス数を採取する。実行中の永続 Job を不用意に停止・削除しない。Portal 経由の stateless 互換性は本番適用前に別途検証する。
 
 ## コマンドの選択
 
 | 用途 | 実行方式 | 結果の寿命 |
 | --- | --- | --- |
-| 短いコマンド・対話端末 | Desktop Commander | 元の論理 session、完了記録は最大100件 |
+| 短いコマンド・対話端末 | Desktop Commander | 単一 backend lifetime、完了記録は最大100件 |
 | 非対話テスト・スクリプト | `neko7-exec` | 永続 Job ID |
 | ローカル TCP/UDP 結合試験 | `neko7-exec --profile loopback` | 永続 Job ID、独立した network namespace |
 | CPU benchmark | `neko7-exec --profile benchmark` | 永続 Job ID、排他 admission・CPU affinity |
 | Nix build | `neko7-build` | 永続 Job ID、私有 store の result |
 
-PID は元の Desktop Commander instance 内だけで有効。Timeout や registry miss は結果不明であり、実行失敗ではない。PID を推測して kill しない。HTTP connection と MCP logical session は別物。
+PID は元の Desktop Commander backend lifetime 内だけで有効。Timeout や registry miss は結果不明であり、実行失敗ではない。PID を推測して kill しない。HTTP connection と job lifetime は別物。
 
 ### 永続コマンド
 
@@ -205,13 +198,13 @@ Host を停止せず、管理者が private origin へ直接接続する。Beare
       --bearer-file /var/lib/neko7-mcp-credentials/bearer \
       --count 100 --parallel 4 --output /tmp/neko7-origin-baseline.json
 
-同一論理 Session 上の独立した HTTP connection で出力・exit code を検証する。
-1/10/60秒、短い実行、遅延 read、pagination、Unicode、異なる Session での registry miss を記録。
-この試験は Portal の Session Affinity を証明しない。Portal での比較は別途行う。
+独立した HTTP connection と再初期化を跨ぐ出力・exit code を検証する。
+1/10/60秒、遅延 read、pagination、Unicode、128回の abandoned initialize、旧 session ID の拒否、異なる接続での registry continuity を記録。
+VM は backend PID が一定であることと backend crash 後の cgroup restart を検証する。この試験は Portal の stateless 互換性を証明しない。
 本番で故意に restart、TTL expiry、PID reuse を起こさない。既存 NixOS VM fixture で
 Command Worker の restart independence、cancel、interruption、unit cleanup を検証する。
 
-Portal 経由の session affinity、cgroup/pipe cleanup、PID reuse、ホスト再起動は別の受入条件。
+実際の Portal 経由の stateless transport、cgroup/pipe cleanup、PID reuse、ホスト再起動は別の受入条件。
 
 ## 永続 Nix build
 
