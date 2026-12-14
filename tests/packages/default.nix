@@ -2,9 +2,13 @@
   pkgs,
   packages,
 }: let
-  check = name: package: contract:
+  check = name: package: let
+    contract = import (../../pkgs + "/${name}/test.nix") {
+      inherit pkgs package desktop;
+    };
+  in
     pkgs.runCommand "package-${name}" {
-      nativeBuildInputs = contract.nativeBuildInputs ++ [pkgs.patchelf pkgs.glibc.bin];
+      nativeBuildInputs = (contract.nativeBuildInputs or []) ++ [pkgs.patchelf pkgs.glibc.bin];
       root = package;
     } ''
       while IFS= read -r -d "" binary; do
@@ -41,11 +45,6 @@
       ${extra}
     '';
   };
-in
-  pkgs.lib.mapAttrs' (name: package:
-    pkgs.lib.nameValuePair "package-${name}" (
-      check name package (import (../../pkgs + "/${name}/test.nix") {
-        inherit pkgs package desktop;
-      })
-    )
-  ) packages
+in pkgs.lib.mapAttrs' (name: package:
+  pkgs.lib.nameValuePair ("package-" + name) (check name package)
+) packages

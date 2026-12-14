@@ -1,8 +1,8 @@
 {inputs, ...}: {
   flake.modules.homeManager.zed-editor = {
     config,
-    name,
     configurationName,
+    name,
     osConfig,
     lib,
     pkgs,

@@ -69,4 +69,19 @@ in {
     };
   };
 
+  testMergedSelectionProjectsOnlyExplicitValues = {
+    expr = let
+      merged = (lib.evalModules {
+        modules = [
+          {options.features = featuresLib.selectionOptions ["alpha" "beta" "gamma" "delta"];}
+          {features.alpha.enable = true; features.beta.enable = false;}
+          {features.alpha.enable = lib.mkForce null; features.gamma.enable = lib.mkDefault true;}
+        ];
+      }).config.features;
+    in featuresLib.compactFeatureSet merged;
+    expected = {
+      beta.enable = false;
+      gamma.enable = true;
+    };
+  };
 }

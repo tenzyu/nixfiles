@@ -4,7 +4,7 @@
     lib.attrNames (modulesLib.publicModuleAttrs (config.flake.modules.nixos or {}))
     ++ lib.attrNames (modulesLib.publicModuleAttrs (config.flake.modules.homeManager or {}))
   );
-  policyType = lib.types.submodule {
+  policy = lib.types.submodule {
     options = {
       unfree = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -20,11 +20,15 @@ in {
   options.flake.local.featurePolicies = lib.mkOption {
     default = {};
     type = lib.types.submodule {
-      options = lib.genAttrs registered (name: lib.mkOption {
-        type = policyType;
+      options = lib.genAttrs registered (_: lib.mkOption {
+        type = policy;
         default = {};
-        description = "Package admissibility exceptions for registered feature ${name}.";
       });
     };
+    description = ''
+      Package admissibility policies for registered public features. The native
+      module system rejects unknown feature names. Effective features determine
+      the package policy applied to the target Nixpkgs configuration.
+    '';
   };
 }

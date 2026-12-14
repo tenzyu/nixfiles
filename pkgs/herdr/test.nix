@@ -1,5 +1,4 @@
 {package, ...}: {
-  nativeBuildInputs = [];
   script = ''
     export HOME="$TMPDIR/herdr-home"
     mkdir -p "$HOME"

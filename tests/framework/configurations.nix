@@ -24,7 +24,6 @@
           flake.modules.homeManager.adapter-unselected-off.local.features.adapter-unselected-off.enable =
             lib.mkDefault false;
           flake.modules.homeManager.adapter-unselected-empty = {};
-          flake.local.featurePolicies.adapter-unselected-on.unfree = ["adapter-default-unfree"];
           flake.local.featurePolicies.adapter-check = {
             unfree = ["adapter-unfree"];
             permittedInsecure = ["adapter-insecure-1"];
@@ -713,12 +712,12 @@ in
         nativeFalseWithoutHostSelectionSuppressesHmDefault =
           (withModule {local.users.alice.features.adapter-unselected-on.enable = lib.mkForce false;})
           .adapter-unselected-on.enable;
-        resetToDefault =
+        resetSelectionToHomeDefault =
           (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce null;})
           .adapter-home-default.enable;
       };
       expected = {
-        resetToDefault = true;
+        resetSelectionToHomeDefault = true;
         forceTrueOverSeedFalse = true;
         forceFalseOverSeedTrue = false;
         nativePositiveWithoutHostSelection = true;
@@ -885,36 +884,6 @@ in
       };
     };
 
-    testPolicyUsesEffectiveHomeFeatures = {
-      expr = let
-        policy = module: (active.extendModules {modules = [module];}).config.nixpkgs.config.allowUnfreePredicate {pname = "adapter-default-unfree";};
-      in {
-        defaultOn = policy {};
-        nativeOff = policy {home-manager.users.alice.local.features.adapter-unselected-on.enable = lib.mkForce false;};
-        nativeOn = policy {
-          local.users.alice.features.adapter-unselected-on.enable = false;
-          home-manager.users.alice.local.features.adapter-unselected-on.enable = lib.mkForce true;
-        };
-      };
-      expected = {defaultOn = true; nativeOff = false; nativeOn = true;};
-    };
-
-    testUnregisteredPolicyRejected = {
-      expr = let
-        accepted = name: (builtins.tryEval (builtins.deepSeq
-          (fixture.extendModules {modules = [{flake.local.featurePolicies.${name}.unfree = ["never"]; }];}).config.flake.local.featurePolicies
-          true)).success;
-      in {unknown = accepted "adapter-unregistered"; private = accepted "_adapter-private";};
-      expected = {unknown = false; private = false;};
-    };
-
-    testDerivedPolicyCannotBeOverwritten = {
-      expr = (builtins.tryEval (
-        (active.extendModules {modules = [{local.nixpkgsPolicy.unfree = ["bypass"]; }];}).config.nixpkgs.config.allowUnfreePredicate {pname = "bypass";}
-      )).success;
-      expected = false;
-    };
-
     testPackagePolicyAndOverlays = {
       expr = {
         active = queryPolicy active.config;
@@ -932,6 +901,67 @@ in
         };
         overlays = ["llm-agents" "unstable"];
       };
+    };
+
+    testPackageAdmissionUsesEffectiveHomeFeature = {
+      expr = let
+        host = (flake.debug.extendModules {
+          modules = [{
+            flake.modules.homeManager.policy-probe.local.features.policy-probe.enable = lib.mkDefault true;
+            flake.local.featurePolicies.policy-probe = {
+              unfree = ["policy-probe-unfree"];
+              permittedInsecure = ["policy-probe-insecure"];
+            };
+            configurations.nixos.policy-host.module.local.users.alice = {};
+          }];
+        }).config.flake.nixosConfigurations.policy-host;
+        observe = modules: let
+          c = (host.extendModules {inherit modules;}).config;
+        in {
+          enabled = c.home-manager.users.alice.local.features.policy-probe.enable;
+          unfree = c.nixpkgs.config.allowUnfreePredicate {pname = "policy-probe-unfree";};
+          insecure = lib.elem "policy-probe-insecure" c.nixpkgs.config.permittedInsecurePackages;
+        };
+      in {
+        defaultOn = observe [];
+        selectedOff = observe [{local.users.alice.features.policy-probe.enable = false;}];
+        nativeOn = observe [{
+          local.users.alice.features.policy-probe.enable = false;
+          home-manager.users.alice.local.features.policy-probe.enable = lib.mkForce true;
+        }];
+        nativeOff = observe [{
+          local.users.alice.features.policy-probe.enable = true;
+          home-manager.users.alice.local.features.policy-probe.enable = lib.mkForce false;
+        }];
+      };
+      expected = let
+        on = {enabled = true; unfree = true; insecure = true;};
+        off = {enabled = false; unfree = false; insecure = false;};
+      in {defaultOn = on; selectedOff = off; nativeOn = on; nativeOff = off;};
+    };
+
+    testPolicyRegistrationUsesNativeOptionBoundary = {
+      expr = let
+        probe = name: registration: let
+          policies = (flake.debug.extendModules {
+            modules = [registration {flake.local.featurePolicies.${name}.unfree = ["probe"];}];
+          }).config.flake.local.featurePolicies;
+        in (builtins.tryEval (builtins.deepSeq (builtins.attrNames policies) true)).success;
+      in {
+        public = probe "registered-policy-probe" {flake.modules.homeManager.registered-policy-probe = {};};
+        missing = probe "missing-policy-probe" {};
+        private = probe "_private-policy-probe" {flake.modules.homeManager._private-policy-probe = {};};
+      };
+      expected = {public = true; missing = false; private = false;};
+    };
+
+    testNoIndependentPackageAdmissionList = {
+      expr = let
+        c = (active.extendModules {
+          modules = [{local.nixpkgsPolicy.unfree = ["foreign-package"];}];
+        }).config;
+      in (builtins.tryEval (c.nixpkgs.config.allowUnfreePredicate {pname = "foreign-package";})).success;
+      expected = false;
     };
 
     # The actual HM integration derives the account identity from native
@@ -992,7 +1022,7 @@ in
           modules = [{
             local.users.alice.features.zed-editor.enable = true;
             users.users.alice.name = lib.mkForce "alice-login";
-            networking.hostName = lib.mkForce "actual-machine";
+            networking.hostName = lib.mkForce "physical-host-name";
           }];
         }).config.home-manager.users.alice;
         editorOptions = home: home.programs.zed-editor.userSettings.lsp.nixd.settings.options;
@@ -1001,24 +1031,19 @@ in
       in {
         standaloneScope = lib.attrNames standaloneOptions;
         standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
-        embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
         embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
+        embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
+        spoof = let
+          c = (active.extendModules {modules = [{local.context.nixosConfigurationName = "wrong-output";}];}).config;
+        in (builtins.tryEval (builtins.deepSeq c.local.context true)).success;
       };
       expected = {
         standaloneScope = ["flake-parts" "standalone-home"];
         standaloneTarget = true;
-        embeddedTarget = true;
         embeddedKey = true;
+        embeddedTarget = true;
+        spoof = false;
       };
-    };
-
-    testOutputIdentityIsNotAnOverridableOption = {
-      expr = (builtins.tryEval (
-        (active.extendModules {
-          modules = [{local.context.nixosConfigurationName = "wrong-output";}];
-        }).config.system.stateVersion
-      )).success;
-      expected = false;
     };
 
     testStandaloneHomeOptions = {

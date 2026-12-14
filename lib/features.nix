@@ -12,22 +12,22 @@ in rec {
       enable = lib.mkEnableOption featureName;
     });
 
-  # Selection is distinct from an effective feature state. Remove null only at the target boundary.
+  # A selection is not an effective boolean: null delegates to the target.
   selectionOptions = featureNames:
     lib.genAttrs featureNames (featureName: {
       enable = lib.mkOption {
         type = lib.types.nullOr lib.types.bool;
         default = null;
         description = ''
-          Selection for ${featureName}.
+          Selection of ${featureName}.
 
-          null means no explicit selection.
-          true/false are emitted into the real module passed to the target module system.
+          null means "no selection at this boundary".
+          true/false become definitions in the target module system.
         '';
       };
     });
 
-  # Remove null seed values before handing the module to NixOS/Home Manager.
+  # Remove unspecified selections before handing the module to NixOS/Home Manager.
   # This preserves "unspecified" semantics and avoids seed defaults overriding real module defaults.
   compactFeatureSet = features:
     lib.mapAttrs (_: emit) (lib.filterAttrs (_: specified) features);

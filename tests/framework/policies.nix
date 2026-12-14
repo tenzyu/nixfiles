@@ -1,90 +1,40 @@
 {lib, ...}: let
   features = import ../../lib/features.nix {inherit lib;};
-  policiesLib = import ../../lib/policies.nix {inherit lib features;};
-  fpConfig = {
-    flake.local.featurePolicies = {
-      alpha = {
-        unfree = ["alpha-unfree"];
-        permittedInsecure = ["alpha-insecure"];
-      };
-      beta = {
-        unfree = ["beta-unfree"];
-        permittedInsecure = ["beta-insecure"];
-      };
-    };
+  policies = import ../../lib/policies.nix {inherit lib features;};
+  registry = {
+    alpha = {unfree = ["a" "shared"]; permittedInsecure = ["legacy"];};
+    beta = {unfree = ["b" "shared"]; permittedInsecure = ["legacy" "older"];};
+    gamma = {unfree = []; permittedInsecure = [];};
   };
+  resolve = policies.policyForFeatureSets registry;
 in {
-  testPolicyForFeaturesCollectsOnlyEnabled = {
-    expr = policiesLib.policyForFeatures fpConfig {
-      alpha = {enable = true;};
-      beta = {enable = false;};
-      gamma = {};
-    };
-    expected = {
-      unfree = ["alpha-unfree"];
-      permittedInsecure = ["alpha-insecure"];
-    };
-  };
-
-  testMergePoliciesEmptyInputNeutral = {
-    expr = policiesLib.mergePolicies [];
-    expected = {
-      unfree = [];
-      permittedInsecure = [];
-    };
-  };
-
-  testMergePoliciesConcatenatesLists = {
-    expr = policiesLib.mergePolicies [
-      {
-        unfree = ["a"];
-        permittedInsecure = ["b"];
-      }
-      {
-        unfree = ["c"];
-        permittedInsecure = ["d"];
-      }
-    ];
-    expected = {
-      unfree = ["a" "c"];
-      permittedInsecure = ["b" "d"];
-    };
-  };
-
-  testMergePoliciesDeduplicates = {
-    expr = policiesLib.mergePolicies [
-      {
-        unfree = ["a" "b"];
-        permittedInsecure = [];
-      }
-      {
-        unfree = ["b" "c"];
-        permittedInsecure = [];
-      }
-    ];
-    expected = {
-      unfree = ["a" "b" "c"];
-      permittedInsecure = [];
-    };
-  };
-
-  testPolicyAggregationDeduplicates = {
-    expr = policiesLib.policyForFeatures {
-      flake.local.featurePolicies = {
-        alpha = {unfree = ["steam"]; permittedInsecure = [];};
-        gamma = {unfree = ["steam" "minecraft"]; permittedInsecure = ["legacy"];};
-      };
-    } {
-      gamma.enable = true;
-      beta.enable = false;
+  testOnlyEffectiveFeaturesContribute = {
+    expr = resolve [{
       alpha.enable = true;
-      delta = {};
-    };
-    expected = {unfree = ["steam" "minecraft"]; permittedInsecure = ["legacy"];};
+      beta.enable = false;
+      gamma.enable = true;
+    }];
+    expected = {unfree = {a = true; shared = true;}; permittedInsecure = ["legacy"];};
   };
 
-  testUnknownPolicyRejected = {
-    expr = (builtins.tryEval (builtins.deepSeq (policiesLib.policyForFeatures fpConfig {unused.enable = true;}) true)).success;
+  testMultipleScopesUnionExceptions = {
+    expr = resolve [
+      {alpha.enable = true; beta.enable = false;}
+      {alpha.enable = true; beta.enable = true;}
+    ];
+    expected = {
+      unfree = {a = true; b = true; shared = true;};
+      permittedInsecure = ["legacy" "older"];
+    };
+  };
+
+  testEmptyScopeIsNeutral = {
+    expr = resolve [{} {alpha.enable = false;}];
+    expected = {unfree = {}; permittedInsecure = [];};
+  };
+
+  testUnknownEnabledFeatureRejected = {
+    expr = (builtins.tryEval (builtins.deepSeq (resolve [{typo.enable = true;}]) true)).success;
     expected = false;
   };
 }

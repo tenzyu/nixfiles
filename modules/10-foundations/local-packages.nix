@@ -9,8 +9,8 @@
       pkgs = inputs'.nixpkgs.legacyPackages;
       newScope = extra: pkgs.newScope (extra // {inherit inputs;});
       scope = pkgs.lib.filesystem.packagesFromDirectoryRecursive {
-        callPackage = newScope {};
         inherit newScope;
+        callPackage = newScope {};
         directory = ../../pkgs;
       };
     in scope.packages scope

@@ -1,2 +1,1 @@
-{desktop, ...}:
-  desktop "aviary" "aviary.desktop" null ""
+{desktop, ...}: desktop "aviary" "aviary.desktop" null ""

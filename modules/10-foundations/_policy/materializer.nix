@@ -4,22 +4,24 @@
 }: let
   features = import ../../../lib/features.nix {inherit lib;};
   policies = import ../../../lib/policies.nix {inherit lib features;};
-  policyForFeatures = policies.policyForFeatures fpConfig;
-  nativePolicy = policy: let
-    allowedUnfree = lib.genAttrs policy.unfree (_: true);
+  materialize = featureSets: let
+    policy = policies.policyForFeatureSets fpConfig.flake.local.featurePolicies featureSets;
   in {
-    allowUnfreePredicate = pkg: builtins.hasAttr (lib.getName pkg) allowedUnfree;
-    permittedInsecurePackages = policy.permittedInsecure;
+    nixpkgs.config = {
+      allowUnfreePredicate = pkg:
+        builtins.hasAttr (lib.getName pkg) policy.unfree;
+      permittedInsecurePackages = policy.permittedInsecure;
+    };
   };
 in {
   nixosPolicyMaterializerModule = {config, ...}: {
-    nixpkgs.config = nativePolicy (policies.mergePolicies (
-      [ (policyForFeatures config.local.features) ]
-      ++ lib.mapAttrsToList (_: user: policyForFeatures user.local.features) config.home-manager.users
-    ));
+    config = materialize (
+      [config.local.features]
+      ++ lib.mapAttrsToList (_: home: home.local.features) config.home-manager.users
+    );
   };
 
   homePolicyMaterializerModule = {config, ...}: {
-    nixpkgs.config = nativePolicy (policyForFeatures config.local.features);
+    config = materialize [config.local.features];
   };
 }
