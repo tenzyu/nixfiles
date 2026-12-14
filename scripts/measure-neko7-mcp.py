@@ -11,9 +11,7 @@ import time
 
 CGROUP = pathlib.Path("/sys/fs/cgroup")
 PROC = pathlib.Path("/proc")
-UNITS = ("neko7-mcp.service", "neko7-mcp-build.service",
-         "neko7-mcp-exec.service", "neko7-mcp-exec-loopback.service",
-         "neko7-mcp-exec-benchmark.service", "system-neko7mcp.slice")
+LISTENER = "neko7-mcp.service"
 PROPERTIES = ("MainPID", "ControlGroup", "TasksMax", "MemoryMax", "MemoryHigh",
               "CPUQuotaPerSecUSec", "NeedDaemonReload", "ExecStart",
               "ActiveState", "SubState")
@@ -39,15 +37,34 @@ def pairs(path):
             (line.split() for line in (read(path) or "").splitlines())}
 
 
-def show(unit):
+def show(unit, properties=PROPERTIES):
     result = subprocess.run(
         ["systemctl", "show", unit, "--no-pager",
-         *["--property=" + p for p in PROPERTIES]],
+         *["--property=" + p for p in properties]],
         capture_output=True, text=True, check=False,
     )
     if result.returncode:
         return {}
     return dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+
+
+def discover_units():
+    # Measure the loaded systemd graph, not a second copy of the Nix worker plan.
+    listener = show(LISTENER, ("Requires", "Slice"))
+    paths = sorted(p for p in listener.get("Requires", "").split()
+                   if p.startswith("neko7-mcp-") and p.endswith(".path"))
+    slice_unit = listener.get("Slice", "")
+    if not paths or not slice_unit.endswith(".slice"):
+        raise SystemExit("MCP worker topology unavailable; run on the host")
+    workers = []
+    for path in paths:
+        targets = show(path, ("Triggers",)).get("Triggers", "").split()
+        if len(targets) != 1 or not targets[0].endswith(".service"):
+            raise SystemExit(f"Invalid worker trigger: {path}")
+        workers.append(targets[0])
+    if LISTENER in workers or len(set(workers)) != len(workers):
+        raise SystemExit("MCP worker topology has ambiguous service ownership")
+    return (LISTENER, *workers, slice_unit)
 
 
 def flag(argv, key):
@@ -169,7 +186,7 @@ def distribution(values):
 
 
 def journal_events(since, until):
-    result = subprocess.run(["journalctl", "-u", UNITS[0], "--since", "@" + str(int(since)),
+    result = subprocess.run(["journalctl", "-u", LISTENER, "--since", "@" + str(int(since)),
                              "--until", "@" + str(math.ceil(until)), "-o", "json", "--no-pager"],
                             capture_output=True, text=True, check=False)
     if result.returncode:
@@ -222,9 +239,9 @@ def journal_events(since, until):
             "coverage": "journal pattern matches only; missing or rotated messages are not zero events"}
 
 
-def summarize(samples):
+def summarize(samples, units):
     result = {}
-    for unit in UNITS:
+    for unit in units:
         rows = [s["units"][unit] for s in samples if s["units"][unit] is not None]
         if not rows:
             continue
@@ -247,24 +264,25 @@ def main():
     args = parser.parse_args()
     if args.seconds < 1 or not math.isfinite(args.interval) or args.interval < .2:
         parser.error("seconds must be positive; interval must be at least 0.2s")
-    before = {unit: effective_config(unit) for unit in UNITS}
+    units = discover_units()
+    before = {unit: effective_config(unit) for unit in units}
     groups = {unit: config.get("ControlGroup") for unit, config in before.items()}
-    if not groups[UNITS[0]]:
+    if not groups[LISTENER]:
         raise SystemExit("MCP listener cgroup unavailable; run on the host")
     since = time.time()
     deadline = time.monotonic() + args.seconds
     samples = []
     while True:
         samples.append({"unix_seconds": time.time(), "units": {
-            unit: cgroup_sample(group, unit == UNITS[0]) for unit, group in groups.items()}})
+            unit: cgroup_sample(group, unit == LISTENER) for unit, group in groups.items()}})
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         time.sleep(min(args.interval, remaining))
     until = time.time()
     print(json.dumps({"schema": 1, "started": since, "ended": until,
-                      "before": before, "after": {u: effective_config(u) for u in UNITS},
-                      "summary": summarize(samples), "journal": journal_events(since, until),
+                      "before": before, "after": {u: effective_config(u) for u in units},
+                      "summary": summarize(samples, units), "journal": journal_events(since, until),
                       "samples": samples}, indent=2))
 
 

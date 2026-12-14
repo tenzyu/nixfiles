@@ -237,6 +237,7 @@
         assert lib.assertMsg contract "MCP worker plan and generated units disagree";
         pkgs.runCommand "neko7-mcp-ordering" {nativeBuildInputs = [pkgs.python3];} ''
           python3 ${../50-features/development/_internal/test-neko7-ordering.py} ${fixture} --static
+          python3 ${../../scripts/test-measure-neko7-mcp.py} ${../../scripts/measure-neko7-mcp.py}
           touch "$out"
         '';
 

@@ -48,10 +48,24 @@ Managed OAuth を設定する。
 
 初回・構成変更時は承認を得て、配信とジョブを終了してから適用する。別の SSH セッションを確保する。
 
-    sudo systemctl stop neko7-mcp-build.path neko7-mcp-exec.path \
-      neko7-mcp-exec-loopback.path neko7-mcp-exec-benchmark.path
-    sudo systemctl stop neko7-mcp-build.service neko7-mcp-exec.service \
-      neko7-mcp-exec-loopback.service neko7-mcp-exec-benchmark.service
+    # Stop the loaded worker topology, not a hardcoded profile list.
+    (
+      set -euo pipefail
+      requires=$(systemctl show neko7-mcp.service -p Requires --value)
+      read -r -a required <<< "$requires"
+      paths=() services=()
+      for unit in "${required[@]}"; do
+        [[ $unit == neko7-mcp-*.path ]] || continue
+        trigger=$(systemctl show "$unit" -p Triggers --value)
+        [[ $trigger == "${unit%.path}.service" ]] || exit 1
+        paths+=("$unit")
+        services+=("$trigger")
+      done
+      (("${#paths[@]}")) || exit 1
+      sudo systemctl stop "${paths[@]}"
+      sudo systemctl stop "${services[@]}"
+    )
+    # Continue only after the worker shutdown above succeeds.
     sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
     # Stop only the MCP root bind mount, not the workspace or its volume.
     sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
@@ -79,15 +93,13 @@ private endpoint の listen、Tunnel Healthy、Portal Capability Sync を確認�
 
 共有 slice の MemoryHigh は 8 GiB。64 は admission ceiling であり物理的な同時稼働保証ではない。idle timeout 120 秒は HTTP stream/request 終了後の cleanup であり、永続 job の寿命とは独立する。
 
-Listener と4種類の Worker（build、default exec、loopback、benchmark）は同じ slice と100 GiB volumeを共有する。Worker はそれぞれ1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。MCP UID 29871 と tunnel UID 29872 を分離する。nftables は private listener への直接アクセスを connector/root に限定する。host HOME、Nix daemon、管理ソケットは渡さない。
+Listener と Worker（[worker plan](../../modules/50-features/development/_internal/neko7-workers.nix) 参照）は同じ slice と100 GiB volumeを共有する。Worker はそれぞれ1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。MCP UID 29871 と tunnel UID 29872 を分離する。nftables は private listener への直接アクセスを connector/root に限定する。host HOME、Nix daemon、管理ソケットは渡さない。
 
 同 UID の実行コード間の隔離や store の耐タンパー性は保証しない。MCP bearer は同 UID の信頼境界内にあり、Tunnel credential は別 UID。origin までの独立した end-to-end TLS はない。資格情報は root-only の host file（directory 0700、files 0400）で管理する。
 
     systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
-    systemctl status neko7-mcp-build.path neko7-mcp-build.service \
-      neko7-mcp-exec.path neko7-mcp-exec.service \
-      neko7-mcp-exec-loopback.path neko7-mcp-exec-loopback.service \
-      neko7-mcp-exec-benchmark.path neko7-mcp-exec-benchmark.service --no-pager
+    systemctl show neko7-mcp.service -p Requires -p Slice
+    systemctl list-dependencies neko7-mcp.service --plain --no-pager
 
 上限に近づいた場合は新規操作を止める。稼働中のジョブを終了し、必要なら承認を得て MCP と Tunnel を停止・再起動する。永続データは削除しない。
 
