@@ -6,8 +6,10 @@ The host overlay exposes the same derivations as pkgs.NAME;
 Local packages use the host's stable nixpkgs pin by default, so
 libraries and subprocess tools share store paths with the system.
 Host modules select packages and own services, permissions and
-default handlers. Package checks live in tests/packages and do not
-evaluate a host.
+default handlers. Native Nixpkgs scope resolves sibling package dependencies.
+Each registered package must supply pkgs/NAME/test.nix; the package registry
+derives every package check automatically. The shared ELF and desktop checks
+live in tests/packages and do not evaluate a host.
 
 Prefer nixpkgs when it contains the intended package. Otherwise
 prefer official release binaries or a substitutable upstream flake
