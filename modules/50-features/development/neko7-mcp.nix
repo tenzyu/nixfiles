@@ -52,11 +52,7 @@ in {
     npmLock = builtins.fromJSON (builtins.readFile ./_internal/neko7-mcp-package-lock.json);
     lockedModules = pkgs.importNpmLock.buildNodeModules {
       nodejs = pkgs.nodejs_24;
-      package = npmLock.packages."" // {
-        name = "neko7-mcp-runtime";
-        version = "1.0.0";
-        private = true;
-      };
+      package = npmLock.packages."" // {private = true;};
       packageLock = npmLock;
       derivationArgs = {
         # No telemetry installers or unpinned browser downloads.

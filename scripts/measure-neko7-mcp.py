@@ -14,7 +14,7 @@ PROC = pathlib.Path("/proc")
 LISTENER = "neko7-mcp.service"
 PROPERTIES = ("MainPID", "ControlGroup", "TasksMax", "MemoryMax", "MemoryHigh",
               "CPUQuotaPerSecUSec", "NeedDaemonReload", "ExecStart",
-              "ActiveState", "SubState")
+              "ActiveState", "SubState", "NRestarts")
 
 
 def read(path):
@@ -67,16 +67,8 @@ def discover_units():
     return (LISTENER, *workers, slice_unit)
 
 
-def flag(argv, key):
-    try:
-        index = argv.index(key)
-        return argv[index + 1]
-    except (ValueError, IndexError):
-        return None
-
-
 def closure(value):
-    match = re.search(r"/nix/store/[^/\s]+(?=/node_modules/)", value)
+    match = re.search(r"/nix/store/[^/\s]+(?=/neko7-mcp-http\.mjs(?:\s|$))", value)
     return match.group() if match else None
 
 
@@ -84,33 +76,20 @@ def effective_config(unit):
     props = show(unit)
     if not props:
         return {}
+    # Never emit ExecStart or raw argv: they can contain credential paths.
+    command = props.pop("ExecStart", "")
+    if unit != LISTENER:
+        return props
     pid = int(props.get("MainPID") or "0")
     argv = (read(PROC / str(pid) / "cmdline") or "").split("\0") if pid else []
-    path = re.search(r"path=(/nix/store/[^\s;]+)", props.pop("ExecStart", ""))
+    path = re.search(r"path=(/nix/store/[^\s;]+)", command)
     declared_script = read(pathlib.Path(path.group(1))) if path else None
-    declared_timeout = re.search(r"--sessionTimeout\s+([0-9]+)", declared_script or "")
-    # Only allowlisted numeric environment settings are retained. Never emit
-    # arbitrary command-line arguments, environment, credential paths or logs.
-    env = {}
-    if pid:
-        for field in (read(PROC / str(pid) / "environ") or "").split("\0"):
-            key, _, value = field.partition("=")
-            if key in ("NEKO7_MCP_MAX_SESSIONS", "NEKO7_MCP_SSE_LEASE_MS"):
-                env[key] = int(value) if value.isdecimal() else "invalid"
-    actual_timeout = flag(argv, "--sessionTimeout")
-    if actual_timeout and not actual_timeout.isdecimal():
-        actual_timeout = None
-    expected = int(declared_timeout.group(1)) if declared_timeout else None
-    actual = int(actual_timeout) if actual_timeout else None
     declared_closure = closure(declared_script or "")
     effective_closure = next((c for arg in argv if (c := closure(arg))), None)
     return {
-        **props, "declared_session_timeout_ms": expected,
-        "effective_session_timeout_ms": actual,
-        "timeout_matches": expected == actual if expected is not None and actual is not None else None,
+        **props,
         "declared_closure": declared_closure, "effective_closure": effective_closure,
         "closure_matches": declared_closure == effective_closure if declared_closure and effective_closure else None,
-        "effective_policy": env,
     }
 
 
@@ -130,8 +109,8 @@ def proc(pid):
     except OSError:
         exe = ""
     node = exe == "node" or exe.startswith("nodejs")
-    gateway = node and any("supergateway" in arg or arg.endswith("/neko7-mcp-http.mjs") for arg in argv)
-    dc = node and not gateway and any("desktop-commander" in arg for arg in argv)
+    listener = node and any(closure(arg) is not None for arg in argv)
+    dc = node and not listener and any("desktop-commander" in arg for arg in argv)
     pss = re.search(r"^Pss:\s+(\d+)\s+kB", read(directory / "smaps_rollup") or "", re.M)
     status = read(directory / "status") or ""
     rss = re.search(r"^VmRSS:\s+(\d+)\s+kB", status, re.M)
@@ -140,7 +119,7 @@ def proc(pid):
         "pgid": int(fields[2]), "threads": int(fields[17]), "state": fields[0],
         "pss_bytes": int(pss.group(1)) * 1024 if pss else None,
         "rss_bytes": int(rss.group(1)) * 1024 if rss else None,
-        "role": "desktop-commander" if dc else "gateway" if gateway else "other",
+        "role": "desktop-commander" if dc else "listener" if listener else "other",
     }
 
 
@@ -193,8 +172,14 @@ def journal_events(since, until):
                             capture_output=True, text=True, check=False)
     if result.returncode:
         return {"available": False}
-    created, closed, seen_closed, lifetimes, counts, accesses = {}, {}, set(), [], collections.Counter(), {}
-    response_counts = []
+    counts = collections.Counter()
+    events = {
+        "neko7 MCP ready; one shared backend": "backend_ready",
+        "neko7 MCP backend disconnected; restarting service": "backend_disconnected",
+        "neko7 MCP backend protocol error": "backend_protocol_error",
+        "neko7 MCP listener failed": "listener_failure",
+        "neko7 MCP startup failed": "startup_failure",
+    }
     for line in result.stdout.splitlines():
         try:
             row = json.loads(line)
@@ -202,43 +187,10 @@ def journal_events(since, until):
             stamp = int(row["__REALTIME_TIMESTAMP"]) / 1e6
         except (ValueError, KeyError, TypeError):
             continue
-        if not isinstance(msg, str) or not since <= stamp <= until:
-            continue
-        # The upstream JSON logger may wrap these strings. Parse only known
-        # lifecycle events and never persist the original message or session ID.
-        match = re.search(r"Session access count 0 -> 1 for ([0-9a-f-]{36}) \(new session\)", msg)
-        if match:
-            created.setdefault(match.group(1), stamp)
-            counts["created"] += 1
-        match = re.search(r"StreamableHttp connection closed \(session ([0-9a-f-]{36})\)", msg)
-        if match:
-            sid = match.group(1)
-            if sid not in seen_closed:
-                seen_closed.add(sid)
-                counts["closed"] += 1
-                closed[sid] = stamp
-                if sid in created:
-                    lifetimes.append(stamp - created[sid])
-            accesses.pop(sid, None)
-        match = re.search(r"Session access count (\d+) -> (\d+) for ([0-9a-f-]{36})", msg)
-        if match:
-            accesses[match.group(3)] = int(match.group(2))
-            response_counts.append(sum(accesses.values()))
-        for label, marker in (
-            ("ping_sent", "Sending session liveness ping"),
-            ("compatibility_preserved", "preserving session for compatibility"),
-            ("lease_expired", "neko7 idle SSE lease expired"),
-            ("admission_rejected", "neko7 session admission rejected"),
-            ("child_exit", "Child exited:"),
-        ):
-            if marker in msg:
-                counts[label] += 1
+        if isinstance(msg, str) and since <= stamp <= until and msg in events:
+            counts[events[msg]] += 1
     return {"available": True, "counts": dict(counts),
-            "observed_lifetime_seconds": distribution(lifetimes),
-            "observed_active_responses": distribution(response_counts),
-            "left_censored_closures": len(set(closed) - set(created)),
-            "right_censored_creations": len(set(created) - set(closed)),
-            "coverage": "journal pattern matches only; missing or rotated messages are not zero events"}
+            "coverage": "known listener lifecycle messages only; missing or rotated messages are not zero events"}
 
 
 def summarize(samples, units):
@@ -282,7 +234,7 @@ def main():
             break
         time.sleep(min(args.interval, remaining))
     until = time.time()
-    print(json.dumps({"schema": 1, "started": since, "ended": until,
+    print(json.dumps({"schema": 2, "started": since, "ended": until,
                       "before": before, "after": {u: effective_config(u) for u in units},
                       "summary": summarize(samples, units), "journal": journal_events(since, until),
                       "samples": samples}, indent=2))

@@ -4,7 +4,7 @@ Cloudflare MCP Portal → private CIDR route → cloudflared → Stateless MCP H
 
 - [NixOS module](../../modules/50-features/development/neko7-mcp.nix): systemd、隔離、backend lifecycle。
 - [Network declaration](../../modules/00-hosts/neko7/network.nix): private interface と endpoint。
-- [Package lock](../../modules/50-features/development/_internal/neko7-mcp-package-lock.json): upstream のバージョン。
+- [Package lock](../../modules/50-features/development/_internal/neko7-mcp-package-lock.json): Desktop Commander と HTTP relay が直接使用する SDK のバージョン。
 - [Discovery contract](../../modules/50-features/development/_internal/neko7-mcp-discovery.mjs): MCP の利用契約。
 
 Cloudflare の Portal は `mcp.tenzyu.com`。Cloudflare が route、Access policy、Managed OAuth を管理する。NixOS の有効化は `local.features.neko7-mcp.enable`。稼働中の設定は別途確認する。
@@ -94,7 +94,7 @@ Listener と Worker（[worker plan](../../modules/50-features/development/_inter
     systemctl show neko7-mcp.service -p MainPID,ControlGroup,NRestarts
     sudo cat /sys/fs/cgroup/system.slice/system-neko7mcp.slice/neko7-mcp.service/{memory.events,pids.events,cpu.stat,io.pressure,memory.pressure}
 
-障害時は host 側で cgroup counters とプロセス数を採取する。実行中の永続 Job を不用意に停止・削除しない。Portal 経由の stateless 互換性は本番適用前に別途検証する。
+障害時は host 側で cgroup counters とプロセス数を採取する。Sampler は backend lifecycle、実際の listener closure と宣言 closure、systemd の再起動回数を観測する。旧 Session Timeout や SSE lease は測定対象ではない。実行中の永続 Job を不用意に停止・削除しない。Portal 経由の stateless 互換性は本番適用前に別途検証する。
 
 ## コマンドの選択
 
