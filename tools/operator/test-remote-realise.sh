@@ -136,9 +136,11 @@ case "$1" in
       printf "%s\n" \
         "@nix {\"action\":\"start\",\"id\":1,\"level\":3,\"parent\":0,\"text\":\"\",\"type\":104}" \
         "@nix {\"action\":\"start\",\"id\":2,\"level\":3,\"parent\":1,\"text\":\"building ffmpeg\",\"type\":105,\"fields\":[\"/nix/store/11111111111111111111111111111111-ffmpeg.drv\",\"neko7\",1,1]}" \
-        "@nix {\"action\":\"result\",\"id\":1,\"type\":105,\"fields\":[3,4,1,0]}" >&2
+        "@nix {\"action\":\"result\",\"id\":1,\"type\":105,\"fields\":[3,4,1,0]}" \
+        "@nix {\"action\":\"start\",\"level\":4,\"id\":51,\"parent\":1,\"type\":101,\"text\":\"downloading https://cache.example/nar/fixture\",\"fields\":[\"https://cache.example/nar/fixture\"]}" \
+        "@nix {\"action\":\"result\",\"id\":51,\"type\":105,\"fields\":[31250000,31250000,0,0]}" >&2
       sleep 1.3
-      printf "%s\n" "@nix {\"action\":\"stop\",\"id\":2}" "@nix {\"action\":\"stop\",\"id\":1}" >&2
+      printf "%s\n" "@nix {\"action\":\"stop\",\"id\":51}" "@nix {\"action\":\"stop\",\"id\":2}" "@nix {\"action\":\"stop\",\"id\":1}" >&2
     fi
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
@@ -228,6 +230,8 @@ expect resolve register plan auth-check auth-prompt remote auth-check auth-promp
 "$REAL_GREP" -F 'RX 500 Mbps' ui-log >/dev/null
 "$REAL_GREP" -F 'CPU 40%' ui-log >/dev/null
 "$REAL_GREP" -F 'RX 59.6 MiB observed over 1.0s' ui-log >/dev/null
+"$REAL_GREP" -F 'Nix HTTP(obs)' ui-log >/dev/null
+"$REAL_GREP" -F 'Nix HTTP (remote phase) | 29.8 MiB observed' ui-log >/dev/null
 "$REAL_GREP" -F 'Importing system closure' ui-log >/dev/null
 "$REAL_GREP" -F 'ffmpeg' ui-log >/dev/null
 "$REAL_GREP" -F 'Switch complete' ui-log >/dev/null
@@ -268,6 +272,7 @@ reset
 TERM=xterm TELEMETRY_FAIL=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-telemetry-fail
 expect resolve register plan auth-check remote auth-check import root nh
 "$REAL_GREP" -F 'telemetry unavailable' ui-telemetry-fail >/dev/null
+"$REAL_GREP" -F 'Nix HTTP (remote phase) | 29.8 MiB observed' ui-telemetry-fail >/dev/null
 "$REAL_GREP" -F 'Switch complete' ui-telemetry-fail >/dev/null
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise resize

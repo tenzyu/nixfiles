@@ -118,8 +118,8 @@ class Observation:
             return f"{name} | measuring host counters..."
         rx, tx, cpu = self.rates
         received = self.last["rx_bytes"] - self.first["rx_bytes"]
-        return (f"{self.host}/{self.last['interface']} host RX {rx:.0f} Mbps"
-                f" | CPU {cpu:.0f}% | total {size(received)} | TX {tx:.0f} Mbps")
+        return (f"{self.host} host RX {rx:.0f} Mbps CPU {cpu:.0f}%"
+                f" total {size(received)} TX {tx:.0f} Mbps")
 
     def summary(self, now, disconnected=False):
         if self.rates is None:
@@ -132,23 +132,111 @@ class Observation:
                 f" | peak {self.peak:.0f} Mbps")
 
 
+class NixHttpObservation:
+    """Observed Nix HTTP response-body progress in the remote phase.
+
+    Native activity IDs, not Store Path sizes, are the accounting keys.
+    Nix does not carry host provenance on each FileTransfer event. The
+    stream belongs to the operation, not necessarily to a single machine.
+    Retries can reset progress on an existing activity; retain the high
+    water mark and flag an incomplete observation rather than inventing
+    bytes. This is not a NIC counter or exact wire accounting.
+    """
+    def __init__(self, now):
+        self.started = self.sampled_at = now
+        self.activities = {}
+        self.completed = set()
+        self.total = self.sampled_bytes = 0
+        self.rate = None
+        self.progress_seen = False
+        self.partial = False
+
+    def ingest(self, line):
+        if not line.startswith(b"@nix "):
+            return
+        try:
+            record = json.loads(line[5:])
+        except (ValueError, UnicodeError, RecursionError):
+            return
+        if not isinstance(record, dict):
+            return
+        ident = record.get("id")
+        if type(ident) is not int or not 0 <= ident < 2**64:
+            return
+        action, kind = record.get("action"), record.get("type")
+        if action == "start" and kind == 101:  # actFileTransfer
+            text, fields = record.get("text"), record.get("fields")
+            if (not isinstance(text, str) or not text.startswith("downloading ")
+                    or not isinstance(fields, list) or not fields
+                    or not isinstance(fields[0], str)
+                    or not fields[0].startswith(("http://", "https://"))):
+                return
+            if ident in self.activities or ident in self.completed:
+                self.partial = True
+                return
+            self.activities[ident] = 0
+        elif action == "result" and kind == 105 and ident in self.activities:  # resProgress
+            fields = record.get("fields")
+            if (not isinstance(fields, list) or not fields
+                    or type(fields[0]) is not int or not 0 <= fields[0] < 2**64):
+                self.partial = True
+                return
+            done, previous = fields[0], self.activities[ident]
+            self.progress_seen = True
+            if done < previous:
+                self.partial = True
+                return
+            self.total += done - previous
+            self.activities[ident] = done
+        elif action == "stop" and ident in self.activities:
+            del self.activities[ident]
+            self.completed.add(ident)
+
+    def tick(self, now):
+        elapsed = now - self.sampled_at
+        if elapsed >= 1:
+            self.rate = (self.total - self.sampled_bytes) * 8 / elapsed / 1e6
+            self.sampled_bytes, self.sampled_at = self.total, now
+
+    def live(self, now):
+        self.tick(now)
+        if not self.progress_seen:
+            return "Nix HTTP: no progress observed"
+        rate = "--" if self.rate is None else f"{self.rate:.0f}"
+        qualifier = ">=" if self.partial else ""
+        return f"Nix HTTP(obs) {rate} Mbps / {qualifier}{size(self.total)}"
+
+    def summary(self, now, interrupted=False):
+        if not self.progress_seen:
+            return "Nix HTTP (remote phase) | no progress observed"
+        elapsed = max(now - self.started, 0.001)
+        qualifier = "partial observation" if self.partial or interrupted or self.activities else "observed"
+        return (f"Nix HTTP (remote phase) | {size(self.total)} {qualifier}"
+                f" over {elapsed:.1f}s | avg {self.total * 8 / elapsed / 1e6:.0f} Mbps")
+
+
 class RemoteTelemetry:
     """Optional sidecar; no terminal ownership and no blocking on remote I/O."""
     def __init__(self, destination, key):
         if not DESTINATION.fullmatch(destination) or not KEY.fullmatch(key):
             raise ValueError("invalid telemetry SSH endpoint")
         ssh = shutil.which("ssh")
-        if not ssh:
-            raise OSError("SSH unavailable")
+        self.nix = NixHttpObservation(time.monotonic())
         self.observation = Observation(destination.split("@", 1)[1])
         self.directory = tempfile.TemporaryDirectory(prefix="nixfiles-telemetry-")
         self.path = Path(self.directory.name) / "status"
         self.buffer = bytearray()
         self.process = None
-        self.disconnected = False
+        self.disconnected = ssh is None
         self.display = None
         try:
             self.publish()
+        except OSError:
+            self.close()
+            raise
+        if not ssh:
+            return
+        try:
             self.process = subprocess.Popen(
                 ["sudo", "-n", "--", ssh, "-T", "-oBatchMode=yes",
                  "-oStrictHostKeyChecking=yes", "-oIdentitiesOnly=yes",
@@ -159,11 +247,12 @@ class RemoteTelemetry:
             )
             os.set_blocking(self.process.stdout.fileno(), False)
         except (OSError, ValueError):
-            self.close()
-            raise
+            self.stop()
+            self.disconnected = True
 
     def publish(self):
-        status = self.observation.live(time.monotonic(), self.disconnected)
+        now = time.monotonic()
+        status = self.nix.live(now) + " | " + self.observation.live(now, self.disconnected)
         if status != self.display:
             pending = self.path.with_suffix(".tmp")
             pending.write_text(status + "\n", encoding="ascii")
@@ -213,6 +302,7 @@ class RemoteTelemetry:
                         proc.wait(timeout=0.5)
             except (OSError, subprocess.TimeoutExpired):
                 pass
+
     def close(self):
         self.stop()
         try:
