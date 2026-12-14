@@ -12,33 +12,22 @@ in rec {
       enable = lib.mkEnableOption featureName;
     });
 
-  # Seed options are for the flake-parts-side host declaration surface.
-  # Use null instead of false so "not specified" does not propagate as an explicit disabled feature.
-  seedFeatureOptions = featureNames:
+  # A selection is not an effective boolean: null delegates to the target.
+  selectionOptions = featureNames:
     lib.genAttrs featureNames (featureName: {
       enable = lib.mkOption {
         type = lib.types.nullOr lib.types.bool;
         default = null;
         description = ''
-          Seed activation for ${featureName}.
+          Selection of ${featureName}.
 
-          null means "not specified in this seed module".
-          true/false are emitted into the real module passed to the target module system.
+          null means "no selection at this boundary".
+          true/false become definitions in the target module system.
         '';
       };
     });
 
-  # A typed host seed is tri-state; the evaluated NixOS user option is bool.
-  # Only an explicit seed choice OR a native effective true emits an HM definition.
-  # In particular, a native false alone must not suppress HM mkDefault true.
-  embeddedHomeFeatures = selectedFeatures: evaluatedFeatures:
-    lib.mapAttrs (_: emit) (
-      lib.filterAttrs
-        (name: feature: specified (selectedFeatures.${name} or {}) || selection feature == true)
-        evaluatedFeatures
-    );
-
-  # Remove null seed values before handing the module to NixOS/Home Manager.
+  # Remove unspecified selections before handing the module to NixOS/Home Manager.
   # This preserves "unspecified" semantics and avoids seed defaults overriding real module defaults.
   compactFeatureSet = features:
     lib.mapAttrs (_: emit) (lib.filterAttrs (_: specified) features);

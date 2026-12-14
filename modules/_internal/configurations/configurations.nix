@@ -9,8 +9,6 @@
   modulesLib = import ./lib/modules.nix {inherit lib;};
   featuresLib = import ../../../lib/features.nix {inherit lib;};
   usersLib = import ../../../lib/users.nix {inherit lib; features = featuresLib;};
-  composition = import ../../../lib/composition.nix {inherit lib;};
-  seedLib = import ./lib/seed.nix {inherit lib featuresLib composition;};
 
   nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});
   homeModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.homeManager or {});
@@ -24,11 +22,11 @@
   homeModuleList = lib.mapAttrsToList (modulesLib.tagModule "homeManager") homeModules;
 
   optionsMaterializers = import ./materializers/options.nix {
-    inherit lib nixosFeatureNames homeFeatureNames featuresLib composition;
+    inherit lib nixosFeatureNames homeFeatureNames featuresLib;
   };
 
   policyMaterializers = import ../../10-foundations/_policy/materializer.nix {
-    inherit lib fpConfig usersLib;
+    inherit lib fpConfig;
   };
 
   userMaterializers = import ./materializers/users.nix {
@@ -37,9 +35,9 @@
 
   embeddedHome = import ./materializers/home-manager.nix {
     inherit homeModuleList;
-    inherit (optionsMaterializers) homeFeatureOptionsModule;
+    inherit (optionsMaterializers) homeBaseModule;
 
-    inherit (featuresLib) embeddedHomeFeatures;
+    inherit (featuresLib) compactFeatureSet;
     inherit (usersLib) enabledUsers;
   };
 
@@ -81,28 +79,20 @@ in {
           modules =
             [
               inputs.home-manager.nixosModules.home-manager
-              optionsMaterializers.nixosOptionsModule
               userMaterializers.userSeededNixosFeaturesModule
               policyMaterializers.nixosPolicyMaterializerModule
-              policyMaterializers.nixpkgsPolicyModule
               userMaterializers.nixosUserAccountsModule
               {
                 nixpkgs.overlays = nixosOverlays;
               }
-              (embeddedHome (cfg.module.local.users or {}))
+              (embeddedHome name)
               {
                 networking.hostName = lib.mkDefault name;
-              }
-              {
-                local.context = {
-                  hostName = lib.mkDefault name;
-                  nixosConfigurationName = lib.mkDefault name;
-                };
               }
             ]
             ++ nixosModuleList
             ++ [
-              (seedLib.compactNixosSeedModule cfg.module)
+              cfg.module
             ];
         }
     )
@@ -120,6 +110,7 @@ in {
 
           extraSpecialArgs = {
             inherit helpers;
+            configurationName = name;
             # Home Manager's embedded integration supplies osConfig itself.
             # For the standalone route, supply the absent OS explicitly:
             # lib.evalModules does not honor optional function-argument defaults.
@@ -128,19 +119,12 @@ in {
 
           modules =
             [
-              optionsMaterializers.homeFeatureOptionsModule
+              optionsMaterializers.homeDefaultsModule
               policyMaterializers.homePolicyMaterializerModule
-              policyMaterializers.nixpkgsPolicyModule
-              {
-                local.context.homeConfigurationName = lib.mkDefault name;
-                programs.home-manager.enable = lib.mkDefault true;
-                xdg.enable = lib.mkDefault true;
-                home.preferXdgDirectories = lib.mkDefault true;
-              }
             ]
             ++ homeModuleList
             ++ [
-              (seedLib.compactHomeSeedModule cfg.module)
+              cfg.module
             ];
         }
     )

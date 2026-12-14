@@ -11,7 +11,7 @@
           flake.modules.homeManager.adapter-check = {config, osConfig, ...}: {
             config = lib.mkIf config.local.features.adapter-check.enable {
               home.sessionVariables.ADAPTER_HOME = "enabled";
-              # Standalone seed defaults already win over these target defaults.
+              # A native default applies when the host has no explicit metadata.
               local.user.email = lib.mkDefault "fallback@example.invalid";
               home.sessionVariables.ADAPTER_SCOPE = if osConfig == null then "standalone" else "embedded";
             };
@@ -45,13 +45,15 @@
               };
               home-manager.users.alice.home.sessionVariables.ADAPTER_DIRECT = "direct";
               local.context.flakePath = "/fixture";
-              local.context.systemStateVersion = "24.05";
+              system.stateVersion = "24.05";
               local.users.alice = {
-                context = {
-                  isAdmin = true;
-                  email = "alice@example.invalid";
-                  homeDirectory = "/fixture/alice";
-                  homeStateVersion = "25.11";
+                accountModule = {
+                  home = "/fixture/alice";
+                  extraGroups = ["wheel"];
+                };
+                homeModule = {
+                  local.user.email = "alice@example.invalid";
+                  home.stateVersion = "25.11";
                 };
                 features = {
                   adapter-check.enable = lib.mkDefault false;
@@ -64,10 +66,11 @@
               local.users.alice.features.adapter-check.enable = true;
             };
             adapter-disabled.module.local = {
-              context.systemStateVersion = null;
               users.alice = {
                 enable = false;
                 features.adapter-check.enable = true;
+                accountModule.extraGroups = ["wheel"];
+                homeModule.home.sessionVariables.DISABLED_USER_PROBE = "must-not-materialize";
               };
             };
           };
@@ -76,13 +79,11 @@
             local.features.adapter-check.enable = true;
             local.features.nh.enable = true;
             local.features.zed-editor.enable = true;
-            local.user = {
-              name = "alice";
+            home = {
+              username = "alice";
               homeDirectory = "/fixture/alice";
+              stateVersion = "25.11";
             };
-            # The native identity is projected by the seed. Direct native
-            # options remain able to override defaults.
-            home.stateVersion = "25.11";
           };
         }
         {
@@ -93,8 +94,8 @@
             };
           };
           configurations.nixos.adapter-active.module.local.users.alice.features.adapter-check.enable =
-            lib.mkForce true;
-          configurations.nixos.adapter-active.module.local.context.systemStateVersion =
+            true;
+          configurations.nixos.adapter-active.module.system.stateVersion =
             lib.mkDefault "23.11";
         }
       ];
@@ -121,7 +122,6 @@
     allowed = config.nixpkgs.config.allowUnfreePredicate {pname = "adapter-unfree";};
     unrelatedAllowed = config.nixpkgs.config.allowUnfreePredicate {pname = "unrelated";};
   };
-  hostSeeds = flake.debug.config.configurations.nixos;
   unknownUserFeatures =
     (flake.debug.extendModules {
       modules = [
@@ -129,7 +129,7 @@
           configurations.nixos.adapter-unknown.module.local.users.alice.features.adapter-unregistered.enable = true;
         }
       ];
-    }).config.configurations.nixos.adapter-unknown.module.local.users.alice.features;
+    }).config.flake.nixosConfigurations.adapter-unknown.config.local.users.alice.features;
   activePolicy = {
     permittedInsecurePackages = ["adapter-insecure-1"];
     allowed = true;
@@ -142,7 +142,7 @@ in
         wifi = enabled: (flake.debug.extendModules {
           modules = [{
             configurations.homeManager.wifi-fixture.module = {
-              local.user = {name = "alice"; homeDirectory = "/fixture/alice";};
+              home = {username = "alice"; homeDirectory = "/fixture/alice";};
               home.stateVersion = "25.11";
               local.features = {zsh.enable = true; iwd.enable = enabled;};
             };
@@ -168,27 +168,14 @@ in
       expected = {nativeEnable = true; nativeDisable = false;};
     };
 
-    testSystemStateVersionProjection = {
+    testSystemStateVersionIsNative = {
       expr = {
         native = active.config.system.stateVersion;
         home = embedded.home.stateVersion;
-        definitions =
-          map (definition: {
-            inherit (definition) value;
-            projected = lib.hasSuffix "/materializers/options.nix" definition.file;
-          })
+        definitions = map (definition: definition.value)
           active.options.system.stateVersion.definitionsWithLocations;
       };
-      expected = {
-        native = "24.05";
-        home = "25.11";
-        definitions = [
-          {
-            value = "24.05";
-            projected = true;
-          }
-        ];
-      };
+      expected = {native = "24.05"; home = "25.11"; definitions = ["24.05"];};
     };
 
     testUnsetSystemStateVersionUsesNixpkgsDefault = {
@@ -219,32 +206,15 @@ in
       };
     };
 
-    testSystemStateVersionEditorOptions = {
+    testNoShadowStateVersionOption = {
       expr = let
-        seedContext = kind: let
-          configuration = flake.debug.options.configurations.${kind}.type.getSubOptions ["fixture"];
-        in
-          (configuration.module.type.getSubOptions []).local.context;
-        seedOption = (seedContext "nixos").systemStateVersion;
-        targetOption = active.options.local.context.systemStateVersion;
+        c = (active.extendModules {modules = [{local.context.systemStateVersion = "24.05";}];}).config;
       in {
-        seedType = seedOption.type.name;
-        targetType = targetOption.type.name;
-        acceptsString = seedOption.type.check "24.05";
-        acceptsNull = seedOption.type.check null;
-        acceptsNumber = seedOption.type.check 2411;
-        homeSeed = (seedContext "homeManager") ? systemStateVersion;
-        homeTarget = standalone.local.context ? systemStateVersion;
+        native = active.options.system.stateVersion.type.check "24.05";
+        rejectsNumber = !(active.options.system.stateVersion.type.check 2405);
+        shadow = (builtins.tryEval (builtins.deepSeq c.local.context true)).success;
       };
-      expected = {
-        seedType = "nullOr";
-        targetType = "nullOr";
-        acceptsString = true;
-        acceptsNull = true;
-        acceptsNumber = false;
-        homeSeed = false;
-        homeTarget = false;
-      };
+      expected = {native = true; rejectsNumber = true; shadow = false;};
     };
 
     testQemuGuestCapabilityIsExplicitRatherThanHiddenInAProfile = {
@@ -395,19 +365,18 @@ in
       };
     };
 
-    testUserContextEditorOptions = {
+    testUserNativeModuleEditorOptions = {
       expr = let
         configuration = flake.debug.options.configurations.nixos.type.getSubOptions ["fixture"];
         localOptions = (configuration.module.type.getSubOptions []).local;
         userOptions = localOptions.users.type.getSubOptions ["alice"];
       in
-        lib.mapAttrs (_: option: option.type.name) userOptions.context;
-      expected = {
-        isAdmin = "bool";
-        email = "str";
-        homeDirectory = "str";
-        homeStateVersion = "str";
-      };
+        {
+          account = userOptions.accountModule.type.name;
+          home = userOptions.homeModule.type.name;
+          shadowContext = userOptions ? context;
+        };
+      expected = {account = "deferredModule"; home = "deferredModule"; shadowContext = false;};
     };
 
     testConfiguredHostsAndStandaloneOutput = {
@@ -472,18 +441,21 @@ in
 
     testNeko5SteamProjectsFromUserSelection = {
       expr = let
-        seed = hostSeeds.neko5.module.local;
-        os = flake.nixosConfigurations.neko5.config;
+        host = flake.nixosConfigurations.neko5;
+        os = host.config;
+        withoutUser = (host.extendModules {
+          modules = [{local.users.tenzyu.features.steam.enable = lib.mkForce false;}];
+        }).config;
       in {
-        systemSeed = seed.features.steam.enable;
-        userSeed = seed.users.tenzyu.features.steam.enable;
+        systemWithoutUserSelection = withoutUser.local.features.steam.enable;
+        userSelection = os.local.users.tenzyu.features.steam.enable;
         systemFeature = os.local.features.steam.enable;
         systemProgram = os.programs.steam.enable;
         homeFeature = os.home-manager.users.tenzyu.local.features.steam.enable;
       };
       expected = {
-        systemSeed = null;
-        userSeed = true;
+        systemWithoutUserSelection = false;
+        userSelection = true;
         systemFeature = true;
         systemProgram = true;
         homeFeature = true;
@@ -569,8 +541,7 @@ in
     testHostZshLoginShells = {
       expr =
         lib.mapAttrs (name: host: {
-          seed = hostSeeds.${name}.module.local.users.tenzyu.features.zsh.enable;
-          native = hostSeeds.${name}.module.home-manager.users.tenzyu.local.features.zsh.enable or null;
+          selection = host.config.local.users.tenzyu.features.zsh.enable;
           systemFeature = host.config.local.features.zsh.enable;
           systemProgram = host.config.programs.zsh.enable;
           home = host.config.home-manager.users.tenzyu.programs.zsh.enable;
@@ -579,24 +550,21 @@ in
         flake.nixosConfigurations;
       expected = {
         neko5 = {
-          seed = true;
-          native = null;
+          selection = true;
           systemFeature = true;
           systemProgram = true;
           home = true;
           shell = "zsh";
         };
         neko6 = {
-          seed = null;
-          native = true;
+          selection = null;
           systemFeature = false;
           systemProgram = false;
           home = true;
           shell = "bash-interactive";
         };
         neko7 = {
-          seed = true;
-          native = null;
+          selection = true;
           systemFeature = true;
           systemProgram = true;
           home = true;
@@ -640,9 +608,6 @@ in
         user.email = "alice@example.invalid";
         context = {
           flakePath = "/fixture";
-          hostName = "adapter-active";
-          nixosConfigurationName = "adapter-active";
-          homeConfigurationName = "alice@adapter-active";
         };
       };
     };
@@ -654,8 +619,8 @@ in
         unselectedEmpty = embedded.local.features.adapter-unselected-empty.enable;
         explicitFalse = embedded.local.features.adapter-home-default.enable;
         explicitTrue = embedded.local.features.adapter-check.enable;
-        selectedNull = fixture.config.configurations.nixos.adapter-active.module.local.users.alice.features.adapter-unselected-on.enable;
-        selectedFalse = fixture.config.configurations.nixos.adapter-active.module.local.users.alice.features.adapter-home-default.enable;
+        selectedNull = active.config.local.users.alice.features.adapter-unselected-on.enable;
+        selectedFalse = active.config.local.users.alice.features.adapter-home-default.enable;
       };
       expected = {
         unselectedOn = true;
@@ -703,24 +668,28 @@ in
         withModule = module:
           (active.extendModules {modules = [module];}).config.home-manager.users.alice.local.features;
       in {
-        forceTrueOverSeedFalse =
+        forceTrueOverHostFalse =
           (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce true;})
           .adapter-home-default.enable;
-        forceFalseOverSeedTrue =
+        forceFalseOverHostTrue =
           (withModule {local.users.alice.features.adapter-check.enable = lib.mkForce false;})
           .adapter-check.enable;
         nativePositiveWithoutHostSelection =
           (withModule {local.users.alice.features.adapter-unselected-empty.enable = lib.mkDefault true;})
           .adapter-unselected-empty.enable;
-        nativeFalseWithoutHostSelectionDoesNotSuppressHmDefault =
+        nativeFalseWithoutHostSelectionSuppressesHmDefault =
           (withModule {local.users.alice.features.adapter-unselected-on.enable = lib.mkForce false;})
           .adapter-unselected-on.enable;
+        resetSelectionToHomeDefault =
+          (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce null;})
+          .adapter-home-default.enable;
       };
       expected = {
-        forceTrueOverSeedFalse = true;
-        forceFalseOverSeedTrue = false;
+        resetSelectionToHomeDefault = true;
+        forceTrueOverHostFalse = true;
+        forceFalseOverHostTrue = false;
         nativePositiveWithoutHostSelection = true;
-        nativeFalseWithoutHostSelectionDoesNotSuppressHmDefault = true;
+        nativeFalseWithoutHostSelectionSuppressesHmDefault = false;
       };
     };
 
@@ -733,14 +702,12 @@ in
       in {
         system = host.config.local.features.gaming-core.enable;
         home = host.config.home-manager.users.tenzyu.local.features.gaming-core.enable;
-        hostSystemChoice = hostSeeds.neko5.module.local.features.gaming-core.enable;
-        hostHomeChoice = hostSeeds.neko5.module.local.users.tenzyu.features.gaming-core.enable;
+        hostHomeChoice = host.config.local.users.tenzyu.features.gaming-core.enable;
         explicitSystemOff = off.local.features.gaming-core.enable;
       };
       expected = {
         system = true;
         home = true;
-        hostSystemChoice = null;
         hostHomeChoice = null;
         explicitSystemOff = false;
       };
@@ -838,7 +805,7 @@ in
       expected = [];
     };
 
-    testNativeForceOverridesCompactedSeed = {
+    testNativeForceOverridesHostDefinition = {
       expr =
         (active.extendModules {
           modules = [
@@ -864,6 +831,69 @@ in
         assertions = [false];
         assertionCheck = false;
       };
+    };
+
+    testManagedUserRenameAndNativePriority = {
+      expr = let
+        observe = name: let
+          h = (flake.debug.extendModules {
+            modules = [
+              {
+                configurations.nixos.managed-user-probe.module.local.users.${name} = {
+                  accountModule = {name, ...}: {
+                    description = name;
+                  };
+                  homeModule = {name, lib, ...}: {
+                    home.sessionVariables = {
+                      MANAGED_NAME = name;
+                      MANAGED_VALUE = lib.mkDefault "fallback";
+                    };
+                  };
+                };
+              }
+              {configurations.nixos.managed-user-probe.module.local.users.${name}.homeModule.home.sessionVariables.MANAGED_VALUE = "selected";}
+            ];
+          }).config.flake.nixosConfigurations.managed-user-probe.config;
+          u = h.users.users.${name};
+          hm = h.home-manager.users.${name};
+        in {
+          inherit (u) group home description;
+          inherit (hm.home) username homeDirectory;
+          inherit (hm.home.sessionVariables) MANAGED_NAME MANAGED_VALUE;
+        };
+      in {alice = observe "alice"; bob = observe "bob";};
+      expected = lib.genAttrs ["alice" "bob"] (name: {
+        group = name;
+        home = "/home/${name}";
+        description = name;
+        username = name;
+        homeDirectory = "/home/${name}";
+        MANAGED_NAME = name;
+        MANAGED_VALUE = "selected";
+      });
+    };
+
+    testDisabledManagedUserRejectsNativeBypass = {
+      expr = let
+        h = (disabledHost.extendModules {
+          modules = [{users.users.alice.isNormalUser = true;}];
+        }).config;
+        assertions = lib.filter (a: !a.assertion && lib.hasPrefix "Disabled managed user 'alice'" a.message) h.assertions;
+      in (builtins.tryEval (lib.asserts.checkAssertWarn assertions [] true)).success;
+      expected = false;
+    };
+
+    testNativeHomeOverridesAccountDefaultWithoutShadowOption = {
+      expr = let
+        h = (flake.debug.extendModules {
+          modules = [{configurations.nixos.account-default-probe.module.local.users.alice = {};}];
+        }).config.flake.nixosConfigurations.account-default-probe;
+        c = (h.extendModules {modules = [{users.users.alice.home = "/native/alice";}];}).config;
+      in {
+        account = c.users.users.alice.home;
+        home = c.home-manager.users.alice.home.homeDirectory;
+      };
+      expected = {account = "/native/alice"; home = "/native/alice";};
     };
 
     testDisabledUserDoesNotMaterialize = {
@@ -902,6 +932,67 @@ in
       };
     };
 
+    testPackageAdmissionUsesEffectiveHomeFeature = {
+      expr = let
+        host = (flake.debug.extendModules {
+          modules = [{
+            flake.modules.homeManager.policy-probe.local.features.policy-probe.enable = lib.mkDefault true;
+            flake.local.featurePolicies.policy-probe = {
+              unfree = ["policy-probe-unfree"];
+              permittedInsecure = ["policy-probe-insecure"];
+            };
+            configurations.nixos.policy-host.module.local.users.alice = {};
+          }];
+        }).config.flake.nixosConfigurations.policy-host;
+        observe = modules: let
+          c = (host.extendModules {inherit modules;}).config;
+        in {
+          enabled = c.home-manager.users.alice.local.features.policy-probe.enable;
+          unfree = c.nixpkgs.config.allowUnfreePredicate {pname = "policy-probe-unfree";};
+          insecure = lib.elem "policy-probe-insecure" c.nixpkgs.config.permittedInsecurePackages;
+        };
+      in {
+        defaultOn = observe [];
+        selectedOff = observe [{local.users.alice.features.policy-probe.enable = false;}];
+        nativeOn = observe [{
+          local.users.alice.features.policy-probe.enable = false;
+          home-manager.users.alice.local.features.policy-probe.enable = lib.mkForce true;
+        }];
+        nativeOff = observe [{
+          local.users.alice.features.policy-probe.enable = true;
+          home-manager.users.alice.local.features.policy-probe.enable = lib.mkForce false;
+        }];
+      };
+      expected = let
+        on = {enabled = true; unfree = true; insecure = true;};
+        off = {enabled = false; unfree = false; insecure = false;};
+      in {defaultOn = on; selectedOff = off; nativeOn = on; nativeOff = off;};
+    };
+
+    testPolicyRegistrationUsesNativeOptionBoundary = {
+      expr = let
+        probe = name: registration: let
+          policies = (flake.debug.extendModules {
+            modules = [registration {flake.local.featurePolicies.${name}.unfree = ["probe"];}];
+          }).config.flake.local.featurePolicies;
+        in (builtins.tryEval (builtins.deepSeq (builtins.attrNames policies) true)).success;
+      in {
+        public = probe "registered-policy-probe" {flake.modules.homeManager.registered-policy-probe = {};};
+        missing = probe "missing-policy-probe" {};
+        private = probe "_private-policy-probe" {flake.modules.homeManager._private-policy-probe = {};};
+      };
+      expected = {public = true; missing = false; private = false;};
+    };
+
+    testNoIndependentPackageAdmissionList = {
+      expr = let
+        c = (active.extendModules {
+          modules = [{local.nixpkgsPolicy.unfree = ["foreign-package"];}];
+        }).config;
+      in (builtins.tryEval (c.nixpkgs.config.allowUnfreePredicate {pname = "foreign-package";})).success;
+      expected = false;
+    };
+
     # The actual HM integration derives the account identity from native
     # NixOS users. No local.user.{name,homeDirectory,stateVersion} can drift.
     testEmbeddedHomeUsesNativeAccountIdentity = {
@@ -909,7 +1000,7 @@ in
         host = (active.extendModules {
           modules = [{
             users.users.alice.home = lib.mkForce "/native/alice";
-            home-manager.users.alice.home.stateVersion = "24.11";
+            home-manager.users.alice.home.stateVersion = lib.mkForce "24.11";
           }];
         }).config;
         home = host.home-manager.users.alice;
@@ -927,13 +1018,13 @@ in
       };
     };
 
-    testStandaloneSeedProvidesNativeDefaults = {
+    testStandaloneModuleProvidesNativeDefaults = {
       expr = let
         projected = (fixture.extendModules {
           modules = [{
             configurations.homeManager.adapter-defaults.module = {
-              local.user = {
-                name = "bob";
+              home = {
+                username = "bob";
                 homeDirectory = "/fixture/bob";
               };
               local.features.adapter-check.enable = true;
@@ -942,7 +1033,6 @@ in
         }).config.flake.homeConfigurations.adapter-defaults.config;
       in {
         inherit (projected.home) username homeDirectory stateVersion;
-        inherit (projected.local.context) homeConfigurationName;
         scope = projected.home.sessionVariables.ADAPTER_SCOPE;
         metadata = projected.local.user;
       };
@@ -950,9 +1040,8 @@ in
         username = "bob";
         homeDirectory = "/fixture/bob";
         stateVersion = "26.11";
-        homeConfigurationName = "adapter-defaults";
         scope = "standalone";
-        metadata.email = "";
+        metadata.email = "fallback@example.invalid";
       };
     };
 
@@ -962,6 +1051,7 @@ in
           modules = [{
             local.users.alice.features.zed-editor.enable = true;
             users.users.alice.name = lib.mkForce "alice-login";
+            networking.hostName = lib.mkForce "physical-host-name";
           }];
         }).config.home-manager.users.alice;
         editorOptions = home: home.programs.zed-editor.userSettings.lsp.nixd.settings.options;
@@ -971,11 +1061,17 @@ in
         standaloneScope = lib.attrNames standaloneOptions;
         standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
         embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
+        embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
+        spoof = let
+          c = (active.extendModules {modules = [{local.context.nixosConfigurationName = "wrong-output";}];}).config;
+        in (builtins.tryEval (builtins.deepSeq c.local.context true)).success;
       };
       expected = {
         standaloneScope = ["flake-parts" "standalone-home"];
         standaloneTarget = true;
         embeddedKey = true;
+        embeddedTarget = true;
+        spoof = false;
       };
     };
 
@@ -992,12 +1088,9 @@ in
         homeDirectory = "/fixture/alice";
         stateVersion = "25.11";
         preferXdgDirectories = true;
-        user.email = "";
+        user.email = "fallback@example.invalid";
         context = {
           flakePath = null;
-          hostName = null;
-          nixosConfigurationName = null;
-          homeConfigurationName = "adapter-standalone";
         };
         ADAPTER_HOME = "enabled";
         ADAPTER_EXTRA = "included";

@@ -2,10 +2,14 @@
   pkgs,
   packages,
 }: let
-  check = name: nativeBuildInputs: script:
+  check = name: package: let
+    contract = import (../../pkgs + "/${name}/test.nix") {
+      inherit pkgs package desktop;
+    };
+  in
     pkgs.runCommand "package-${name}" {
-      nativeBuildInputs = nativeBuildInputs ++ [pkgs.patchelf pkgs.glibc.bin];
-      root = packages.${name};
+      nativeBuildInputs = (contract.nativeBuildInputs or []) ++ [pkgs.patchelf pkgs.glibc.bin];
+      root = package;
     } ''
       while IFS= read -r -d "" binary; do
         if ! patchelf --print-interpreter "$binary" >/dev/null 2>&1; then
@@ -17,12 +21,13 @@
           exit 1
         fi
       done < <(find "$root" -type f -executable -print0)
-      ${script}
+      ${contract.script}
       touch "$out"
     '';
 
-  desktop = name: bin: desktopId: mimeLine: extra:
-    check name [pkgs.desktop-file-utils] ''
+  desktop = bin: desktopId: mimeLine: extra: {
+    nativeBuildInputs = [pkgs.desktop-file-utils];
+    script = ''
       test -x "$root/bin/${bin}"
       desktopFile="$root/share/applications/${desktopId}"
       desktop-file-validate "$desktopFile"
@@ -39,43 +44,7 @@
       done
       ${extra}
     '';
-in {
-  package-skwir = desktop "skwir" "skwir" "org.skwir.skwir.desktop" null ''
-    test -x "$root/bin/skw"
-    test ! -e "$root/share/applications/org.skwir.skwir.view.desktop"
-    export HOME="$TMPDIR/skwir-home" XDG_RUNTIME_DIR="$TMPDIR/skwir-run"
-    mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
-    chmod 700 "$XDG_RUNTIME_DIR"
-    printf '[core]\nstartup = "last"\n' > "$TMPDIR/skwir-settings.toml"
-    "$root/bin/skwir" cmd settings.check "$(printf '{"file":"%s"}' "$TMPDIR/skwir-settings.toml")"
-    "$root/lib/skwir/skwir-archive-worker" --probe
-  '';
-  package-zex = desktop "zex" "zex" "zex.desktop" "MimeType=inode/directory;" "";
-  package-tty7 = desktop "tty7" "tty7-app" "tty7.desktop" null ''
-    test -x "$root/bin/tty7"
-    "$root/bin/tty7" --version
-    test -d "$root/bin/completions"
-  '';
-  package-quiet-md = desktop "quiet-md" "quiet_md" "com.s1dashu.quietmd.desktop" null ''
-    test -x "$root/bin/quiet"
-    "$root/bin/quiet" --help >/dev/null
-  '';
-  package-aviary = desktop "aviary" "aviary" "aviary.desktop" null "";
-  package-sysman = desktop "sysman" "sysman" "sysman.desktop" null ''
-    test -x "$root/bin/sysmand"
-    "$root/bin/sysmand" --help >/dev/null
-    test ! -e "$root/bin/sysman-helper"
-  '';
-  package-herdr = check "herdr" [] ''
-    export HOME="$TMPDIR/herdr-home"
-    mkdir -p "$HOME"
-    "$root/bin/herdr" --version | grep -Fx "herdr ${packages.herdr.version}"
-    test -s "$root/share/zsh/site-functions/_herdr"
-    test -s "$root/share/skills/herdr/herdr/SKILL.md"
-    test -d "$root/share/herdr/integrations"
-  '';
-  package-cclip = check "cclip" [] ''
-    test -x "$root/bin/cclip"
-    test -x "$root/bin/cclipd"
-  '';
-}
+  };
+in pkgs.lib.mapAttrs' (name: package:
+  pkgs.lib.nameValuePair ("package-" + name) (check name package)
+) packages

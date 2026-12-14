@@ -6,8 +6,13 @@ The host overlay exposes the same derivations as pkgs.NAME;
 Local packages use the host's stable nixpkgs pin by default, so
 libraries and subprocess tools share store paths with the system.
 Host modules select packages and own services, permissions and
-default handlers. Package checks live in tests/packages and do not
-evaluate a host.
+default handlers. Packages in this directory share a native Nixpkgs scope,
+so a local package may name another local package as a callPackage input.
+Every registered package automatically gets a `package-NAME` check from
+its required `pkgs/NAME/test.nix` contract and the shared
+[package check builder](../../tests/packages/default.nix); no independent
+check manifest or host evaluation is needed. A missing test contract fails
+the aggregate rather than silently omitting the package.
 
 Prefer nixpkgs when it contains the intended package. Otherwise
 prefer official release binaries or a substitutable upstream flake

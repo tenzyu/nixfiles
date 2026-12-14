@@ -18,6 +18,11 @@
     && (scope != "home" || (row.user == "tenzyu"
       && lib.elem "modules/60-integrations/desktop/jay-cclip.nix" row.sources.registration)))
     domain.features;
+  managedUserSourcePresent = lib.any (row:
+    row.configuration == "neko6" && row.scope == "home" && row.user == "tenzyu"
+    && row.feature == "zsh" && row.enabled
+    && lib.elem "modules/00-hosts/neko6/zsh.nix" row.sources.selection)
+    domain.features;
   nativeOriginsPresent = domain.origins.nixos.neko5.system.jay.locations != []
     && domain.origins.nixos.neko5.home.tenzyu.jay.locations != [];
 in {
@@ -62,7 +67,7 @@ in {
       operator-diff = {type = "app"; program = "${pkgs.nvd}/bin/nvd";};
     };
     checks.operator-interface =
-      assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent)
+      assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent && managedUserSourcePresent)
         "Feature inventory lost the real Jay selection, registration or native origins";
       pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
         just --justfile ${../../tools/operator/justfile} --list

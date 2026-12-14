@@ -52,11 +52,7 @@ in {
     npmLock = builtins.fromJSON (builtins.readFile ./_internal/neko7-mcp-package-lock.json);
     lockedModules = pkgs.importNpmLock.buildNodeModules {
       nodejs = pkgs.nodejs_24;
-      package = npmLock.packages."" // {
-        name = "neko7-mcp-runtime";
-        version = "1.0.0";
-        private = true;
-      };
+      package = npmLock.packages."" // {private = true;};
       packageLock = npmLock;
       derivationArgs = {
         # No telemetry installers or unpinned browser downloads.
@@ -359,6 +355,9 @@ in {
         before = ["${name}.service"];
         after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
         requires = ["nix-daemon.socket"] ++ storageUnits;
+        # Readiness belongs to the mounted runtime, not an individual
+        # listener or worker invocation. Unmount invalidates readiness.
+        bindsTo = storageUnits;
         path = [config.nix.package pkgs.coreutils];
         environment = {
           HOME = "/var/empty";
@@ -376,6 +375,7 @@ in {
         '';
         serviceConfig = {
           Type = "oneshot";
+          RemainAfterExit = true;
           User = name;
           Group = name;
           UMask = "0077";

@@ -8,20 +8,6 @@
       ];
     }).config.features.alpha.enable;
 in {
-  testEmbeddedHomeProjectsNativeEnabledFeatures = {
-    expr = let
-      evaluated = lib.evalModules {
-        modules = [
-          {options.features = featuresLib.actualFeatureOptions ["alpha" "beta" "gamma"];}
-          {config.features = {alpha.enable = true; beta.enable = false;};}
-        ];
-      };
-    in featuresLib.embeddedHomeFeatures {} evaluated.config.features;
-    expected = {
-      alpha = {enable = true;};
-    };
-  };
-
   testCompactFeatureSetDropsNullAndMissing = {
     expr = featuresLib.compactFeatureSet {
       alpha = {enable = true;};
@@ -59,13 +45,13 @@ in {
     };
   };
 
-  testSeedFeatureOptionsKeys = {
-    expr = lib.attrNames (featuresLib.seedFeatureOptions ["alpha" "beta"]);
+  testSelectionOptionsKeys = {
+    expr = lib.attrNames (featuresLib.selectionOptions ["alpha" "beta"]);
     expected = ["alpha" "beta"];
   };
 
-  testSeedFeatureOptionsEnableContract = let
-    evaluate = evaluateEnable featuresLib.seedFeatureOptions;
+  testSelectionOptionsEnableContract = let
+    evaluate = evaluateEnable featuresLib.selectionOptions;
   in {
     expr = {
       absent = evaluate {};
@@ -83,37 +69,19 @@ in {
     };
   };
 
-  testEmbeddedHomePreservesExplicitSelectionsAndNativeTrue = {
-    expr = featuresLib.embeddedHomeFeatures {
-      alpha.enable = null;
-      beta.enable = false;
-      gamma.enable = true;
-      delta.enable = null;
-      epsilon.enable = false;
-      zeta.enable = true;
-    } {
-      alpha.enable = false;
-      beta.enable = false;
-      gamma.enable = true;
-      delta.enable = true;
-      epsilon.enable = true;
-      zeta.enable = false;
-      eta.enable = false;
-    };
+  testMergedSelectionProjectsOnlyExplicitValues = {
+    expr = let
+      merged = (lib.evalModules {
+        modules = [
+          {options.features = featuresLib.selectionOptions ["alpha" "beta" "gamma" "delta"];}
+          {features.alpha.enable = true; features.beta.enable = false;}
+          {features.alpha.enable = lib.mkForce null; features.gamma.enable = lib.mkDefault true;}
+        ];
+      }).config.features;
+    in featuresLib.compactFeatureSet merged;
     expected = {
       beta.enable = false;
       gamma.enable = true;
-      delta.enable = true;
-      epsilon.enable = true;
-      zeta.enable = false;
     };
-  };
-
-  testEmbeddedHomeDoesNotForwardImplicitFalse = {
-    expr = featuresLib.embeddedHomeFeatures {} {
-      implicit.enable = false;
-      nativeDefault.enable = true;
-    };
-    expected = {nativeDefault.enable = true;};
   };
 }

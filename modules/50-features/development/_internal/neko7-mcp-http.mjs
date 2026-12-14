@@ -15,6 +15,7 @@ import {
   ReadResourceRequestSchema, ReadResourceResultSchema,
   ListResourceTemplatesRequestSchema, ListResourceTemplatesResultSchema,
   ListPromptsRequestSchema, ListPromptsResultSchema,
+  GetPromptRequestSchema, GetPromptResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
 const digest = value => createHash("sha256").update(value).digest();
@@ -39,24 +40,34 @@ function error(res, status, message, headers = {}) {
   res.writeHead(status, { "Content-Type": "application/json", ...headers });
   res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }));
 }
-const methods = [
-  [ListToolsRequestSchema, ListToolsResultSchema],
-  [CallToolRequestSchema, CallToolResultSchema],
-  [ListResourcesRequestSchema, ListResourcesResultSchema],
-  [ReadResourceRequestSchema, ReadResourceResultSchema],
-  [ListResourceTemplatesRequestSchema, ListResourceTemplatesResultSchema],
-  [ListPromptsRequestSchema, ListPromptsResultSchema],
-];
+// A capability is admitted only if the backend negotiated it and this
+// transport implements its request family. Subscription, notification and
+// callback subcapabilities are deliberately not forwarded.
+const families = {
+  tools: [
+    [ListToolsRequestSchema, ListToolsResultSchema],
+    [CallToolRequestSchema, CallToolResultSchema],
+  ],
+  resources: [
+    [ListResourcesRequestSchema, ListResourcesResultSchema],
+    [ReadResourceRequestSchema, ReadResourceResultSchema],
+    [ListResourceTemplatesRequestSchema, ListResourceTemplatesResultSchema],
+  ],
+  prompts: [
+    [ListPromptsRequestSchema, ListPromptsResultSchema],
+    [GetPromptRequestSchema, GetPromptResultSchema],
+  ],
+};
 function makeProtocol(backend, signal) {
   const info = backend.getServerVersion();
   if (!info) throw new Error("Backend handshake incomplete");
-  // No client-specific mutable state, server-to-client requests, or SSE
-  // notifications are advertised by this JSON-only relay. SDK owns RPC IDs.
+  const negotiated = backend.getServerCapabilities() ?? {};
+  const enabled = Object.keys(families).filter(name => Object.hasOwn(negotiated, name));
   const server = new Server(info, {
-    capabilities: { tools: {}, resources: {}, prompts: {} },
+    capabilities: Object.fromEntries(enabled.map(name => [name, {}])),
     instructions: backend.getInstructions(),
   });
-  for (const [requestSchema, resultSchema] of methods)
+  for (const [requestSchema, resultSchema] of enabled.flatMap(name => families[name]))
     server.setRequestHandler(requestSchema, async (request, extra) => {
       const params = request.params;
       // A client-local progress token is not a backend-global identity.

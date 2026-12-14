@@ -46,14 +46,20 @@
         lib.mapAttrs (_name: _user: {}) users;
 
       users.users =
-        lib.mapAttrs (name: user: {
-          isNormalUser = lib.mkDefault true;
-          group = name;
-          home = user.context.homeDirectory;
+        lib.mapAttrs (name: user: {...}: {
+          imports = [
+            user.accountModule
+            {
+              isNormalUser = lib.mkDefault true;
+              group = name;
+            }
+          ];
+        }) users;
 
-          extraGroups = lib.mkAfter (lib.optional user.context.isAdmin "wheel");
-        })
-        users;
+      assertions = lib.mapAttrsToList (name: _: {
+        assertion = !(builtins.hasAttr name config.users.users) && !(builtins.hasAttr name config.home-manager.users);
+        message = "Disabled managed user '${name}' still has a native account or Home Manager configuration.";
+      }) (lib.filterAttrs (_: user: !user.enable) config.local.users);
     };
   };
 }

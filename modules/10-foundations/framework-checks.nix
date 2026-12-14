@@ -29,17 +29,8 @@
       user.features.steam.enable.type.name
       hm.features.steam.enable.type.name
     ];
-    # Use the adapter's own public registration boundary; internal helpers
-    # and misspelled feature names cannot own package admissibility policy.
-    modulesLib = import ../_internal/configurations/lib/modules.nix {inherit lib;};
-    registered = lib.unique (
-      lib.attrNames (modulesLib.publicModuleAttrs (self.modules.nixos or {}))
-      ++ lib.attrNames (modulesLib.publicModuleAttrs (self.modules.homeManager or {}))
-    );
-    orphanPolicies = lib.subtractLists registered (lib.attrNames self.local.featurePolicies);
-    failures = map (name: "unregistered feature policy: " + name) orphanPolicies
-      ++ lib.optional
-      (types != ["attrsOf" "attrsOf" "nullOr" "nullOr" "nullOr"])
+    failures = lib.optional
+      (types != ["attrsOf" "attrsOf" "bool" "nullOr" "bool"])
       "typed host and user feature options";
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
