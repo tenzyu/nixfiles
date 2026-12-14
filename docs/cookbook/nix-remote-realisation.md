@@ -1,0 +1,161 @@
+# Whole-DAG remote realisation
+
+Optimize time to an identical locally usable output and minimize WAN bytes.
+A slow client makes per-derivation scheduling and intermediate transfer
+expensive. Whole-DAG realisation delegates build scheduling to the existing
+remote store, then imports only the runtime closure.
+
+## System operations
+
+From the checkout on a configured host:
+
+~~~sh
+just plan
+just build
+just switch
+just boot
+just switch nix
+~~~
+
+The host and configured builder select the execution route. The daily
+recipes default to iets; native Nix is explicitly selectable. There is no
+fallback after a failed phase. The operator verifies the exact output
+identity, local store validity and result GC root before handing the path
+to NH for activation. Cancellation prevents new phase admission, not
+rollback of an already-started activation or independent daemon work.
+
+Interactive progress delegates native activities to ROM. Authentication and
+NH own their respective prompts; known successful activation housekeeping
+is filtered without suppressing failure transcripts. Use
+`NIXFILES_VERBOSE=1 just switch` for native output. Explicit NH confirmation
+or elevation settings retain native presentation. See the
+[operator interface](operator-interface.md) and [adapter](../../tools/operator/os.sh).
+
+For an explicit non-activating package or system realisation:
+
+~~~sh
+target=.#nixosConfigurations.neko5.config.system.build.toplevel
+bash tools/operator/remote-realise.sh --plan "$target"
+nix run .#operator -- remote-realise "$target"
+~~~
+
+The generic remote-realise entrypoint defaults to native Nix; pass
+`--iets` to the shell adapter for the alternative evaluator. It accepts a
+single flake installable or instantiated derivation and an optional output
+name (default `out`). Planning may instantiate derivations or fetch
+sources, but does not activate or realise the final output.
+The [iets guide](iets.md) describes its independent parity boundary.
+
+The common boundary is an instantiated derivation and a static expected
+output. The remote SSH-NG daemon builds the DAG with its own capacity
+settings; the client uses Nix's ordinary parallel substitution scheduler.
+Signed caches retain precedence over the authenticated private builder.
+The private SSH-NG source is a per-invocation last-resort substituter, not
+a new global trust exemption. Valid local outputs skip build and transfer.
+See [remote adapter](../../tools/operator/remote-realise.sh) for the actual
+transport and connection settings.
+
+## Signed HTTP cache
+
+The server endpoint belongs to [neko7 topology](../../modules/00-hosts/neko7/network.nix).
+The [cache feature](../../modules/50-features/nix/nix-cache.nix) owns the
+Harmonia listener, socket activation, Tailnet-only ingress, signing
+identity, selector4nix settings and active-generation enrollment commands.
+The endpoint is a MagicDNS address, not permission to expose the port on
+a public interface. Limit Tailnet access with the ACL; never use Funnel.
+
+Selector4nix races narinfo queries and rewrites the NAR URL to the winning
+upstream while retaining the signature. Native Nix remains the downloader
+and verifier. Do not interpret the selector dashboard as a WAN byte meter.
+The direct public caches and direct Harmonia remain fallback providers.
+Range streaming stays disabled: Harmonia's partial responses omit zstd,
+and the pinned selector implementation does not forward Accept-Encoding
+when proxying NARs. Preserve compressed multi-object scheduling.
+
+### First deployment and enrollment
+
+Activate the server first from a recovery-capable console. With the new
+generation active on neko7:
+
+~~~sh
+just cache-key
+~~~
+
+This prints only the public key. Obtain it via the authenticated console
+or SSH, not unsigned HTTP. The signing service preserves its identity in
+root-only `/var/lib/nix-cache-signing` outside the Nix store. Back up the
+secret securely; a different key requires an explicit rotation.
+
+After activating the client generation on neko5, with Nix idle:
+
+~~~sh
+just cache-trust 'neko7-cache-1:REPLACE_WITH_VERIFIED_PUBLIC_KEY'
+~~~
+
+Enrollment atomically records the verified key and an optional include of
+the active-generation topology file. It starts the local resolver,
+checks its endpoint and restarts the Nix daemon. Initial deployment
+without enrollment adds no new substituter dependency. Repeating the
+command with the same authenticated key upgrades an older enrollment
+record without rotating its identity. Existing enrollments are not
+automatically edited by activation. Do this once after upgrading before
+changing cache ports. Unknown records and mismatched keys are rejected.
+
+After that, topology follows the active generation rather than the
+persistent key record. The generated include participates in the native
+Nix daemon restart trigger; change topology with Nix idle. Rollback to a generation without the topology
+file keeps the key and public/SSH-NG providers, but the private HTTP
+route is unavailable until a generation providing the include is active.
+
+### Observe and recover
+
+~~~sh
+nix config show | grep -E '^(substituters|trusted-public-keys|require-sigs) ='
+systemctl status selector4nix.service
+~~~
+
+Read the active substituters and native selector settings to locate the
+dashboard and cache endpoints. A stale positive narinfo after server GC
+can cause an import failure; failover for a failed NAR is not guaranteed.
+Retry with refreshed metadata or disable enrollment. No failed import is
+activated. If enrollment stops before the daemon restart, rerun with the
+same verified key when Nix is idle.
+
+To disable private HTTP enrollment without losing the key, with Nix idle:
+
+~~~sh
+sudo mv /var/lib/nix-cache-client/nix.conf /var/lib/nix-cache-client/nix.conf.disabled
+sudo systemctl stop selector4nix.service
+sudo systemctl restart nix-daemon.service
+~~~
+
+Restore the same include and restart the services to re-enable it. Do not
+bypass signature checking to recover from a failed signature.
+
+## Trust and verification boundaries
+
+The adapter accepts the existing root-controlled single-machine
+`/etc/nix/machines` SSH-NG policy, root-only key and strict host-key
+validation. Other configurations fail closed; native distributed builds
+remain available. Evaluation happens as the operator, not root. The
+import uses native Nix with `--store local` as root so the strict SSH
+options reach the connections rather than being lost at the daemon
+boundary. It takes an opaque store path and disables local and
+distributed builds. The narrow private-store trust exemption does not
+change global `require-sigs`; NAR hashes are still verified.
+
+Using [native substitution goals](https://github.com/NixOS/nix/blob/2.35.6/src/libstore/build/substitution-goal.cc)
+instead of `RemoteStore::addMultipleToStore` avoids serial closure copy
+and redundant intermediate transfer. Native Nix, NH and iets can reuse
+an imported closure. GC races or unknown output identity fail before
+activation. Use only an authenticated private builder; never trust an
+unsigned arbitrary public cache.
+
+Use the [validation plan](ci-validation.md) to discover checks.
+Cache checks evaluate actual listener, firewall and generated enrollment
+artifacts, including mutated endpoint values and key mismatch rejection.
+Loopback integration runs the pinned native release binaries; terminal
+fixtures use synthetic activation/privilege adapters. Neither proves
+live Tailnet throughput, SSH trust, physical activation or real-host UX.
+Compare identical locked roots, equivalent starting stores, phase time
+and NIC bytes. Do not delete live generations to force a cold benchmark.

@@ -11,6 +11,7 @@
 
   flake.modules.homeManager.hyprland-tenzyu = {
     config,
+    osConfig ? null,
     lib,
     pkgs,
     ...
@@ -53,10 +54,10 @@
       wayland.windowManager.hyprland = {
         configType = "lua";
 
-        package = lib.mkIf config.local.context.embeddedInNixOS null;
-        portalPackage = lib.mkIf config.local.context.embeddedInNixOS null;
+        package = lib.mkIf (osConfig != null) null;
+        portalPackage = lib.mkIf (osConfig != null) null;
 
-        systemd.enable = lib.mkIf (!config.local.context.embeddedInNixOS) true;
+        systemd.enable = lib.mkIf (osConfig == null) true;
 
         settings = {
           mod = {

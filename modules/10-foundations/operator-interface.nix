@@ -18,11 +18,16 @@
     && (scope != "home" || (row.user == "tenzyu"
       && lib.elem "modules/60-integrations/desktop/jay-cclip.nix" row.sources.registration)))
     domain.features;
+  managedUserSourcePresent = lib.any (row:
+    row.configuration == "neko6" && row.scope == "home" && row.user == "tenzyu"
+    && row.feature == "zsh" && row.enabled
+    && lib.elem "modules/00-hosts/neko6/zsh.nix" row.sources.selection)
+    domain.features;
   nativeOriginsPresent = domain.origins.nixos.neko5.system.jay.locations != []
     && domain.origins.nixos.neko5.home.tenzyu.jay.locations != [];
 in {
   flake.operator = domain;
-  perSystem = {pkgs, system, ...}: let
+  perSystem = {pkgs, config, system, ...}: let
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
@@ -33,9 +38,15 @@ in {
       runtimeInputs = [pkgs.coreutils pkgs.less];
       text = builtins.readFile ../../lib/operator/store-policy.sh + "\n" + builtins.readFile ../../tools/operator/store-gc.sh;
     };
+    lifecycleFixture = pkgs.writeTextFile {
+      name = "nixos-system-fixture-26.11";
+      destination = "/bin/switch-to-configuration";
+      executable = true;
+      text = "#!${pkgs.runtimeShell}\nexit 99\n";
+    };
     operator = pkgs.writeShellApplication {
       name = "nixfiles-operator";
-      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq];
+      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3 pkgs.util-linux config.packages.operator-rom];
       text = ''
         root=$(git rev-parse --show-toplevel)
         [[ -f "$root/flake.nix" && -f "$root/tools/operator/justfile" ]] || {
@@ -56,11 +67,12 @@ in {
       operator-diff = {type = "app"; program = "${pkgs.nvd}/bin/nvd";};
     };
     checks.operator-interface =
-      assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent)
+      assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent && managedUserSourcePresent)
         "Feature inventory lost the real Jay selection, registration or native origins";
-      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils];} ''
+      pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
         just --justfile ${../../tools/operator/justfile} --list
         just --justfile ${../../tools/operator/justfile} --dry-run store-clean
+        just --justfile ${../../tools/operator/justfile} --dry-run validation-plan
         test -x ${operator}/bin/nixfiles-operator
         test -x ${browser}/bin/nixfiles-feature-browser
         status=0
@@ -68,6 +80,10 @@ in {
         test "$status" = 2
 
         bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
+        bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture} ${../../justfile}
+        bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture}
+        bash ${../../tools/operator}/test-phase.sh ${../../tools/operator}/phase.sh
+        python3 ${../../tools/operator}/test-progress.py
 
         # Test only our admission rule; never run actual GC in CI.
         source ${../../lib/operator/store-policy.sh}

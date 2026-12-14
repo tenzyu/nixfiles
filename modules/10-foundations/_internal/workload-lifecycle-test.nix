@@ -5,7 +5,7 @@
     modules = [{
       boot.isNspawnContainer = true;
       networking.useDHCP = false;
-      system.stateVersion = "26.05";
+      system.stateVersion = "26.11";
       documentation.enable = false;
       environment.etc."workload-release".text = version;
       # Emulate a guest boot dependency that needs the host veth before

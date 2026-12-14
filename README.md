@@ -1,6 +1,6 @@
 # nixfiles
 
-Personal NixOS and Home Manager configuration.
+Personal NixOS and Home Manager configuration. The develop branch defines the current supported configuration; operate from that checkout. Prior versions are available through Git history, not parallel configuration or migration guides.
 
 | Host | Purpose | Configuration |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ nix build -L --no-link .#checks.x86_64-linux.validation
 | `modules/40-workloads/` | Independent workload releases |
 | `modules/50-features/` | Native feature implementations |
 | `modules/60-integrations/` | Conditional cross-feature effects |
-| `modules/_internal/`, `lib/` | Typed configuration projection and pure values |
+| `modules/_internal/`, `lib/` | Native deferred modules, managed-user selection and pure values |
 | `tests/` | Framework and workload regression fixtures |
 
 ## Documentation

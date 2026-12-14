@@ -11,7 +11,15 @@ nix run .#operator -- store-summary
 
 The operator uses upstream `just` to run recipes and `fzf` to select entries. The menu is not a
 daemon, state database, service orchestrator or second configuration system.
-The existing nixpkgs input pins both tools. The operator needs no new input or runtime language. Direct native commands remain available.
+The existing nixpkgs input pins both tools. The menu itself needs no new evaluator or state database. System lifecycle presentation delegates native activities to ROM. Direct native commands remain available.
+
+## Lock updates
+
+Use `just update` or `just update nixpkgs home-manager`. The recipe reuses
+the authenticated GitHub CLI token for this invocation, preserves explicit
+GitHub access-token configuration and does not write credentials or
+activate. If login is missing, run `gh auth login --hostname github.com`.
+Do not dump process environments or Nix configuration during an update.
 
 ## Feature navigation
 
@@ -53,27 +61,21 @@ agreement before and after the preview, and calls only local-daemon native
 GC through sudo. It never retires generations, removes GC roots, or invents
 a reclaimed-space estimate. Nix rechecks actual liveness. Opening the menu or running CI does not perform GC. See [store maintenance](nix-store-clean.md).
 
-## Other native ports
+## Discover available operations
 
-| Recipe | Delegated operation |
-| --- | --- |
-| inspect | nix-inspect from the pinned nixpkgs |
-| generations | nix-env native generation inventory |
-| generation-diff | nvd closure comparison |
-| closure-why | native requisites + fzf + nix why-depends |
-| failed-services / failed-user-services / journal | systemctl / journalctl |
-| images / instances | existing root justfile compute recipes |
+Use `nix run .#operator -- --list` for the current native operation catalog. Recipe names, descriptions and argument defaults come from the actual [operator justfile](../../tools/operator/justfile), not an independent table. The `validation-plan` recipe exposes the actual focused/deferred Nix check membership.
 
-No new remote execution, restart, activation, or deployment command is
-introduced. Incus inventory retains the existing explicit privilege boundary.
+The `remote-realise` recipe uses the existing restricted SSH-NG builder
+to realise a derivation DAG remotely and import its runtime closure.
+It never activates a generation. See [whole-DAG realisation](nix-remote-realisation.md).
+Incus inventory retains the existing explicit privilege boundary.
 
 ## Design boundaries
 
 Feature inventory and source identity are the Nixfiles supporting subdomain
 (lib/operator/feature-inventory.nix); GC admission is the local operator
 policy (lib/operator/store-policy.sh). UI adapters under tools/operator
-compose native commands without duplicating their algorithms. There is no
-compatibility wrapper for the retired Framework CLI. Add a recipe instead
+compose native commands without duplicating their algorithms. Add a recipe instead
 of a new parser when a native command already covers a use case. Prefer a
 packaged upstream UI when it satisfies the same safety contract.
 NH's ordinary cleanup also manages generations/roots; this interface
@@ -84,6 +86,5 @@ Validation:
 nix build -L --no-link .#checks.x86_64-linux.operator-interface
 ~~~
 The check evaluates real feature source metadata and both NixOS/HM scopes,
-builds the shell entry points, verifies just recipes and tests GC admission
-without performing GC. Interactive editor/TUI and actual daemon behavior
+builds the shell entry points, verifies just recipes, tests exclusive result ownership across both realization entrypoints and tests GC admission without performing GC. Interactive editor/TUI and actual daemon behavior
 remain operator acceptance, not implied by a successful derivation.

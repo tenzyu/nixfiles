@@ -1,6 +1,9 @@
 {inputs, ...}: {
   flake.modules.homeManager.zed-editor = {
     config,
+    configurationName,
+    name,
+    osConfig,
     lib,
     pkgs,
     ...
@@ -19,19 +22,15 @@
           zed-editor/nixd option completion requires a locked flake reference.
           Commit the nixfiles tree or use a Nix version that exposes inputs.self.narHash.
         '';
-    flakeExpr = "builtins.getFlake \"${flakeRef}\"";
+    flakeExpr = "builtins.getFlake ${lib.strings.escapeNixString flakeRef}";
+    configurationKey = lib.strings.escapeNixString configurationName;
+    userKey = lib.strings.escapeNixString name;
 
-    nixosConfigurationName =
-      if config.local.context.nixosConfigurationName != null
-      then config.local.context.nixosConfigurationName
-      else config.local.context.hostName;
-    userName = config.local.user.name;
-
-    nixosOptionsExpr = "(${flakeExpr}).nixosConfigurations.\"${nixosConfigurationName}\".options";
+    nixosOptionsExpr = "(${flakeExpr}).nixosConfigurations.${configurationKey}.options";
     nixosLocalFeaturesOptionsExpr = "(${nixosOptionsExpr}).local.features";
-    nixosLocalUserOptionsExpr = "(${nixosOptionsExpr}).local.users.type.getSubOptions [ \"${userName}\" ]";
+    nixosLocalUserOptionsExpr = "(${nixosOptionsExpr}).local.users.type.getSubOptions [ ${userKey} ]";
     nixosLocalUserFeaturesOptionsExpr = "(${nixosLocalUserOptionsExpr}).features";
-    embeddedHomeUserOptionsExpr = "(${nixosOptionsExpr}).\"home-manager\".users.type.getSubOptions [ \"${userName}\" ]";
+    embeddedHomeUserOptionsExpr = "(${nixosOptionsExpr}).\"home-manager\".users.type.getSubOptions [ ${userKey} ]";
     embeddedHomeUserLocalFeaturesOptionsExpr = "(${embeddedHomeUserOptionsExpr}).local.features";
     flakePartsOptionsExpr = "(${flakeExpr}).debug.options";
   in {
@@ -219,12 +218,17 @@
                 formatting = {command = ["alejandra"];};
                 options = {
                   flake-parts = {expr = flakePartsOptionsExpr;};
+                } // lib.optionalAttrs (osConfig != null) {
                   nixos-current = {expr = nixosOptionsExpr;};
                   nixos-current-local-features = {expr = nixosLocalFeaturesOptionsExpr;};
                   nixos-current-local-user = {expr = nixosLocalUserOptionsExpr;};
                   nixos-current-local-user-features = {expr = nixosLocalUserFeaturesOptionsExpr;};
                   embedded-home-current-user = {expr = embeddedHomeUserOptionsExpr;};
                   embedded-home-current-user-local-features = {expr = embeddedHomeUserLocalFeaturesOptionsExpr;};
+                } // lib.optionalAttrs (osConfig == null) {
+                  standalone-home = {
+                    expr = "(${flakeExpr}).homeConfigurations.${configurationKey}.options";
+                  };
                 };
               };
             };

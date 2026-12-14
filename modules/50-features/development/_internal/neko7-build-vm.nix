@@ -1,7 +1,7 @@
 {pkgs, module, nixPackage}:
 pkgs.testers.runNixOSTest {
   name = "neko7-mcp-build";
-  nodes.machine = {lib, ...}: {
+  nodes.machine = {config, lib, ...}: {
     imports = [module];
     options.local.features.neko7-mcp.enable = lib.mkEnableOption "isolated MCP fixture";
     config = {
@@ -11,12 +11,23 @@ pkgs.testers.runNixOSTest {
       nix.package = nixPackage;
       virtualisation.memorySize = 4096;
       virtualisation.cores = 2;
-      virtualisation.diskSize = 8192;
-      environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps];
-      system.stateVersion = "26.05";
+      virtualisation.diskSize = 12288;
+      environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps pkgs.python3];
+      # systemd-analyze 262 needs /run/systemd; exercise its transaction
+      # solver inside the VM, rather than relaxing the Nix build sandbox.
+      environment.etc."neko7-ordering-test.py".source = ./test-neko7-ordering.py;
+      environment.etc."neko7-origin-test.py".source = ../../../../scripts/test-neko7-mcp-lifecycle.py;
+      environment.etc."neko7-watchers.json".text = builtins.toJSON (lib.genAttrs
+        (lib.filter (name: lib.hasPrefix "neko7-mcp-" name && lib.hasSuffix ".path" name)
+          config.systemd.services.neko7-mcp.requires)
+        (name: config.systemd.units.${name}.text));
+      system.stateVersion = "26.11";
     };
   };
   testScript = {nodes, ...}: let
+    python = pkgs.python3;
+    admissionModel = ./Admission.tla;
+    admissionCfg = ./Admission.cfg;
     cli = pkgs.lib.removeSuffix " worker" nodes.machine.systemd.services.neko7-mcp-build.serviceConfig.ExecStart;
     execCli = pkgs.lib.removeSuffix " worker" nodes.machine.systemd.services.neko7-mcp-exec.serviceConfig.ExecStart;
   in ''
@@ -25,8 +36,9 @@ pkgs.testers.runNixOSTest {
     import textwrap
 
     machine.wait_for_unit("multi-user.target")
+    machine.succeed("python3 /etc/neko7-ordering-test.py /etc/neko7-watchers.json ${nodes.machine.systemd.package}/bin/systemd-analyze ${pkgs.coreutils}/bin/true")
     machine.succeed(textwrap.dedent("""
-      truncate -s 4G /var/lib/neko7-mcp-storage.img
+      truncate -s 6G /var/lib/neko7-mcp-storage.img
       mkfs.ext4 -q -F /var/lib/neko7-mcp-storage.img
       mkdir -p /mnt/mcp-fixture
       mount -o loop,nosuid,nodev /var/lib/neko7-mcp-storage.img /mnt/mcp-fixture
@@ -40,7 +52,63 @@ pkgs.testers.runNixOSTest {
       systemctl start neko7-mcp.service
     """))
     machine.wait_for_unit("neko7-mcp.service")
-    machine.wait_for_unit("neko7-mcp-build.path")
+    # Readiness is a real authenticated MCP handshake, not systemd active
+    # (Type=simple) or an executable's mutable Linux comm field.
+    ready_probe = textwrap.dedent("""
+        import runpy
+        from pathlib import Path
+        MCP = runpy.run_path('/etc/neko7-origin-test.py')['MCP']
+        client = MCP('http://10.254.0.1:18788/mcp',
+                     Path('/var/lib/neko7-mcp-credentials/bearer').read_text().strip())
+        client.open()
+    """)
+    ready_command = "python3 -c " + shlex.quote(ready_probe)
+    def backend_identity():
+        parent = machine.succeed("systemctl show neko7-mcp.service -p MainPID --value").strip()
+        assert int(parent) > 0, parent
+        # Direct parent/child relationship is the stdio transport contract.
+        # Node 24 reports comm=MainThread; comm is not executable identity.
+        children = machine.succeed("pgrep -P " + parent).split()
+        assert len(children) == 1, (parent, children)
+        return parent, children[0]
+
+    machine.wait_until_succeeds(ready_command, timeout=90)
+    before_listener, before_backend = backend_identity()
+    def seed_identity():
+        unit = "neko7-mcp-seed.service"
+        assert machine.succeed("systemctl show -p SubState --value " + unit).strip() == "exited"
+        identity = machine.succeed("systemctl show -p InvocationID --value " + unit).strip()
+        assert identity and identity != "0" * 32
+        return identity
+
+    seed_before = seed_identity()
+    machine.succeed("python3 /etc/neko7-origin-test.py --endpoint http://10.254.0.1:18788/mcp --bearer-file /var/lib/neko7-mcp-credentials/bearer --count 20 --parallel 4 --churn 128 --output /tmp/neko7-origin.json")
+    report = json.loads(machine.succeed("cat /tmp/neko7-origin.json"))
+    assert report["ok"] and report["stateless"] and report["abandoned_initializations"] == 128
+    assert backend_identity() == (before_listener, before_backend), "HTTP initialization changed the backend process"
+    # Backend death must restart the service, not merely replace the child.
+    machine.succeed("kill -KILL " + before_backend)
+    machine.wait_until_succeeds("p=$(systemctl show neko7-mcp.service -p MainPID --value); test $p -gt 0 && test $p != " + before_listener, timeout=90)
+    machine.wait_until_succeeds(ready_command, timeout=90)
+    after_listener, after_backend = backend_identity()
+    assert after_listener != before_listener and after_backend != before_backend
+    machine.fail("test -d /proc/" + before_listener)
+    machine.fail("test -d /proc/" + before_backend)
+    # Check the effective dependency graph, not only successful startup:
+    # systemd may silently delete a job to break an ordering cycle.
+    for unit in json.loads(machine.succeed("cat /etc/neko7-watchers.json")):
+        machine.wait_for_unit(unit)
+        def properties(name):
+            return machine.succeed("systemctl show -p " + name + " --value " + unit).split()
+        assert properties("DefaultDependencies") == ["no"], unit
+        assert "paths.target" not in properties("Before"), unit
+        assert "shutdown.target" in properties("Before"), unit
+        assert "shutdown.target" in properties("Conflicts"), unit
+        assert "neko7-mcp-seed.service" in properties("After"), unit
+        assert "neko7-mcp-seed.service" in properties("Requires"), unit
+        assert "sysinit.target" in properties("Requires"), unit
+    # Re-enqueue the same target implicated in the 26.11 activation failure.
+    machine.succeed("systemctl start basic.target")
     # systemd can ignore an overlong PathExistsGlob without failing the unit.
     watched = machine.succeed("systemctl show -p Paths --value neko7-mcp-build.path")
     assert "PathExistsGlob" in watched and "/pending/" in watched, watched
@@ -173,13 +241,144 @@ pkgs.testers.runNixOSTest {
     machine.succeed("test $(systemctl show neko7-mcp-exec.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-exec.service -p RestrictNamespaces --value) = yes")
 
+    # These jobs execute in newly created systemd network namespaces, not
+    # the host or the existing listener namespace.
+    def profile_client(profile, *args):
+        command = " ".join(shlex.quote(arg) for arg in ( "--profile", profile, *args))
+        return machine.succeed(
+            "cd /var/lib/neko7-mcp/fixture && "
+            "runuser -u neko7-mcp -- env HOME=/var/lib/neko7-mcp "
+            "${execCli} " + command
+        ).strip()
+
+    def profile_phase(profile, job, expected):
+        return wait_phase(job, expected, "exec-" + profile,
+                          lambda *args: profile_client(profile, *args))
+
+    for profile in ("loopback", "benchmark"):
+        unit = "neko7-mcp-exec-" + profile
+        machine.wait_for_unit(unit + ".path")
+        for property, expected in (
+            ("PrivateNetwork", "yes"), ("PrivateDevices", "yes"),
+            ("RestrictNamespaces", "yes"), ("NoNewPrivileges", "yes"),
+            ("CapabilityBoundingSet", ""), ("Slice", "system-neko7mcp.slice"),
+            ("SocketBindDeny", ""),
+        ):
+            actual = machine.succeed("systemctl show -p " + property + " --value " + unit + ".service").strip()
+            assert actual == expected, (unit, property, actual)
+    # Host-local TCP listener is deliberately NOT reachable from the
+    # loopback namespace, even though its own loopback TCP bind succeeds.
+    machine.succeed("systemd-run --unit=fixture-host-listener ${python}/bin/python3 -u -c " +
+                    shlex.quote("import socket,time; s=socket.socket(); s.bind(('127.0.0.1',39093)); s.listen(); print('ready'); time.sleep(180)"))
+    machine.wait_until_succeeds("journalctl -u fixture-host-listener --no-pager | grep -w ready")
+    probe = textwrap.dedent("""
+        import errno, socket
+        from pathlib import Path
+        # /proc/net/dev describes the calling process's network namespace.
+        # if_nameindex() may use AF_NETLINK, which this profile deliberately forbids.
+        interfaces = {
+            line.split(':', 1)[0].strip()
+            for line in Path('/proc/net/dev').read_text().splitlines()[2:]
+            if ':' in line
+        }
+        assert interfaces == {'lo'}, interfaces
+        for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
+            for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+                with socket.socket(family, kind) as server, socket.socket(family, kind) as client:
+                    server.settimeout(2)
+                    client.settimeout(2)
+                    server.bind((address, 0))
+                    if kind == socket.SOCK_STREAM:
+                        server.listen()
+                        client.connect(server.getsockname())
+                        conn, _ = server.accept()
+                        with conn:
+                            client.sendall(b'ping')
+                            assert conn.recv(4) == b'ping'
+                            conn.sendall(b'pong')
+                            assert client.recv(4) == b'pong'
+                    else:
+                        client.sendto(b'ping', server.getsockname())
+                        data, peer = server.recvfrom(4)
+                        assert data == b'ping'
+                        server.sendto(b'pong', peer)
+                        assert client.recvfrom(4)[0] == b'pong'
+        try:
+            socket.create_connection(('127.0.0.1', 39093), timeout=1)
+        except OSError as e:
+            assert e.errno == errno.ECONNREFUSED, e
+        else:
+            raise AssertionError('host loopback reached')
+        print('tcp udp v4 v6 isolated')
+    """)
+    loop = profile_client("loopback", "submit", "--", "python3", "-c", probe)
+    assert profile_phase("loopback", loop, "succeeded")["exitCode"] == 0
+    assert profile_client("loopback", "logs", loop) == "tcp udp v4 v6 isolated"
+    machine.succeed("systemctl stop fixture-host-listener")
+
+    # Existing worker policy is unchanged. The isolated profile is not
+    # a way to make the ordinary listener's socket bind succeed.
+    blocked = exec_client("submit", "--", "python3", "-c",
+                          "import socket; socket.socket().bind(('127.0.0.1',0))")
+    assert exec_phase(blocked, "failed")["exitCode"] != 0
+
+    # Run the pinned TLC wrapper inside the actual seeded runtime.
+    machine.succeed("cp ${admissionModel} /var/lib/neko7-mcp/fixture/Admission.tla; "
+                    "cp ${admissionCfg} /var/lib/neko7-mcp/fixture/Admission.cfg; "
+                    "chown neko7-mcp:neko7-mcp /var/lib/neko7-mcp/fixture/Admission.*")
+    formal = profile_client("loopback", "submit", "--", "env", "JAVA_TOOL_OPTIONS=-Xmx512m", "tlc", "-workers", "1", "-config", "Admission.cfg", "Admission.tla")
+    assert profile_phase("loopback", formal, "succeeded")["exitCode"] == 0
+    assert "No error has been found" in profile_client("loopback", "logs", formal)
+    caps = json.loads(exec_client("capabilities"))
+    for name in ("jq", "taskset", "time", "hyperfine", "strace", "file", "ip", "tlc"):
+        assert caps["runtimes"][name] is not None, (name, caps)
+
+    # Build and benchmark exclude one another even across cancellation and
+    # the systemd process-tree cleanup interval.
+    hold = client("submit", ".#hold")
+    phase(hold, "running")
+    machine.wait_until_succeeds("grep -q started /var/lib/neko7-mcp/.local/state/neko7-build/jobs/" + hold + "/build.log")
+    bench = profile_client("benchmark", "submit", "--", "python3", "-u", "-c",
+                           "import os,time; print(sorted(os.sched_getaffinity(0)),flush=True); time.sleep(60)")
+    machine.wait_until_succeeds("systemctl is-active neko7-mcp-exec-benchmark.service || test $(systemctl show neko7-mcp-exec-benchmark.service -p ActiveState --value) = activating")
+    assert json.loads(profile_client("benchmark", "status", bench))["state"] == "queued"
+    client("cancel", hold)
+    phase(hold, "cancelled")
+    profile_phase("benchmark", bench, "running")
+    machine.wait_until_succeeds("test -s /var/lib/neko7-mcp/.local/state/neko7-exec-benchmark/jobs/" + bench + "/stdout.log")
+    cpus = json.loads(profile_client("benchmark", "logs", bench))
+    assert len(cpus) == 1, cpus
+    affinity = json.loads(machine.succeed("cat /var/lib/neko7-mcp/.local/state/neko7-exec-benchmark/jobs/" + bench + "/affinity.json"))
+    assert cpus == [affinity["cpu"]]
+    batch = json.loads(client("submit-batch", "--id", "a"*32, ".#good", ".#bad"))
+    assert len(batch["jobs"]) == 2
+    assert all(j["state"] == "queued" for j in json.loads(client("batch-status", batch["id"]))["jobs"])
+    # Stop benchmark worker, not the host MCP service. Its cleanup must
+    # unblock build admission and record interruption rather than success.
+    machine.succeed("systemctl stop neko7-mcp-exec-benchmark.service")
+    profile_phase("benchmark", bench, "interrupted")
+    phase(batch["jobs"][0], "succeeded")
+    phase(batch["jobs"][1], "failed")
+    assert json.loads(client("submit-batch", "--id", "a"*32, ".#good", ".#bad")) == batch
+    assert [j["state"] for j in json.loads(client("batch-status", batch["id"]))["jobs"]] == ["succeeded", "failed"]
+
+    # The entire sequence has many listener/worker starts within the
+    # default systemd rate-limit window. None must re-run provisioning.
+    assert seed_identity() == seed_before
+
     machine.succeed("test $(systemctl show neko7-mcp.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-build.service -p Slice --value) = system-neko7mcp.slice")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p TasksMax --value) = 4096")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p MemoryMax --value) = 17179869184")
-    machine.succeed("test $(systemctl show system-neko7mcp.slice -p MemoryHigh --value) = 8589934592")
-    machine.succeed("test $(systemctl show neko7-mcp.service -p TasksMax --value) = 2048")
-    machine.succeed("test $(systemctl show neko7-mcp.service -p MemoryMax --value) = 8589934592")
-    machine.succeed("systemctl show neko7-mcp.service -p Environment --value | grep -w NEKO7_MCP_MAX_SESSIONS=64")
+    for unit in ("system-neko7mcp.slice", "neko7-mcp.service"):
+        for prop in ("TasksMax", "MemoryMax", "MemoryHigh"):
+            machine.succeed("test $(systemctl show " + unit + " -p " + prop + " --value) = infinity")
+
+    # All fixture jobs are terminal. Losing the bind mount invalidates
+    # readiness; reactivation must seed the mounted store again.
+    machine.succeed("systemctl stop " + shlex.quote(mount))
+    machine.wait_until_succeeds("test $(systemctl show neko7-mcp-seed.service -p ActiveState --value) = inactive")
+    machine.succeed("systemctl start neko7-mcp.service")
+    machine.wait_until_succeeds(ready_command, timeout=90)
+    assert seed_identity() != seed_before
+    assert json.loads(client("status", good))["state"] == "succeeded"
   '';
 }

@@ -5,22 +5,22 @@
     pkgs,
     ...
   }: let
-    myDefaultCommand = "${pkgs.fd}/bin/fd --hidden --strip-cwd-prefix --exclude .git";
+    fdCommand = "${lib.getExe pkgs.fd} --hidden --strip-cwd-prefix --exclude .git";
   in {
     config = lib.mkIf config.local.features.fzf.enable {
       programs.fzf = {
         enable = true;
         enableZshIntegration = true;
 
-        defaultCommand = myDefaultCommand;
+        defaultCommand = fdCommand;
 
-        fileWidgetCommand = myDefaultCommand;
-        fileWidgetOptions = [
+        fileWidget.command = fdCommand;
+        fileWidget.options = [
           "--preview '${pkgs.bat}/bin/bat -n --color=always --line-range :500 {}'"
         ];
 
-        changeDirWidgetCommand = "${pkgs.fd}/bin/fd --type=d --hidden --strip-cwd-prefix --exclude .git";
-        changeDirWidgetOptions = [
+        changeDirWidget.command = "${fdCommand} --type=d";
+        changeDirWidget.options = [
           "--preview '${pkgs.eza}/bin/eza --tree --color=always {} | head -200'"
         ];
       };

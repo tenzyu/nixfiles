@@ -13,10 +13,19 @@
   in if lib.hasPrefix root clean && lib.hasPrefix "modules/" relative
     then relative else null;
   localFiles = locations: lib.unique (builtins.filter (p: p != null) (map localFile locations));
-  definedAt = definitions: path:
-    localFiles (map (d: d.file) (builtins.filter
-      (d: builtins.isAttrs d.value && lib.hasAttrByPath path d.value)
-      definitions));
+  # Invert source definitions once per scope instead of scanning every
+  # definition again for every feature row. Values remain lazy: selection
+  # only checks the existence of enable, registration only its key.
+  sourceIndex = definitions: path: include:
+    lib.zipAttrsWith (_: lib.unique) (lib.concatMap (d: let
+      file = localFile d.file;
+      entries = if builtins.isAttrs d.value then lib.attrByPath path {} d.value else {};
+    in
+      lib.optional (file != null && builtins.isAttrs entries)
+        (lib.mapAttrs (_: _: file) (lib.filterAttrs (_: include) entries))
+    ) definitions);
+  registrationSources = lib.genAttrs ["nixos" "homeManager"]
+    (class: sourceIndex moduleDefinitions ["modules" class] (_: true));
   nativeOrigins = opts: lib.mapAttrs (_: option: let
     locations = lib.unique (map (d: toString d.file) option.enable.definitionsWithLocations);
   in {
@@ -36,15 +45,17 @@
     config.local.operatorFeatureOrigins = nativeOrigins options.local.features;
   };
 
-  rowsFor = {configuration, user, scope, features, selections, moduleClass, originPrefix}:
+  rowsFor = {configuration, user, scope, features, selections, moduleClass, originPrefix}: let
+    selectionSources = map (s: sourceIndex s.definitions s.path
+      (value: builtins.isAttrs value && value ? enable)) selections;
+  in
     lib.mapAttrsToList (feature: value: {
       inherit configuration user scope feature moduleClass;
       enabled = value.enable;
       originPath = originPrefix ++ [feature];
       sources = {
-        selection = lib.unique (lib.concatMap (s:
-          definedAt s.definitions (s.path ++ [feature "enable"])) selections);
-        registration = definedAt moduleDefinitions ["modules" moduleClass feature];
+        selection = lib.unique (lib.concatMap (index: index.${feature} or []) selectionSources);
+        registration = registrationSources.${moduleClass}.${feature} or [];
       };
     }) features;
 
@@ -65,6 +76,7 @@
     features = home.local.features;
     selections = [
       (seed ["local" "users" user "features"])
+      (seed ["local" "users" user "homeModule" "local" "features"])
       (seed ["home-manager" "users" user "local" "features"])
     ];
     moduleClass = "homeManager";

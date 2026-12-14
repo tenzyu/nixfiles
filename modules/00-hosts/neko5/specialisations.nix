@@ -9,6 +9,6 @@
     local.features.jay.enable = lib.mkForce false;
     local.users.tenzyu.features.jay.enable = lib.mkForce false;
     local.features.gamescope.enable = true;
-    home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = lib.mkForce false;
+    local.users.tenzyu.homeModule.local.osuLazer.disableIntelCcs = lib.mkForce false;
   };
 }

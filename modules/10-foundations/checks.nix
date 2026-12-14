@@ -23,10 +23,10 @@
       && !((builtins.elemAt startup 2) ? tag)
       && keys.logo-ctrl-i.exec == builtins.elemAt startup 2
       && builtins.length (builtins.filter privileged startup) == 2
-      && (jay.clients or []) == [];
+      && jay.clients == [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}];
     shortcutPrivileges = lib.attrNames (lib.filterAttrs (_: action:
       builtins.isAttrs action && privileged (action.exec or null)) keys)
-      == ["Print" "logo-ctrl-i" "logo-shift-s"];
+      == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"];
     workspaceContract = jay.workspace-display-order == "sorted"
       && jay.actions.next-workspace == "$workspace-2"
       && jay.actions.previous-workspace == "$workspace-10"
@@ -72,7 +72,17 @@
     checks = {
       host-evaluation = lib.all (host: lib.hasSuffix ".drv" host.config.system.build.toplevel.drvPath)
         (lib.attrValues hosts);
-      state-versions = lib.all (host: hosts.${host}.config.system.stateVersion == "26.05") ["neko5" "neko7"];
+      state-versions = lib.all (host:
+        hosts.${host}.config.system.stateVersion == "26.11"
+        && hosts.${host}.config.home-manager.users.tenzyu.home.stateVersion == "26.11"
+      ) ["neko5" "neko6" "neko7"]
+        && lib.all (home: home.config.home.stateVersion == "26.11") (lib.attrValues self.homeConfigurations);
+      iets-client = lib.all (host:
+        host.config.local.features.iets.enable
+        && lib.any (p: p.outPath == inputs.iets.packages.${system}.default.outPath)
+          host.config.environment.systemPackages
+        && host.config.nix.package.outPath == host.pkgs.nixVersions.stable.outPath
+      ) (lib.attrValues hosts);
       remote-builder-trust = lib.all (host: !hosts.${host}.config.nix.settings.accept-flake-config) ["neko5" "neko7"]
         && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
         && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "/bin/nix-daemon --stdio" key && lib.hasInfix "ssh-ed25519 " key)
@@ -86,6 +96,22 @@
       neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
+      neko5-demand-driven = desktop.demandDriven;
+      neko5-jay-controls = desktop.jayControls;
+      neko5-credential-and-audio-lifecycle = lib.all (host:
+        host.services.gnome.gnome-keyring.enable
+        && host.services.gnome.gcr-ssh-agent.enable
+        && !host.programs.ssh.startAgent
+        && host.systemd.user.services.gcr-ssh-agent.wantedBy == []
+        && host.systemd.user.sockets.gcr-ssh-agent.wantedBy == ["sockets.target"]
+        && host.services.pipewire.enable
+        && host.services.pipewire.pulse.enable
+        && host.services.pipewire.socketActivation
+        && host.systemd.user.sockets.pipewire-pulse.wantedBy == ["sockets.target"]
+      ) [primary (hosts.neko5.extendModules {
+        modules = [self.lib.neko5GamescopeModule];
+      }).config];
+      neko5-xwayland-policy = desktop.xwaylandPolicy;
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
@@ -106,7 +132,7 @@
         && builtins.tail keys.logo-i.exec == ["-t"]
         && startupContract && shortcutPrivileges;
       workspace-cycle = workspaceContract;
-      application-scopes = applicationScopes;
+      application-scopes = applicationScopes && desktop.applicationScopeIsolation;
       capture-packages = lib.getVersion capturePlugin == lib.getVersion (package "osu-lazer-capture")
         && lib.getVersion capturePlugin == lib.getVersion hosts.neko5.pkgs.splitcast-zero-obs-proxy
         && lib.all (p: lib.getName p != "obs-vkcapture") hm.programs.obs-studio.plugins;
@@ -114,7 +140,11 @@
         lib.all (name: hm.local.features.${name}.enable
           && (package name).outPath == config.packages.${name}.outPath
           && hosts.neko5.pkgs.${name}.outPath == config.packages.${name}.outPath)
-          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "fileman" "cclip"]
+          ["skwir" "zex" "tty7" "quiet-md" "aviary" "sysman" "cclip"]
+        && !lib.any (p: lib.getName p == "fileman") packages
+        && hm.local.features.ark.enable
+        && hm.local.features.file-services.enable
+        && primary.local.features.file-services.enable
         && hm.local.features.alacritty.enable
         && hm.local.features.herdr.enable
         && !hm.local.features.obsidian.enable;
@@ -132,30 +162,112 @@
       sysman-integration =
         (hm.systemd.user.services.sysmand.Install.WantedBy or []) == []
         && !(primary.systemd.services ? sysman-helper);
-      associations = desktop.skinAssociation == ["org.kde.ark.desktop"]
-        && desktop.fileAssociation == ["dev.fileman.Files.desktop"];
+      associations = desktop.skinAssociation == ["osu-lazer.desktop"]
+        && desktop.beatmapAssociation == ["osu-lazer.desktop"]
+        && desktop.fileAssociation == ["zex.desktop"]
+        && hm.xdg.mime.enable && hm.local.zex.defaultFileManager
+        && hm.xdg.desktopEntries.osu-lazer.exec == "osu-lazer %F"
+        && hm.xdg.desktopEntries.osu-lazer.mimeType == ["application/x-osu-beatmap" "application/x-osu-skin"]
+        && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
-    fastChecks = [
-      "framework" "host-policy" "desktop-packages" "phoenix-runtime" "docs" "clipboard" "memory-snapshot"
-      "t3-serve" "network-authority" "opencode-direnv"
-      "rtk-rewrites" "steam-gaming" "safety-shell"
-      "game-backup-minecraft" "game-server-cli" "splitcast-cache-cli" "operator-interface" "neko7-mcp-build" "neko7-mcp-discovery"
-    ] ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames config.checks);
+    deferredChecks = {
+      multi-machine-lab = "Compute integration VM";
+      platform-services = "Compute integration VM";
+      workload-lifecycle = "Compute workload lifecycle VM";
+      tailnet-ingress = "Compute network integration VM";
+      compute-host-container = "Compute host container integration VM";
+      neko7-mcp-build-vm = "MCP backend continuity and worker lifecycle VM";
+      personal-workload-immich = "Immich workload VM";
+      personal-workload-syncthing = "Syncthing workload VM";
+      splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
+    };
+    registeredChecks = removeAttrs config.checks ["validation"];
+    unknownDeferred = lib.subtractLists (lib.attrNames registeredChecks) (lib.attrNames deferredChecks);
+    focusedChecks =
+      assert lib.assertMsg (unknownDeferred == []) ("Unknown deferred checks: " + builtins.toJSON unknownDeferred);
+      removeAttrs registeredChecks (lib.attrNames deferredChecks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       host-policy =
         assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
 
-      neko7-mcp-build = pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
-        python3 ${../50-features/development/_internal/test-neko7-build.py} ${../50-features/development/_internal/neko7-build.py}
+      # No daemon, store mutation, network or evaluator fallback in this test.
+      iets-smoke = pkgs.runCommand "iets-evaluator-smoke" {
+        nativeBuildInputs = [inputs.iets.packages.${system}.default pkgs.nix pkgs.diffutils];
+      } ''
+        export HOME="$TMPDIR/home" XDG_CACHE_HOME="$TMPDIR/cache"
+        mkdir -p "$HOME" "$XDG_CACHE_HOME"
+        expr='{ arithmetic = 6 * 7; toml = builtins.fromTOML "a = 5"; }'
+        nix-instantiate --eval --strict --json -E "$expr" > native.json
+        iets eval --readonly-mode --json --no-cache -E "$expr" > iets.json
+        diff -u native.json iets.json
+        mkdir fixture
+        printf '%s\n' "{ outputs = { self }: { value = builtins.foldl' (a: b: a + b) 0 [1 2 3]; }; }" > fixture/flake.nix
+        test "$(iets eval --readonly-mode --json --no-cache ./fixture#value)" = 6
+        touch "$out"
+      '';
+
+      neko7-mcp-ordering = let
+        plan = import ../50-features/development/_internal/neko7-workers.nix {inherit lib pkgs;};
+        listener = server.systemd.services.neko7-mcp;
+        names = lib.filter (name: lib.hasPrefix "neko7-mcp-" name && lib.hasSuffix ".path" name) listener.requires;
+        units = lib.genAttrs names (name: server.systemd.units.${name}.text);
+        fixture = pkgs.writeText "neko7-mcp-watchers.json" (builtins.toJSON units);
+        contract = lib.sort builtins.lessThan names == lib.sort builtins.lessThan (map (w: w.unit + ".path") plan.workers)
+          && lib.all (w: let
+            watcher = server.systemd.paths.${w.unit};
+            svc = server.systemd.services.${w.unit}.serviceConfig;
+            state = "/var/lib/neko7-mcp/.local/state/${w.queue}";
+          in
+            lib.elem (w.unit + ".path") listener.after
+            && watcher.pathConfig.Unit == w.unit + ".service"
+            && watcher.pathConfig.PathExists == state + "/active"
+            && lib.hasPrefix (state + "/pending/") watcher.pathConfig.PathExistsGlob
+            && (svc.PrivateNetwork or false) == w.privateNetwork
+            && svc.SocketBindDeny == (if w.privateNetwork then [] else ["ipv4:tcp" "ipv6:tcp"])
+            && svc.NoNewPrivileges && svc.PrivateDevices && svc.CapabilityBoundingSet == ""
+            && lib.hasSuffix (if w.profile == null then "/bin/neko7-build worker"
+              else if w.profile == "default" then "/bin/neko7-exec worker"
+              else "/bin/neko7-exec --profile ${w.profile} worker") svc.ExecStart
+            && svc.ExecStopPost == lib.removeSuffix " worker" svc.ExecStart + " recover"
+          ) plan.workers;
+      in
+        assert lib.assertMsg contract "MCP worker plan and generated units disagree";
+        pkgs.runCommand "neko7-mcp-ordering" {nativeBuildInputs = [pkgs.python3];} ''
+          python3 ${../50-features/development/_internal/test-neko7-ordering.py} ${fixture} --static
+          python3 ${../../scripts/test-measure-neko7-mcp.py} ${../../scripts/measure-neko7-mcp.py}
+          touch "$out"
+        '';
+
+      neko7-mcp-build = let
+        plan = import ../50-features/development/_internal/neko7-workers.nix {inherit lib pkgs;};
+      in pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
+        python3 ${../50-features/development/_internal/test-neko7-build.py} ${../50-features/development/_internal/neko7-build.py} ${plan.file}
         touch "$out"
       '';
 
       neko7-mcp-discovery = pkgs.runCommand "neko7-mcp-discovery-syntax" {nativeBuildInputs = [pkgs.nodejs_24];} ''
         node --check ${../50-features/development/_internal/neko7-mcp-discovery.mjs}
         touch "$out"
+      '';
+
+      neko7-mcp-admission-syntax = pkgs.runCommand "neko7-mcp-admission-syntax" {
+        nativeBuildInputs = [pkgs.tlaplus];
+      } ''
+        cp ${../50-features/development/_internal/Admission.tla} Admission.tla
+        cp ${../50-features/development/_internal/Admission.cfg} Admission.cfg
+        # TLC 1.7.4 exports a local RMI object even for one worker. The
+        # hermetic build unit forbids TCP bind; check SANY here and run
+        # actual TLC in the private-network NixOS VM fixture instead.
+        tlasany Admission.tla > sany.log 2>&1 || { cat sany.log; exit 1; }
+        cat sany.log
+        grep -F "Semantic processing of module Admission" sany.log
+        if grep -Eq "Parse Error|Semantic errors|Fatal errors" sany.log; then
+          exit 1
+        fi
+        cp sany.log "$out"
       '';
 
       neko7-mcp-build-vm = import ../50-features/development/_internal/neko7-build-vm.nix {
@@ -174,23 +286,71 @@
         touch "$out"
       '';
 
-      # Validate the packaged artifacts, not mocked upstream implementation.
-      desktop-packages = pkgs.runCommand "desktop-packages" {} ''
-        test -x ${package "cclip"}/bin/cclip
-        test -x ${package "cclip"}/bin/cclipd
-        test -x ${package "fileman"}/bin/fileman
-        test -f ${package "fileman"}/share/applications/dev.fileman.Files.desktop
+      # Exercise the same XML, desktop entry and default applications as
+      # the Home Manager profile, without launching the game or building it.
+      desktop-mime = pkgs.runCommand "desktop-mime" {
+        nativeBuildInputs = [pkgs.shared-mime-info pkgs.desktop-file-utils pkgs.perlPackages.FileMimeInfo pkgs.xdg-utils pkgs.glib pkgs.python3];
+      } ''
+        export HOME="$TMPDIR/home" XDG_DATA_HOME="$TMPDIR/data" XDG_CONFIG_HOME="$TMPDIR/config"
+        export XDG_DATA_DIRS="$XDG_DATA_HOME" XDG_CONFIG_DIRS="$XDG_CONFIG_HOME"
+        export XDG_CURRENT_DESKTOP=jay
+        mkdir -p "$HOME" "$XDG_DATA_HOME/mime/packages" "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME" "$TMPDIR/bin"
+        cp ${pkgs.shared-mime-info}/share/mime/packages/*.xml "$XDG_DATA_HOME/mime/packages/"
+        cp ${package "osu-lazer.xml"}/share/mime/packages/osu-lazer.xml "$XDG_DATA_HOME/mime/packages/"
+        cp ${package "osu-lazer.desktop"}/share/applications/osu-lazer.desktop "$XDG_DATA_HOME/applications/"
+        cp ${package "zex"}/share/applications/zex.desktop "$XDG_DATA_HOME/applications/"
+        cp ${hm.xdg.configFile."mimeapps.list".source} "$XDG_CONFIG_HOME/mimeapps.list"
+        # An executable stub keeps default-application discovery independent of
+        # the installed game; no import or launch is performed by this check.
+        printf '#!%s\nexit 99\n' "${pkgs.runtimeShell}" > "$TMPDIR/bin/osu-lazer"
+        chmod +x "$TMPDIR/bin/osu-lazer"
+        export PATH="$TMPDIR/bin:${package "zex"}/bin:$PATH"
+        update-mime-database "$XDG_DATA_HOME/mime"
+        desktop-file-validate "$XDG_DATA_HOME/applications/osu-lazer.desktop"
+        update-desktop-database "$XDG_DATA_HOME/applications"
+        python3 -c 'import zipfile; z=zipfile.ZipFile("archive.zip", "w"); z.writestr("test.txt", "fixture"); z.close()'
+        cp archive.zip "beat map.osz"
+        cp archive.zip skin.osk
+        for pair in "beat map.osz|application/x-osu-beatmap" "skin.osk|application/x-osu-skin" "archive.zip|application/zip"; do
+          file="''${pair%|*}"
+          expected="''${pair#*|}"
+          test "$(xdg-mime query filetype "$file")" = "$expected"
+          gio info -a standard::content-type "$file" | grep -F "standard::content-type: $expected"
+        done
+        for mime in application/x-osu-beatmap application/x-osu-skin; do
+          test "$(xdg-mime query default "$mime")" = osu-lazer.desktop
+          gio mime "$mime" | grep -F "osu-lazer.desktop"
+        done
+        test "$(xdg-mime query default inode/directory)" = zex.desktop
+        test "$(xdg-mime query default application/zip)" != osu-lazer.desktop
+        touch "$out"
+      '';
+
+      # Each derivation owns its actual verification inputs. A change to a
+      # launcher must not build the independently released capture plugin.
+      # package-cclip/package-zex and local-package-selection already check
+      # the same selected package outputs.
+      clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
         test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
+        touch "$out"
+      '';
+      application-scope-artifacts = pkgs.runCommand "application-scope-artifacts" {} ''
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
         test -x ${package "app2unit"}/bin/app2unit
         test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
         bash ${../../tests/desktop/app-cpu-weight.sh} ${../../scripts/desktop/app-cpu-weight.sh}
+        touch "$out"
+      '';
+      capture-artifacts = pkgs.runCommand "capture-artifacts" {} ''
         test -f ${capturePlugin}/lib/obs-plugins/splitcast-zero-obs.so
         test -x ${package "osu-lazer-capture"}/bin/osu-lazer-capture
         desktopEntry=${package "osu-lazer-capture"}/share/applications/osu-lazer-capture.desktop
         grep -Fx 'Exec=osu-lazer-capture' "$desktopEntry"
         grep -Fx 'Terminal=false' "$desktopEntry"
+        touch "$out"
+      '';
+      notification-activation = pkgs.runCommand "notification-activation" {} ''
         service=${package "mako"}/share/dbus-1/services/org.freedesktop.Notifications.service
         test -f "$service"
         grep -Fx 'Name=org.freedesktop.Notifications' "$service"
@@ -200,6 +360,50 @@
         touch "$out"
       '';
 
+      # Negative fixtures demand the rendered TOML itself, not just an
+      # assertion evaluated later when building a system.
+      jay-composition = let
+        renderWith = definitions: (hosts.neko5.extendModules {
+          modules = [{home-manager.users.tenzyu.local.jay = definitions;}];
+        }).config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
+        rejects = definitions: !(builtins.tryEval (builtins.deepSeq (renderWith definitions) true)).success;
+        changed = (hosts.neko5.extendModules {
+          modules = [({pkgs, ...}: {
+            local.jay.package = pkgs.unstable.jay.overrideAttrs (_: {name = "jay-selection-fixture";});
+          })];
+        }).config;
+        selected = changed.local.jay.package;
+        changedHome = changed.home-manager.users.tenzyu;
+        parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
+        renamed = parse (hosts.neko5.extendModules {
+          modules = [{networking.hostName = lib.mkForce "jay-identity-fixture";}];
+        }).config.home-manager.users.tenzyu;
+        outputIdentity = renamed.actions.share-output-create.name == "jay-identity-fixture-share"
+          && renamed.actions.share-output-remove.name == renamed.actions.share-output-create.name
+          && (lib.last renamed.outputs).match.connector == "VO-" + renamed.actions.share-output-create.name;
+        beforeKeys = (parse hm).shortcuts;
+        afterKeys = (parse changedHome).shortcuts;
+        findPackage = name: ps: lib.findFirst (p: lib.getName p == name)
+          (throw "Missing package in Jay authority fixture: ${name}") ps;
+        differs = name: old: new: (findPackage name old).drvPath != (findPackage name new).drvPath;
+        followsOwner =
+          selected.drvPath != primary.local.jay.package.drvPath
+          && lib.any (p: p.drvPath == selected.drvPath) changed.xdg.portal.extraPortals
+          && lib.any (p: p.drvPath == selected.drvPath) changed.environment.systemPackages
+          && differs "start-jay" primary.environment.systemPackages changed.environment.systemPackages
+          && differs "jay-portal-dbus-activation" primary.services.dbus.packages changed.services.dbus.packages
+          && lib.all (name: differs name hm.home.packages changedHome.home.packages) ["cclip-picker" "jay-rofi-actions"]
+          && afterKeys.Print.exec.prog != beforeKeys.Print.exec.prog
+          && afterKeys.logo-shift-s.exec.prog == beforeKeys.logo-shift-s.exec.prog;
+      in
+        assert lib.assertMsg (rejects {applicationShortcuts.logo-Return = ["fixture-extra-argv"];})
+          "Two owners can concatenate application argv";
+        assert lib.assertMsg (rejects {shortcuts.logo-h = "focus-right";})
+          "An integration can replace a core shortcut";
+        assert lib.assertMsg followsOwner "Jay runtime consumers did not follow the selected package";
+        assert lib.assertMsg outputIdentity "Jay virtual output identities did not follow the host";
+        pkgs.runCommand "jay-composition" {} "touch $out";
+
       clipboard = pkgs.runCommand "clipboard-integration" {
         nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
       } ''
@@ -208,6 +412,7 @@
         cp ${../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
         cp ${../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
         cp ${../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
+        cp ${../../scripts/desktop/jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
         cp ${../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
         cp ${../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
         chmod u+w desktop/test-clipboard-integration.py
@@ -217,12 +422,34 @@
         touch "$out"
       '';
 
+      cclip-data-control = pkgs.runCommand "cclip-ext-data-control" {
+        nativeBuildInputs = [pkgs.python3];
+      } ''
+        python3 ${../../scripts/desktop/test-cclip-data-control.py} ${package "cclip"}/bin
+        touch "$out"
+      '';
+
+      jay-config-schema = let
+        python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
+        upstream = primary.local.jay.package.src;
+        # Schema validation reads argv as data; never realize application closures.
+        # Actual Home Manager configuration retains every store reference.
+        daily = pkgs.writeText "jay-neko5.toml" (builtins.unsafeDiscardStringContext desktop.jay);
+        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (builtins.unsafeDiscardStringContext desktop.jayIdleToml);
+      in pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
+        python3 ${../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
+        touch "$out"
+      '';
+
       memory-snapshot = pkgs.runCommand "memory-snapshot-tests" {
         nativeBuildInputs = [pkgs.python3];
       } ''
         cp ${../../scripts/desktop/memory-snapshot.py} memory-snapshot.py
         cp ${../../scripts/desktop/test-memory-snapshot.py} test-memory-snapshot.py
+        cp ${../../scripts/desktop/capability_paths.py} capability_paths.py
+        cp ${../../scripts/desktop/test-capability-paths.py} test-capability-paths.py
         python3 test-memory-snapshot.py
+        python3 test-capability-paths.py
         touch "$out"
       '';
 
@@ -264,10 +491,16 @@
 
       # Nix tracks actual derivation inputs and substitution; no source-path
       # selector, test-of-selector or branch-name-dependent policy.
-      validation = pkgs.linkFarm "nixfiles-validation" (map (name: {
-        inherit name;
-        path = config.checks.${name};
-      }) fastChecks);
+      validation = (pkgs.linkFarm "nixfiles-validation" (lib.mapAttrsToList (name: path: {
+        inherit name path;
+      }) focusedChecks)).overrideAttrs (old: {
+        passthru = (old.passthru or {}) // {
+          plan = {
+            focused = lib.attrNames focusedChecks;
+            deferred = deferredChecks;
+          };
+        };
+      });
     };
   };
 }

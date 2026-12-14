@@ -1,7 +1,5 @@
-{
-  lib,
-  integrationModule,
-}: let
+{lib, ...}: let
+  integrationModule = (import ../../modules/60-integrations/desktop/steam-hyprland.nix).flake.modules.homeManager.steam;
   evaluate = steam: hyprland:
     (lib.evalModules {
       modules = [

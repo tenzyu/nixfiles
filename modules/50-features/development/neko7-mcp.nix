@@ -9,10 +9,9 @@ in {
   }: let
     inherit (lib) mkIf;
     name = "neko7-mcp";
-    workerName = "neko7-mcp-build";
-    execName = "neko7-mcp-exec";
+    plan = import ./_internal/neko7-workers.nix {inherit lib pkgs;};
+    workerPaths = map (worker: worker.unit + ".path") plan.workers;
     sliceName = "system-neko7mcp.slice";
-    capacity = config.local.neko7McpCapacity;
     storeInitName = "neko7-mcp-store-init";
     tunnelName = "neko7-mcp-tunnel";
     seedName = "neko7-mcp-seed";
@@ -53,11 +52,7 @@ in {
     npmLock = builtins.fromJSON (builtins.readFile ./_internal/neko7-mcp-package-lock.json);
     lockedModules = pkgs.importNpmLock.buildNodeModules {
       nodejs = pkgs.nodejs_24;
-      package = npmLock.packages."" // {
-        name = "neko7-mcp-runtime";
-        version = "1.0.0";
-        private = true;
-      };
+      package = npmLock.packages."" // {private = true;};
       packageLock = npmLock;
       derivationArgs = {
         # No telemetry installers or unpinned browser downloads.
@@ -68,26 +63,31 @@ in {
           server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
           node ${./_internal/neko7-mcp-discovery.mjs} "$server"
           node --check "$server"
-          gateway="$out/node_modules/supergateway"
-          node ${./_internal/neko7-mcp-session-patch.mjs} "$gateway"
-          node ${./_internal/neko7-mcp-session-test.mjs} "$gateway"
+          cp ${./_internal/neko7-mcp-http.mjs} "$out/neko7-mcp-http.mjs"
+          cp ${./_internal/neko7-mcp-http-test.mjs} "$out/neko7-mcp-http-test.mjs"
+          node --check "$out/neko7-mcp-http.mjs"
+          node --test "$out/neko7-mcp-http-test.mjs"
+          rm "$out/neko7-mcp-http-test.mjs"
         '';
       };
     };
     buildCli = pkgs.writeShellScriptBin "neko7-build" ''
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
-      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} "$@"
+      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} "$@"
     '';
     runtimePath = lib.makeBinPath [
+      inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
       pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
       pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
       pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.diffutils pkgs.patch
       pkgs.inetutils pkgs.python3 config.nix.package
+      pkgs.jq pkgs.util-linux pkgs.time pkgs.hyperfine pkgs.strace
+      pkgs.file pkgs.iproute2 pkgs.tlaplus
     ];
     execCli = pkgs.writeShellScriptBin "neko7-exec" ''
       export PATH="${runtimePath}:${buildCli}/bin"
       export PATH="$(dirname "$0"):$PATH"
-      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} --exec "$@"
+      exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} --exec "$@"
     '';
     nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4";
     executionEnvironment = {
@@ -137,18 +137,65 @@ in {
       RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
       SocketBindDeny = ["ipv4:tcp" "ipv6:tcp"];
     };
-    jobState = "${home}/.local/state/neko7-build";
-    execState = "${home}/.local/state/neko7-exec";
     watchJobs = unit: state: {
       description = "Watch persistent ${unit} requests";
-      after = ["${seedName}.service"] ++ storageUnits;
-      requires = ["${seedName}.service"] ++ storageUnits;
+      # These are late, listener-owned watches, not early boot paths.
+      # The implicit Before=paths.target closes a cycle through
+      # basic.target -> seed.service -> this path -> paths.target.
+      # Retain the other default path dependencies explicitly.
+      unitConfig.DefaultDependencies = false;
+      after = ["sysinit.target" "${seedName}.service"] ++ storageUnits;
+      requires = ["sysinit.target" "${seedName}.service"] ++ storageUnits;
+      before = ["shutdown.target"];
+      conflicts = ["shutdown.target"];
       bindsTo = storageUnits;
       pathConfig = {
         PathExistsGlob = "${state}/pending/[0-9a-f]${lib.concatStrings (lib.replicate 31 "?")}";
         PathExists = "${state}/active";
         Unit = "${unit}.service";
       };
+    };
+    workerService = worker: let
+      build = worker.profile == null;
+      isolated = worker.privateNetwork;
+      dependencies = ["${seedName}.service" "nftables.service"] ++ storageUnits;
+      cli = if build then "${buildCli}/bin/neko7-build" else
+        "${execCli}/bin/neko7-exec" + lib.optionalString (worker.profile != "default") " --profile ${worker.profile}";
+    in {
+      description =
+        if build then "Hermetic MCP Nix build worker"
+        else if isolated then "Persistent MCP ${worker.profile} execution worker"
+        else "Persistent noninteractive MCP command worker";
+      restartIfChanged = false;
+      after = lib.optional (!isolated) "network-online.target" ++ dependencies;
+      requires = dependencies;
+      bindsTo = storageUnits ++ ["nftables.service"];
+      wants = lib.optional (!isolated) "network-online.target";
+      environment = executionEnvironment;
+      serviceConfig = executionSandbox // {
+        Type = "oneshot";
+        ExecStart = "${cli} worker";
+        ExecStopPost = "${cli} recover";
+        TimeoutStartSec = "2h";
+        TimeoutStopSec = "30s";
+        KillMode = "control-group";
+        RestrictNamespaces = true;
+      } // lib.optionalAttrs build {
+        # Nix needs these namespaces and unmasked procfs. The build worker
+        # retains the shared unprivileged identity and network restrictions.
+        RestrictNamespaces = "user mnt pid net ipc uts";
+        ProtectKernelTunables = false;
+      } // lib.optionalAttrs isolated {
+        # Only in a new private namespace may the worker bind TCP sockets.
+        PrivateNetwork = true;
+        SocketBindDeny = [];
+      };
+    };
+    workerModule = {
+      systemd.paths = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit
+        (watchJobs worker.unit "${home}/.local/state/${worker.queue}")) plan.workers);
+      systemd.services = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit
+        (workerService worker)) plan.workers);
     };
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
       export PATH="${runtimePath}:${buildCli}/bin:${execCli}/bin"
@@ -159,11 +206,9 @@ in {
         install -m 0600 ${dcConfig} "$HOME/.claude-server-commander/config.json"
       fi
       export PATH="${lockedModules}/node_modules/.bin:$PATH"
-      exec ${lockedModules}/node_modules/.bin/supergateway \
-        --stdio desktop-commander --outputTransport streamableHttp \
-        --stateful --sessionTimeout 120000 --host ${address} \
-        --port ${toString port} --streamableHttpPath /mcp --logLevel info --logFormat json \
-        --apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"
+      exec ${pkgs.nodejs_24}/bin/node ${lockedModules}/neko7-mcp-http.mjs \
+        ${address} ${toString port} "$CREDENTIALS_DIRECTORY/bearer" \
+        ${lockedModules}/node_modules/.bin/desktop-commander
     '';
     # Private CIDR routing is controlled by Cloudflare Gateway, not ingress.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
@@ -176,24 +221,7 @@ in {
       exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
     '';
   in {
-    options.local.neko7McpCapacity = lib.mkOption {
-      default = {
-        sessions = 64;
-        listenerTasks = 2048;
-        listenerMemoryBytes = 8589934592;
-        listenerCpuPercent = 400;
-      };
-      description = "Emergency listener budget; provisional until physical measurement. Null disables the additional limits.";
-      type = lib.types.nullOr (lib.types.submodule {
-        options = {
-          sessions = lib.mkOption {type = lib.types.ints.positive;};
-          listenerTasks = lib.mkOption {type = lib.types.ints.between 1 4095;};
-          listenerMemoryBytes = lib.mkOption {type = lib.types.ints.between 1 17179869183;};
-          listenerCpuPercent = lib.mkOption {type = lib.types.ints.between 1 799;};
-        };
-      });
-    };
-    config = mkIf config.local.features.neko7-mcp.enable {
+    config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [workerModule {
       assertions = [
         {
           assertion = config.networking.nftables.enable && config.networking.firewall.enable;
@@ -327,6 +355,9 @@ in {
         before = ["${name}.service"];
         after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
         requires = ["nix-daemon.socket"] ++ storageUnits;
+        # Readiness belongs to the mounted runtime, not an individual
+        # listener or worker invocation. Unmount invalidates readiness.
+        bindsTo = storageUnits;
         path = [config.nix.package pkgs.coreutils];
         environment = {
           HOME = "/var/empty";
@@ -344,6 +375,7 @@ in {
         '';
         serviceConfig = {
           Type = "oneshot";
+          RemainAfterExit = true;
           User = name;
           Group = name;
           UMask = "0077";
@@ -360,78 +392,26 @@ in {
         };
       };
 
-      # Preserve the aggregate resource budget across the listener and build worker.
+      # Keep a dedicated accounting/ownership slice, not an artificial
+      # memory reclaim or PID ceiling. The host and its ancestors still have
+      # physical limits; no limits are lifted on unrelated services.
       systemd.slices.system-neko7mcp.sliceConfig = {
-        CPUWeight = 10;
-        CPUQuota = "800%";
-        MemoryHigh = "8G";
-        MemoryMax = "16G";
-        IOWeight = 10;
-        TasksMax = 4096;
-      };
-
-      systemd.paths.${workerName} = watchJobs workerName jobState;
-      systemd.paths.${execName} = watchJobs execName execState;
-
-      systemd.services.${execName} = {
-        description = "Persistent noninteractive MCP command worker";
-        restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
-        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
-        bindsTo = storageUnits ++ ["nftables.service"];
-        wants = ["network-online.target"];
-        environment = executionEnvironment;
-        serviceConfig = executionSandbox // {
-          Type = "oneshot";
-          ExecStart = "${execCli}/bin/neko7-exec worker";
-          ExecStopPost = "${execCli}/bin/neko7-exec recover";
-          TimeoutStartSec = "2h";
-          TimeoutStopSec = "30s";
-          KillMode = "control-group";
-          RestrictNamespaces = true;
-        };
-      };
-
-      systemd.services.${workerName} = {
-        description = "Hermetic MCP Nix build worker";
-        restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ storageUnits;
-        requires = ["nftables.service" "${seedName}.service"] ++ storageUnits;
-        bindsTo = storageUnits ++ ["nftables.service"];
-        wants = ["network-online.target"];
-        environment = executionEnvironment;
-        serviceConfig = executionSandbox // {
-          Type = "oneshot";
-          ExecStart = "${buildCli}/bin/neko7-build worker";
-          ExecStopPost = "${buildCli}/bin/neko7-build recover";
-          TimeoutStartSec = "2h";
-          TimeoutStopSec = "30s";
-          KillMode = "control-group";
-          # Nix 2.34 supports sandboxing as a single unprivileged user
-          # by mapping that user inside a fresh user namespace.
-          RestrictNamespaces = "user mnt pid net ipc uts";
-          # ProtectKernelTunables masks parts of /proc. Nix's unprivileged
-          # mount/PID namespace probe then cannot mount a fresh procfs.
-          # Keep the listener's protection, the worker's empty capability
-          # bounding set, NoNewPrivileges, private root and network policy.
-          ProtectKernelTunables = false;
-        };
+        TasksMax = "infinity";
+        MemoryHigh = "infinity";
+        MemoryMax = "infinity";
       };
 
       systemd.services.${name} = {
-        description = "Isolated Desktop Commander MCP";
+        description = "Isolated single-backend Desktop Commander MCP";
         restartIfChanged = false;
-        after = ["network-online.target" "nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
-        requires = ["nftables.service" "${seedName}.service" "${workerName}.path" "${execName}.path"] ++ storageUnits ++ ["${endpointName}.service"];
+        after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ workerPaths ++ storageUnits ++ ["${endpointName}.service"];
+        requires = ["nftables.service" "${seedName}.service"] ++ workerPaths ++ storageUnits ++ ["${endpointName}.service"];
         bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
         wants = ["network-online.target"];
         environment = executionEnvironment // {
           npm_config_update_notifier = "false";
           npm_config_audit = "false";
           npm_config_fund = "false";
-        } // lib.optionalAttrs (capacity != null) {
-          NEKO7_MCP_MAX_SESSIONS = toString capacity.sessions;
-          NEKO7_MCP_SSE_LEASE_MS = "185000";
         };
         serviceConfig = executionSandbox // {
           ExecStart = "${runtime}";
@@ -440,10 +420,10 @@ in {
           RestrictNamespaces = true;
           SocketBindAllow = ["ipv4:tcp:${toString port}"];
           LoadCredential = ["bearer:${credentials}/bearer"];
-        } // lib.optionalAttrs (capacity != null) {
-          TasksMax = capacity.listenerTasks;
-          MemoryMax = capacity.listenerMemoryBytes;
-          CPUQuota = "${toString capacity.listenerCpuPercent}%";
+          KillMode = "control-group";
+          TasksMax = "infinity";
+          MemoryHigh = "infinity";
+          MemoryMax = "infinity";
         };
       };
 
@@ -523,6 +503,6 @@ in {
           PrivateDevices = true;
         };
       };
-    };
+    }]);
   };
 }

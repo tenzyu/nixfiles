@@ -149,9 +149,29 @@ printf "image"
         self.assertEqual(capture("invalid").returncode, 64)
         self.assertEqual(list(self.root.glob("jay-screenshot.*")), [])
 
+    def test_native_screenshot_commit_boundary(self):
+        self.stub("jay", """[[ "$1" == screenshot && "$2" == --format && "$3" == png && "$#" == 4 ]] || exit 7
+[[ "${CAPTURE_FAIL:-0}" != 1 ]] || exit 1
+[[ "${EMPTY_CAPTURE:-0}" != 1 ]] || exit 0
+printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
+        self.stub("wl-copy", '[[ "$*" == "--type image/png" ]] || exit 7; cat > "$FIXTURE/selection"')
+        selection = self.root / "selection"
+        selection.write_text("incumbent")
+        def capture(**env):
+            return subprocess.run(["bash", str(HERE / "jay-native-screenshot.sh")],
+                                  env=dict(self.env, **env), capture_output=True)
+        for env in ({"CAPTURE_FAIL": "1"}, {"EMPTY_CAPTURE": "1"}):
+            self.assertNotEqual(capture(**env).returncode, 0)
+            self.assertEqual(selection.read_text(), "incumbent")
+            self.assertEqual(list(self.root.glob("jay-native-screenshot.*")), [])
+        result = capture()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(selection.read_text(), "native-image")
+        self.assertEqual(list(self.root.glob("jay-native-screenshot.*")), [])
+
     def test_launcher_modes(self):
         script = self.root / "actions.sh"
-        script.write_text((HERE / "rofi-actions.sh").read_text())
+        script.write_text("scope_prefix=()\n" + (HERE / "rofi-actions.sh").read_text())
         checkout = self.root / "custom checkout"
         checkout.mkdir()
         self.env["NIXFILES_FLAKE_PATH"] = str(checkout)
@@ -174,6 +194,21 @@ printf "image"
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("Nixfiles", (self.root / "menu").read_text())
         self.assertEqual((self.root / "terminal").read_text().splitlines(), ["-e", "btop"])
+
+    def test_scoped_launcher_preserves_argv(self):
+        self.stub("app2unit", 'printf "%s\\n" "$@" > "$FIXTURE/scoped-argv"')
+        script = self.root / "actions.sh"
+        script.write_text("scope_prefix=(app2unit -t scope -s app.slice -C --)\n"
+                          + (HERE / "rofi-actions.sh").read_text())
+        checkout = self.root / "checkout with spaces"
+        checkout.mkdir()
+        result = subprocess.run(["bash", "-euo", "pipefail", str(script), "custom"],
+                                env=dict(self.env, NIXFILES_FLAKE_PATH=str(checkout)),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "scoped-argv").read_text().splitlines(),
+                         ["-t", "scope", "-s", "app.slice", "-C", "--",
+                          "alacritty", "--working-directory", str(checkout)])
 
 
 if __name__ == "__main__":

@@ -97,7 +97,7 @@ in {
   in {
     config = lib.mkIf config.local.features.android-mic.enable {
       home.sessionVariables = lib.mkIf useXdg {ANDROID_USER_HOME = androidHome;};
-      systemd.user.sessionVariables = lib.mkIf useXdg {ANDROID_USER_HOME = androidHome;};
+      systemd.user.sessionVariables = lib.mkIf useXdg {ANDROID_USER_HOME = adbHome;};
 
       home.packages = lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
         (mkAppimage pkgs androidTools)

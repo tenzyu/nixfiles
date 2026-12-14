@@ -28,6 +28,7 @@ in {
     config = lib.mkIf config.local.features.catppuccin.enable {
       catppuccin = {
         enable = true;
+        autoEnable = true;
         cache.enable = true;
         sources = sources pkgs;
       };
@@ -47,6 +48,7 @@ in {
     config = lib.mkIf config.local.features.catppuccin.enable {
       catppuccin = {
         enable = true;
+        autoEnable = true;
         cache.enable = true;
         sources = sources pkgs;
       };

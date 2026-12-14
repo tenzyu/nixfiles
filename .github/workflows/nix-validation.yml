@@ -39,7 +39,7 @@ jobs:
 
   stateful:
     name: MCP lifecycle VM
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    # MCP lifecycle changes require the VM gate before merging to develop.
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

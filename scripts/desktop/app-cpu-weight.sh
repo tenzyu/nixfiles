@@ -6,11 +6,11 @@ rows=$(systemctl --user list-units --type=scope --state=active --no-legend --pla
 units=()
 while read -r unit _; do
   [[ $unit == app-*.scope ]] || continue
-  [[ $(systemctl --user show --property=Slice --value "$unit") == app.slice ]] || continue
+  [[ $(systemctl --user show --property=Slice --value "$unit") == "$scope_slice" ]] || continue
   units+=("$unit")
 done <<< "$rows"
 if ((${#units[@]} == 0)); then
-  rofi -e 'No active application scopes in app.slice.'
+  rofi -e "No active application scopes in $scope_slice."
   exit 0
 fi
 selected=$(printf '%s\n' "${units[@]}" | rofi -dmenu -i -no-custom -format s -p 'Application scope') || exit 0
@@ -28,8 +28,8 @@ case "$choice" in
   *) exit 1 ;;
 esac
 # Recheck the chosen scope after the second menu; never retarget another unit.
-if [[ $(systemctl --user show --property=Slice --value "$selected") != app.slice || $(systemctl --user show --property=ActiveState --value "$selected") != active ]]; then
-  rofi -e 'The selected application scope is no longer active in app.slice.'
+if [[ $(systemctl --user show --property=Slice --value "$selected") != "$scope_slice" || $(systemctl --user show --property=ActiveState --value "$selected") != active ]]; then
+  rofi -e "The selected application scope is no longer active in $scope_slice."
   exit 1
 fi
 if ! systemctl --user set-property --runtime "$selected" "CPUWeight=$weight"; then

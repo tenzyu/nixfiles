@@ -1,7 +1,5 @@
-{
-  lib,
-  integrationModule,
-}: let
+{lib, ...}: let
+  integrationModule = (import ../../modules/60-integrations/desktop/parsec-hyprland.nix).flake.modules.homeManager.parsec;
   evaluate = parsec: hyprland:
     (lib.evalModules {
       modules = [

@@ -22,14 +22,13 @@ audited merely by this source declaration.
 
 The generic `ssh` feature configures the daemon and Tailnet firewall rule.
 It does not configure individual authorized keys. The `neko7-to-neko5` public key is
-now declared only by `modules/00-hosts/neko5/configuration.nix`.
-This removes that key from the *declarative* neko6/neko7 configuration.
+declared only by `modules/00-hosts/neko5/configuration.nix`.
 Before switching either host, compare the generated authorized-key files
 against active SSH sessions and verify another authorized recovery route.
 
 ## Verification before activation
 
-The PR's `Nix validation` job evaluates the effective setting for
+The `host-policy` check evaluates the effective setting for
 neko5/neko7, the restricted authorized key on neko7, and the continued
 `ssh-ng` client configuration on neko5. CI evaluation does not test
 the running SSH daemon or distributed builds.
@@ -43,7 +42,7 @@ sudo sshd -T -C user=nixbuilder,host=neko7,addr=127.0.0.1 | grep -i authorizedke
 
 # On neko5: force an uncached small remote build using the existing ssh-ng
 # builder and verify a remote build really occurred (do not merely evaluate).
-nix show-config --json | jq '."accept-flake-config".value'
+nix config show --json | jq '."accept-flake-config".value'
 ```
 
 The final command checks only the effective configuration. It does not test a remote build. Check the job logs
@@ -54,7 +53,4 @@ Do not activate remotely without an access/rollback path.
 
 A remote-builder handshake failure, SSH authorization failure, or loss of
 an existing accepted Flake workflow blocks activation. Restore the prior
-NixOS generation/SSH key material if needed; no data migration is part
-of this change. Use the previous revision of `nix.nix` and
-`nix-remote-builder.nix` to revert the policy in Git if the
-failure is reproducible.
+NixOS generation/SSH key material if needed; a generation rollback does not restore mutable data. Correct the current feature policy if the failure is reproducible.

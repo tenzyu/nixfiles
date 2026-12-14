@@ -1,4 +1,4 @@
-{flake, lib}: let
+{flake, lib, ...}: let
   neko5 = flake.nixosConfigurations.neko5;
   neko7 = flake.nixosConfigurations.neko7;
   enabled = neko7.config;
@@ -28,6 +28,27 @@
     userUnit = home.systemd.user.services ? parsec;
   };
 in {
+  testGamescopeLaunchersDelegateToNativeWrapper = {
+    expr = let
+      host = (neko5.extendModules {
+        modules = [{
+          local.features.gamescope.enable = lib.mkForce true;
+          local.features.jay.enable = lib.mkForce false;
+          local.users.tenzyu.features.jay.enable = lib.mkForce false;
+        }];
+      }).config;
+      packages = host.home-manager.users.tenzyu.home.packages;
+      launcher = name: lib.findFirst (p: lib.getName p == name) (throw "Missing launcher") packages;
+      raw = builtins.unsafeDiscardStringContext "${host.programs.gamescope.package}/bin";
+    in {
+      rawGameScope = lib.hasInfix raw (launcher "game-scope").text;
+      rawSteamGaming = lib.hasInfix raw (launcher "steam-gaming").text;
+      nativeCapability = host.security.wrappers.gamescope.capabilities;
+      nativeRt = lib.elem "--rt" host.programs.gamescope.args;
+      duplicateRt = lib.elem "--rt" host.programs.steam.gamescopeSession.args || lib.hasInfix " --rt " (launcher "steam-gaming").text;
+    };
+    expected = {rawGameScope = false; rawSteamGaming = false; nativeCapability = "cap_sys_nice+pie"; nativeRt = true; duplicateRt = false;};
+  };
   testObservabilityFollowsNativeListenerPorts = {
     expr = let
       changed = (neko7.extendModules {
@@ -94,14 +115,18 @@ in {
       ports = host: iface: lib.attrByPath ["networking" "firewall" "interfaces" iface "allowedTCPPorts"] [] host;
     in {
       default = lib.elem 22 (ports enabled "tailscale0");
-      overridden = ports changed "tailnet-fixture";
+      overridden = lib.intersectLists changed.services.openssh.ports (ports changed "tailnet-fixture");
+      unrelatedPreserved =
+        lib.subtractLists enabled.services.openssh.ports (ports enabled "tailscale0")
+        == lib.subtractLists changed.services.openssh.ports (ports changed "tailnet-fixture");
       stalePort = lib.elem 22 (ports changed "tailscale0");
       globalOpen = changed.services.openssh.openFirewall;
-      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) [2222 2223];
+      globalPorts = lib.any (port: lib.elem port changed.networking.firewall.allowedTCPPorts) changed.services.openssh.ports;
     };
     expected = {
       default = true;
       overridden = [2222 2223];
+      unrelatedPreserved = true;
       stalePort = false;
       globalOpen = false;
       globalPorts = false;
@@ -225,8 +250,43 @@ in {
     expected = {override = false; explicitUserMembership = true; wheelGroupMembership = true;};
   };
 
-  testParsecLauncherFollowsEmbeddedHomeManagerWithoutSeed = {
+  # A home-only capability must not create a system feature that can
+  # authorize its unfree package independently of the user's selection.
+  testHomeOnlyPackageAdmission = {
     expr = let
+      disabled = (neko5.extendModules {
+        modules = [{local.users.tenzyu.features.discord.enable = lib.mkForce false;}];
+      }).config;
+      systemOnly = (neko5.extendModules {
+        modules = [{
+          local.users.tenzyu.features.discord.enable = lib.mkForce false;
+          local.features.discord.enable = true;
+        }];
+      }).config;
+      observe = host: {
+        enabled = host.home-manager.users.tenzyu.local.features.discord.enable;
+        admitted = host.nixpkgs.config.allowUnfreePredicate {pname = "discord";};
+        installed = isInstalled "discord" host.home-manager.users.tenzyu.home.packages;
+      };
+    in {
+      registeredSystem = neko5.options.local.features ? discord;
+      enabled = observe neko5.config;
+      disabled = observe disabled;
+      systemOnlyAccepted = (builtins.tryEval (builtins.deepSeq systemOnly.local.features true)).success;
+    };
+    expected = {
+      registeredSystem = false;
+      enabled = {enabled = true; admitted = true; installed = true;};
+      disabled = {enabled = false; admitted = false; installed = false;};
+      systemOnlyAccepted = false;
+    };
+  };
+
+  testParsecLauncherFollowsEmbeddedHomeManagerSelection = {
+    expr = let
+      enabledHost = (neko5.extendModules {
+        modules = [{local.users.tenzyu.features.parsec.enable = lib.mkForce true;}];
+      }).config;
       disabled = (neko5.extendModules {
         modules = [{
           local.users.tenzyu.features.parsec.enable = lib.mkForce false;
@@ -234,7 +294,7 @@ in {
         }];
       }).config;
     in {
-      enabled = parsecState neko5.config;
+      enabled = parsecState enabledHost;
       disabled = parsecState disabled;
     };
     expected = let

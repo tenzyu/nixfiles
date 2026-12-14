@@ -3,7 +3,6 @@
   nixosFeatureNames,
   homeFeatureNames,
   featuresLib,
-  composition,
 }: let
   inherit (lib) mkOption types;
 
@@ -15,135 +14,71 @@
 
   context = {
     flakePath = nullable types.str;
-    hostName = nullable types.str;
-    nixosConfigurationName = nullable types.str;
   };
 
-  homeContext = {
-    homeConfigurationName = mkOption {
-      type = types.str;
-    };
-    embeddedInNixOS = mkOption {
-      type = types.bool;
-      default = false;
-    };
-  };
-
+  # Only metadata that Home Manager has no native option for.
   homeUser = {
-    name = mkOption {
-      type = types.str;
-    };
     email = mkOption {
       type = types.str;
       default = "";
     };
-    homeDirectory = mkOption {
-      type = types.str;
-    };
-    stateVersion = mkOption {
-      type = types.str;
-      default = "26.05";
-    };
   };
 
-  nixosOptions = featureOptions: {
-    context = (composition.namedDisjoint {
-      label = "nixos-context-options";
-      layers = [
-        {name = "shared-context"; attrs = context;}
-        {
-          name = "system-state-context";
-          attrs.systemStateVersion = (nullable types.str) // {
-            description = "Initial NixOS state compatibility version for this host.";
-          };
-        }
-      ];
-    }).merged;
-    features = featureOptions nixosFeatureNames;
+  nixosOptions = {
+    inherit context;
+    features = featuresLib.actualFeatureOptions nixosFeatureNames;
 
     users = mkOption {
       default = {};
-      type = types.attrsOf (types.submodule ({name, ...}: {
+      type = types.attrsOf (types.submodule {
         options = {
           enable = mkOption {
             type = types.bool;
             default = true;
           };
-          context = {
-            isAdmin = mkOption {
-              type = types.bool;
-              default = false;
-            };
-            email = mkOption {
-              type = types.str;
-              default = "";
-            };
-            homeDirectory = mkOption {
-              type = types.str;
-              default = "/home/${name}";
-            };
-            homeStateVersion = mkOption {
-              type = types.str;
-              default = "26.05";
-            };
+          accountModule = mkOption {
+            type = types.deferredModule;
+            default = {};
+            description = "Native NixOS user account module for this managed user.";
           };
-          features = featureOptions homeFeatureNames;
+          homeModule = mkOption {
+            type = types.deferredModule;
+            default = {};
+            description = "Native Home Manager module for this managed user.";
+          };
+          features = featuresLib.selectionOptions homeFeatureNames;
         };
-      }));
+      });
     };
   };
 
-  # Keep local.* visible in debug.options for nixd and accept direct target options.
-  seedModuleType = localOptions:
-    types.submodule {
-      freeformType = types.attrsOf types.anything;
-      options.local = localOptions;
-    };
-in {
-  nixosOptionsModule = {config, ...}: {
+  nixosOptionsModule = {
     _file = toString ./options.nix;
-    options.local = nixosOptions featuresLib.actualFeatureOptions;
-
-    config = lib.mkIf (config.local.context.systemStateVersion != null) {
-      system.stateVersion = config.local.context.systemStateVersion;
+    options.local = nixosOptions;
+  };
+  homeOptionsModule = {
+    _file = toString ./options.nix;
+    options.local = {
+      user = homeUser;
+      inherit context;
+      features = featuresLib.actualFeatureOptions homeFeatureNames;
     };
   };
-
-  homeFeatureOptionsModule.options.local = {
-    user = homeUser;
-    context = (composition.namedDisjoint {
-      label = "embedded-home-context-options";
-      layers = [
-        {name = "shared-context"; attrs = context;}
-        {name = "home-manager-context"; attrs = homeContext;}
-      ];
-    }).merged;
-    features = featuresLib.actualFeatureOptions homeFeatureNames;
+  homeDefaultsModule = {
+    programs.home-manager.enable = lib.mkDefault true;
+    xdg.enable = lib.mkDefault true;
+    home.preferXdgDirectories = lib.mkDefault true;
+    home.stateVersion = lib.mkDefault "26.11";
   };
-
-  nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.seedFeatureOptions);
-
-  homeConfigurationModuleType = seedModuleType {
-    user = composition.overrideExisting {
-      label = "standalone-home-user-optional-fields";
-      base = homeUser;
-      replacements = {
-        name = nullable homeUser.name.type;
-        homeDirectory = nullable homeUser.homeDirectory.type;
-      };
-    };
-    context = composition.overrideExisting {
-      label = "standalone-home-context-optional-name";
-      base = (composition.namedDisjoint {
-        label = "standalone-home-context-options";
-        layers = [
-          {name = "shared-context"; attrs = context;}
-          {name = "home-manager-context"; attrs = homeContext;}
-        ];
-      }).merged;
-      replacements.homeConfigurationName =
-        nullable homeContext.homeConfigurationName.type;
-    };
-    features = featuresLib.seedFeatureOptions homeFeatureNames;
+in {
+  # Static modules are both the introspection schema and the native option
+  # declarations. Deferred modules are imported once in the target fixpoint.
+  inherit homeDefaultsModule;
+  homeBaseModule.imports = [homeOptionsModule homeDefaultsModule];
+  nixosConfigurationModuleType = types.deferredModuleWith {
+    staticModules = [nixosOptionsModule];
+  };
+  homeConfigurationModuleType = types.deferredModuleWith {
+    staticModules = [homeOptionsModule];
   };
 }

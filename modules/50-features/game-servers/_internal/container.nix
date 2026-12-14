@@ -44,7 +44,7 @@
   mkBaseContainerModule = spec: args:
     mkMerge [
       {
-        system.stateVersion = "26.05";
+        system.stateVersion = "26.11";
 
         systemd.tmpfiles.rules =
           lib.optionals (spec.key != "minecraft")

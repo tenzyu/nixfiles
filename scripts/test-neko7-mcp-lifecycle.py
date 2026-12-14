@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Direct-origin MCP lifecycle acceptance. Does not exercise Cloudflare Portal."""
+"""Direct-origin stateless transport/backend continuity acceptance. Not a Portal test."""
 import argparse
 import concurrent.futures
-import hashlib
 import http.client
 import json
 import re
@@ -28,7 +27,7 @@ class MCP:
         self.protocol = None
 
     def request(self, method, payload=None):
-        # Every request opens a new HTTP connection; logical session remains stable.
+        # Every request opens an independent HTTP connection. No session affinity.
         cls = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
         conn = cls(self.url.hostname, self.url.port, timeout=30)
         headers = {
@@ -86,8 +85,8 @@ class MCP:
         result = self.rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
                                          "clientInfo": {"name": "neko7-acceptance", "version": "1"}})
         self.protocol = result["protocolVersion"]
-        if not self.session:
-            raise ProtocolError("no logical session ID")
+        if self.session is not None:
+            raise ProtocolError("expected stateless endpoint")
         self.request("POST", {"jsonrpc": "2.0", "method": "notifications/initialized"})
         return result
 
@@ -167,18 +166,39 @@ def pagination(client):
         f"{token}_{i:02d}" not in read for i in (0, 4, 5, 6, 7, 8, 9, 10, 11))
 
 
-def session_boundary(client, url, bearer):
-    pid, _ = start(client, "printf 'session-boundary\\n'", 5000)
+def backend_continuity(client, url, bearer):
+    marker = "cross_connection_" + uuid.uuid4().hex
+    pid, _ = start(client, "printf '%s\\n' " + shlex.quote(marker), 5000)
     other = MCP(url, bearer)
     other.open()
-    try:
+    output, _ = other.tool("read_process_output", {"pid": pid, "timeout_ms": 100, "offset": 0, "length": 100})
+    return marker in output
+
+
+def churn(url, bearer, count):
+    # Deliberately abandon initialized clients without DELETE. No child
+    # allocation is allowed per initialize. The VM checks real process count.
+    for _ in range(count):
+        MCP(url, bearer).open()
+    return count
+
+
+def transport_controls(url, bearer):
+    u = urlsplit(url)
+    cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+    def status(method, headers, body=None):
+        conn = cls(u.hostname, u.port, timeout=15)
         try:
-            other.tool("read_process_output", {"pid": pid, "timeout_ms": 100})
-        except ProtocolError as exc:
-            return str(exc) == "registry_miss"
-        return False
-    finally:
-        other.close()
+            conn.request(method, u.path or "/", body, headers)
+            return conn.getresponse().status
+        finally:
+            conn.close()
+    auth = {"Authorization": "Bearer " + bearer}
+    return (status("GET", {}) == 401
+            and status("GET", auth) == 405
+            and status("DELETE", auth) == 405
+            and status("POST", {**auth, "Mcp-Session-Id": "obsolete"}, "{}") == 404
+            and status("POST", {**auth, "Origin": "https://untrusted.invalid"}, "{}") == 403)
 
 
 def main():
@@ -186,11 +206,12 @@ def main():
     ap.add_argument("--endpoint", required=True)
     ap.add_argument("--bearer-file", type=Path, required=True)
     ap.add_argument("--count", type=int, default=100)
+    ap.add_argument("--churn", type=int, default=128)
     ap.add_argument("--parallel", type=int, choices=range(1, 5), default=4)
     ap.add_argument("--output", type=Path, required=True)
     args = ap.parse_args()
-    if args.count < 1:
-        ap.error("count must be positive")
+    if args.count < 1 or args.churn < 0:
+        ap.error("count must be positive and churn nonnegative")
     if args.output.exists():
         ap.error("output already exists")
     bearer = args.bearer_file.read_text().strip()
@@ -202,7 +223,8 @@ def main():
     try:
         info = client.open()
         report["server"] = info.get("serverInfo", {})
-        report["session_hash"] = hashlib.sha256(client.session.encode()).hexdigest()[:16]
+        report["stateless"] = client.session is None
+        report["abandoned_initializations"] = churn(args.endpoint, bearer, args.churn)
         # Only 4 trials in flight, so the bounded completed registry is not intentionally overflowed.
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
             futures = [pool.submit(trial, client, 1, 17 if i % 2 else 0, i % 5 == 0)
@@ -212,7 +234,8 @@ def main():
         report["controls"]["10s"] = trial(client, 10, 17)
         report["controls"]["60s"] = trial(client, 60, 0)
         report["controls"]["pagination"] = pagination(client)
-        report["controls"]["different_session_registry_miss"] = session_boundary(client, args.endpoint, bearer)
+        report["controls"]["backend_continuity"] = backend_continuity(client, args.endpoint, bearer)
+        report["controls"]["transport_admission"] = transport_controls(args.endpoint, bearer)
     except Exception as exc:
         report["fatal"] = str(exc) if isinstance(exc, ProtocolError) else type(exc).__name__
     finally:
@@ -231,7 +254,7 @@ def main():
                                     "max": values[-1]}
         controls = report["controls"]
         report["ok"] = (len(trials) == args.count and report["failed"] == 0
-                        and len(controls) == 5 and all(c.get("ok") if isinstance(c, dict) else c
+                        and len(controls) == 6 and all(c.get("ok") if isinstance(c, dict) else c
                                                       for c in controls.values())
                         and "fatal" not in report and "cleanup_error" not in report)
         with args.output.open("x") as file:

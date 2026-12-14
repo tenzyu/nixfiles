@@ -2,12 +2,12 @@
   configurations.nixos.neko5.module = {
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
-    users.users.tenzyu.openssh.authorizedKeys.keys = [
+    local.users.tenzyu.accountModule.openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
     ];
 
     # Physical panel and personal application bindings, not generic Jay defaults.
-    home-manager.users.tenzyu.local.jay = {
+    local.users.tenzyu.homeModule.local.jay = {
       output = {
         connector = "eDP-1";
         width = 1366;
@@ -24,12 +24,21 @@
       };
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
-    home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
+    local.users.tenzyu.homeModule.local.osuLazer.disableIntelCcs = true;
+    local.users.tenzyu.homeModule.local.zex.defaultFileManager = true;
+
+    # Standalone iwd owns Wi-Fi; keep the previous DNS and no-power-save policy.
+    networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
+    networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable = "*";
+
+    # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
+    services.gvfs.enable = false;
+
+    system.stateVersion = "26.11";
 
     local = {
       context = {
         flakePath = "/home/tenzyu/.nixfiles";
-        systemStateVersion = "26.05";
       };
       features = {
         neko5-hardware.enable = true;
@@ -45,10 +54,12 @@
         gnome-keyring.enable = true;
 
         nix.enable = true;
+        iets.enable = true;
         nix-remote-client.enable = true;
+        nix-cache-client.enable = true;
         stub-ld.enable = true;
 
-        networkmanager.enable = true;
+        iwd.enable = true;
         nsncd-resolver-lifecycle.enable = true;
         ssh.enable = true;
         sops-nix.enable = true;
@@ -56,7 +67,7 @@
 
         pipewire.enable = true;
         udiskie.enable = true;
-        fileman.enable = true;
+        file-services.enable = true;
         fcitx5.enable = true;
 
         intel-graphics.enable = true;
@@ -82,15 +93,14 @@
 
     local.users.tenzyu = {
       enable = true;
-      context = {
-        isAdmin = true;
-        homeStateVersion = "26.05";
-        email = "tenzyu.on@gmail.com";
-        homeDirectory = "/home/tenzyu";
+      accountModule.extraGroups = ["wheel"];
+      homeModule = {
+        home.stateVersion = "26.11";
+        local.user.email = "tenzyu.on@gmail.com";
       };
 
       features = {
-        networkmanager-access.enable = true;
+        iwd.enable = true;
         nix-access.enable = true;
         catppuccin.enable = true;
         zsh.enable = true;
@@ -104,6 +114,7 @@
 
         common.enable = true;
         packages-common.enable = true;
+        xclip.enable = false;
         btop.enable = true;
         fastfetch.enable = true;
         fzf.enable = true;
@@ -143,9 +154,10 @@
         aviary.enable = true;
         sysman.enable = true;
         osu-lazer.enable = true;
-        parsec.enable = true;
+        parsec.enable = false;
         dolphin.enable = false;
-        fileman.enable = true;
+        file-services.enable = true;
+        ark.enable = true;
         steam.enable = true;
         discord.enable = true;
         discord-phoenix.enable = true;

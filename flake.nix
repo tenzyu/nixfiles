@@ -18,18 +18,26 @@
       flake = false;
     };
     # -- nixpkgs
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
     nixpkgs-opencode.url = "github:NixOS/nixpkgs/1c89083e451e891152365b799595cf7790a43325";
 
     # -- Theme
     # NOTE: omit follows, for cache hit.
     # catppuccin using "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.xz" btw
-    catppuccin.url = "github:catppuccin/nix/release-26.05";
+    catppuccin.url = "github:catppuccin/nix/release-26.11";
 
     # -- Nix ecosystems
+    # Preserve the upstream build identity for the signed Numtide cache.
+    iets.url = "github:numtide/iets/v0.4.1";
+    # Reuse the release's native service module; the official static
+    # executable is hash-pinned by pkgs/selector4nix.
+    selector4nix = {
+      url = "github:StarryReverie/selector4nix/v0.11.0";
+      flake = false;
+    };
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     sops-nix = {
@@ -88,7 +96,6 @@
       # Following our unstable can select an incompatible Zig for herdr.
       inputs.systems.follows = "systems";
       inputs.flake-parts.follows = "flake-parts";
-      inputs.treefmt-nix.follows = "treefmt-nix";
     };
     lazyvim = {
       url = "github:pfassina/lazyvim-nix";

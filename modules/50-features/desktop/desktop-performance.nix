@@ -20,10 +20,10 @@
 
       systemd.oomd.enable = lib.mkDefault true;
 
-      services.journald.extraConfig = ''
-        SystemMaxUse=256M
-        RuntimeMaxUse=64M
-      '';
+      services.journald.settings.Journal = {
+        SystemMaxUse = "256M";
+        RuntimeMaxUse = "64M";
+      };
 
       boot.kernel.sysctl = {
         "vm.swappiness" = lib.mkDefault 10;

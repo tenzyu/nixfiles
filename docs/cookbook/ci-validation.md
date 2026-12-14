@@ -4,22 +4,26 @@ Local operators and GitHub Actions build the same `checks.x86_64-linux` derivati
 
 Use a local checkout on neko7 for focused checks: `neko7-build submit .#checks.x86_64-linux.<name>`. Retrieve its status and logs before accepting the result. Keep the queued checkout unchanged. Use implementation PRs for review; do not publish verification-only refs. When integration is authorized, run aggregate CI on the actual `develop` tree. See [MCP](neko7-mcp.md) for job recovery.
 
-| Evidence | Native command |
-| --- | --- |
-| Typed adapter and pure Nix functions | `nix build -L --no-link .#checks.x86_64-linux.framework` |
-| Host evaluation, trust, desktop policy | `nix build -L --no-link .#checks.x86_64-linux.host-policy` |
-| Built desktop packages, clipboard, T3 Serve | `nix build -L --no-link .#checks.x86_64-linux.desktop-packages .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.t3-serve` |
-| Discord Phoenix launcher and VA-API runtime | `nix build -L --no-link .#checks.x86_64-linux.phoenix-runtime` |
-| Local Markdown links | `nix build -L --no-link .#checks.x86_64-linux.docs` |
-| Aggregate validation (all focused checks) | `nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation` |
-| Compute integration | See [compute host](compute-host.md) and `checks.x86_64-linux` |
+Discover the current check registry and the actual aggregate admission plan rather than maintaining a second command catalog:
+
+~~~sh
+nix run .#operator -- validation-plan
+nix eval --json .#checks.x86_64-linux --apply builtins.attrNames
+nix build -L --no-link .#checks.x86_64-linux.framework
+nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation
+~~~
+
+Every registered check joins the ordinary aggregate by default. Only the named, reasoned deferred checks in [checks.nix](../../modules/10-foundations/checks.nix) are excluded (the aggregate itself cannot be a member). A missing deferred check name is an evaluation error. The plan is a projection of the same membership used to construct the aggregate, not an independently maintained inventory. Stateful and expensive checks remain callable by their native names; the CI workflows own when they run. A deferred check is not a pass. Desktop artifact checks are independently owned by the application-scope, clipboard, capture and notification contracts, so launcher verification does not pull the capture build into its dependency graph.
+
+Framework unit and configuration suites are the direct Nix files in [tests/framework](../../tests/framework/). Each returns nonempty native `lib.runTests` cases and is admitted automatically, including case names without the `test` prefix. Fixtures live in `fixtures/`. Do not add a separate suite manifest or a test selection list. The `framework` check is the aggregate; for a focused iteration build `.#checks.x86_64-linux.framework.suites.<suite>` (for example `features`), which uses the same suite without evaluating unrelated cases.
 
 Nix derivation dependencies and substitution replace source-diff-based test selection. Use the same checks at different admission boundaries:
 
 | Boundary | Evidence due |
 | --- | --- |
 | Local change | Relevant native check on neko7; no verification-only remote ref |
-| PR to develop (or another feature branch) | Aggregate validation |
+| PR to develop | Aggregate validation, MCP lifecycle VM, compute integration |
+| PR to another feature branch | Aggregate validation and MCP lifecycle VM; dispatch compute integration if needed |
 | Push to develop | Aggregate validation, stateful MCP VM checks, compute integration |
 | PR to main or push to main | Same integration evidence on that candidate |
 | On demand | Dispatch either workflow on the selected ref; use the relevant native check locally for earlier feedback |
@@ -30,7 +34,7 @@ Each workflow cancels superseded runs for the same event and ref; a manual audit
 
 When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed SplitCast cache copy audit. The audit verifies the pinned outputs and closure in an isolated store. It does not test the live neko7 daemon. The source-owned substituter and signing key are scoped to the enabled consumer role. No external cache availability probe is an ordinary PR gate; `checks.x86_64-linux.splitcast-cache-cli` checks syntax, help and rejection of invalid arguments offline.
 
-Add regression tests for local behavior or privilege contracts not covered upstream.
+Add regression tests for local behavior or privilege contracts not covered upstream. Prefer a native option override, a negative fixture, or a real protocol test that falsifies the contract. Fixed values and order are justified only when the behavior or policy depends on them. Do not mirror implementation literals as an independent configuration catalog.
 
 ## Catppuccin source updates
 

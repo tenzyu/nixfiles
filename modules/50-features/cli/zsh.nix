@@ -20,12 +20,19 @@
 
   flake.modules.homeManager.zsh = {
     config,
+    osConfig ? null,
     lib,
     ...
   }: let
     editor = config.home.sessionVariables.EDITOR or null;
     hasGitUI = config.local.features.gitui.enable;
     hasGitTools = config.local.features.git-tools.enable;
+    wifiCommand =
+      if osConfig == null then
+        if config.local.features.iwd.enable then "iwctl" else null
+      else if osConfig.networking.networkmanager.enable then "nmtui"
+      else if osConfig.networking.wireless.iwd.enable && !osConfig.networking.wireless.enable then "iwctl"
+      else null;
   in {
     config = lib.mkIf config.local.features.zsh.enable {
       xdg.configFile."zsh/zshrc.d".source = ../../../assets/zshrc;
@@ -53,7 +60,6 @@
           ls = "eza --color=always --long --git --no-filesize --icons=always --no-time --no-user --no-permissions";
           ll = "eza -al --icons=always";
           lt = "eza -a --tree --level=3 --icons=always";
-          wifi = "nmtui";
           zed = "zeditor";
           wget = "wget --hsts-file='${config.xdg.dataHome}/wget-hsts'";
           grep = "rg";
@@ -61,6 +67,7 @@
           fk = "thefuck";
           tk = "thefuck";
         }
+        // lib.optionalAttrs (wifiCommand != null) {wifi = wifiCommand;}
         // lib.optionalAttrs (editor != null) {
           v = editor;
           vi = editor;

@@ -31,6 +31,7 @@
       preview-gateway.port = 18080;
       incus-api = {port = 8443; scheme = "https";};
       mcp = {bind = "mcp"; port = 18788;};
+      nix-cache = {bind = "tailnet"; port = 5000;};
     };
 
     # A declaration does not install or publish a Serve route.

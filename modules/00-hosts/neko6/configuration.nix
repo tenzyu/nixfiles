@@ -1,8 +1,10 @@
 {...}: {
   configurations.nixos.neko6.module = {
+    system.stateVersion = "26.11";
     local.features = {
       wsl-integration.enable = true;
       nix.enable = true;
+      iets.enable = true;
       time.enable = true;
       locale.enable = true;
       passwordless-sudo.enable = true;
@@ -17,16 +19,16 @@
 
     local.users.tenzyu = {
       enable = true;
-      context = {
-        isAdmin = true;
-        homeStateVersion = "26.05";
-        email = "tenzyu.on@gmail.com";
-        homeDirectory = "/home/tenzyu";
+      accountModule.extraGroups = ["wheel"];
+      homeModule = {
+        home.stateVersion = "26.11";
+        local.user.email = "tenzyu.on@gmail.com";
       };
 
       features = {
         common.enable = true;
         packages-common.enable = true;
+        xclip.enable = true;
         btop.enable = true;
         fastfetch.enable = true;
         fzf.enable = true;

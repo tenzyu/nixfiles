@@ -1,9 +1,9 @@
 {
-  homeFeatureOptionsModule,
+  homeBaseModule,
   homeModuleList,
-  embeddedHomeFeatures,
+  compactFeatureSet,
   enabledUsers,
-}: selectedUsers: {
+}: configurationName: {
   config,
   lib,
   helpers,
@@ -17,12 +17,12 @@ in {
     backupFileExtension = "hm-backup";
 
     extraSpecialArgs = {
-      inherit helpers;
+      inherit helpers configurationName;
     };
 
     sharedModules =
       [
-        homeFeatureOptionsModule
+        homeBaseModule
       ]
       ++ homeModuleList;
 
@@ -31,34 +31,10 @@ in {
       (
         userName: user: {
           imports = [
+            user.homeModule
             {
-              local.user = {
-                name = userName;
-                inherit (user.context) email homeDirectory;
-                stateVersion = user.context.homeStateVersion;
-              };
-
-              local.context = {
-                flakePath = config.local.context.flakePath;
-                hostName = config.local.context.hostName;
-                nixosConfigurationName = config.local.context.nixosConfigurationName;
-                homeConfigurationName = "${userName}@${config.local.context.nixosConfigurationName}";
-                embeddedInNixOS = true;
-              };
-
-              # Respect host explicit false without converting implicit native false into
-              # an HM false definition.
-              local.features =
-                embeddedHomeFeatures
-                (selectedUsers.${userName}.features or {})
-                user.features;
-
-              programs.home-manager.enable = lib.mkDefault true;
-              xdg.enable = lib.mkDefault true;
-              home.preferXdgDirectories = lib.mkDefault true;
-              home.username = lib.mkDefault userName;
-              home.homeDirectory = lib.mkDefault user.context.homeDirectory;
-              home.stateVersion = lib.mkDefault user.context.homeStateVersion;
+              local.context.flakePath = config.local.context.flakePath;
+              local.features = compactFeatureSet user.features;
             }
           ];
         }

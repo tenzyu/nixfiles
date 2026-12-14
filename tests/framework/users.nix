@@ -1,6 +1,6 @@
-{lib}: let
-  featuresLib = import ../../modules/_internal/configurations/lib/features.nix {inherit lib;};
-  usersLib = import ../../modules/_internal/configurations/lib/users.nix {inherit lib featuresLib;};
+{lib, ...}: let
+  featuresLib = import ../../lib/features.nix {inherit lib;};
+  usersLib = import ../../lib/users.nix {inherit lib; features = featuresLib;};
   projection = import ../../modules/_internal/configurations/materializers/users.nix {
     inherit lib usersLib;
     nixosModules = {steam = {};};
@@ -68,65 +68,6 @@ in {
     };
   };
 
-  testCompactNixosUsersCompactsFeatures = {
-    expr = usersLib.compactNixosUsers {
-      alice = {
-        enable = true;
-        context = {
-          isAdmin = false;
-          email = "";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
-        features = {
-          hyprland = {enable = true;};
-          zsh = {enable = null;};
-          x = {};
-        };
-      };
-    };
-    expected = {
-      alice = {
-        enable = true;
-        context = {
-          isAdmin = false;
-          email = "";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
-        features = {
-          hyprland = {enable = true;};
-        };
-      };
-    };
-  };
-
-  testCompactNixosUsersPreservesUserFields = {
-    expr = usersLib.compactNixosUsers {
-      alice = {
-        enable = true;
-        context = {
-          isAdmin = false;
-          email = "alice@x";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
-        features = {};
-      };
-    };
-    expected = {
-      alice = {
-        enable = true;
-        context = {
-          isAdmin = false;
-          email = "alice@x";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
-        features = {};
-      };
-    };
-  };
   testUserFeatureAutomaticallyProjectsToNixos = {
     expr = (projectionConfig false).local.features.steam.enable;
     expected = true;
