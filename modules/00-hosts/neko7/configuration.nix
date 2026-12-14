@@ -7,8 +7,8 @@
     nix.settings = {
       max-jobs = 4;
       cores = 4;
-      max-substitution-jobs = 32;
-      http-connections = 64;
+      max-substitution-jobs = 64;
+      http-connections = 128;
     };
 
     # Host-specific uplink belongs to the host, not to a game bundle.
