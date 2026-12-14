@@ -6,6 +6,7 @@ import os
 import pathlib
 import pty
 import select
+import shutil
 import struct
 import tempfile
 import subprocess
@@ -60,6 +61,10 @@ def test_host_telemetry():
     assert "unavailable" in obs.live(started + 6)
     assert "partial observation" in obs.summary(started + 6)
     assert "unavailable" in obs.live(started + 1, disconnected=True)
+    late = Observation("neko7")
+    late.ingest(first, started)
+    late.ingest(second, started + 8)
+    assert "unavailable" in late.live(started + 8)
     obs.ingest(row(3, 1, 1000030, 160, 400), started + 2)
     assert obs.invalid and "partial observation" in obs.summary(started + 2)
     for bad in (row(1, -1, 0, 0, 1), row(1, True, 0, 0, 1),
@@ -388,6 +393,11 @@ def test_rom_footer():
             host = "neko7 host RX 498 Mbps CPU 52% total 4.12 GiB TX 4 Mbps"
             publish()
             wait_for(footer, "updated footer")
+            os.utime(status, (time.time()-10, time.time()-10))
+            wait_for(lambda: "Telemetry unavailable (stale snapshot)" in visible(screen)
+                     and nix not in visible(screen), "independent expiry")
+            publish()
+            wait_for(footer, "fresh snapshot after expiry")
             screen.resize(lines=20, columns=65)
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 65, 0, 0))
             send([{"action": "msg", "level": 1, "msg": "warning: footer-resized"}])
@@ -410,6 +420,129 @@ def test_rom_footer():
                 proc.wait()
             os.close(master)
     print("ROM live footer: graph growth/shrink, log burst, refresh, resize and final frame passed")
+
+
+def test_native_outcome():
+    diagnostic = b'@nix {"action":"msg","level":0,"msg":"error: fixture preflight diagnostic"}\n'
+    with tempfile.TemporaryDirectory() as tmp:
+        outcome = pathlib.Path(tmp) / "outcome"
+        for value, expected in (("verified", "Finished after"), ("stopped", "Observation ended after")):
+            outcome.write_text(value + "\n")
+            result = subprocess.run(
+                ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
+                input=diagnostic, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                env=dict(os.environ, TERM="dumb", NIXFILES_ROM_OUTCOME_FILE=str(outcome)),
+                timeout=10,
+            )
+            text = result.stdout.decode(errors="replace")
+            assert result.returncode == 0 and expected in text, text
+            assert "fixture preflight diagnostic" in text, text
+            assert "Exited with" not in text and "Error: Build failed" not in text, text
+    print("Managed ROM result follows native verified completion, not diagnostic severity")
+
+
+def test_observer_isolation():
+    """A frozen renderer cannot stall a producer or a fresh remote sample."""
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = pathlib.Path(tmp)
+        bin_dir = directory / "bin"
+        bin_dir.mkdir()
+        marker = directory / "producer-done"
+        path_file = directory / "status-path"
+        state = directory / "state"
+        bash = shutil.which("bash")
+        def executable(name, body):
+            path = bin_dir / name
+            path.write_text(f"#!{bash}\n" + body)
+            path.chmod(0o700)
+
+        # Never read stdin. The previous synchronous pipe cannot finish even
+        # a fraction of the producer below while this child is alive.
+        executable("nixfiles-rom", 'printf "%s" "$NIXFILES_ROM_TELEMETRY_FILE" > "$STATUS_PATH"\nexec sleep 30\n')
+        executable("ssh", "exit 99\n")
+        executable("sudo", 'exec "$PYTHON" "$COUNTERS"\n')
+        counters = directory / "counters.py"
+        counters.write_text(
+            "import json,time\n"
+            "n=0\n"
+            "while True:\n"
+            " print(json.dumps(dict(version=1,interface='ens18',monotonic_ns=time.monotonic_ns(),"
+            "rx_bytes=n*1000000,tx_bytes=n*10000,cpu_busy=n*4,cpu_total=n*10)),flush=True)\n"
+            " n+=1; time.sleep(.1)\n"
+        )
+        producer = directory / "producer.py"
+        # Real regular-file writes: large enough to exceed every pipe and the
+        # bounded renderer queue. Native operation continues after the burst.
+        line = b'@nix {"action":"msg","level":3,"msg":"' + b"x"*2048 + b'"}\n'
+        records = 4096
+        producer.write_text(
+            "import os,time,pathlib\n"
+            f"line={line!r}\n"
+            f"for _ in range({records}): os.write(2,line)\n"
+            "pathlib.Path(os.environ['PRODUCER_DONE']).write_text('done')\n"
+            "time.sleep(2.5)\n"
+        )
+        adapter = directory / "adapter.sh"
+        adapter.write_text(
+            'set -euo pipefail\n'
+            f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
+            'phase_event init remote "fixture · build · nix"\n'
+            'phase_event peer "" neko7\n'
+            'phase_event start remote fixture\n'
+            'phase_event telemetry remote "nixbuilder@neko7 /root/.ssh/neko7-nixbuilder"\n'
+            '"$PYTHON" "$PRODUCER"\n'
+            'phase_event done remote verified\n'
+        )
+        env = dict(os.environ, TERM="xterm", PATH=str(bin_dir)+os.pathsep+os.environ["PATH"],
+                   XDG_STATE_HOME=str(state), STATUS_PATH=str(path_file), PYTHON=sys.executable,
+                   COUNTERS=str(counters), PRODUCER=str(producer), PRODUCER_DONE=str(marker))
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        proc = subprocess.Popen(
+            [sys.executable, str(pathlib.Path(__file__).with_name("progress.py")), str(adapter), "build"],
+            env=env, stdout=subprocess.PIPE, stderr=slave,
+        )
+        os.close(slave)
+        captured = bytearray()
+        snapshots = set()
+        started = time.monotonic()
+        producer_elapsed = None
+        try:
+            while time.monotonic()-started < 10:
+                if marker.exists() and producer_elapsed is None:
+                    producer_elapsed = time.monotonic()-started
+                if path_file.exists():
+                    try:
+                        text = pathlib.Path(path_file.read_text()).read_text()
+                        if "CPU 40%" in text:
+                            snapshots.add(text)
+                    except (OSError, ValueError):
+                        pass
+                ready, _, _ = select.select([master], [], [], .025)
+                if ready:
+                    try:
+                        chunk = os.read(master, 65536)
+                    except OSError as error:
+                        if error.errno == errno.EIO:
+                            break
+                        raise
+                    captured.extend(chunk)
+                if proc.poll() is not None and not ready:
+                    break
+            assert proc.wait(timeout=1) == 0, captured.decode(errors="replace")
+            assert producer_elapsed is not None and producer_elapsed < 3, producer_elapsed
+            assert len(snapshots) >= 3, snapshots
+            logs = list(state.glob("nixfiles/operator/operation-*/native.log"))
+            assert len(logs) == 1 and logs[0].stat().st_size == len(line)*records, logs
+            assert logs[0].read_bytes() == line*records
+            assert b"Build complete" in captured and b"Live monitor retired" in captured, captured
+            print(f"Frozen ROM: {records} native records, {len(line)*records} bytes in "
+                  f"{producer_elapsed:.3f}s; {len(snapshots)} distinct host snapshots; exact journal retained")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            os.close(master)
 
 
 def replay(path):
@@ -435,6 +568,8 @@ if __name__ == "__main__":
         test_rejected_protocol_never_acknowledges_activation()
         test_rom_contract()
         test_rom_footer()
+        test_native_outcome()
+        test_observer_isolation()
     else:
         if sys.argv[1] == "--screen":
             verify_screens(*sys.argv[2:])

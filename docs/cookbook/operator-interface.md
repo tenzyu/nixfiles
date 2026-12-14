@@ -11,7 +11,7 @@ nix run .#operator -- store-summary
 
 The operator uses upstream `just` to run recipes and `fzf` to select entries. The menu is not a
 daemon, state database, service orchestrator or second configuration system.
-The existing nixpkgs input pins both tools. The menu itself needs no new evaluator or state database. System lifecycle presentation delegates native activities to ROM. Direct native commands remain available.
+The existing nixpkgs input pins both tools. The menu itself needs no new evaluator or state database. System lifecycle presentation delegates native activities to ROM through a bounded, optional projection of the native journal. The renderer never owns the native producer's stderr pipe or its exit status. Direct native commands remain available.
 
 ## Lock updates
 

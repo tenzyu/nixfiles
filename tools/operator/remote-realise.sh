@@ -92,7 +92,11 @@ remote_realise() (
         else
           echo "==> authentication (sudo): enter password" >&2
         fi
-        sudo -v || die "Authentication failed; no further store operations attempted."
+        if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+          sudo -v >&"$NIXFILES_TTY_FD" 2>&1 || die "Authentication failed; no further store operations attempted."
+        else
+          sudo -v || die "Authentication failed; no further store operations attempted."
+        fi
         phase_event resume "$stage" "sudo authorised; awaiting native activity"
       fi
     }
