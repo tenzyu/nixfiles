@@ -7,7 +7,11 @@ import tempfile
 import time
 import unittest
 
+POLICY = Path(sys.argv.pop()).resolve()
 CLI = Path(sys.argv.pop()).resolve()
+CLI_ARGS = [sys.executable, str(CLI), str(POLICY)]
+WORKERS = json.loads(POLICY.read_text())
+EXEC_PROFILES = {w["profile"]: w for w in WORKERS if w["profile"] is not None}
 
 
 class Jobs(unittest.TestCase):
@@ -33,7 +37,7 @@ class Jobs(unittest.TestCase):
 
     def call(self, *args, check=True):
         return subprocess.run(
-            [sys.executable, str(CLI), *args], cwd=self.home, env=self.env,
+            [*CLI_ARGS, *args], cwd=self.home, env=self.env,
             capture_output=True, text=True, check=check,
         )
 
@@ -58,7 +62,7 @@ class Jobs(unittest.TestCase):
 
     def worker(self):
         return subprocess.Popen(
-            [sys.executable, str(CLI), "worker"], cwd=self.home, env=self.env,
+            [*CLI_ARGS, "worker"], cwd=self.home, env=self.env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
@@ -145,7 +149,7 @@ class Jobs(unittest.TestCase):
         self.assertNotEqual(self.call("submit", "--", "--option", check=False).returncode, 0)
         self.assertNotEqual(self.call("status", "../outside", check=False).returncode, 0)
         outside = subprocess.run(
-            [sys.executable, str(CLI), "submit", ".#default"], cwd=self.home.parent,
+            [*CLI_ARGS, "submit", ".#default"], cwd=self.home.parent,
             env=self.env, capture_output=True,
         )
         self.assertNotEqual(outside.returncode, 0)
@@ -169,7 +173,7 @@ class Execution(Jobs):
 
     def worker(self):
         return subprocess.Popen(
-            [sys.executable, str(CLI), "--exec", "worker"], cwd=self.home,
+            [*CLI_ARGS, "--exec", "worker"], cwd=self.home,
             env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
@@ -301,7 +305,7 @@ class BatchAndProfiles(unittest.TestCase):
 
     def argv(self, profile, *args):
         prefix = [] if profile == "build" else ["--exec", "--profile", profile]
-        return [sys.executable, str(CLI), *prefix, *args]
+        return [*CLI_ARGS, *prefix, *args]
 
     def call(self, profile, *args, check=True):
         return subprocess.run(self.argv(profile, *args), cwd=self.home, env=self.env,
@@ -367,7 +371,7 @@ class BatchAndProfiles(unittest.TestCase):
 
     def test_profile_separate_queue_and_capability_discovery(self):
         id = "a"*32
-        for profile in ("default", "loopback", "benchmark"):
+        for profile in EXEC_PROFILES:
             self.call(profile, "submit", "--id", id, "--", sys.executable, "-c",
                       "import os; print(sorted(os.sched_getaffinity(0)))")
             self.assertEqual(self.phase(profile, id), "queued")
@@ -377,7 +381,12 @@ class BatchAndProfiles(unittest.TestCase):
         self.assertEqual(self.phase("default", id), "queued")
         self.assertEqual(self.phase("loopback", id), "queued")
         caps = json.loads(self.call("default", "capabilities").stdout)
-        self.assertEqual(set(caps["profiles"]), {"default", "loopback", "benchmark"})
+        self.assertTrue({"default", "loopback", "benchmark"} <= set(caps["profiles"]))
+        self.assertEqual(set(caps["profiles"]), set(EXEC_PROFILES))
+        for profile, worker in EXEC_PROFILES.items():
+            self.assertTrue((self.state / worker["queue"] / "jobs" / id).is_dir())
+        self.assertEqual(set(caps["profiles"]["benchmark"]["excludes"]),
+                         {w["queue"] for w in WORKERS if w["profile"] != "benchmark"})
         self.assertIn("neko7-build", caps["profiles"]["benchmark"]["excludes"])
         self.assertNotEqual(self.call("../bad", "capabilities", check=False).returncode, 0)
 
@@ -406,6 +415,40 @@ class BatchAndProfiles(unittest.TestCase):
         self.assertEqual(fw.wait(timeout=10), 0)
         self.call("build", "recover")
         self.assertEqual(self.phase("build", follow), "succeeded")
+
+    def test_all_shared_profiles_exclude_benchmark_through_cleanup(self):
+        # This exercises any newly declared shared profile without adding
+        # a test registration. Every ordinary queue keeps its active
+        # marker until cleanup, even though the command already exited.
+        shared = [w["profile"] or "build" for w in WORKERS
+                  if not w["exclusiveSingleCpu"]]
+        for profile in shared:
+            args = (".#good",) if profile == "build" else ("--", sys.executable, "-c", "pass")
+            job = self.call(profile, "submit", *args).stdout.strip()
+            self.call(profile, "worker")
+            self.assertEqual(self.phase(profile, job), "finishing")
+        bench = self.call("benchmark", "submit", "--", sys.executable, "-c", "pass").stdout.strip()
+        bw = self.worker("benchmark")
+        for profile in shared:
+            time.sleep(.3)
+            self.assertEqual(self.phase("benchmark", bench), "queued")
+            self.call(profile, "recover")
+        self.assertEqual(bw.wait(timeout=10), 0)
+        self.assertEqual(self.phase("benchmark", bench), "finishing")
+        # The reverse edge excludes every shared worker until recovery.
+        waiting = []
+        for profile in shared:
+            args = (".#good",) if profile == "build" else ("--", sys.executable, "-c", "pass")
+            job = self.call(profile, "submit", *args).stdout.strip()
+            waiting.append((profile, job, self.worker(profile)))
+        time.sleep(.4)
+        for profile, job, _ in waiting:
+            self.assertEqual(self.phase(profile, job), "queued")
+        self.call("benchmark", "recover")
+        for profile, job, proc in waiting:
+            self.assertEqual(proc.wait(timeout=10), 0)
+            self.call(profile, "recover")
+            self.assertEqual(self.phase(profile, job), "succeeded")
 
     def test_waiting_profile_can_be_cancelled_without_spawn(self):
         bench = self.call("benchmark", "submit", "--", sys.executable, "-c", "pass").stdout.strip()

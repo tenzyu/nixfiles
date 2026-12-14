@@ -17,7 +17,8 @@ pkgs.testers.runNixOSTest {
       # solver inside the VM, rather than relaxing the Nix build sandbox.
       environment.etc."neko7-ordering-test.py".source = ./test-neko7-ordering.py;
       environment.etc."neko7-watchers.json".text = builtins.toJSON (lib.genAttrs
-        ["neko7-mcp-build.path" "neko7-mcp-exec.path" "neko7-mcp-exec-loopback.path" "neko7-mcp-exec-benchmark.path"]
+        (lib.filter (name: lib.hasPrefix "neko7-mcp-" name && lib.hasSuffix ".path" name)
+          config.systemd.services.neko7-mcp.requires)
         (name: config.systemd.units.${name}.text));
       system.stateVersion = "26.11";
     };
@@ -52,8 +53,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("neko7-mcp.service")
     # Check the effective dependency graph, not only successful startup:
     # systemd may silently delete a job to break an ordering cycle.
-    for watcher in ("build", "exec", "exec-loopback", "exec-benchmark"):
-        unit = "neko7-mcp-" + watcher + ".path"
+    for unit in json.loads(machine.succeed("cat /etc/neko7-watchers.json")):
         machine.wait_for_unit(unit)
         def properties(name):
             return machine.succeed("systemctl show -p " + name + " --value " + unit).split()
