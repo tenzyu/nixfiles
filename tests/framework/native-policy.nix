@@ -39,7 +39,7 @@ in {
       }).config;
       packages = host.home-manager.users.tenzyu.home.packages;
       launcher = name: lib.findFirst (p: lib.getName p == name) (throw "Missing launcher") packages;
-      raw = "${host.programs.gamescope.package}/bin";
+      raw = builtins.unsafeDiscardStringContext "${host.programs.gamescope.package}/bin";
     in {
       rawGameScope = lib.hasInfix raw (launcher "game-scope").text;
       rawSteamGaming = lib.hasInfix raw (launcher "steam-gaming").text;
