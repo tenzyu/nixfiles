@@ -91,7 +91,7 @@ private endpoint の listen、Tunnel Healthy、Portal Capability Sync を確認�
 | TasksMax | 4096 | 2048 |
 | Logical sessions | — | 64 |
 
-共有 slice の MemoryHigh は 8 GiB。64 は admission ceiling であり物理的な同時稼働保証ではない。idle timeout 120 秒は HTTP stream/request 終了後の cleanup であり、永続 job の寿命とは独立する。
+共有 slice の MemoryHigh は 8 GiB。64 は admission ceiling であり物理的な同時稼働保証ではない。idle timeout 240 秒は HTTP stream/request 終了後の cleanup であり、永続 job の寿命とは独立する。
 
 Listener と Worker（[worker plan](../../modules/50-features/development/_internal/neko7-workers.nix) 参照）は同じ slice と100 GiB volumeを共有する。Worker はそれぞれ1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。MCP UID 29871 と tunnel UID 29872 を分離する。nftables は private listener への直接アクセスを connector/root に限定する。host HOME、Nix daemon、管理ソケットは渡さない。
 
