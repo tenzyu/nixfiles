@@ -14,7 +14,7 @@ import termios
 import time
 
 from progress import Transcript, message, routine
-from telemetry import Observation, cpu_counters, decode, delta
+from telemetry import NixHttpObservation, Observation, cpu_counters, decode, delta
 import io
 
 
@@ -73,6 +73,46 @@ def test_host_telemetry():
     else:
         raise AssertionError("accepted changed interface")
     print("Host telemetry rates, CPU, cumulative bytes, stale/reset contracts passed")
+
+
+def test_nix_http_attribution():
+    def record(action, ident, kind=None, **kwargs):
+        return b"@nix " + json.dumps(
+            {"action": action, "id": ident, "type": kind, **kwargs}).encode()
+
+    def start(ident, url, verb="downloading", kind=101):
+        return record("start", ident, kind, text=f"{verb} '{url}'", fields=[url])
+
+    def progress(ident, done, kind=105):
+        return record("result", ident, kind, fields=[done, 100000000, 0, 0])
+
+    obs = NixHttpObservation(10)
+    assert "no progress observed" in obs.live(10)
+    for e in (start(1, "https://cache.example/nar/a"),
+              start(2, "http://cache.example/nar/b"),
+              start(3, "https://cache.example/nar/c", "uploading"),
+              start(4, "file:///tmp/cache"),
+              start(5, "https://cache.example/nar/d", kind=100),
+              progress(1, 12500000), progress(1, 12500000),
+              progress(2, 25000000), progress(3, 99999999),
+              progress(4, 99999999), progress(5, 99999999),
+              progress(1, 99999999, kind=101), progress(99, 99999999)):
+        obs.ingest(e)
+    assert obs.total == 37500000
+    assert "300 Mbps" in obs.live(11)
+    assert "35.8 MiB" in obs.live(11)
+    obs.ingest(progress(1, 1))  # Retry/reset: never double count.
+    assert obs.partial and obs.total == 37500000
+    assert ">=35.8 MiB" in obs.live(12)
+    assert "0 Mbps" in obs.live(12)
+    obs.ingest(progress(1, 20000000))
+    obs.ingest(record("stop", 1))
+    obs.ingest(record("stop", 2))
+    obs.ingest(progress(1, 99999999))
+    assert obs.total == 45000000
+    assert "partial observation" in obs.summary(13)
+    assert "42.9 MiB" in obs.summary(13)
+    print("Nix HTTP activity accounting, duplicate/retry and exclusion tests passed")
 
 
 def test_phase_contract():
@@ -211,7 +251,8 @@ def verify_screens(hit_path, cold_path, fail_path):
     assert cold.count("Importing system closure") == 1, cold
     assert cold.count("Authentication required") == 2, cold
     assert "RX 59.6 MiB observed over 1.0s" in cold, cold
-    assert "neko7 host" not in hit, hit
+    assert "Nix HTTP (remote phase) | 29.8 MiB observed" in cold, cold
+    assert "neko7 host" not in hit and "Nix HTTP" not in hit, hit
     fail = assert_transcript(screen_for(pathlib.Path(fail_path).read_bytes()), False)
     assert "Switch failed (exit 70," in fail and "Activating configuration" not in fail, fail
     print("Terminal cell verification: cold, local hit, failure")
@@ -287,6 +328,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         test_diagnostics()
         test_host_telemetry()
+        test_nix_http_attribution()
         test_phase_contract()
         test_rejected_protocol_never_acknowledges_activation()
         test_rom_contract()

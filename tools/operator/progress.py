@@ -134,7 +134,9 @@ class Transcript:
         if telemetry is None:
             return self.stop_monitor()
         telemetry.poll()
-        summary = telemetry.observation.summary(time.monotonic(), telemetry.disconnected or interrupted)
+        now = time.monotonic()
+        summary = telemetry.observation.summary(now, telemetry.disconnected or interrupted)
+        nix_summary = telemetry.nix.summary(now, interrupted)
         # End sampling at the phase boundary, not after the renderer exits.
         telemetry.stop()
         try:
@@ -142,9 +144,12 @@ class Transcript:
         finally:
             telemetry.close()
         self.heading(summary)
+        self.heading(nix_summary)
         return status
 
     def native(self, data):
+        if self.telemetry is not None and self.current == "remote" and not self.passthrough:
+            self.telemetry.nix.ingest(data)
         text = message(data)
         if routine(text):
             self.recent.append(text)

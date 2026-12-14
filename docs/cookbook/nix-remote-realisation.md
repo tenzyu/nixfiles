@@ -45,6 +45,18 @@ cumulative received bytes. The sampler starts after authentication; the
 final summary reports the actual sampled interval, not an inferred build
 total. NIC counters include other host traffic and protocol overhead, not
 just Nix downloads. CPU excludes idle, I/O wait and hypervisor steal time.
+In addition, the Nix HTTP observation independently aggregates native
+`actFileTransfer` / `resProgress` records for HTTP(S) downloads during the
+remote phase, keyed by activity ID. It reports observed response-body
+bytes and an event-arrival-time rate, not uncompressed NAR sizes,
+SSH-NG copies, NIC bytes or a per-process network counter. Nix does not
+tag each forwarded activity with its originating host, so the display is
+phase-scoped, not proof that every byte originated on neko7. Retries
+that reset an activity counter are marked partial; the high-water
+observation does not count retransmitted bytes. Missing progress is
+reported as unobserved, never assumed to be zero. Host SSH telemetry
+failure does not suppress this independent Nix observation.
+
 Network interruption, an old server, malformed counters or unavailable
 telemetry must not affect build or activation success. A partial sample
 is labelled accordingly. No private key contents are read or transmitted.
