@@ -51,7 +51,7 @@ in {
     };
   };
 
-  testMergePoliciesPreservesDuplicates = {
+  testMergePoliciesDeduplicates = {
     expr = policiesLib.mergePolicies [
       {
         unfree = ["a" "b"];
@@ -63,15 +63,15 @@ in {
       }
     ];
     expected = {
-      unfree = ["a" "b" "b" "c"];
+      unfree = ["a" "b" "c"];
       permittedInsecure = [];
     };
   };
 
-  testPolicyAggregationPreservesOrderingAndExistingDuplicates = {
+  testPolicyAggregationDeduplicates = {
     expr = policiesLib.policyForFeatures {
       flake.local.featurePolicies = {
-        alpha = {unfree = ["steam"];};
+        alpha = {unfree = ["steam"]; permittedInsecure = [];};
         gamma = {unfree = ["steam" "minecraft"]; permittedInsecure = ["legacy"];};
       };
     } {
@@ -80,11 +80,11 @@ in {
       alpha.enable = true;
       delta = {};
     };
-    expected = {unfree = ["steam" "steam" "minecraft"]; permittedInsecure = ["legacy"];};
+    expected = {unfree = ["steam" "minecraft"]; permittedInsecure = ["legacy"];};
   };
 
-  testUnknownPolicyIsNeutral = {
-    expr = policiesLib.policyForFeatures fpConfig {unused.enable = true;};
-    expected = {unfree = []; permittedInsecure = [];};
+  testUnknownPolicyRejected = {
+    expr = (builtins.tryEval (builtins.deepSeq (policiesLib.policyForFeatures fpConfig {unused.enable = true;}) true)).success;
+    expected = false;
   };
 }

@@ -3,14 +3,14 @@
   features,
 }: rec {
   mergePolicies = policies: {
-    unfree = lib.concatMap (policy: policy.unfree or []) policies;
-    permittedInsecure = lib.concatMap (policy: policy.permittedInsecure or []) policies;
+    unfree = lib.unique (lib.concatMap (policy: policy.unfree) policies);
+    permittedInsecure = lib.unique (lib.concatMap (policy: policy.permittedInsecure) policies);
   };
 
-  policyForFeatures = flakeConfig: selectedFeatures:
+  policyForFeatures = flakeConfig: effectiveFeatures:
     mergePolicies (
       map
-      (name: flakeConfig.flake.local.featurePolicies.${name} or {})
-      (features.enabledFeatureNames selectedFeatures)
+      (name: flakeConfig.flake.local.featurePolicies.${name} or (throw "Package policy requested for unregistered feature: ${name}"))
+      (features.enabledFeatureNames effectiveFeatures)
     );
 }

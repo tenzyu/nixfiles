@@ -24,6 +24,7 @@
           flake.modules.homeManager.adapter-unselected-off.local.features.adapter-unselected-off.enable =
             lib.mkDefault false;
           flake.modules.homeManager.adapter-unselected-empty = {};
+          flake.local.featurePolicies.adapter-unselected-on.unfree = ["adapter-default-unfree"];
           flake.local.featurePolicies.adapter-check = {
             unfree = ["adapter-unfree"];
             permittedInsecure = ["adapter-insecure-1"];
@@ -885,6 +886,36 @@ in
         home = false;
         assertions = [];
       };
+    };
+
+    testPolicyUsesEffectiveHomeFeatures = {
+      expr = let
+        policy = module: (active.extendModules {modules = [module];}).config.nixpkgs.config.allowUnfreePredicate {pname = "adapter-default-unfree";};
+      in {
+        defaultOn = policy {};
+        nativeOff = policy {home-manager.users.alice.local.features.adapter-unselected-on.enable = lib.mkForce false;};
+        nativeOn = policy {
+          local.users.alice.features.adapter-unselected-on.enable = false;
+          home-manager.users.alice.local.features.adapter-unselected-on.enable = lib.mkForce true;
+        };
+      };
+      expected = {defaultOn = true; nativeOff = false; nativeOn = true;};
+    };
+
+    testUnregisteredPolicyRejected = {
+      expr = let
+        accepted = name: (builtins.tryEval (builtins.deepSeq
+          (fixture.extendModules {modules = [{flake.local.featurePolicies.${name}.unfree = ["never"]; }];}).config.flake.local.featurePolicies
+          true)).success;
+      in {unknown = accepted "adapter-unregistered"; private = accepted "_adapter-private";};
+      expected = {unknown = false; private = false;};
+    };
+
+    testDerivedPolicyCannotBeOverwritten = {
+      expr = (builtins.tryEval (
+        (active.extendModules {modules = [{local.nixpkgsPolicy.unfree = ["bypass"]; }];}).config.nixpkgs.config.allowUnfreePredicate {pname = "bypass";}
+      )).success;
+      expected = false;
     };
 
     testPackagePolicyAndOverlays = {

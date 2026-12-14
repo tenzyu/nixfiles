@@ -36,11 +36,11 @@ Feature selection is nullable in both the typed host seed and native NixOS user 
 
 ## Cross-scope feature invariant
 
-A feature selected through `local.users.<user>.features` implies the same-named NixOS feature via `mkDefault true` when a NixOS counterpart exists. The NixOS module asserts that the implied feature is enabled. For example, neko5 selects Steam in the user feature list and the adapter enables its NixOS module, which sets `programs.steam.enable`. Register a NixOS counterpart only for an actual system capability. A Home Manager-only application's policy is collected from the enabled user selection; it needs no empty system module or system-only admission switch. Empty Home Manager registrations for real system-managed user capabilities (such as group membership) retain their user-selection role. For Zsh, the NixOS feature also assigns Zsh as the login shell to users who select it through that path.
+A feature selected through `local.users.<user>.features` implies the same-named NixOS feature via `mkDefault true` when a NixOS counterpart exists. The NixOS module asserts that the implied feature is enabled. For example, neko5 selects Steam in the user feature list and the adapter enables its NixOS module, which sets `programs.steam.enable`. Register a NixOS counterpart only for an actual system capability. A Home Manager-only application's policy is collected from its effective Home Manager feature; it needs no empty system module or system-only admission switch. Empty Home Manager registrations for real system-managed user capabilities (such as group membership) retain their user-selection role. For Zsh, the NixOS feature also assigns Zsh as the login shell to users who select it through that path.
 
 ## Package policy
 
-Feature policy declarations are not blanket package authorization. The NixOS materializer aggregates enabled system and user feature policy into `local.nixpkgsPolicy`, then maps to `nixpkgs.config.allowUnfreePredicate` and `permittedInsecurePackages`. The unfree predicate uses a name-indexed `lib.genAttrs` set and `builtins.hasAttr`; authorization remains feature-scoped. Standalone Home Manager has a separate materializer.
+Feature policy declarations are not blanket package authorization. The registered public feature names define the policy option schema. NixOS collects the union of effective system and embedded Home Manager feature policies; standalone Home Manager uses its effective feature set. The materializers emit native `nixpkgs.config` directly. There is no independently writable derived allowlist. Trusted native modules remain able to configure Nixpkgs; shared Nixpkgs policy is not per-user isolation.
 
 ## Semantic value composition
 

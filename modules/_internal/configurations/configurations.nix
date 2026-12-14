@@ -28,7 +28,7 @@
   };
 
   policyMaterializers = import ../../10-foundations/_policy/materializer.nix {
-    inherit lib fpConfig usersLib;
+    inherit lib fpConfig;
   };
 
   userMaterializers = import ./materializers/users.nix {
@@ -84,7 +84,6 @@ in {
               optionsMaterializers.nixosOptionsModule
               userMaterializers.userSeededNixosFeaturesModule
               policyMaterializers.nixosPolicyMaterializerModule
-              policyMaterializers.nixpkgsPolicyModule
               userMaterializers.nixosUserAccountsModule
               {
                 nixpkgs.overlays = nixosOverlays;
@@ -130,7 +129,6 @@ in {
             [
               optionsMaterializers.homeFeatureOptionsModule
               policyMaterializers.homePolicyMaterializerModule
-              policyMaterializers.nixpkgsPolicyModule
               {
                 local.context.homeConfigurationName = lib.mkDefault name;
                 programs.home-manager.enable = lib.mkDefault true;
