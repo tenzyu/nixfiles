@@ -2,7 +2,6 @@
 """Read-only Linux desktop memory accounting; exact KiB counters remain authoritative."""
 import argparse
 import json
-import pwd
 import shutil
 import subprocess
 import os
@@ -10,7 +9,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from capability_paths import collect_paths, activation_transitions
+from capability_paths import collect_paths, activation_transitions, selected_user, session_prefix
 
 
 def meminfo():
@@ -363,19 +362,10 @@ def unit_inventory(prefix):
 
 
 def user_manager():
-    if os.geteuid() != 0:
-        return unit_inventory(["systemctl", "--user"])
-    uid = os.environ.get("SUDO_UID")
-    if not uid or uid == "0":
+    prefix = session_prefix(selected_user())
+    if prefix is None:
         return {"error": "Run from the desktop user via sudo to inventory its user manager."}
-    try:
-        user = pwd.getpwuid(int(uid)).pw_name
-    except (KeyError, ValueError) as error:
-        return {"error": str(error)}
-    return unit_inventory(["runuser", "-u", user, "--", "env",
-                           "XDG_RUNTIME_DIR=/run/user/" + uid,
-                           "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + uid + "/bus",
-                           "systemctl", "--user"])
+    return unit_inventory(prefix + ["systemctl", "--user"])
 
 
 def jay_inventory(binary, display):
@@ -386,22 +376,9 @@ def jay_inventory(binary, display):
         return {"unavailable": "Unsupported Wayland socket name"}
     if not binary or not os.path.isabs(binary):
         return {"unavailable": "Jay executable not found"}
-    prefix = []
-    if os.geteuid() == 0:
-        uid = os.environ.get("SUDO_UID", "")
-        if not uid.isdecimal() or int(uid) == 0:
-            return {"unavailable": "Run from the desktop user via sudo"}
-        try:
-            user = pwd.getpwuid(int(uid))
-        except KeyError:
-            return {"unavailable": "Invoking desktop user not found"}
-        # The executable and socket belong to the desktop user. No privileged
-        # query process, inherited root environment, or arbitrary shell.
-        prefix = ["runuser", "-u", user.pw_name, "--", "env", "-i",
-                  "HOME=" + user.pw_dir, "PATH=/run/current-system/sw/bin",
-                  "XDG_RUNTIME_DIR=/run/user/" + uid]
-    else:
-        prefix = ["env"]
+    prefix = session_prefix(selected_user())
+    if prefix is None:
+        return {"unavailable": "Run from the desktop user via sudo"}
     prefix += ["WAYLAND_DISPLAY=" + display, binary, "--json", "--all-json-fields"]
     queries = {
         "version": ["version"], "pid": ["pid"], "graphics": ["randr", "show"],

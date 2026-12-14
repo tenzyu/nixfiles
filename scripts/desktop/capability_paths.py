@@ -120,6 +120,26 @@ def selected_user():
     return None
 
 
+def session_prefix(uid, runtime=Path("/run/user")):
+    """Use the selected non-root user's runtime directory for all session queries."""
+    if uid is None or uid <= 0:
+        return None
+    directory = runtime / str(uid)
+    if os.geteuid() == 0:
+        try:
+            user = pwd.getpwuid(uid)
+        except KeyError:
+            return None
+        prefix = ["runuser", "-u", user.pw_name, "--", "env", "-i",
+                  "HOME=" + user.pw_dir, "PATH=/run/current-system/sw/bin"]
+    else:
+        if uid != os.geteuid():
+            return None
+        prefix = ["env"]
+    return prefix + ["XDG_RUNTIME_DIR=" + str(directory),
+                     "DBUS_SESSION_BUS_ADDRESS=unix:path=" + str(directory / "bus")]
+
+
 def bus_names(stdout):
     names = {}
     for line in stdout.splitlines():
@@ -134,18 +154,9 @@ def bus_evidence(uid, command, runtime=Path("/run/user")):
     directory = runtime / str(uid)
     if not (directory / "bus").is_socket():
         return {"unavailable": "Selected user session bus socket not present"}
-    prefix = []
-    if os.geteuid() == 0:
-        try:
-            user = pwd.getpwuid(uid)
-        except KeyError:
-            return {"unavailable": "Selected desktop user disappeared"}
-        prefix = ["runuser", "-u", user.pw_name, "--", "env", "-i",
-                  "HOME=" + user.pw_dir, "PATH=/run/current-system/sw/bin",
-                  "XDG_RUNTIME_DIR=" + str(directory),
-                  "DBUS_SESSION_BUS_ADDRESS=unix:path=" + str(directory / "bus")]
-    else:
-        prefix = ["env", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + str(directory / "bus")]
+    prefix = session_prefix(uid, runtime)
+    if prefix is None:
+        return {"unavailable": "Selected desktop user disappeared"}
     result = {}
     for mode in ("acquired", "activatable"):
         data = command(prefix + ["busctl", "--user", "--no-pager", "--no-legend", "--" + mode, "list"], timeout=5)
