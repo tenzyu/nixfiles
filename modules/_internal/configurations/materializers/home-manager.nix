@@ -1,5 +1,5 @@
 {
-  homeFeatureOptionsModule,
+  homeBaseModule,
   homeModuleList,
   compactFeatureSet,
   enabledUsers,
@@ -22,7 +22,7 @@ in {
 
     sharedModules =
       [
-        homeFeatureOptionsModule
+        homeBaseModule
       ]
       ++ homeModuleList;
 
@@ -31,17 +31,10 @@ in {
       (
         userName: user: {
           imports = [
+            user.homeModule
             {
-              local.user.email = user.context.email;
-
               local.context.flakePath = config.local.context.flakePath;
-
               local.features = compactFeatureSet user.features;
-
-              programs.home-manager.enable = lib.mkDefault true;
-              xdg.enable = lib.mkDefault true;
-              home.preferXdgDirectories = lib.mkDefault true;
-              home.stateVersion = lib.mkDefault user.context.homeStateVersion;
             }
           ];
         }

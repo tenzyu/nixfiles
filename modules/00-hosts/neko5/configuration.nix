@@ -2,12 +2,12 @@
   configurations.nixos.neko5.module = {
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
-    users.users.tenzyu.openssh.authorizedKeys.keys = [
+    local.users.tenzyu.accountModule.openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
     ];
 
     # Physical panel and personal application bindings, not generic Jay defaults.
-    home-manager.users.tenzyu.local.jay = {
+    local.users.tenzyu.homeModule.local.jay = {
       output = {
         connector = "eDP-1";
         width = 1366;
@@ -24,8 +24,8 @@
       };
     };
     # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
-    home-manager.users.tenzyu.local.osuLazer.disableIntelCcs = true;
-    home-manager.users.tenzyu.local.zex.defaultFileManager = true;
+    local.users.tenzyu.homeModule.local.osuLazer.disableIntelCcs = true;
+    local.users.tenzyu.homeModule.local.zex.defaultFileManager = true;
 
     # Standalone iwd owns Wi-Fi; keep the previous DNS and no-power-save policy.
     networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
@@ -93,11 +93,10 @@
 
     local.users.tenzyu = {
       enable = true;
-      context = {
-        isAdmin = true;
-        homeStateVersion = "26.11";
-        email = "tenzyu.on@gmail.com";
-        homeDirectory = "/home/tenzyu";
+      accountModule.extraGroups = ["wheel"];
+      homeModule = {
+        home.stateVersion = "26.11";
+        local.user.email = "tenzyu.on@gmail.com";
       };
 
       features = {

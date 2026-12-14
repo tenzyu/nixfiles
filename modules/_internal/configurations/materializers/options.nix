@@ -30,33 +30,25 @@
 
     users = mkOption {
       default = {};
-      type = types.attrsOf (types.submodule ({name, ...}: {
+      type = types.attrsOf (types.submodule {
         options = {
           enable = mkOption {
             type = types.bool;
             default = true;
           };
-          context = {
-            isAdmin = mkOption {
-              type = types.bool;
-              default = false;
-            };
-            email = mkOption {
-              type = types.str;
-              default = "";
-            };
-            homeDirectory = mkOption {
-              type = types.str;
-              default = "/home/${name}";
-            };
-            homeStateVersion = mkOption {
-              type = types.str;
-              default = "26.11";
-            };
+          accountModule = mkOption {
+            type = types.deferredModule;
+            default = {};
+            description = "Native NixOS user account module for this managed user.";
+          };
+          homeModule = mkOption {
+            type = types.deferredModule;
+            default = {};
+            description = "Native Home Manager module for this managed user.";
           };
           features = featuresLib.selectionOptions homeFeatureNames;
         };
-      }));
+      });
     };
   };
 
@@ -72,10 +64,18 @@ in {
     options.local = nixosOptions featuresLib.actualFeatureOptions;
   };
 
-  homeFeatureOptionsModule.options.local = {
-    user = homeUser;
-    inherit context;
-    features = featuresLib.actualFeatureOptions homeFeatureNames;
+  homeBaseModule = {
+    options.local = {
+      user = homeUser;
+      inherit context;
+      features = featuresLib.actualFeatureOptions homeFeatureNames;
+    };
+    config = {
+      programs.home-manager.enable = lib.mkDefault true;
+      xdg.enable = lib.mkDefault true;
+      home.preferXdgDirectories = lib.mkDefault true;
+      home.stateVersion = lib.mkDefault "26.11";
+    };
   };
 
   nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.selectionOptions);

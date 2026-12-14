@@ -76,6 +76,7 @@
     features = home.local.features;
     selections = [
       (seed ["local" "users" user "features"])
+      (seed ["local" "users" user "homeModule" "local" "features"])
       (seed ["home-manager" "users" user "local" "features"])
     ];
     moduleClass = "homeManager";

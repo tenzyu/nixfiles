@@ -36,7 +36,7 @@
 
   embeddedHome = import ./materializers/home-manager.nix {
     inherit homeModuleList;
-    inherit (optionsMaterializers) homeFeatureOptionsModule;
+    inherit (optionsMaterializers) homeBaseModule;
 
     inherit (featuresLib) compactFeatureSet;
     inherit (usersLib) enabledUsers;
@@ -121,14 +121,8 @@ in {
 
           modules =
             [
-              optionsMaterializers.homeFeatureOptionsModule
+              optionsMaterializers.homeBaseModule
               policyMaterializers.homePolicyMaterializerModule
-              {
-                programs.home-manager.enable = lib.mkDefault true;
-                xdg.enable = lib.mkDefault true;
-                home.preferXdgDirectories = lib.mkDefault true;
-                home.stateVersion = lib.mkDefault "26.11";
-              }
             ]
             ++ homeModuleList
             ++ [

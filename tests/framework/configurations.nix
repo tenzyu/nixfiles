@@ -47,11 +47,13 @@
               local.context.flakePath = "/fixture";
               system.stateVersion = "24.05";
               local.users.alice = {
-                context = {
-                  isAdmin = true;
-                  email = "alice@example.invalid";
-                  homeDirectory = "/fixture/alice";
-                  homeStateVersion = "25.11";
+                accountModule = {
+                  home = "/fixture/alice";
+                  extraGroups = ["wheel"];
+                };
+                homeModule = {
+                  local.user.email = "alice@example.invalid";
+                  home.stateVersion = "25.11";
                 };
                 features = {
                   adapter-check.enable = lib.mkDefault false;
@@ -67,6 +69,8 @@
               users.alice = {
                 enable = false;
                 features.adapter-check.enable = true;
+                accountModule.extraGroups = ["wheel"];
+                homeModule.home.sessionVariables.DISABLED_USER_PROBE = "must-not-materialize";
               };
             };
           };
@@ -362,19 +366,18 @@ in
       };
     };
 
-    testUserContextEditorOptions = {
+    testUserNativeModuleEditorOptions = {
       expr = let
         configuration = flake.debug.options.configurations.nixos.type.getSubOptions ["fixture"];
         localOptions = (configuration.module.type.getSubOptions []).local;
         userOptions = localOptions.users.type.getSubOptions ["alice"];
       in
-        lib.mapAttrs (_: option: option.type.name) userOptions.context;
-      expected = {
-        isAdmin = "bool";
-        email = "str";
-        homeDirectory = "str";
-        homeStateVersion = "str";
-      };
+        {
+          account = userOptions.accountModule.type.name;
+          home = userOptions.homeModule.type.name;
+          shadowContext = userOptions ? context;
+        };
+      expected = {account = "deferredModule"; home = "deferredModule"; shadowContext = false;};
     };
 
     testConfiguredHostsAndStandaloneOutput = {
@@ -537,7 +540,6 @@ in
       expr =
         lib.mapAttrs (name: host: {
           seed = hostSeeds.${name}.module.local.users.tenzyu.features.zsh.enable;
-          native = hostSeeds.${name}.module.home-manager.users.tenzyu.local.features.zsh.enable or null;
           systemFeature = host.config.local.features.zsh.enable;
           systemProgram = host.config.programs.zsh.enable;
           home = host.config.home-manager.users.tenzyu.programs.zsh.enable;
@@ -547,7 +549,6 @@ in
       expected = {
         neko5 = {
           seed = true;
-          native = null;
           systemFeature = true;
           systemProgram = true;
           home = true;
@@ -555,7 +556,6 @@ in
         };
         neko6 = {
           seed = null;
-          native = true;
           systemFeature = false;
           systemProgram = false;
           home = true;
@@ -563,7 +563,6 @@ in
         };
         neko7 = {
           seed = true;
-          native = null;
           systemFeature = true;
           systemProgram = true;
           home = true;
@@ -834,6 +833,69 @@ in
       };
     };
 
+    testManagedUserRenameAndNativePriority = {
+      expr = let
+        observe = name: let
+          h = (flake.debug.extendModules {
+            modules = [
+              {
+                configurations.nixos.managed-user-probe.module.local.users.${name} = {
+                  accountModule = {name, ...}: {
+                    description = name;
+                  };
+                  homeModule = {name, lib, ...}: {
+                    home.sessionVariables = {
+                      MANAGED_NAME = name;
+                      MANAGED_VALUE = lib.mkDefault "fallback";
+                    };
+                  };
+                };
+              }
+              {configurations.nixos.managed-user-probe.module.local.users.${name}.homeModule.home.sessionVariables.MANAGED_VALUE = "selected";}
+            ];
+          }).config.flake.nixosConfigurations.managed-user-probe.config;
+          u = h.users.users.${name};
+          hm = h.home-manager.users.${name};
+        in {
+          inherit (u) group home description;
+          inherit (hm.home) username homeDirectory;
+          inherit (hm.home.sessionVariables) MANAGED_NAME MANAGED_VALUE;
+        };
+      in {alice = observe "alice"; bob = observe "bob";};
+      expected = lib.genAttrs ["alice" "bob"] (name: {
+        group = name;
+        home = "/home/${name}";
+        description = name;
+        username = name;
+        homeDirectory = "/home/${name}";
+        MANAGED_NAME = name;
+        MANAGED_VALUE = "selected";
+      });
+    };
+
+    testDisabledManagedUserRejectsNativeBypass = {
+      expr = let
+        h = (disabledHost.extendModules {
+          modules = [{users.users.alice.isNormalUser = true;}];
+        }).config;
+        assertions = lib.filter (a: !a.assertion && lib.hasPrefix "Disabled managed user 'alice'" a.message) h.assertions;
+      in (builtins.tryEval (lib.asserts.checkAssertWarn assertions [] true)).success;
+      expected = false;
+    };
+
+    testNativeHomeOverridesAccountDefaultWithoutShadowOption = {
+      expr = let
+        h = (flake.debug.extendModules {
+          modules = [{configurations.nixos.account-default-probe.module.local.users.alice = {};}];
+        }).config.flake.nixosConfigurations.account-default-probe;
+        c = (h.extendModules {modules = [{users.users.alice.home = "/native/alice";}];}).config;
+      in {
+        account = c.users.users.alice.home;
+        home = c.home-manager.users.alice.home.homeDirectory;
+      };
+      expected = {account = "/native/alice"; home = "/native/alice";};
+    };
+
     testDisabledUserDoesNotMaterialize = {
       expr = {
         systemFeature = disabled.local.features.adapter-check.enable;
@@ -938,7 +1000,7 @@ in
         host = (active.extendModules {
           modules = [{
             users.users.alice.home = lib.mkForce "/native/alice";
-            home-manager.users.alice.home.stateVersion = "24.11";
+            home-manager.users.alice.home.stateVersion = lib.mkForce "24.11";
           }];
         }).config;
         home = host.home-manager.users.alice;

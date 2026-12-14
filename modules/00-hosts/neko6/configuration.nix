@@ -19,11 +19,10 @@
 
     local.users.tenzyu = {
       enable = true;
-      context = {
-        isAdmin = true;
-        homeStateVersion = "26.11";
-        email = "tenzyu.on@gmail.com";
-        homeDirectory = "/home/tenzyu";
+      accountModule.extraGroups = ["wheel"];
+      homeModule = {
+        home.stateVersion = "26.11";
+        local.user.email = "tenzyu.on@gmail.com";
       };
 
       features = {

@@ -1,7 +1,7 @@
 {...}: {
   configurations.nixos.neko7.module = {
     # Keep the T3 user service running after logout and across reboots.
-    users.users.tenzyu.linger = true;
+    local.users.tenzyu.accountModule.linger = true;
 
     # 16 available CPUs; four parallel derivations with four build threads each.
     nix.settings = {
@@ -15,7 +15,7 @@
       externalInterface = "ens18";
     };
     # Android (nekosm1) access to neko7; preserve existing authorized keys.
-    users.users.tenzyu.openssh.authorizedKeys.keys = [
+    local.users.tenzyu.accountModule.openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICFSHWkNf1cLdqztiXeoYTmN5eetgZLKaupqH3hk9uBL neko7 key"
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDY3E3vfeka0KAjF247PPJ0xwQSaChBDAjlT//oPUENp nekosm1-termux-neko7"
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEA48dVV7Lh9zkdbfeZ3tmvaG0IdKX4nspUNqedg0pTj herdr"
@@ -83,11 +83,10 @@
 
     local.users.tenzyu = {
       enable = true;
-      context = {
-        isAdmin = true;
-        homeStateVersion = "26.11";
-        email = "tenzyu.on@gmail.com";
-        homeDirectory = "/home/tenzyu";
+      accountModule.extraGroups = ["wheel"];
+      homeModule = {
+        home.stateVersion = "26.11";
+        local.user.email = "tenzyu.on@gmail.com";
       };
 
       features = {

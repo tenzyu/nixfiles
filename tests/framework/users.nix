@@ -75,12 +75,6 @@ in {
     expr = seedLib.compactNixosUsers {
       alice = {
         enable = true;
-        context = {
-          isAdmin = false;
-          email = "";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
         features = {
           hyprland = {enable = true;};
           zsh = {enable = null;};
@@ -91,12 +85,6 @@ in {
     expected = {
       alice = {
         enable = true;
-        context = {
-          isAdmin = false;
-          email = "";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
         features = {
           hyprland = {enable = true;};
         };
@@ -104,28 +92,20 @@ in {
     };
   };
 
-  testCompactNixosUsersPreservesUserFields = {
+  testCompactNixosUsersPreservesNativeModules = {
     expr = seedLib.compactNixosUsers {
       alice = {
         enable = true;
-        context = {
-          isAdmin = false;
-          email = "alice@x";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
+        accountModule.home = "/native/alice";
+        homeModule.home.stateVersion = "26.05";
         features = {};
       };
     };
     expected = {
       alice = {
         enable = true;
-        context = {
-          isAdmin = false;
-          email = "alice@x";
-          homeDirectory = "/home/alice";
-          homeStateVersion = "26.05";
-        };
+        accountModule.home = "/native/alice";
+        homeModule.home.stateVersion = "26.05";
         features = {};
       };
     };

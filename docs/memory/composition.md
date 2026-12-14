@@ -23,12 +23,12 @@ let
 		label = "home-context";
 		layers = [
 			{name = "shared"; attrs = {flakePath = "/repo";};}
-			{name = "home"; attrs = {homeStateVersion = "26.11";};}
+			{name = "home"; attrs = {workspaceName = "1";};}
 		];
 	};
 in {
 	values = result.merged;
-	provenance = result.owners; # {flakePath = "shared"; homeStateVersion = "home";}
+	provenance = result.owners; # {flakePath = "shared"; workspaceName = "home";}
 }
 ```
 
