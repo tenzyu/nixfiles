@@ -3,6 +3,7 @@
   stdenvNoCC,
   stdenv,
   fetchurl,
+  inputs,
   dpkg,
   xz,
   autoPatchelfHook,
@@ -26,7 +27,7 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "skwir";
-  version = "0.9.1";
+  version = (builtins.fromTOML (builtins.readFile "${inputs.skwir}/Cargo.toml")).workspace.package.version;
   src = fetchurl {
     url = "https://github.com/skwir-org/skwir/releases/download/v${finalAttrs.version}/skwir-minimal_${finalAttrs.version}-1_amd64.deb";
     hash = "sha256-fCJRuJmbnTdSHjvkyoGw1g+acMcSGqGOu0zNrA+WRzg=";
