@@ -39,7 +39,8 @@ Other SSH requests retain the forced Nix daemon command; shell access,
 forwarding and PTY allocation remain prohibited. No new listener or
 always-on monitoring process is needed.
 
-ROM renders a single status row from the peer's one-second aggregate CPU
+ROM reserves a single telemetry footer below the live graph and legend.
+The host portion uses the peer's one-second aggregate CPU
 and declared uplink NIC counters: RX/TX Mbps, CPU busy percentage and
 cumulative received bytes. The sampler starts after authentication; the
 final summary reports the actual sampled interval, not an inferred build
@@ -55,7 +56,10 @@ phase-scoped, not proof that every byte originated on neko7. Retries
 that reset an activity counter are marked partial; the high-water
 observation does not count retransmitted bytes. Missing progress is
 reported as unobserved, never assumed to be zero. Host SSH telemetry
-failure does not suppress this independent Nix observation.
+failure does not suppress this independent Nix observation. The footer is
+part of ROM's synchronized frame, not append-only logs. As with the graph,
+it may yield to a partial producer line or an unusably small terminal;
+the final observation remains in the normal transcript.
 
 Network interruption, an old server, malformed counters or unavailable
 telemetry must not affect build or activation success. A partial sample

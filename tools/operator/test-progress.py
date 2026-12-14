@@ -310,6 +310,108 @@ def exercise(mode):
         os.close(fd)
 
 
+def test_rom_footer():
+    """Inspect live terminal cells after log bursts, graph changes and resize."""
+    import pyte
+
+    with tempfile.TemporaryDirectory() as tmp:
+        status = pathlib.Path(tmp) / "status"
+        screen = pyte.Screen(100, 30)
+        stream = pyte.ByteStream(screen)
+        nix = "Nix HTTP(obs) 312 Mbps / 2.10 GiB"
+        host = "neko7 host RX 511 Mbps CPU 38% total 3.42 GiB TX 8 Mbps"
+
+        def publish():
+            pending = status.with_suffix(".tmp")
+            pending.write_text(nix + " | " + host + "\n", encoding="ascii")
+            os.replace(pending, status)
+
+        publish()
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        proc = subprocess.Popen(
+            ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
+            stdin=subprocess.PIPE, stdout=slave, stderr=slave,
+            env=dict(os.environ, TERM="xterm", NIXFILES_ROM_TELEMETRY_FILE=str(status)),
+        )
+        os.close(slave)
+
+        def send(events):
+            proc.stdin.write(b"".join(b"@nix " + json.dumps(event).encode() + b"\n" for event in events))
+            proc.stdin.flush()
+
+        def read():
+            ready, _, _ = select.select([master], [], [], 0.1)
+            if not ready:
+                return
+            try:
+                chunk = os.read(master, 65536)
+            except OSError as error:
+                if error.errno == errno.EIO:
+                    return
+                raise
+            stream.feed(chunk)
+
+        def wait_for(predicate, label):
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
+                read()
+                if predicate():
+                    return
+                if proc.poll() is not None:
+                    break
+            raise AssertionError(f"{label}: {visible(screen)}")
+
+        def footer(marker=None):
+            rows = [line.rstrip() for line in screen.display]
+            # The cursor is on the final rendered row, not scrollback.
+            # ROM reserves the terminal's last column and clips narrow rows.
+            expected = (nix + " | " + host)[:screen.columns - 1].rstrip()
+            y = screen.cursor.y
+            return (rows[y] == expected
+                    and sum(line.startswith("Nix HTTP(obs)") for line in rows) == 1
+                    and (marker is None or any(marker in line for line in rows[:y])))
+
+        try:
+            wait_for(footer, "initial footer")
+            send([
+                {"action": "start", "level": 3, "id": i, "parent": 0,
+                 "text": "building footer-fixture", "type": 105,
+                 "fields": ["/nix/store/" + "a"*32 + f"-footer-fixture-{i}.drv", "neko7", 1, 1]}
+                for i in range(1, 13)
+            ])
+            wait_for(lambda: footer("footer-fixture"), "expanded graph footer")
+            send([{"action": "msg", "level": 1, "msg": f"warning: footer-log-{i:02d}"}
+                  for i in range(40)])
+            wait_for(lambda: footer("footer-log-39"), "footer after log burst")
+            nix = "Nix HTTP(obs) 420 Mbps / 2.80 GiB"
+            host = "neko7 host RX 498 Mbps CPU 52% total 4.12 GiB TX 4 Mbps"
+            publish()
+            wait_for(footer, "updated footer")
+            screen.resize(lines=20, columns=65)
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 65, 0, 0))
+            send([{"action": "msg", "level": 1, "msg": "warning: footer-resized"}])
+            wait_for(lambda: footer("footer-resized"), "resized footer")
+            send([{"action": "stop", "id": i} for i in range(1, 13)])
+            send([{"action": "msg", "level": 1, "msg": "warning: footer-shrunk"}])
+            wait_for(lambda: footer("footer-shrunk"), "contracted graph footer")
+            proc.stdin.close()
+            deadline = time.monotonic() + 8
+            while proc.poll() is None and time.monotonic() < deadline:
+                read()
+            assert proc.wait(timeout=2) == 0, visible(screen)
+            read()
+            assert "Finished" in visible(screen), visible(screen)
+            assert "Nix HTTP(obs)" not in visible(screen) and "neko7 host RX" not in visible(screen), visible(screen)
+            assert not screen.cursor.hidden, visible(screen)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            os.close(master)
+    print("ROM live footer: graph growth/shrink, log burst, refresh, resize and final frame passed")
+
+
 def replay(path):
     # Exercise ROM itself on native events from the isolated Nix stores.
     with open(path, "rb") as log:
@@ -332,6 +434,7 @@ if __name__ == "__main__":
         test_phase_contract()
         test_rejected_protocol_never_acknowledges_activation()
         test_rom_contract()
+        test_rom_footer()
     else:
         if sys.argv[1] == "--screen":
             verify_screens(*sys.argv[2:])

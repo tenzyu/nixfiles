@@ -65,13 +65,15 @@ index ee12190..64e4c4b 100644
    let final_output = stream.finish_at(current_time())?;
    presenter.output(final_output.output, &render)?;
 diff --git a/rom/src/display/mod.rs b/rom/src/display/mod.rs
-index 9f1804d..31cfe71 100644
+index 9f1804d..e1554ac 100644
 --- a/rom/src/display/mod.rs
 +++ b/rom/src/display/mod.rs
-@@ -458,16 +458,21 @@ pub fn render_live_frame(
+@@ -458,16 +458,24 @@ pub fn render_live_frame(
    (min_height, max_height): (u16, u16),
    final_render: bool,
  ) -> Frame {
++  // The footer owns one row of the same synchronized frame as the graph.
++  // Budget it before rendering, so graph growth cannot displace it.
 +  let status = config.operator_status.as_ref().filter(|_| !final_render && max_height > 1);
 +  let extra = u16::from(status.is_some());
    let mut renderer = Renderer::new(
@@ -88,27 +90,33 @@ index 9f1804d..31cfe71 100644
 +  renderer.min_height = min_height.saturating_sub(extra);
 +  let mut lines = renderer.render(final_render);
 +  if let Some(status) = status {
-+    lines.insert(0, fit_line(vec![span(status.clone(), config.theme.muted)], width.max(1)));
++    lines.truncate(usize::from(max_height.saturating_sub(extra).max(1)));
++    lines.push(fit_line(vec![span(status.clone(), config.theme.text)], width.max(1)));
 +  }
    let height = u16::try_from(lines.len())
      .unwrap_or(u16::MAX)
      .max(1)
-@@ -484,6 +489,23 @@ mod tests {
+@@ -484,6 +492,28 @@ mod tests {
    use super::*;
    use crate::state::TransferInfo;
  
 +  #[test]
-+  fn host_status_reserves_a_live_row_without_changing_final_summary() {
++  fn host_status_reserves_the_footer_without_changing_final_summary() {
 +    let config = RenderConfig {
 +      operator_status: Some("neko7 host RX 500 Mbps".to_owned()),
 +      ..RenderConfig::default()
 +    };
 +    let state = State::new();
-+    let live = render_frame(&state, &config, 0.0, 79, 3, false);
-+    assert!(live.text().starts_with("neko7 host RX 500 Mbps"));
-+    assert!(live.height <= 3);
++    for max_height in [2, 3, 8, 20] {
++      let live = render_live_frame(&state, &config, 0.0, 79, (max_height, max_height), false);
++      assert!(live.text().ends_with("neko7 host RX 500 Mbps"), "{}", live.text());
++      assert!(live.height <= max_height);
++    }
 +    let narrow = render_frame(&state, &config, 0.0, 10, 2, false);
++    assert!(narrow.text().ends_with("neko7 host"), "{}", narrow.text());
 +    assert!(narrow.height <= 2);
++    let cramped = render_frame(&state, &config, 0.0, 79, 1, false);
++    assert!(!cramped.text().contains("neko7 host"));
 +    let final_frame = render_frame(&state, &config, 0.0, 79, 3, true);
 +    assert!(!final_frame.text().contains("neko7 host"));
 +    assert!(final_frame.text().contains("Finished"));
