@@ -74,6 +74,14 @@ pkgs.testers.runNixOSTest {
 
     machine.wait_until_succeeds(ready_command, timeout=90)
     before_listener, before_backend = backend_identity()
+    def seed_identity():
+        unit = "neko7-mcp-seed.service"
+        assert machine.succeed("systemctl show -p SubState --value " + unit).strip() == "exited"
+        identity = machine.succeed("systemctl show -p InvocationID --value " + unit).strip()
+        assert identity and identity != "0" * 32
+        return identity
+
+    seed_before = seed_identity()
     machine.succeed("python3 /etc/neko7-origin-test.py --endpoint http://10.254.0.1:18788/mcp --bearer-file /var/lib/neko7-mcp-credentials/bearer --count 20 --parallel 4 --churn 128 --output /tmp/neko7-origin.json")
     report = json.loads(machine.succeed("cat /tmp/neko7-origin.json"))
     assert report["ok"] and report["stateless"] and report["abandoned_initializations"] == 128
@@ -354,10 +362,23 @@ pkgs.testers.runNixOSTest {
     assert json.loads(client("submit-batch", "--id", "a"*32, ".#good", ".#bad")) == batch
     assert [j["state"] for j in json.loads(client("batch-status", batch["id"]))["jobs"]] == ["succeeded", "failed"]
 
+    # The entire sequence has many listener/worker starts within the
+    # default systemd rate-limit window. None must re-run provisioning.
+    assert seed_identity() == seed_before
+
     machine.succeed("test $(systemctl show neko7-mcp.service -p Slice --value) = system-neko7mcp.slice")
     machine.succeed("test $(systemctl show neko7-mcp-build.service -p Slice --value) = system-neko7mcp.slice")
     for unit in ("system-neko7mcp.slice", "neko7-mcp.service"):
         for prop in ("TasksMax", "MemoryMax", "MemoryHigh"):
             machine.succeed("test $(systemctl show " + unit + " -p " + prop + " --value) = infinity")
+
+    # All fixture jobs are terminal. Losing the bind mount invalidates
+    # readiness; reactivation must seed the mounted store again.
+    machine.succeed("systemctl stop " + shlex.quote(mount))
+    machine.wait_until_succeeds("test $(systemctl show neko7-mcp-seed.service -p ActiveState --value) = inactive")
+    machine.succeed("systemctl start neko7-mcp.service")
+    machine.wait_until_succeeds(ready_command, timeout=90)
+    assert seed_identity() != seed_before
+    assert json.loads(client("status", good))["state"] == "succeeded"
   '';
 }

@@ -355,6 +355,9 @@ in {
         before = ["${name}.service"];
         after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
         requires = ["nix-daemon.socket"] ++ storageUnits;
+        # Readiness belongs to the mounted runtime, not an individual
+        # listener or worker invocation. Unmount invalidates readiness.
+        bindsTo = storageUnits;
         path = [config.nix.package pkgs.coreutils];
         environment = {
           HOME = "/var/empty";
@@ -372,6 +375,7 @@ in {
         '';
         serviceConfig = {
           Type = "oneshot";
+          RemainAfterExit = true;
           User = name;
           Group = name;
           UMask = "0077";
