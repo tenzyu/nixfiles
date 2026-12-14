@@ -5,6 +5,7 @@ import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 module = runpy.run_path(str(Path(__file__).with_name("memory-snapshot.py")))
 process_pss = module["process_pss"]
@@ -16,6 +17,7 @@ schedstat_wakeups = module["schedstat_wakeups"]
 memory_totals = module["memory_totals"]
 unit_inventory = module["unit_inventory"]
 jay_inventory = module["jay_inventory"]
+user_manager = module["user_manager"]
 
 
 class ProcessAccounting(unittest.TestCase):
@@ -115,6 +117,22 @@ class ProcessAccounting(unittest.TestCase):
             self.assertIn("unavailable", jay_inventory("/bin/jay", "../other"))
         with patch("os.geteuid", return_value=0), patch.dict("os.environ", {"SUDO_UID": "0"}):
             self.assertIn("unavailable", jay_inventory("/bin/jay", "wayland-1"))
+
+    def test_root_session_queries_share_nonroot_identity_boundary(self):
+        user = SimpleNamespace(pw_name="desktop", pw_dir="/home/desktop")
+        with patch("os.geteuid", return_value=0), patch("pwd.getpwuid", return_value=user):
+            for invalid in ("0", "00", "", "not-a-uid"):
+                with patch.dict("os.environ", {"SUDO_UID": invalid}), patch.dict(
+                        user_manager.__globals__, {"unit_inventory": lambda _: self.fail("root query attempted")}):
+                    self.assertIn("error", user_manager())
+                    self.assertIn("unavailable", jay_inventory("/bin/jay", "wayland-1"))
+            with patch.dict("os.environ", {"SUDO_UID": "1000"}), patch.dict(
+                    user_manager.__globals__, {"unit_inventory": lambda argv: argv}):
+                prefix = user_manager()
+                self.assertEqual(prefix[:6], ["runuser", "-u", "desktop", "--", "env", "-i"])
+                self.assertIn("XDG_RUNTIME_DIR=/run/user/1000", prefix)
+                self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", prefix)
+                self.assertEqual(prefix[-2:], ["systemctl", "--user"])
 
     def test_jay_missing_socket_stops_queries(self):
         calls = []

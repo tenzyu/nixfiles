@@ -79,35 +79,47 @@
     exec = argv: {type = "exec"; exec = argv;};
     privilegedExec = prog: args: {type = "exec"; exec = {inherit prog args; privileged = true;};};
     named = name: "$" + name;
-    workspaceActions = lib.listToAttrs (map (n: let
-      name = toString n;
-      next = toString (if n == 10 then 1 else n + 1);
-      prev = toString (if n == 1 then 10 else n - 1);
-    in lib.nameValuePair "workspace-${name}" [
-      {type = "show-workspace"; inherit name;}
-      {type = "define-action"; name = "next-workspace"; action = named "workspace-${next}";}
-      {type = "define-action"; name = "previous-workspace"; action = named "workspace-${prev}";}
-    ]) (lib.range 1 10));
-    workspaceBindings = lib.listToAttrs (lib.concatMap (n: let
-      name = toString n;
-      key = if n == 10 then "0" else name;
-    in [
-      (lib.nameValuePair "logo-${key}" (named "workspace-${name}"))
-      (lib.nameValuePair "logo-shift-${key}" [
-        {type = "move-to-workspace"; inherit name;}
-        (named "workspace-${name}")
+    # One ordered ring owns workspace identity, shortcut keys and neighbours.
+    workspaceKeys = ["1" "2" "3" "4" "5" "6" "7" "8" "9" "0"];
+    workspaceCount = builtins.length workspaceKeys;
+    workspaces =
+      assert lib.assertMsg (workspaceCount > 0 && lib.length (lib.unique workspaceKeys) == workspaceCount)
+        "Jay workspace keys must be nonempty and unique";
+      lib.imap0 (i: key: let
+        n = i + 1;
+      in {
+        inherit key;
+        name = toString n;
+        next = toString (if n == workspaceCount then 1 else n + 1);
+        previous = toString (if n == 1 then workspaceCount else n - 1);
+      }) workspaceKeys;
+    workspaceAction = name: "workspace-${name}";
+    workspaceRef = name: named (workspaceAction name);
+    initialWorkspace = builtins.head workspaces;
+    workspaceActions = lib.listToAttrs (map (entry:
+      lib.nameValuePair (workspaceAction entry.name) [
+        {type = "show-workspace"; inherit (entry) name;}
+        {type = "define-action"; name = "next-workspace"; action = workspaceRef entry.next;}
+        {type = "define-action"; name = "previous-workspace"; action = workspaceRef entry.previous;}
+      ]) workspaces);
+    workspaceBindings = lib.listToAttrs (lib.concatMap (entry: [
+      (lib.nameValuePair "logo-${entry.key}" (workspaceRef entry.name))
+      (lib.nameValuePair "logo-shift-${entry.key}" [
+        {type = "move-to-workspace"; inherit (entry) name;}
+        (workspaceRef entry.name)
       ])
-    ]) (lib.range 1 10));
+    ]) workspaces);
     nativeScreenshot = pkgs.writeShellApplication {
       name = "jay-native-screenshot";
       runtimeInputs = [jayPackage pkgs.wl-clipboard pkgs.coreutils];
       text = builtins.readFile ../../../scripts/desktop/jay-native-screenshot.sh;
     };
     lock = {type = "exec"; exec = {prog = lib.getExe pkgs.swaylock; tag = "nixfiles-lock";};};
+    shareOutputName = "${osConfig.networking.hostName}-share";
     nativeActions = {
       inherit lock;
-      share-output-create = {type = "create-virtual-output"; name = "neko5-share";};
-      share-output-remove = {type = "remove-virtual-output"; name = "neko5-share";};
+      share-output-create = {type = "create-virtual-output"; name = shareOutputName;};
+      share-output-remove = {type = "remove-virtual-output"; name = shareOutputName;};
     };
     desktopModeEntries = [
       {key = "m"; label = "Mono"; action = "toggle-mono";}
@@ -167,7 +179,7 @@
       tearing.mode = jay.output.tearingMode;
     }) ++ [{
       name = "share";
-      match.connector = "VO-neko5-share";
+      match.connector = "VO-${shareOutputName}";
       enabled = true;
       mode = {width = 1280; height = 720; refresh-rate = 60.0;};
     }];
@@ -216,17 +228,25 @@
         bar-height = 24;
         font = "Fira Code 11";
       };
-      actions = {next-workspace = "$workspace-2"; previous-workspace = "$workspace-10";}
-        // workspaceActions // nativeActions;
+      actions = (composition.namedDisjoint {
+        label = "jay-named-actions";
+        layers = [
+          {name = "navigation"; attrs = {
+            next-workspace = workspaceRef initialWorkspace.next;
+            previous-workspace = workspaceRef initialWorkspace.previous;
+          };}
+          {name = "workspace"; attrs = workspaceActions;}
+          {name = "native"; attrs = nativeActions;}
+        ];
+      }).merged;
       shortcuts = allShortcuts;
-    } // lib.optionalAttrs (outputSettings != []) {outputs = outputSettings;}
-      // {
-        modes.desktop = nativeMode;
-        workspaces.scratch.type = "overlay";
-        clients = [{match.tag = "nixfiles-lock"; capabilities = ["session-lock" "layer-shell"];}];
-        device-config-filter = "new";
-        auto-reload = false;
-      } // lib.optionalAttrs (jay.idleLockMinutes != null) {
+      outputs = outputSettings;
+      modes.desktop = nativeMode;
+      workspaces.scratch.type = "overlay";
+      clients = [{match.tag = lock.exec.tag; capabilities = ["session-lock" "layer-shell"];}];
+      device-config-filter = "new";
+      auto-reload = false;
+    } // lib.optionalAttrs (jay.idleLockMinutes != null) {
         idle = {minutes = jay.idleLockMinutes; grace-period.seconds = 5;};
         on-idle = "$lock";
       };

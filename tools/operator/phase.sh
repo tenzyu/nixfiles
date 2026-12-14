@@ -11,11 +11,6 @@ phase_run() (
   local label=$1
   shift
   if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-    case "$label" in
-      "resolve (iets)") phase_event detail "" "Resolve locked input" || exit 1 ;;
-      "register derivations (iets)") phase_event detail "" "Register derivations" || exit 1 ;;
-      "inspect derivation") phase_event detail "" "Inspect output identity" || exit 1 ;;
-    esac
     "$@"
     exit $?
   fi

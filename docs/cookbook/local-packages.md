@@ -40,13 +40,15 @@ use the new URL with nix store prefetch-file --json URL and enter the
 returned SHA-256 SRI hash. Do not use that flat hash for a source-tree
 fetcher such as fetchFromGitHub.
 
-Skwir needs both pins to move together: update its binary package with
-the same nix-update command, change the skwir input's tag in flake.nix
-to the same release, then run:
+Skwir's release version is derived from its pinned source workspace.
+Change its input tag in flake.nix and run:
 
     just update skwir
 
-Updating a fixed tag in flake.lock alone does not select a newer tag.
+Then prefetch the matching upstream minimal release artifact with
+`nix store prefetch-file --json URL` and update only the binary hash in
+`pkgs/skwir/package.nix`. The source-tree lock and release-file hash
+authenticate different artifacts; neither can replace the other.
 
 Herdr ships the upstream static Linux release binary and the matching
 source archive's integration assets and skill. Update both hashes for

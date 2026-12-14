@@ -56,7 +56,6 @@ in {
         gamescopeSession = {
           enable = config.local.features.gamescope.enable;
           args = [
-            "--rt"
             "-W"
             "1366"
             "-H"
@@ -86,10 +85,7 @@ in {
         lib.optionals gamescopeSession [
           (pkgs.writeShellApplication {
             name = "steam-gaming";
-            runtimeInputs = with pkgs; [
-              gamemode
-              gamescope
-            ];
+            runtimeInputs = [pkgs.gamemode] ++ lib.optional (osConfig == null) pkgs.gamescope;
             text = builtins.readFile ../../../assets/steam-gaming/launch.sh;
           })
         ]

@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 from capability_paths import (endpoint, socket_evidence, bus_names, bus_evidence,
-                              collect_paths, activation_transitions)
+                              collect_paths, activation_transitions, session_prefix)
 
 FIXTURE = """u_str LISTEN 0 128 /run/user/1000/pulse/native 10 * 0 users:(("systemd",pid=1,fd=5))
 u_str ESTAB 0 0 /run/user/1000/pulse/native 11 * 12 users:(("pipewire-pulse",pid=50,fd=3))
@@ -50,6 +50,12 @@ class Paths(unittest.TestCase):
         self.assertIn("unavailable", data["session_bus"])
         self.assertEqual(calls, [["ss", "-xapnH"]])
         self.assertNotIn("private", repr(data))
+
+    def test_session_prefix_rejects_wrong_identity(self):
+        with patch("os.geteuid", return_value=1000):
+            self.assertIsNone(session_prefix(0))
+            self.assertIsNone(session_prefix(1001))
+            self.assertIn("XDG_RUNTIME_DIR=/run/user/1000", session_prefix(1000))
 
     def test_unit_transition_not_readiness(self):
         self.assertEqual(activation_transitions({"units": [

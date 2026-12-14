@@ -137,6 +137,20 @@
   };
 in
   {
+    testStandaloneWifiAliasHasOneOwner = {
+      expr = let
+        wifi = enabled: (flake.debug.extendModules {
+          modules = [{
+            configurations.homeManager.wifi-fixture.module = {
+              local.user = {name = "alice"; homeDirectory = "/fixture/alice";};
+              home.stateVersion = "25.11";
+              local.features = {zsh.enable = true; iwd.enable = enabled;};
+            };
+          }];
+        }).config.flake.homeConfigurations.wifi-fixture.config.programs.zsh.shellAliases.wifi or null;
+      in {selected = wifi true; unspecified = wifi false;};
+      expected = {selected = "iwctl"; unspecified = null;};
+    };
     testWorkloadAdmissionFollowsEffectiveHomeFeatures = {
       expr = let
         probe = seed: effective: let

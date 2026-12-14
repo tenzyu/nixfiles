@@ -44,6 +44,7 @@ def test_phase_contract():
     reject("skip", "evaluation")
     transcript.event("start", "evaluation", "evaluate")
     reject("done", "remote")
+    reject("detail", "evaluation")
     transcript.event("done", "evaluation", "registered")
     for phase in ("remote", "import"):
         transcript.event("start", phase, "work")

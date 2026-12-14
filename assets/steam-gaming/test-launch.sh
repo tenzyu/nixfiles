@@ -19,11 +19,11 @@ export PATH="$sandbox:$PATH"
 export TEST_LOG="$sandbox/args" TEST_PID="$sandbox/pid"
 
 bash -euo pipefail "$launch" 'argument with spaces'
-diff -u <(printf '%s\n' --backend sdl --steam --rt -f -W 1366 -H 768 -r 60 -- steam 'argument with spaces') "$TEST_LOG"
+diff -u <(printf '%s\n' --backend sdl --steam -f -W 1366 -H 768 -r 60 -- steam 'argument with spaces') "$TEST_LOG"
 
 GAMESCOPE_BACKEND=wayland GAMESCOPE_WIDTH=1920 GAMESCOPE_HEIGHT=1080 GAMESCOPE_REFRESH=120 \
   bash -euo pipefail "$launch" --test
-diff -u <(printf '%s\n' --backend wayland --steam --rt -f -W 1920 -H 1080 -r 120 -- steam --test) "$TEST_LOG"
+diff -u <(printf '%s\n' --backend wayland --steam -f -W 1920 -H 1080 -r 120 -- steam --test) "$TEST_LOG"
 
 rc=0
 GAME_EXIT=17 bash -euo pipefail "$launch" || rc=$?
