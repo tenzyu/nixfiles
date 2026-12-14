@@ -22,4 +22,14 @@ phase_interval=0 phase_run "native" bash -c 'sleep 2; echo output' >"$scratch/ou
 test "$(cat "$scratch/out")" = output
 ! grep -F waiting "$scratch/log"
 grep -E '^native: [0-9]+s$' "$scratch/log"
+# Presentation-only labels must neither send protocol events nor require ACKs.
+(
+  exec {NIXFILES_UI_FD}<>/dev/null
+  for label in "resolve (iets)" "renamed resolution" "register derivations (iets)" "inspect derivation"; do
+    test "$(phase_run "$label" printf '%s' output)" = output
+    status=0
+    phase_run "$label" bash -c 'exit 42' || status=$?
+    test "$status" = 42
+  done
+)
 echo 'Phase progress and exit-status tests passed'

@@ -154,10 +154,6 @@ class Transcript:
         if verb == "peer":
             self.peer = detail
             return
-        if verb == "detail":
-            if self.current is None:
-                raise ValueError("detail outside active phase")
-            return
         if key not in self.phases:
             raise ValueError(f"unknown lifecycle phase: {key}")
         pending = next((p for p, state in self.phases.items() if state == "pending"), None)
