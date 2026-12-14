@@ -90,6 +90,8 @@ Listener と Worker（[worker plan](../../modules/50-features/development/_inter
 
 専用 UID、chroot、Nix sandbox、nftables、private endpoint、root-only credential の境界は従来通り。単一 bearer / 単一信頼 principal を前提とする。異なる principal 間で process registry を共有する設計ではない。新規クライアントは同一 backend lifetime 内で既存 handle を使用できるが、サービス restart 後の PID は無効。HTTP Timeout は実行失敗とは限らない。旧 backend の PID を推測して kill しない。
 
+Seed は storage mount の寿命に従う oneshot であり、正常終了後は active (exited) を保持する。Listener/Worker の起動ごとには再実行しない。Mount の消失は readiness を失効させる。Seed の変更を伴う構成の適用は独立した運用変更として扱い、実行中ジョブがないことを確認する。
+
     systemctl show system-neko7mcp.slice -p TasksCurrent,TasksMax,MemoryCurrent,MemoryMax
     systemctl show neko7-mcp.service -p MainPID,ControlGroup,NRestarts
     sudo cat /sys/fs/cgroup/system.slice/system-neko7mcp.slice/neko7-mcp.service/{memory.events,pids.events,cpu.stat,io.pressure,memory.pressure}

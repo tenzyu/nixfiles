@@ -26,22 +26,6 @@
           text = ''
             set -euo pipefail
 
-            parsec_exe=""
-            for candidate in \
-              "${parsecPackage}/bin/parsecd" \
-              "${parsecPackage}/bin/parsec"
-            do
-              if [ -x "$candidate" ]; then
-                parsec_exe="$candidate"
-                break
-              fi
-            done
-
-            if [ -z "$parsec_exe" ]; then
-              echo "parsec-xwayland: executable not found in ${parsecPackage}/bin" >&2
-              exit 127
-            fi
-
             export SDL_VIDEODRIVER=x11
             export GDK_BACKEND=x11
             export QT_QPA_PLATFORM=xcb
@@ -53,7 +37,7 @@
             mkdir -p "$HOME/.parsec"
             cd "$HOME/.parsec"
 
-            exec "$parsec_exe" "$@"
+            exec ${lib.escapeShellArg (lib.getExe parsecPackage)} "$@"
           '';
         })
       ];

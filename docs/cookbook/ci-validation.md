@@ -22,7 +22,8 @@ Nix derivation dependencies and substitution replace source-diff-based test sele
 | Boundary | Evidence due |
 | --- | --- |
 | Local change | Relevant native check on neko7; no verification-only remote ref |
-| PR to develop (or another feature branch) | Aggregate validation and MCP lifecycle VM |
+| PR to develop | Aggregate validation, MCP lifecycle VM, compute integration |
+| PR to another feature branch | Aggregate validation and MCP lifecycle VM; dispatch compute integration if needed |
 | Push to develop | Aggregate validation, stateful MCP VM checks, compute integration |
 | PR to main or push to main | Same integration evidence on that candidate |
 | On demand | Dispatch either workflow on the selected ref; use the relevant native check locally for earlier feedback |
