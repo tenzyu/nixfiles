@@ -107,7 +107,7 @@ else
 
   phase_event start activation "NH · sudo may prompt"
   if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-    exec 1>&2
+    exec 2>&"$NIXFILES_TTY_FD" 1>&2
   else
     echo "==> activation ($action) ..." >&2
   fi

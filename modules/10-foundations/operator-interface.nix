@@ -70,6 +70,7 @@ in {
       assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent && managedUserSourcePresent)
         "Feature inventory lost the real Jay selection, registration or native origins";
       pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
+        export XDG_STATE_HOME="$TMPDIR/operator-state"
         just --justfile ${../../tools/operator/justfile} --list
         just --justfile ${../../tools/operator/justfile} --dry-run store-clean
         just --justfile ${../../tools/operator/justfile} --dry-run validation-plan

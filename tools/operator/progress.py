@@ -9,7 +9,9 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 from telemetry import RemoteTelemetry
 
@@ -52,10 +54,139 @@ def routine(text):
     return text is not None and any(pattern.fullmatch(text) for pattern in ROUTINE)
 
 
+# Native commands append to a regular file, never to a pipe drained by the UI.
+# Bounded reader work and bounded monitor buffering are independent contracts.
+READ_BYTES = 64 * 1024
+MAX_RECORD = READ_BYTES
+MONITOR_CAPACITY = 1024 * 1024
+POLL_INTERVAL = 0.025
+HANDOFF_SECONDS = 2.0
+
+
+class Journal:
+    def __init__(self):
+        root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "nixfiles/operator"
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.directory = Path(tempfile.mkdtemp(prefix="operation-", dir=root))
+        self.path = self.directory / "native.log"
+        self.writer = self.path.open("ab", buffering=0)
+        self.reader = self.path.open("rb", buffering=0)
+        self.partial = b""
+        self.discarding = False
+        self.retain = False
+
+    def batch(self, view):
+        data = self.reader.read(READ_BYTES)
+        if not data:
+            return False
+        if self.discarding:
+            _, separator, data = data.partition(b"\n")
+            if not separator:
+                return True
+            self.discarding = False
+        records = (self.partial + data).split(b"\n")
+        self.partial = records.pop()
+        for record in records:
+            if len(record) > MAX_RECORD:
+                view.incomplete_observation()
+            else:
+                view.native(record + b"\n")
+        if len(self.partial) > MAX_RECORD:
+            self.partial = b""
+            self.discarding = True
+            view.incomplete_observation()
+        return True
+
+    def boundary(self, view):
+        # The producer is waiting for a phase acknowledgement. Do not replay
+        # an unbounded backlog in its critical path, even at handoff.
+        deadline = time.monotonic() + 0.25
+        while time.monotonic() < deadline:
+            if not self.batch(view):
+                if self.partial:
+                    view.native(self.partial + b"\n")
+                self.partial = b""
+                self.discarding = False
+                return
+            view.poll()
+        if self.reader.tell() < self.path.stat().st_size or self.partial:
+            self.reader.seek(0, os.SEEK_END)
+            self.partial = b""
+            self.discarding = False
+            view.incomplete_observation()
+
+    def close(self):
+        self.writer.close()
+        self.reader.close()
+        if not self.retain:
+            self.path.unlink()
+            self.directory.rmdir()
+
+
+class Monitor:
+    """Best-effort projection. Overflow retires the entire projection, not events."""
+    def __init__(self, executable, stream, directory, telemetry_path):
+        self.outcome = directory / "outcome"
+        self.outcome.unlink(missing_ok=True)
+        env = dict(os.environ, NIXFILES_ROM_OUTCOME_FILE=str(self.outcome))
+        env.pop("NIXFILES_ROM_TELEMETRY_FILE", None)
+        if telemetry_path is not None:
+            env["NIXFILES_ROM_TELEMETRY_FILE"] = str(telemetry_path)
+        self.proc = subprocess.Popen(
+            [executable, "--platform", "nix", "--legend", "compact", "--summary", "concise"],
+            stdin=subprocess.PIPE, stdout=stream, stderr=stream, env=env, bufsize=0,
+        )
+        os.set_blocking(self.proc.stdin.fileno(), False)
+        self.pending = bytearray()
+
+    def offer(self, data):
+        if len(self.pending) + len(data) > MONITOR_CAPACITY:
+            raise BufferError("ROM fell behind")
+        self.pending.extend(data)
+
+    def pump(self):
+        if self.proc.poll() is not None:
+            raise BrokenPipeError("ROM exited")
+        if self.pending:
+            try:
+                count = os.write(self.proc.stdin.fileno(), self.pending)
+            except BlockingIOError:
+                return
+            del self.pending[:count]
+
+    def finish(self, verified):
+        deadline = time.monotonic() + HANDOFF_SECONDS
+        try:
+            while self.pending:
+                self.pump()
+                if time.monotonic() >= deadline:
+                    return False
+                if self.pending:
+                    time.sleep(POLL_INTERVAL)
+            self.outcome.write_text("verified\n" if verified else "stopped\n", encoding="ascii")
+            self.proc.stdin.close()
+            return self.proc.wait(timeout=max(0.01, deadline - time.monotonic())) == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        finally:
+            self.cancel()
+
+    def cancel(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            pass
+        self.outcome.unlink(missing_ok=True)
+
+
 class Transcript:
     """One writer at a time: ROM for a native operation, then NH or the prompt."""
-    def __init__(self, stream, action):
+    def __init__(self, stream, action, journal=None):
         self.stream = stream
+        self.journal = journal
         self.action = action
         self.started = time.monotonic()
         self.phases = {}
@@ -63,8 +194,7 @@ class Transcript:
         self.peer = ""
         self.monitor = None
         self.rom = shutil.which("nixfiles-rom")
-        self.monitor_notice = False
-        self.passthrough = False
+        self.monitor_failed = False
         self.paused = False
         self.recent = collections.deque(maxlen=12)
         self.tty = stream.isatty() and os.environ.get("TERM") != "dumb"
@@ -86,89 +216,100 @@ class Transcript:
             self.write("\x1b[?2026l\x1b[?25h\x1b[0m")
 
     def start_monitor(self):
-        if self.monitor is not None or self.monitor_notice:
+        if self.monitor is not None or self.monitor_failed or not self.tty or self.journal is None:
             return
-        if self.rom is not None:
-            try:
-                env = dict(os.environ)
-                env.pop("NIXFILES_ROM_TELEMETRY_FILE", None)
-                if self.telemetry is not None and self.current == "remote":
-                    env["NIXFILES_ROM_TELEMETRY_FILE"] = str(self.telemetry.path)
-                self.monitor = subprocess.Popen(
-                    [self.rom, "--platform", "nix", "--legend", "compact", "--summary", "concise"],
-                    stdin=subprocess.PIPE, stdout=self.stream, stderr=self.stream, env=env,
-                )
-                return
-            except OSError:
-                self.rom = None
-        if not self.monitor_notice:
-            self.write("! ROM unavailable; showing native diagnostics\n")
-            self.monitor_notice = True
+        try:
+            if self.rom is None:
+                raise OSError("ROM unavailable")
+            self.monitor = Monitor(
+                self.rom, self.stream, self.journal.directory,
+                self.telemetry.path if self.telemetry is not None else None,
+            )
+        except OSError:
+            self.incomplete_projection()
 
-    def stop_monitor(self):
+    def incomplete_projection(self):
+        self.monitor_failed = True
+        if self.journal is not None:
+            self.journal.retain = True
         proc, self.monitor = self.monitor, None
-        if proc is None:
-            return
-        try:
-            proc.stdin.close()
-        except BrokenPipeError:
-            pass
-        try:
-            proc.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            proc.terminate()
+        if proc is not None:
+            proc.cancel()
+            # ROM no longer owns the terminal. Retire its last visible status
+            # without waiting for a stopped terminal or reentering the UI pipe.
             try:
-                proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-        self.reset_terminal()
-        return proc.returncode
+                fd = os.open(f"/proc/self/fd/{self.stream.fileno()}",
+                             os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
+                try:
+                    os.write(fd, b"\x1b[?2026l\x1b[?25h\x1b[0m\r\x1b[2K"
+                             b"Live monitor retired; native operation continues.\n")
+                finally:
+                    os.close(fd)
+            except (OSError, ValueError):
+                pass
 
-    def poll_telemetry(self):
+    def incomplete_observation(self):
+        if self.telemetry is not None:
+            self.telemetry.nix.partial = True
+        self.incomplete_projection()
+
+    def stop_monitor(self, verified=False):
+        proc, self.monitor = self.monitor, None
+        if proc is not None and not proc.finish(verified):
+            self.incomplete_projection()
+        if proc is not None or self.monitor_failed:
+            self.reset_terminal()
+        if self.monitor_failed:
+            self.heading("Live monitor retired; native operation remains authoritative")
+        self.monitor_failed = False
+
+    def poll(self):
+        # Each source gets a turn even while the journal is continuously growing.
         if self.telemetry is not None:
             self.telemetry.poll()
+        if self.monitor is not None:
+            try:
+                self.monitor.pump()
+            except OSError:
+                self.incomplete_projection()
 
     def end_remote(self, interrupted=False):
         telemetry, self.telemetry = self.telemetry, None
         if telemetry is None:
-            return self.stop_monitor()
+            self.stop_monitor(verified=not interrupted)
+            return
         telemetry.poll()
         now = time.monotonic()
         summary = telemetry.observation.summary(now, telemetry.disconnected or interrupted)
         nix_summary = telemetry.nix.summary(now, interrupted)
-        # End sampling at the phase boundary, not after the renderer exits.
         telemetry.stop()
         try:
-            status = self.stop_monitor()
+            self.stop_monitor(verified=not interrupted)
         finally:
             telemetry.close()
         self.heading(summary)
         self.heading(nix_summary)
-        return status
 
     def native(self, data):
-        if self.telemetry is not None and self.current == "remote" and not self.passthrough:
+        if self.telemetry is not None and self.current == "remote" and not self.paused:
             self.telemetry.nix.ingest(data)
         text = message(data)
         if routine(text):
-            self.recent.append(text)
+            self.recent.append(text[-4096:])
             return
-        # Native activities are ROM's responsibility. Empty/cache-hit phases
-        # and authentication do not need a renderer process at all.
-        if self.current in HEADINGS and not self.passthrough and data.startswith(b"@nix "):
+        if self.current in HEADINGS and not self.paused and data.strip():
             self.start_monitor()
         if self.monitor is not None:
             try:
-                self.monitor.stdin.write(data)
-                self.monitor.stdin.flush()
-                return
-            except BrokenPipeError:
-                self.stop_monitor()
-                self.monitor_notice = True
-                self.heading("Native monitor ended; continuing with diagnostics")
+                self.monitor.offer(data)
+            except BufferError:
+                self.incomplete_projection()
+        # The journal is the diagnostic source of truth. Do not fall back to
+        # synchronous terminal writes in the hot path if the renderer fails.
         if text is not None:
-            self.write(text.rstrip("\n") + "\n")
+            self.recent.append(text[-4096:])
+            if self.monitor is None and self.journal is not None:
+                self.journal.retain = True
 
     def event(self, verb, key, detail):
         if verb == "init":
@@ -214,7 +355,6 @@ class Transcript:
             self.current = key
             self.phases[key] = "running"
             self.recent.clear()
-            self.passthrough = key == "activation"
             if key in ("evaluation", "local"):
                 self.heading(f"{HEADINGS[key]} ({self.evaluator})")
             elif key == "remote":
@@ -225,30 +365,34 @@ class Transcript:
             if self.current != key or self.paused or key not in ("remote", "import"):
                 raise ValueError("pause outside running authentication boundary")
             self.stop_monitor()
-            self.paused = self.passthrough = True
+            self.paused = True
             self.heading("Authentication required")
         elif verb == "resume":
             if self.current != key or not self.paused:
                 raise ValueError("resume outside paused phase")
-            self.paused = self.passthrough = False
+            self.paused = False
         elif verb == "done":
             if self.current != key or self.paused:
                 raise ValueError("completion outside running phase")
-            monitor_status = self.end_remote() if key == "remote" else self.stop_monitor()
-            if monitor_status not in (None, 0):
-                self.write("! Monitor ended abnormally; operation status comes from the native adapter\n")
+            if key == "remote":
+                self.end_remote()
+            else:
+                self.stop_monitor(verified=True)
             self.phases[key] = "done"
             self.current = None
-            self.passthrough = False
         else:
             raise ValueError(f"unknown lifecycle event: {verb}")
 
     def finish(self, status):
         self.end_remote(interrupted=bool(status))
         if status and self.recent:
-            self.heading("Recent evaluation messages")
+            self.heading("Recent native diagnostics")
             for text in self.recent:
                 self.write(text + "\n")
+        if self.journal is not None:
+            self.journal.retain |= bool(status)
+            if self.journal.retain:
+                self.heading(f"Native log: {self.journal.path}")
         elapsed = time.monotonic() - self.started
         if status:
             outcome = "interrupted" if status in (130, 143) else "failed"
@@ -258,21 +402,26 @@ class Transcript:
 
 
 def run(script, args):
-    view = Transcript(sys.stderr, args[0])
+    journal = Journal()
+    view = Transcript(sys.stderr, args[0], journal)
     parent, child = socket.socketpair()
-    env = dict(os.environ, NIXFILES_UI_FD=str(child.fileno()))
-    proc = subprocess.Popen(["bash", script, *args], env=env,
-                            pass_fds=(child.fileno(),),
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    child.close()
+    tty = os.dup(sys.stderr.fileno())
+    env = dict(os.environ, NIXFILES_UI_FD=str(child.fileno()), NIXFILES_TTY_FD=str(tty))
+    try:
+        proc = subprocess.Popen(["bash", script, *args], env=env,
+                                pass_fds=(child.fileno(), tty),
+                                stdout=subprocess.PIPE, stderr=journal.writer)
+    except BaseException:
+        journal.close()
+        parent.close()
+        raise
+    finally:
+        child.close()
+        os.close(tty)
     selector = selectors.DefaultSelector()
-    stderr = proc.stderr
-    os.set_blocking(stderr.fileno(), False)
     selector.register(parent, selectors.EVENT_READ, "control")
-    selector.register(stderr, selectors.EVENT_READ, "stderr")
     selector.register(proc.stdout, selectors.EVENT_READ, "stdout")
     control = bytearray()
-    diagnostic = bytearray()
     output = bytearray()
     interrupted = None
     abort_code = None
@@ -297,61 +446,33 @@ def run(script, args):
             parent.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
-        view.end_remote(interrupted=True)
-        view.reset_terminal()
-        view.write(detail + "\n")
         if proc.poll() is None:
             try:
                 proc.send_signal(signal.SIGINT if code == 130 else signal.SIGTERM)
             except ProcessLookupError:
                 pass
-
-    def flush_diagnostic():
-        if diagnostic:
-            view.native(bytes(diagnostic))
-            diagnostic.clear()
-
-    def drain_stderr():
-        if stderr not in [k.fileobj for k in selector.get_map().values()]:
-            return
-        while True:
-            try:
-                data = os.read(stderr.fileno(), 65536)
-            except BlockingIOError:
-                return
-            if not data:
-                selector.unregister(stderr)
-                flush_diagnostic()
-                return
-            if abort_code is not None or view.passthrough:
-                # Prompts need not end with a newline. No rendering happens
-                # while NH or the authentication command owns the terminal.
-                view.stream.buffer.write(data)
-                view.stream.buffer.flush()
-                continue
-            diagnostic.extend(data)
-            while b"\n" in diagnostic:
-                line, _, rest = diagnostic.partition(b"\n")
-                diagnostic[:] = rest
-                view.native(line + b"\n")
+        view.end_remote(interrupted=True)
+        view.reset_terminal()
+        view.write(detail + "\n")
 
     handlers = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         while selector.get_map() or proc.poll() is None:
-            ready = selector.select(0.25)
+            # Regular-file reads are bounded and never wait for producer input.
+            # The next turn remains runnable under a continuously busy journal.
+            growing = journal.batch(view) if abort_code is None else False
+            view.poll()
+            ready = selector.select(0 if growing else POLL_INTERVAL)
             if interrupted is not None:
                 abort(128 + interrupted, "Interrupted; waiting for execution adapter to exit.")
             for key, _ in ready:
                 kind = key.data
-                if kind == "stderr":
-                    drain_stderr()
-                    continue
                 if kind == "control":
                     if abort_code is not None:
                         continue
-                    # The producer's phase event follows all of its writes.
-                    # Drain the stream before closing ROM or admitting a prompt.
-                    drain_stderr()
+                    # All previous native writes precede this handshake.
+                    # Prompts/NH receive the terminal fd only after acknowledgement.
+                    journal.boundary(view)
                     data = parent.recv(65536)
                     if not data:
                         selector.unregister(parent)
@@ -360,7 +481,6 @@ def run(script, args):
                     while b"\n" in control:
                         line, _, rest = control.partition(b"\n")
                         control[:] = rest
-                        flush_diagnostic()
                         try:
                             view.event(*line.decode().split("\t", 2))
                             if interrupted is not None:
@@ -376,7 +496,8 @@ def run(script, args):
                     selector.unregister(key.fileobj)
                 else:
                     output.extend(data)
-            view.poll_telemetry()
+        if abort_code is None:
+            journal.boundary(view)
         status = proc.wait()
         status = status if status >= 0 else 128 - status
         if abort_code is not None:
@@ -391,6 +512,9 @@ def run(script, args):
         sys.stdout.buffer.write(output)
         sys.stdout.buffer.flush()
         return status
+    except BaseException:
+        journal.retain = True
+        raise
     finally:
         selector.close()
         parent.close()
@@ -399,6 +523,7 @@ def run(script, args):
         if proc.poll() is None:
             proc.terminate()
             proc.wait()
+        journal.close()
         for sig, handler in handlers.items():
             signal.signal(sig, handler)
 

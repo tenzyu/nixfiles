@@ -1,8 +1,8 @@
 diff --git a/rom/src/cli.rs b/rom/src/cli.rs
-index ee12190..64e4c4b 100644
+index ee12190..cb1a24a 100644
 --- a/rom/src/cli.rs
 +++ b/rom/src/cli.rs
-@@ -868,15 +868,32 @@ impl Presenter {
+@@ -868,15 +868,38 @@ impl Presenter {
  const LOG_INTERVAL: Duration = Duration::from_millis(50);
  const POLL_INTERVAL: Duration = Duration::from_millis(25);
  
@@ -13,6 +13,12 @@ index ee12190..64e4c4b 100644
 +  let meta = std::fs::metadata(path).ok()?;
 +  if !meta.is_file() || meta.len() > 512 {
 +    return None;
++  }
++  // Expire the snapshot independently of the process which publishes it.
++  // A stalled adapter cannot keep an old number alive indefinitely.
++  let age = std::time::SystemTime::now().duration_since(meta.modified().ok()?);
++  if !age.is_ok_and(|age| age <= Duration::from_secs(4)) {
++    return Some("Telemetry unavailable (stale snapshot)".to_owned());
 +  }
 +  let text = std::fs::read_to_string(path).ok()?;
 +  let line = text.trim_end_matches('\n');
@@ -36,7 +42,7 @@ index ee12190..64e4c4b 100644
    let rendered =
      !silent && presenter.render_initial(stream, render, current_time())?;
  
-@@ -916,6 +933,9 @@ fn watch(
+@@ -916,6 +939,9 @@ fn watch(
      dirty |= stream.engine_mut().sample_usage(time);
  
      let timer_due = now - last_timer >= Duration::from_secs(1);
@@ -46,7 +52,7 @@ index ee12190..64e4c4b 100644
      // Animated build and transfer bars need redraws even while Nix is quiet.
      let animating = stream.engine().state().has_unfinished();
      let redraw = !silent && (dirty || timer_due || animating);
-@@ -944,7 +964,7 @@ fn drive(
+@@ -944,7 +970,7 @@ fn drive(
    interrupted: &AtomicBool,
    child: Option<&mut Child>,
  ) -> misstep::Result<()> {
@@ -55,7 +61,7 @@ index ee12190..64e4c4b 100644
    let silent = engine.silent;
    let history = BuildReportCache::new(
      BuildReportCache::default_cache_path()
-@@ -975,7 +995,7 @@ fn drive(
+@@ -975,13 +1001,23 @@ fn drive(
    }
  
    let mut presenter = Presenter::new(silent);
@@ -64,6 +70,45 @@ index ee12190..64e4c4b 100644
  
    let final_output = stream.finish_at(current_time())?;
    presenter.output(final_output.output, &render)?;
++  use crate::types::OperatorOutcome;
++  // The adapter publishes the verified result before closing stdin. Missing
++  // or malformed results cannot manufacture a successful operation.
++  render.operator_outcome = std::env::var_os("NIXFILES_ROM_OUTCOME_FILE").map(|path| {
++    if std::fs::read_to_string(path).is_ok_and(|text| text == "verified\n") {
++      OperatorOutcome::Verified
++    } else {
++      OperatorOutcome::Stopped
++    }
++  });
+   let succeeded = match child {
+     Some(child) => child.wait().context("waiting for nix")?.success(),
+-    None => false,
++    None => render.operator_outcome == Some(OperatorOutcome::Verified),
+   };
+ 
+   if succeeded {
+@@ -989,7 +1025,7 @@ fn drive(
+   }
+ 
+   if !silent {
+-    if !succeeded {
++    if !succeeded && render.operator_outcome.is_none() {
+       for id in available_derivations(stream.engine().state(), interrupted)? {
+         stream.engine_mut().mark_available(id);
+       }
+@@ -1001,10 +1037,10 @@ fn drive(
+   if let Err(error) = stream.engine().save_history(&history) {
+     tracing::debug!("failed to save build history: {error}");
+   }
+-  if semantic_failure_is_error && stream.engine().state().has_errors() {
++  if semantic_failure_is_error && render.operator_outcome.is_none() && stream.engine().state().has_errors() {
+     misstep::bail!(RomError::BuildFailed);
+   }
+-  if semantic_failure_is_error && stream.engine().state().has_unfinished() {
++  if semantic_failure_is_error && render.operator_outcome.is_none() && stream.engine().state().has_unfinished() {
+     misstep::bail!(RomError::Incomplete);
+   }
+   Ok(())
 diff --git a/rom/src/display/mod.rs b/rom/src/display/mod.rs
 index 9f1804d..e1554ac 100644
 --- a/rom/src/display/mod.rs
@@ -125,24 +170,73 @@ index 9f1804d..e1554ac 100644
    #[test]
    fn line_bar_ends_fill_in_half_cell() {
      let spans = progress_bar(8, 12, 3, Color::Cyan, Color::DarkGray);
+diff --git a/rom/src/display/summary.rs b/rom/src/display/summary.rs
+index c24ade5..926fdda 100644
+--- a/rom/src/display/summary.rs
++++ b/rom/src/display/summary.rs
+@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
+ use super::{Renderer, fit_line, format_duration, span, spans_width};
+ use crate::{
+   state::{BuildInfo, elapsed},
+-  types::{LegendStyle, SummaryStyle},
++  types::{LegendStyle, OperatorOutcome, SummaryStyle},
+ };
+ 
+ #[expect(
+@@ -331,6 +331,18 @@ impl Renderer<'_> {
+       + self.snapshot.counts.downloads.running
+       + self.snapshot.counts.uploads.running;
+     let duration = format_duration(elapsed(self.snapshot.start_time, self.now));
++    if let Some(outcome) = self.config.operator_outcome {
++      return match outcome {
++        OperatorOutcome::Verified => (
++          format!("Finished after {duration}"),
++          self.config.theme.completed,
++        ),
++        OperatorOutcome::Stopped => (
++          format!("Observation ended after {duration}"),
++          self.config.theme.muted,
++        ),
++      };
++    }
+     if failed > 0 {
+       (
+         format!("Exited with {failed} failed build(s) after {duration}"),
 diff --git a/rom/src/types.rs b/rom/src/types.rs
-index 859d6c1..ea8e8ac 100644
+index 859d6c1..172541e 100644
 --- a/rom/src/types.rs
 +++ b/rom/src/types.rs
-@@ -214,6 +214,8 @@ pub struct RenderConfig {
+@@ -189,6 +189,13 @@ pub struct EngineConfig {
+   pub max_record_bytes: usize,
+ }
+ 
++/// The native adapter owns the phase result; diagnostics are not exit status.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum OperatorOutcome {
++  Verified,
++  Stopped,
++}
++
+ /// Terminal-independent rendering and serialization policy.
+ #[derive(Debug, Clone)]
+ pub struct RenderConfig {
+@@ -214,6 +221,10 @@ pub struct RenderConfig {
    pub theme:          Theme,
    /// Icon selection.
    pub icons:          IconMode,
 +  /// Optional externally sampled host status, supplied by the CLI adapter.
 +  pub operator_status: Option<String>,
++  /// Authoritative result of a managed native phase, when known.
++  pub operator_outcome: Option<OperatorOutcome>,
  }
  
  impl Default for EngineConfig {
-@@ -242,6 +244,7 @@ impl Default for RenderConfig {
+@@ -242,6 +253,8 @@ impl Default for RenderConfig {
        summary_style:  SummaryStyle::Concise,
        theme:          Theme::default(),
        icons:          IconMode::Auto,
 +      operator_status: None,
++      operator_outcome: None,
      }
    }
  }

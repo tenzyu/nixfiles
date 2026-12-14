@@ -39,6 +39,18 @@ Other SSH requests retain the forced Nix daemon command; shell access,
 forwarding and PTY allocation remain prohibited. No new listener or
 always-on monitoring process is needed.
 
+Native stderr is appended directly to a private operation journal under
+`$XDG_STATE_HOME/nixfiles/operator` (default `~/.local/state`). The adapter
+reads bounded batches and offers them to a nonblocking ROM pipe with a
+1 MiB capacity. A slow or dead ROM retires its entire projection rather
+than throttling the producer or dropping individual activity records into
+a misleading DAG. The native journal survives observer loss or native
+failure; successful, fully observed operations remove it. Storage I/O and
+available space remain real resource limits. Authentication and NH receive
+the inherited terminal only after the ordered phase handshake; native
+execution status is authoritative. ROM receives the verified phase outcome
+before EOF and cannot manufacture a failed build from diagnostic severity.
+
 ROM reserves a single telemetry footer below the live graph and legend.
 The host portion uses the peer's one-second aggregate CPU
 and declared uplink NIC counters: RX/TX Mbps, CPU busy percentage and
@@ -59,7 +71,10 @@ reported as unobserved, never assumed to be zero. Host SSH telemetry
 failure does not suppress this independent Nix observation. The footer is
 part of ROM's synchronized frame, not append-only logs. As with the graph,
 it may yield to a partial producer line or an unusably small terminal;
-the final observation remains in the normal transcript.
+the final observation remains in the normal transcript. Snapshot publication
+has a one-second heartbeat even when values do not change; ROM independently
+expires snapshots older than four seconds. A delayed host sample does not
+become fresh simply because it was dequeued now.
 
 Network interruption, an old server, malformed counters or unavailable
 telemetry must not affect build or activation success. A partial sample

@@ -85,6 +85,7 @@ class Observation:
         self.started = time.monotonic()
         self.first = self.last = None
         self.last_seen = None
+        self.clock_offset = None
         self.rates = None
         self.peak = 0.0
         self.invalid = False
@@ -108,7 +109,12 @@ class Observation:
         else:
             self.first = row
         self.last = row
-        self.last_seen = now
+        remote_time = row["monotonic_ns"] / 1e9
+        offset = now - remote_time
+        self.clock_offset = offset if self.clock_offset is None else min(self.clock_offset, offset)
+        # A buffered old sample must not become fresh just because it arrived
+        # now. The minimum observed offset estimates relative delivery lag.
+        self.last_seen = remote_time + self.clock_offset
 
     def live(self, now, disconnected=False):
         name = f"{self.host} host"
@@ -229,6 +235,7 @@ class RemoteTelemetry:
         self.process = None
         self.disconnected = ssh is None
         self.display = None
+        self.published_at = None
         try:
             self.publish()
         except OSError:
@@ -253,11 +260,14 @@ class RemoteTelemetry:
     def publish(self):
         now = time.monotonic()
         status = self.nix.live(now) + " | " + self.observation.live(now, self.disconnected)
-        if status != self.display:
+        # Heartbeat even when all values round to the same display string.
+        # ROM independently expires this snapshot using its modification time.
+        if status != self.display or self.published_at is None or now - self.published_at >= 1:
             pending = self.path.with_suffix(".tmp")
             pending.write_text(status + "\n", encoding="ascii")
             os.replace(pending, self.path)
             self.display = status
+            self.published_at = now
 
     def poll(self):
         try:
