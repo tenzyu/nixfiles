@@ -641,9 +641,6 @@ in
         user.email = "alice@example.invalid";
         context = {
           flakePath = "/fixture";
-          hostName = "adapter-active";
-          nixosConfigurationName = "adapter-active";
-          homeConfigurationName = "alice@adapter-active";
         };
       };
     };
@@ -977,7 +974,6 @@ in
         }).config.flake.homeConfigurations.adapter-defaults.config;
       in {
         inherit (projected.home) username homeDirectory stateVersion;
-        inherit (projected.local.context) homeConfigurationName;
         scope = projected.home.sessionVariables.ADAPTER_SCOPE;
         metadata = projected.local.user;
       };
@@ -985,7 +981,6 @@ in
         username = "bob";
         homeDirectory = "/fixture/bob";
         stateVersion = "26.11";
-        homeConfigurationName = "adapter-defaults";
         scope = "standalone";
         metadata.email = "";
       };
@@ -997,6 +992,7 @@ in
           modules = [{
             local.users.alice.features.zed-editor.enable = true;
             users.users.alice.name = lib.mkForce "alice-login";
+            networking.hostName = lib.mkForce "actual-machine";
           }];
         }).config.home-manager.users.alice;
         editorOptions = home: home.programs.zed-editor.userSettings.lsp.nixd.settings.options;
@@ -1005,13 +1001,24 @@ in
       in {
         standaloneScope = lib.attrNames standaloneOptions;
         standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
+        embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
         embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
       };
       expected = {
         standaloneScope = ["flake-parts" "standalone-home"];
         standaloneTarget = true;
+        embeddedTarget = true;
         embeddedKey = true;
       };
+    };
+
+    testOutputIdentityIsNotAnOverridableOption = {
+      expr = (builtins.tryEval (
+        (active.extendModules {
+          modules = [{local.context.nixosConfigurationName = "wrong-output";}];
+        }).config.system.stateVersion
+      )).success;
+      expected = false;
     };
 
     testStandaloneHomeOptions = {
@@ -1030,9 +1037,6 @@ in
         user.email = "";
         context = {
           flakePath = null;
-          hostName = null;
-          nixosConfigurationName = null;
-          homeConfigurationName = "adapter-standalone";
         };
         ADAPTER_HOME = "enabled";
         ADAPTER_EXTRA = "included";

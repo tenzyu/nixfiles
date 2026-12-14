@@ -88,15 +88,9 @@ in {
               {
                 nixpkgs.overlays = nixosOverlays;
               }
-              embeddedHome
+              (embeddedHome name)
               {
                 networking.hostName = lib.mkDefault name;
-              }
-              {
-                local.context = {
-                  hostName = lib.mkDefault name;
-                  nixosConfigurationName = lib.mkDefault name;
-                };
               }
             ]
             ++ nixosModuleList
@@ -119,6 +113,7 @@ in {
 
           extraSpecialArgs = {
             inherit helpers;
+            configurationName = name;
             # Home Manager's embedded integration supplies osConfig itself.
             # For the standalone route, supply the absent OS explicitly:
             # lib.evalModules does not honor optional function-argument defaults.
@@ -130,7 +125,6 @@ in {
               optionsMaterializers.homeFeatureOptionsModule
               policyMaterializers.homePolicyMaterializerModule
               {
-                local.context.homeConfigurationName = lib.mkDefault name;
                 programs.home-manager.enable = lib.mkDefault true;
                 xdg.enable = lib.mkDefault true;
                 home.preferXdgDirectories = lib.mkDefault true;

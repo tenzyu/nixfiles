@@ -3,7 +3,7 @@
   homeModuleList,
   compactFeatureSet,
   enabledUsers,
-}: {
+}: configurationName: {
   config,
   lib,
   helpers,
@@ -17,7 +17,7 @@ in {
     backupFileExtension = "hm-backup";
 
     extraSpecialArgs = {
-      inherit helpers;
+      inherit helpers configurationName;
     };
 
     sharedModules =
@@ -34,12 +34,7 @@ in {
             {
               local.user.email = user.context.email;
 
-              local.context = {
-                flakePath = config.local.context.flakePath;
-                hostName = config.local.context.hostName;
-                nixosConfigurationName = config.local.context.nixosConfigurationName;
-                homeConfigurationName = "${userName}@${config.local.context.nixosConfigurationName}";
-              };
+              local.context.flakePath = config.local.context.flakePath;
 
               local.features = compactFeatureSet user.features;
 

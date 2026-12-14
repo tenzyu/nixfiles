@@ -15,14 +15,6 @@
 
   context = {
     flakePath = nullable types.str;
-    hostName = nullable types.str;
-    nixosConfigurationName = nullable types.str;
-  };
-
-  homeContext = {
-    homeConfigurationName = mkOption {
-      type = types.str;
-    };
   };
 
   # Only metadata that Home Manager has no native option for.
@@ -98,13 +90,7 @@ in {
 
   homeFeatureOptionsModule.options.local = {
     user = homeUser;
-    context = (composition.namedDisjoint {
-      label = "embedded-home-context-options";
-      layers = [
-        {name = "shared-context"; attrs = context;}
-        {name = "home-manager-context"; attrs = homeContext;}
-      ];
-    }).merged;
+    inherit context;
     features = featuresLib.actualFeatureOptions homeFeatureNames;
   };
 
@@ -130,18 +116,7 @@ in {
         }
       ];
     }).merged;
-    context = composition.overrideExisting {
-      label = "standalone-home-context-optional-name";
-      base = (composition.namedDisjoint {
-        label = "standalone-home-context-options";
-        layers = [
-          {name = "shared-context"; attrs = context;}
-          {name = "home-manager-context"; attrs = homeContext;}
-        ];
-      }).merged;
-      replacements.homeConfigurationName =
-        nullable homeContext.homeConfigurationName.type;
-    };
+    inherit context;
     features = featuresLib.selectionOptions homeFeatureNames;
   };
 }
