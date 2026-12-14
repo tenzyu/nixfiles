@@ -230,7 +230,15 @@ pkgs.testers.runNixOSTest {
     machine.wait_until_succeeds("journalctl -u fixture-host-listener --no-pager | grep -w ready")
     probe = textwrap.dedent("""
         import errno, socket
-        assert {name for _, name in socket.if_nameindex()} == {'lo'}, socket.if_nameindex()
+        from pathlib import Path
+        # /proc/net/dev describes the calling process's network namespace.
+        # if_nameindex() may use AF_NETLINK, which this profile deliberately forbids.
+        interfaces = {
+            line.split(':', 1)[0].strip()
+            for line in Path('/proc/net/dev').read_text().splitlines()[2:]
+            if ':' in line
+        }
+        assert interfaces == {'lo'}, interfaces
         for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
             for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
                 with socket.socket(family, kind) as server, socket.socket(family, kind) as client:
