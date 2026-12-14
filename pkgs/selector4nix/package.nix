@@ -1,7 +1,7 @@
-{lib, stdenvNoCC, fetchurl}:
+{lib, stdenvNoCC, fetchurl, inputs}:
 stdenvNoCC.mkDerivation rec {
   pname = "selector4nix";
-  version = "0.11.0";
+  version = (builtins.fromTOML (builtins.readFile "${inputs.selector4nix}/Cargo.toml")).workspace.package.version;
   # Upstream's release tarball contains a statically linked musl executable.
   # The tagged source build is not present in the upstream Cachix cache.
   src = fetchurl {

@@ -154,7 +154,7 @@ in {
       })];
       services.selector4nix = {
         enable = true;
-        package = pkgs.callPackage ../../../pkgs/selector4nix/package.nix {};
+        package = pkgs.selector4nix;
         configureSubstituter = "keep";
         enablePersistentCaching = false;
         logLevel = "warn";

@@ -1,4 +1,4 @@
-{withSystem, ...}: let
+{withSystem, inputs, ...}: let
   localPackages = {
     inputs',
     system,
@@ -9,7 +9,7 @@
       pkgs = inputs'.nixpkgs.legacyPackages;
     in
       pkgs.lib.filesystem.packagesFromDirectoryRecursive {
-        inherit (pkgs) callPackage;
+        callPackage = pkgs.newScope {inherit inputs;};
         directory = ../../pkgs;
       }
     else {};
