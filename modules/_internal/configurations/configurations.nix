@@ -9,7 +9,6 @@
   modulesLib = import ./lib/modules.nix {inherit lib;};
   featuresLib = import ../../../lib/features.nix {inherit lib;};
   usersLib = import ../../../lib/users.nix {inherit lib; features = featuresLib;};
-  seedLib = import ./lib/seed.nix {inherit lib featuresLib;};
 
   nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});
   homeModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.homeManager or {});
@@ -80,7 +79,6 @@ in {
           modules =
             [
               inputs.home-manager.nixosModules.home-manager
-              optionsMaterializers.nixosOptionsModule
               userMaterializers.userSeededNixosFeaturesModule
               policyMaterializers.nixosPolicyMaterializerModule
               userMaterializers.nixosUserAccountsModule
@@ -94,7 +92,7 @@ in {
             ]
             ++ nixosModuleList
             ++ [
-              (seedLib.compactNixosSeedModule cfg.module)
+              cfg.module
             ];
         }
     )
@@ -121,12 +119,12 @@ in {
 
           modules =
             [
-              optionsMaterializers.homeBaseModule
+              optionsMaterializers.homeDefaultsModule
               policyMaterializers.homePolicyMaterializerModule
             ]
             ++ homeModuleList
             ++ [
-              (seedLib.compactHomeSeedModule cfg.module)
+              cfg.module
             ];
         }
     )

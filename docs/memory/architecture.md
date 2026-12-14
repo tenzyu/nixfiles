@@ -6,33 +6,32 @@
 
 ```text
 import-tree -> flake-parts -> flake.modules registrations
-                            -> typed configurations.*.<name>.module
-                            -> compacted seed + registered modules
+                            -> deferred configurations.*.<name>.module
+                            -> native imports + registered modules
                             -> NixOS (including embedded Home Manager) or standalone Home Manager
 ```
 
 ## Responsibility boundary
 
-`default.nix` imports the flake-parts registry and exposes `debug.options`. `configurations.nix` instantiates NixOS and standalone Home Manager. `materializers/options.nix` shares the common user and context declarations between the typed seed and the target modules. Feature names in both stages come from the public `flake.modules` entries. `lib/features.nix` owns selection, schema and projection semantics; the runtime helper interface exposes the same enable predicates.
-
-The typed `attrsOf` / `submodule` entries expose `local.features`, `local.users` and context fields to nixd through `debug.options`. Plain `types.deferredModule` would forward definitions to the target evaluator directly. Its `getSubOptions` in the pinned Nixpkgs exposes only `_module`, so this adapter retains the typed seed.
+`default.nix` imports the flake-parts registry and exposes `debug.options`. `configurations.nix` instantiates NixOS and standalone Home Manager. `materializers/options.nix` declares native local options once, with feature names derived from public `flake.modules` entries. The configuration module option uses Nixpkgs' native `types.deferredModuleWith { staticModules = [...]; }`: its static module supplies the editor's `getSubOptions` schema and is imported into the actual target fixpoint. Each host fragment is a module definition, not pre-evaluated freeform configuration data. Native priorities, functions, conditional definitions, imports and ordered list merges therefore evaluate only in the target. There is no intermediate seed evaluator.
 
 ## Projection rules
 
 - `local.features.<name>.enable` selects a system feature. `local.users.<user>.features.<name>.enable` selects a user feature.
-- The seed drops nullable `null` selections and forwards explicit booleans at regular priority. NixOS user feature options retain the same three-valued selection type. Embedded Home Manager emits only non-null selections after NixOS priority resolution. A native `false` disables a feature even without a host seed selection; `mkForce null` restores delegation to Home Manager defaults. The effective NixOS system and Home Manager feature options remain boolean.
+- NixOS user feature options use a three-valued selection type; system and standalone feature definitions are native booleans. Embedded Home Manager emits only non-null selections after NixOS priority resolution. A native `false` disables a feature even without a host seed selection; `mkForce null` restores delegation to Home Manager defaults. The effective NixOS system and Home Manager feature options remain boolean.
 - Define the initial NixOS compatibility version directly as native `system.stateVersion`; no separate seed alias is accepted.
 - Managed users are declared once under `local.users.<name>`: `enable`, nullable feature selections, and native `accountModule` / `homeModule` definitions. The latter use `types.deferredModule` and are imported into the actual NixOS user-account submodule and Home Manager module fixpoints, retaining native option types, imports and priorities. No shadow `isAdmin`, `homeDirectory`, or `homeStateVersion` fields exist. Native NixOS account defaults derive the home directory; specify wheel membership and authorized keys in the account module, state version and email in the home module. Disabled managed users do not materialize either module; a native definition creating the same disabled user is rejected by an assertion. Native system/service accounts not managed by this registry remain independent. Embedded Home Manager uses `useGlobalPkgs = true` and `useUserPackages = true`; the common Home Manager defaults are shared with standalone evaluation. The native `osConfig` identifies an embedded OS, and standalone receives null.
 - The Home Manager `nh` feature installs `nh` and sets its `NH_OS_FLAKE` session variable when `local.context.flakePath` is set.
 - Standalone `configurations.homeManager.<name>.module` uses the same registrations. Specify native `home.username`, `home.homeDirectory` and `home.stateVersion` directly. Its default state version remains 26.11. The exact flake output key is supplied as a module argument, independent of the network hostname. The three current host declarations are NixOS configurations.
 
-Priorities on typed seed fields resolve against other seed definitions before projection. For example, a seed `mkForce` can win inside the seed, then a target `mkForce` can override the compacted value. Freeform target options and a literal `imports` list can pass through the seed. Target imports and registered feature modules evaluate against the native target `config`; a function evaluated as a seed sees the seed's `config`.
+Host and standalone configuration contributions are native module imports. Their `mkDefault`, `mkForce`, `mkBefore`, `mkAfter`, `mkIf` and function arguments retain native semantics. The one cross-fixpoint projection is the NixOS managed user's nullable selection into embedded Home Manager.
+
 
 NixOS uses `system.stateVersion` to select defaults for persistent state. The Nixpkgs revision determines OS upgrades. Home Manager uses each user's independent native `home.stateVersion`. [NixOS option reference](https://nixos.org/manual/nixos/stable/options#opt-system.stateVersion)
 
 ## Selection vs. effective feature state
 
-The typed seed and NixOS user options carry selection (`null | false | true`); target system and Home Manager options carry effective booleans. The two module systems merge independently. A native NixOS user selection projects after priority resolution without transporting priority wrappers; `null` emits no Home Manager definition. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
+Only the NixOS managed user options carry selection (`null | false | true`); target system and Home Manager options carry effective booleans. The two module systems merge independently. A native NixOS user selection projects after priority resolution without transporting priority wrappers; `null` emits no Home Manager definition. See [ADR-0001](../adr/0001-canonical-feature-semantics.md).
 
 ## Cross-scope feature invariant
 
@@ -44,7 +43,7 @@ Feature policy declarations are typed by the public feature registry, so missing
 
 ## Semantic value composition
 
-The seed adapter preserves fields and translates nullable feature selections at the target boundary; it does not maintain a second schema of identity aliases. The [composition library](composition.md) supplies only named disjoint composition for plain values, currently used by Jay shortcut and action layers.
+Native deferred imports preserve module semantics. Only the managed-user selection boundary translates nullable features; no second configuration evaluator or identity schema exists. The [composition library](composition.md) supplies only named disjoint composition for plain values, currently used by Jay shortcut and action layers.
 
 Value transformations (`lib.pipe`), overlay fixed points (`lib.composeManyExtensions`) and option definitions (`imports`, `lib.mkMerge`, type/priority merging) have different semantics. For actual NixOS/Home Manager settings, retain native module definitions and inspect `options.<path>.definitionsWithLocations` when source provenance matters.
 

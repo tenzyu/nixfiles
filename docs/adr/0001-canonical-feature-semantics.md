@@ -1,12 +1,12 @@
 # ADR-0001. Canonical feature selection semantics
 
-The typed flake-parts host seed projects into native NixOS and Home Manager modules. See [the current materializer](../../modules/_internal/configurations/materializers/home-manager.nix) and [architecture](../memory/architecture.md).
+Flake-parts host and standalone entries import native deferred modules into NixOS and Home Manager. Only the managed-user selection crosses into the embedded Home Manager fixpoint. See [the current materializer](../../modules/_internal/configurations/materializers/home-manager.nix) and [architecture](../memory/architecture.md).
 
 ## Decision
 
-**Selection values are `null | false | true`, not an implicit boolean.** At a target NixOS/HM module boundary:
+**Managed-user selection values are `null | false | true`, not an implicit boolean.** At the NixOS-to-embedded-HM boundary:
 
-| Host selection | Target host definition | Other target definition | Effective result |
+| User selection | Projected HM definition | Other target definition | Effective result |
 | --- | --- | --- | --- |
 | `null` | absent | absent | `false` (`mkEnableOption` default) |
 | `null` | absent | `mkDefault true` | `true` |
@@ -18,7 +18,7 @@ The typed flake-parts host seed projects into native NixOS and Home Manager modu
 | `false` | regular `false` | `mkForce true` | `true` |
 | `true` | regular `true` | `mkForce false` | `false` |
 
-Seed-side `mkDefault` and `mkForce` wrappers are resolved by flake-parts **before** target projection. Projection does not carry their priority into the target evaluator. Native target priorities and conflict behavior remain authoritative.
+Host and standalone configuration modules are deferred; native priorities are retained until their actual target fixpoint. The managed-user selection is resolved in NixOS before projection, and its resulting non-null boolean becomes a regular Home Manager definition.
 
 For embedded Home Manager, the NixOS user option is itself a selection (`null | false | true`). Native NixOS priorities resolve this selection before projection. Only non-null selections become regular-priority definitions in Home Manager. Explicit native `false` disables an unselected default-on feature; `mkForce null` restores delegation to Home Manager defaults. Home Manager's effective feature option remains boolean and its native priorities and conflicts apply. There is no parallel seed snapshot or reconstruction of the selection from an effective boolean.
 

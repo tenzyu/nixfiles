@@ -5,6 +5,13 @@
     ...
   }: let
     vars = config.home.sessionVariables;
+    sharedEnvironment = {
+      CODEX_HOME = "${config.xdg.dataHome}/codex";
+      GEMINI_CLI_HOME = "${config.xdg.dataHome}/gemini";
+      BUN_INSTALL_CACHE_DIR = "${config.xdg.cacheHome}/bun/install";
+      BUN_INSTALL = "${config.xdg.dataHome}/bun";
+      CLAUDE_CONFIG_DIR = "${config.xdg.configHome}/claude";
+    };
   in {
     config = lib.mkIf config.local.features.home-layout.enable {
       xdg.userDirs = {
@@ -20,20 +27,15 @@
         templates = null;
       };
 
-      home.sessionVariables = {
-        CODEX_HOME = "${config.xdg.dataHome}/codex";
-        GEMINI_CLI_HOME = "${config.xdg.dataHome}/gemini";
-        BUN_INSTALL_CACHE_DIR = "${config.xdg.cacheHome}/bun/install";
-        BUN_INSTALL = "${config.xdg.dataHome}/bun";
+      home.sessionVariables = sharedEnvironment // {
         HISTFILE = "${config.xdg.stateHome}/bash/history";
-        CLAUDE_CONFIG_DIR = "${config.xdg.configHome}/claude";
       };
       home.sessionPath = ["${vars.BUN_INSTALL}/bin"];
 
       # GUI applications and user services inherit the same storage as shells.
       systemd.user.sessionVariables =
         builtins.intersectAttrs
-        (lib.genAttrs ["CODEX_HOME" "GEMINI_CLI_HOME" "BUN_INSTALL_CACHE_DIR" "BUN_INSTALL" "CLAUDE_CONFIG_DIR"] (_: null))
+        sharedEnvironment
         vars;
     };
   };

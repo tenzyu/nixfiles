@@ -24,9 +24,9 @@
     };
   };
 
-  nixosOptions = featureOptions: {
+  nixosOptions = {
     inherit context;
-    features = featureOptions nixosFeatureNames;
+    features = featuresLib.actualFeatureOptions nixosFeatureNames;
 
     users = mkOption {
       default = {};
@@ -52,37 +52,33 @@
     };
   };
 
-  # Keep local.* visible in debug.options for nixd and accept direct target options.
-  seedModuleType = localOptions:
-    types.submodule {
-      freeformType = types.attrsOf types.anything;
-      options.local = localOptions;
-    };
-in {
   nixosOptionsModule = {
     _file = toString ./options.nix;
-    options.local = nixosOptions featuresLib.actualFeatureOptions;
+    options.local = nixosOptions;
   };
-
-  homeBaseModule = {
+  homeOptionsModule = {
+    _file = toString ./options.nix;
     options.local = {
       user = homeUser;
       inherit context;
       features = featuresLib.actualFeatureOptions homeFeatureNames;
     };
-    config = {
-      programs.home-manager.enable = lib.mkDefault true;
-      xdg.enable = lib.mkDefault true;
-      home.preferXdgDirectories = lib.mkDefault true;
-      home.stateVersion = lib.mkDefault "26.11";
-    };
   };
-
-  nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.selectionOptions);
-
-  homeConfigurationModuleType = seedModuleType {
-    user = homeUser;
-    inherit context;
-    features = featuresLib.selectionOptions homeFeatureNames;
+  homeDefaultsModule = {
+    programs.home-manager.enable = lib.mkDefault true;
+    xdg.enable = lib.mkDefault true;
+    home.preferXdgDirectories = lib.mkDefault true;
+    home.stateVersion = lib.mkDefault "26.11";
+  };
+in {
+  # Static modules are both the introspection schema and the native option
+  # declarations. Deferred modules are imported once in the target fixpoint.
+  inherit homeDefaultsModule;
+  homeBaseModule.imports = [homeOptionsModule homeDefaultsModule];
+  nixosConfigurationModuleType = types.deferredModuleWith {
+    staticModules = [nixosOptionsModule];
+  };
+  homeConfigurationModuleType = types.deferredModuleWith {
+    staticModules = [homeOptionsModule];
   };
 }

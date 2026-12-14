@@ -1,74 +1,91 @@
-{lib, ...}: let
-  featuresLib = import ../../lib/features.nix {inherit lib;};
-  seedLib = import ../../modules/_internal/configurations/lib/seed.nix {inherit lib featuresLib;};
+{flake, lib, ...}: let
+  fixture = (flake.debug.extendModules {
+    modules = [
+      {
+        configurations.homeManager.native-priority.module = {
+          home = {
+            username = "alice";
+            homeDirectory = "/fixture/alice";
+            stateVersion = "25.11";
+            sessionVariables = {
+              CARGO_HOME = lib.mkForce "/fixture/native-cargo";
+              ANDROID_USER_HOME = lib.mkForce "/fixture/native-android";
+              GOBIN = "/fixture/go-bin";
+              GOMODCACHE = "/fixture/go-mod";
+              HISTFILE = lib.mkForce "/fixture/history";
+              UNRELATED_SHELL_VAR = "shell-only";
+            };
+          };
+          local.features = {common.enable = true; home-layout.enable = true; android-mic.enable = true;};
+          xdg.dataHome = "/fixture/data";
+        };
+        configurations.nixos.native-priority.module = {
+          system.stateVersion = lib.mkDefault "24.05";
+          environment.variables.NATIVE_MODULE = lib.mkDefault "fallback";
+          boot.kernelParams = lib.mkAfter ["deferred-after"];
+        };
+      }
+      {
+        configurations.nixos.native-priority.module = {config, lib, ...}: {
+          system.stateVersion = "25.11";
+          environment.variables.NATIVE_MODULE = lib.mkForce config.system.stateVersion;
+          boot.kernelParams = lib.mkBefore ["deferred-before"];
+        };
+      }
+    ];
+  }).config.flake;
+  home = fixture.homeConfigurations.native-priority.config;
+  os = fixture.nixosConfigurations.native-priority;
 in {
-  testCompactContextDropsNulls = {
-    expr = seedLib.dropNullFields {a = "x"; b = null; c = "y";};
-    expected = {a = "x"; c = "y";};
+  testNativeConfigurationPrioritiesAndFunctionArguments = {
+    expr = {
+      state = os.config.system.stateVersion;
+      variable = os.config.environment.variables.NATIVE_MODULE;
+      ordering = builtins.filter (lib.hasPrefix "deferred-") os.config.boot.kernelParams;
+    };
+    expected = {state = "25.11"; variable = "25.11"; ordering = ["deferred-before" "deferred-after"];};
   };
-
-  testCompactNixosSeedModulePreservesExplicitFalseFeature = {
-    expr = seedLib.compactNixosSeedModule {
-      local.features = {
-        alpha.enable = true;
-        beta.enable = false;
-        gamma.enable = null;
-      };
-      system.stateVersion = "24.05";
+  testNativeSessionOverridesAndExportBoundary = {
+    expr = {
+      inherit (home.systemd.user.sessionVariables) CARGO_HOME ANDROID_USER_HOME GOBIN GOMODCACHE;
+      shellHistory = home.systemd.user.sessionVariables ? HISTFILE;
+      unrelated = home.systemd.user.sessionVariables ? UNRELATED_SHELL_VAR;
+      cargoPath = builtins.elem "/fixture/native-cargo/bin" home.home.sessionPath;
+      goPath = builtins.elem "/fixture/go-bin" home.home.sessionPath;
     };
     expected = {
-      local.features = {alpha.enable = true; beta.enable = false;};
-      system.stateVersion = "24.05";
+      CARGO_HOME = "/fixture/native-cargo";
+      ANDROID_USER_HOME = "/fixture/native-android";
+      GOBIN = "/fixture/go-bin";
+      GOMODCACHE = "/fixture/go-mod";
+      shellHistory = false;
+      unrelated = false;
+      cargoPath = true;
+      goPath = true;
     };
   };
-
-  testProjectionPreservesNewTypedFields = {
-    expr = seedLib.compactNixosSeedModule {
-      local = {
-        futureMetadata = "retained";
-        context = {flakePath = null; futureField = "retained";};
-        users.alice = {
-          enable = true;
-          futureMetadata = "retained";
-          features.alpha.enable = null;
-        };
-      };
-    };
-    expected.local = {
-      futureMetadata = "retained";
-      context.futureField = "retained";
-      users.alice = {
-        enable = true;
-        futureMetadata = "retained";
-        features = {};
-      };
-    };
-  };
-
-  testProjectionPreservesNativeDefinitionsAndImports = {
+  testNativeSamePriorityConflictIsRejected = {
     expr = let
-      native = lib.evalModules {
+      bad = (flake.debug.extendModules {
         modules = [
-          {options.homeDirectory = lib.mkOption {type = lib.types.str;};}
-          (seedLib.compactHomeSeedModule {
-            homeDirectory = lib.mkDefault "/seed";
-            imports = [{homeDirectory = lib.mkForce "/native/alice";}];
-          })
+          {configurations.nixos.conflict.module.environment.variables.PROBE = "a";}
+          {configurations.nixos.conflict.module.environment.variables.PROBE = "b";}
         ];
-      };
-    in native.config.homeDirectory;
-    expected = "/native/alice";
+      }).config.flake.nixosConfigurations.conflict.config;
+    in (builtins.tryEval bad.environment.variables.PROBE).success;
+    expected = false;
   };
-
-  testUnknownLocalFieldReachesNativeRejection = {
+  testUnknownLocalFieldRejectedByActualTarget = {
     expr = let
-      target = lib.evalModules {
-        modules = [
-          {options.local.user.email = lib.mkOption {type = lib.types.str; default = "";};}
-          (seedLib.compactHomeSeedModule {local.user.unknown = "not silently dropped";})
-        ];
-      };
-    in (builtins.tryEval (builtins.deepSeq target.config.local true)).success;
+      bad = (flake.debug.extendModules {
+        modules = [{
+          configurations.homeManager.invalid-local.module = {
+            home = {username = "alice"; homeDirectory = "/fixture/alice";};
+            local.user.unknown = "not silently dropped";
+          };
+        }];
+      }).config.flake.homeConfigurations.invalid-local.config;
+    in (builtins.tryEval (builtins.deepSeq bad.local true)).success;
     expected = false;
   };
 }

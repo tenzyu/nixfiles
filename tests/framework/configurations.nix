@@ -11,7 +11,7 @@
           flake.modules.homeManager.adapter-check = {config, osConfig, ...}: {
             config = lib.mkIf config.local.features.adapter-check.enable {
               home.sessionVariables.ADAPTER_HOME = "enabled";
-              # Standalone seed defaults already win over these target defaults.
+              # A native default applies when the host has no explicit metadata.
               local.user.email = lib.mkDefault "fallback@example.invalid";
               home.sessionVariables.ADAPTER_SCOPE = if osConfig == null then "standalone" else "embedded";
             };
@@ -94,7 +94,7 @@
             };
           };
           configurations.nixos.adapter-active.module.local.users.alice.features.adapter-check.enable =
-            lib.mkForce true;
+            true;
           configurations.nixos.adapter-active.module.system.stateVersion =
             lib.mkDefault "23.11";
         }
@@ -122,7 +122,6 @@
     allowed = config.nixpkgs.config.allowUnfreePredicate {pname = "adapter-unfree";};
     unrelatedAllowed = config.nixpkgs.config.allowUnfreePredicate {pname = "unrelated";};
   };
-  hostSeeds = flake.debug.config.configurations.nixos;
   unknownUserFeatures =
     (flake.debug.extendModules {
       modules = [
@@ -130,7 +129,7 @@
           configurations.nixos.adapter-unknown.module.local.users.alice.features.adapter-unregistered.enable = true;
         }
       ];
-    }).config.configurations.nixos.adapter-unknown.module.local.users.alice.features;
+    }).config.flake.nixosConfigurations.adapter-unknown.config.local.users.alice.features;
   activePolicy = {
     permittedInsecurePackages = ["adapter-insecure-1"];
     allowed = true;
@@ -442,18 +441,21 @@ in
 
     testNeko5SteamProjectsFromUserSelection = {
       expr = let
-        seed = hostSeeds.neko5.module.local;
-        os = flake.nixosConfigurations.neko5.config;
+        host = flake.nixosConfigurations.neko5;
+        os = host.config;
+        withoutUser = (host.extendModules {
+          modules = [{local.users.tenzyu.features.steam.enable = lib.mkForce false;}];
+        }).config;
       in {
-        systemSeed = seed.features.steam.enable;
-        userSeed = seed.users.tenzyu.features.steam.enable;
+        systemWithoutUserSelection = withoutUser.local.features.steam.enable;
+        userSelection = os.local.users.tenzyu.features.steam.enable;
         systemFeature = os.local.features.steam.enable;
         systemProgram = os.programs.steam.enable;
         homeFeature = os.home-manager.users.tenzyu.local.features.steam.enable;
       };
       expected = {
-        systemSeed = null;
-        userSeed = true;
+        systemWithoutUserSelection = false;
+        userSelection = true;
         systemFeature = true;
         systemProgram = true;
         homeFeature = true;
@@ -539,7 +541,7 @@ in
     testHostZshLoginShells = {
       expr =
         lib.mapAttrs (name: host: {
-          seed = hostSeeds.${name}.module.local.users.tenzyu.features.zsh.enable;
+          selection = host.config.local.users.tenzyu.features.zsh.enable;
           systemFeature = host.config.local.features.zsh.enable;
           systemProgram = host.config.programs.zsh.enable;
           home = host.config.home-manager.users.tenzyu.programs.zsh.enable;
@@ -548,21 +550,21 @@ in
         flake.nixosConfigurations;
       expected = {
         neko5 = {
-          seed = true;
+          selection = true;
           systemFeature = true;
           systemProgram = true;
           home = true;
           shell = "zsh";
         };
         neko6 = {
-          seed = null;
+          selection = null;
           systemFeature = false;
           systemProgram = false;
           home = true;
           shell = "bash-interactive";
         };
         neko7 = {
-          seed = true;
+          selection = true;
           systemFeature = true;
           systemProgram = true;
           home = true;
@@ -617,8 +619,8 @@ in
         unselectedEmpty = embedded.local.features.adapter-unselected-empty.enable;
         explicitFalse = embedded.local.features.adapter-home-default.enable;
         explicitTrue = embedded.local.features.adapter-check.enable;
-        selectedNull = fixture.config.configurations.nixos.adapter-active.module.local.users.alice.features.adapter-unselected-on.enable;
-        selectedFalse = fixture.config.configurations.nixos.adapter-active.module.local.users.alice.features.adapter-home-default.enable;
+        selectedNull = active.config.local.users.alice.features.adapter-unselected-on.enable;
+        selectedFalse = active.config.local.users.alice.features.adapter-home-default.enable;
       };
       expected = {
         unselectedOn = true;
@@ -666,10 +668,10 @@ in
         withModule = module:
           (active.extendModules {modules = [module];}).config.home-manager.users.alice.local.features;
       in {
-        forceTrueOverSeedFalse =
+        forceTrueOverHostFalse =
           (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce true;})
           .adapter-home-default.enable;
-        forceFalseOverSeedTrue =
+        forceFalseOverHostTrue =
           (withModule {local.users.alice.features.adapter-check.enable = lib.mkForce false;})
           .adapter-check.enable;
         nativePositiveWithoutHostSelection =
@@ -684,8 +686,8 @@ in
       };
       expected = {
         resetSelectionToHomeDefault = true;
-        forceTrueOverSeedFalse = true;
-        forceFalseOverSeedTrue = false;
+        forceTrueOverHostFalse = true;
+        forceFalseOverHostTrue = false;
         nativePositiveWithoutHostSelection = true;
         nativeFalseWithoutHostSelectionSuppressesHmDefault = false;
       };
@@ -700,14 +702,12 @@ in
       in {
         system = host.config.local.features.gaming-core.enable;
         home = host.config.home-manager.users.tenzyu.local.features.gaming-core.enable;
-        hostSystemChoice = hostSeeds.neko5.module.local.features.gaming-core.enable;
-        hostHomeChoice = hostSeeds.neko5.module.local.users.tenzyu.features.gaming-core.enable;
+        hostHomeChoice = host.config.local.users.tenzyu.features.gaming-core.enable;
         explicitSystemOff = off.local.features.gaming-core.enable;
       };
       expected = {
         system = true;
         home = true;
-        hostSystemChoice = null;
         hostHomeChoice = null;
         explicitSystemOff = false;
       };
@@ -805,7 +805,7 @@ in
       expected = [];
     };
 
-    testNativeForceOverridesCompactedSeed = {
+    testNativeForceOverridesHostDefinition = {
       expr =
         (active.extendModules {
           modules = [
@@ -1018,7 +1018,7 @@ in
       };
     };
 
-    testStandaloneSeedProvidesNativeDefaults = {
+    testStandaloneModuleProvidesNativeDefaults = {
       expr = let
         projected = (fixture.extendModules {
           modules = [{
@@ -1041,7 +1041,7 @@ in
         homeDirectory = "/fixture/bob";
         stateVersion = "26.11";
         scope = "standalone";
-        metadata.email = "";
+        metadata.email = "fallback@example.invalid";
       };
     };
 
@@ -1088,7 +1088,7 @@ in
         homeDirectory = "/fixture/alice";
         stateVersion = "25.11";
         preferXdgDirectories = true;
-        user.email = "";
+        user.email = "fallback@example.invalid";
         context = {
           flakePath = null;
         };

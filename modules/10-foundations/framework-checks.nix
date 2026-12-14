@@ -30,7 +30,7 @@
       hm.features.steam.enable.type.name
     ];
     failures = lib.optional
-      (types != ["attrsOf" "attrsOf" "nullOr" "nullOr" "nullOr"])
+      (types != ["attrsOf" "attrsOf" "bool" "nullOr" "bool"])
       "typed host and user feature options";
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {

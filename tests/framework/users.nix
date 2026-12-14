@@ -1,9 +1,6 @@
 {lib, ...}: let
   featuresLib = import ../../lib/features.nix {inherit lib;};
   usersLib = import ../../lib/users.nix {inherit lib; features = featuresLib;};
-  seedLib = import ../../modules/_internal/configurations/lib/seed.nix {
-    inherit lib featuresLib;
-  };
   projection = import ../../modules/_internal/configurations/materializers/users.nix {
     inherit lib usersLib;
     nixosModules = {steam = {};};
@@ -71,45 +68,6 @@ in {
     };
   };
 
-  testCompactNixosUsersCompactsFeatures = {
-    expr = seedLib.compactNixosUsers {
-      alice = {
-        enable = true;
-        features = {
-          hyprland = {enable = true;};
-          zsh = {enable = null;};
-          x = {};
-        };
-      };
-    };
-    expected = {
-      alice = {
-        enable = true;
-        features = {
-          hyprland = {enable = true;};
-        };
-      };
-    };
-  };
-
-  testCompactNixosUsersPreservesNativeModules = {
-    expr = seedLib.compactNixosUsers {
-      alice = {
-        enable = true;
-        accountModule.home = "/native/alice";
-        homeModule.home.stateVersion = "26.05";
-        features = {};
-      };
-    };
-    expected = {
-      alice = {
-        enable = true;
-        accountModule.home = "/native/alice";
-        homeModule.home.stateVersion = "26.05";
-        features = {};
-      };
-    };
-  };
   testUserFeatureAutomaticallyProjectsToNixos = {
     expr = (projectionConfig false).local.features.steam.enable;
     expected = true;
