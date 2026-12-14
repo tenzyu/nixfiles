@@ -28,8 +28,27 @@
   # unshare --map-root-user requires a nested uid_map which a CI build
   # sandbox need not permit. Keep the original image builder and run it
   # inside Nixpkgs' KVM build environment, not outside the Nix sandbox.
-  diskImage = pkgs.vmTools.runInLinuxVM (build.repartImage.overrideAttrs (_: {
+  diskImage = pkgs.vmTools.runInLinuxVM (build.repartImage.overrideAttrs (old: {
     memSize = 8192;
+    # vmTools starts with a tmpfs root and a separate tmpfs /tmp by default.
+    # Repart makes a temporary filesystem before writing the final image.
+    # Give it sparse, disk-backed workspace in the guest, not guest RAM.
+    # The 128 GiB logical capacity does not preallocate host disk blocks.
+    mountDisk = "1";
+    preVM = (old.preVM or "") + ''
+      diskImage="$PWD/repart-scratch.raw"
+      ${pkgs.coreutils}/bin/truncate -s 128G "$diskImage"
+      ${pkgs.e2fsprogs}/bin/mkfs.ext4 -q -F -i 65536 -m 0 \
+        -E lazy_itable_init=1,lazy_journal_init=1 "$diskImage"
+    '';
+    prePatch = ''
+      mkdir -p /build
+      cd /build
+      export NIX_BUILD_TOP=/build TMPDIR=/build TMP=/build TEMP=/build TEMPDIR=/build
+      export SYSTEMD_LOG_TARGET=console-prefixed SYSTEMD_LOG_LEVEL=info
+      df -h /build /tmp
+      test "$(stat -f -c %T /build)" = ext2/ext3
+    '' + (old.prePatch or "");
   }));
 in {
   "neko7-${name}-system" = guest.config.system.build.toplevel;
