@@ -3,7 +3,6 @@
   usersLib = import ../../lib/users.nix {inherit lib; features = featuresLib;};
   seedLib = import ../../modules/_internal/configurations/lib/seed.nix {
     inherit lib featuresLib;
-    composition = import ../../lib/composition.nix {inherit lib;};
   };
   projection = import ../../modules/_internal/configurations/materializers/users.nix {
     inherit lib usersLib;

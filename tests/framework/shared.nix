@@ -3,13 +3,6 @@
   users = import ../../lib/users.nix {inherit lib features;};
   composition = import ../../lib/composition.nix {inherit lib;};
   layout = import ../../lib/service-layout.nix {inherit lib;};
-  pipeline = composition.namedPipeline {
-    label = "test.normalization";
-    steps = [
-      {name = "increment"; run = x: x + 1;}
-      {name = "stringify"; run = x: "value-${toString x}";}
-    ];
-  };
   cfg = {
     local.users = {
       alice = {enable = true; features = {steam.enable = true; git.enable = false;};};
@@ -19,66 +12,6 @@
     };
   };
 in {
-  testNamedPipelineNamesAndOrderedEvaluation = {
-    expr = {
-      names = pipeline.stageNames;
-      value = pipeline.run 2;
-      empty = (composition.namedPipeline {label = "identity"; steps = [];}).run {a = 1;};
-    };
-    expected = {
-      names = ["increment" "stringify"];
-      value = "value-3";
-      empty = {a = 1;};
-    };
-  };
-
-  testNamedPipelineDoesNotForceUnconsumedValues = {
-    expr = let
-      projection = composition.namedPipeline {
-        label = "lazy-projection";
-        steps = [
-          {name = "prepare"; run = _: {visible = 7; deferred = throw "unconsumed";};}
-          {name = "select"; run = value: value.visible;}
-        ];
-      };
-    in projection.run null;
-    expected = 7;
-  };
-
-  testNamedPipelineRejectsInvalidStages = {
-    expr = {
-      duplicate = (builtins.tryEval (
-        (composition.namedPipeline {
-          label = "duplicate";
-          steps = [{name = "x"; run = x: x;} {name = "x"; run = x: x;}];
-        }).stageNames
-      )).success;
-      missingRun = (builtins.tryEval (
-        (composition.namedPipeline {
-          label = "invalid";
-          steps = [{name = "x";}];
-        }).stageNames
-      )).success;
-      blank = (builtins.tryEval (
-        (composition.namedPipeline {
-          label = "empty-name";
-          steps = [{name = ""; run = x: x;}];
-        }).stageNames
-      )).success;
-    };
-    expected = {duplicate = false; missingRun = false; blank = false;};
-  };
-
-  testNamedPipelinePreservesNativeOptionWrappers = {
-    expr = let
-      value = (composition.namedPipeline {
-        label = "definition-data";
-        steps = [{name = "select"; run = x: {config = x.config;};}];
-      }).run {config.foo = lib.mkDefault true;};
-    in value.config.foo._type;
-    expected = "override";
-  };
-
   testNamedDisjointMergeAndProvenance = {
     expr = let
       merged = composition.namedDisjoint {
@@ -133,25 +66,6 @@ in {
       a = result.merged.a;
     };
     expected = {owns = "one"; a = 1;};
-  };
-
-  testOverrideExistingRequiresKnownKeys = {
-    expr = {
-      output = composition.overrideExisting {
-        label = "typed-seed";
-        base = {name = "alice"; email = "a@example.com";};
-        replacements = {name = null;};
-      };
-      absent = (builtins.tryEval (composition.overrideExisting {
-        label = "typo";
-        base = {name = "alice";};
-        replacements = {naem = "bob";};
-      })).success;
-    };
-    expected = {
-      output = {name = null; email = "a@example.com";};
-      absent = false;
-    };
   };
 
   testServiceLayoutAllowsIndependentDataRoot = {

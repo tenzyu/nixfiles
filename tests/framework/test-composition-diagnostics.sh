@@ -17,6 +17,4 @@ reject() {
   }
 }
 
-reject pipeline "in named pipeline 'projection-fixture', stage 'reject'"
 reject collision "key (first versus second)"
-reject typo "cannot replace absent keys: naem"

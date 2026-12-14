@@ -34,10 +34,11 @@
     # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
     services.gvfs.enable = false;
 
+    system.stateVersion = "26.11";
+
     local = {
       context = {
         flakePath = "/home/tenzyu/.nixfiles";
-        systemStateVersion = "26.11";
       };
       features = {
         neko5-hardware.enable = true;

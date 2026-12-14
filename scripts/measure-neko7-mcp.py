@@ -130,8 +130,8 @@ def proc(pid):
     except OSError:
         exe = ""
     node = exe == "node" or exe.startswith("nodejs")
-    dc = node and any("desktop-commander" in arg for arg in argv)
-    gateway = node and any("supergateway" in arg for arg in argv)
+    gateway = node and any("supergateway" in arg or arg.endswith("/neko7-mcp-http.mjs") for arg in argv)
+    dc = node and not gateway and any("desktop-commander" in arg for arg in argv)
     pss = re.search(r"^Pss:\s+(\d+)\s+kB", read(directory / "smaps_rollup") or "", re.M)
     status = read(directory / "status") or ""
     rss = re.search(r"^VmRSS:\s+(\d+)\s+kB", status, re.M)
@@ -153,7 +153,8 @@ def cgroup_sample(group, with_processes=False):
     result = {key: scalar(directory / key) for key in (
         "pids.current", "pids.max", "memory.current", "memory.peak",
         "memory.max", "memory.high", "cpu.max")}
-    result.update({key: pairs(directory / key) for key in ("pids.events", "memory.events")})
+    result.update({key: pairs(directory / key) for key in ("pids.events", "memory.events", "cpu.stat")})
+    result.update({key: read(directory / key) for key in ("cpu.pressure", "memory.pressure", "io.pressure")})
     if with_processes:
         pids = {int(pid) for f in [directory / "cgroup.procs", *directory.glob("**/cgroup.procs")]
                 for pid in (read(f) or "").split() if pid.isdecimal()}
@@ -161,6 +162,7 @@ def cgroup_sample(group, with_processes=False):
         result["processes"] = processes
         result["dc_instances"] = sum(p["role"] == "desktop-commander" for p in processes)
         result["zombies"] = sum(p["state"] == "Z" for p in processes)
+        result["uninterruptible"] = sum(p["state"] == "D" for p in processes)
         # Includes wrapper and same-group descendants; escaped groups require
         # manual lineage review. PSS is not the same as cgroup memory.current.
         groups = {p["pgid"] for p in processes if p["role"] == "desktop-commander"}
@@ -246,9 +248,9 @@ def summarize(samples, units):
         if not rows:
             continue
         result[unit] = {k: distribution([r.get(k) for r in rows])
-                        for k in ("pids.current", "memory.current", "dc_instances", "zombies")}
-        for event in ("pids.events", "memory.events"):
-            first, last = rows[0][event], rows[-1][event]
+                        for k in ("pids.current", "memory.current", "dc_instances", "zombies", "uninterruptible")}
+        for event in ("pids.events", "memory.events", "cpu.stat"):
+            first, last = rows[0].get(event, {}), rows[-1].get(event, {})
             result[unit][event + ".delta"] = {
                 k: last[k] - first[k] for k in first.keys() & last.keys()}
         costs = [c for r in rows for c in r.get("instance_costs", [])]

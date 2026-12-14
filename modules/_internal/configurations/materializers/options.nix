@@ -3,7 +3,6 @@
   nixosFeatureNames,
   homeFeatureNames,
   featuresLib,
-  composition,
 }: let
   inherit (lib) mkOption types;
 
@@ -26,18 +25,7 @@
   };
 
   nixosOptions = featureOptions: {
-    context = (composition.namedDisjoint {
-      label = "nixos-context-options";
-      layers = [
-        {name = "shared-context"; attrs = context;}
-        {
-          name = "system-state-context";
-          attrs.systemStateVersion = (nullable types.str) // {
-            description = "Initial NixOS state compatibility version for this host.";
-          };
-        }
-      ];
-    }).merged;
+    inherit context;
     features = featureOptions nixosFeatureNames;
 
     users = mkOption {
@@ -79,13 +67,9 @@
       options.local = localOptions;
     };
 in {
-  nixosOptionsModule = {config, ...}: {
+  nixosOptionsModule = {
     _file = toString ./options.nix;
     options.local = nixosOptions featuresLib.actualFeatureOptions;
-
-    config = lib.mkIf (config.local.context.systemStateVersion != null) {
-      system.stateVersion = config.local.context.systemStateVersion;
-    };
   };
 
   homeFeatureOptionsModule.options.local = {
@@ -97,25 +81,7 @@ in {
   nixosConfigurationModuleType = seedModuleType (nixosOptions featuresLib.selectionOptions);
 
   homeConfigurationModuleType = seedModuleType {
-    # Typed authoring fields are consumed at projection, never mirrored
-    # into the target's runtime local.user.
-    user = (composition.namedDisjoint {
-      label = "standalone-home-user-seed";
-      layers = [
-        {name = "metadata"; attrs = homeUser;}
-        {
-          name = "native-home-defaults";
-          attrs = {
-            name = nullable types.str;
-            homeDirectory = nullable types.str;
-            stateVersion = mkOption {
-              type = types.str;
-              default = "26.11";
-            };
-          };
-        }
-      ];
-    }).merged;
+    user = homeUser;
     inherit context;
     features = featuresLib.selectionOptions homeFeatureNames;
   };

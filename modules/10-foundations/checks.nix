@@ -177,7 +177,7 @@
       workload-lifecycle = "Compute workload lifecycle VM";
       tailnet-ingress = "Compute network integration VM";
       compute-host-container = "Compute host container integration VM";
-      neko7-mcp-build-vm = "Stateful MCP lifecycle VM";
+      neko7-mcp-build-vm = "MCP backend continuity and worker lifecycle VM";
       personal-workload-immich = "Immich workload VM";
       personal-workload-syncthing = "Syncthing workload VM";
       splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";

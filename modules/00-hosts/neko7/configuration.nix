@@ -21,10 +21,11 @@
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEA48dVV7Lh9zkdbfeZ3tmvaG0IdKX4nspUNqedg0pTj herdr"
     ];
 
+    system.stateVersion = "26.11";
+
     local = {
       context = {
         flakePath = "/home/tenzyu/.nixfiles";
-        systemStateVersion = "26.11";
       };
       features = {
         # Physical machine, boot, kernel, storage

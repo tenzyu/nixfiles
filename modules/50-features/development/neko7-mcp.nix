@@ -12,7 +12,6 @@ in {
     plan = import ./_internal/neko7-workers.nix {inherit lib pkgs;};
     workerPaths = map (worker: worker.unit + ".path") plan.workers;
     sliceName = "system-neko7mcp.slice";
-    capacity = config.local.neko7McpCapacity;
     storeInitName = "neko7-mcp-store-init";
     tunnelName = "neko7-mcp-tunnel";
     seedName = "neko7-mcp-seed";
@@ -68,9 +67,11 @@ in {
           server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
           node ${./_internal/neko7-mcp-discovery.mjs} "$server"
           node --check "$server"
-          gateway="$out/node_modules/supergateway"
-          node ${./_internal/neko7-mcp-session-patch.mjs} "$gateway"
-          node ${./_internal/neko7-mcp-session-test.mjs} "$gateway"
+          cp ${./_internal/neko7-mcp-http.mjs} "$out/neko7-mcp-http.mjs"
+          cp ${./_internal/neko7-mcp-http-test.mjs} "$out/neko7-mcp-http-test.mjs"
+          node --check "$out/neko7-mcp-http.mjs"
+          node --test "$out/neko7-mcp-http-test.mjs"
+          rm "$out/neko7-mcp-http-test.mjs"
         '';
       };
     };
@@ -209,11 +210,9 @@ in {
         install -m 0600 ${dcConfig} "$HOME/.claude-server-commander/config.json"
       fi
       export PATH="${lockedModules}/node_modules/.bin:$PATH"
-      exec ${lockedModules}/node_modules/.bin/supergateway \
-        --stdio desktop-commander --outputTransport streamableHttp \
-        --stateful --sessionTimeout 240000 --host ${address} \
-        --port ${toString port} --streamableHttpPath /mcp --logLevel info --logFormat json \
-        --apiKeyFile "$CREDENTIALS_DIRECTORY/bearer"
+      exec ${pkgs.nodejs_24}/bin/node ${lockedModules}/neko7-mcp-http.mjs \
+        ${address} ${toString port} "$CREDENTIALS_DIRECTORY/bearer" \
+        ${lockedModules}/node_modules/.bin/desktop-commander
     '';
     # Private CIDR routing is controlled by Cloudflare Gateway, not ingress.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
@@ -226,23 +225,6 @@ in {
       exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
     '';
   in {
-    options.local.neko7McpCapacity = lib.mkOption {
-      default = {
-        sessions = 64;
-        listenerTasks = 2048;
-        listenerMemoryBytes = 8589934592;
-        listenerCpuPercent = 400;
-      };
-      description = "Emergency listener budget; provisional until physical measurement. Null disables the additional limits.";
-      type = lib.types.nullOr (lib.types.submodule {
-        options = {
-          sessions = lib.mkOption {type = lib.types.ints.positive;};
-          listenerTasks = lib.mkOption {type = lib.types.ints.between 1 4095;};
-          listenerMemoryBytes = lib.mkOption {type = lib.types.ints.between 1 17179869183;};
-          listenerCpuPercent = lib.mkOption {type = lib.types.ints.between 1 799;};
-        };
-      });
-    };
     config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [workerModule {
       assertions = [
         {
@@ -410,18 +392,17 @@ in {
         };
       };
 
-      # Preserve the aggregate resource budget across the listener and build worker.
+      # Keep a dedicated accounting/ownership slice, not an artificial
+      # memory reclaim or PID ceiling. The host and its ancestors still have
+      # physical limits; no limits are lifted on unrelated services.
       systemd.slices.system-neko7mcp.sliceConfig = {
-        CPUWeight = 10;
-        CPUQuota = "800%";
-        MemoryHigh = "8G";
-        MemoryMax = "16G";
-        IOWeight = 10;
-        TasksMax = 4096;
+        TasksMax = "infinity";
+        MemoryHigh = "infinity";
+        MemoryMax = "infinity";
       };
 
       systemd.services.${name} = {
-        description = "Isolated Desktop Commander MCP";
+        description = "Isolated single-backend Desktop Commander MCP";
         restartIfChanged = false;
         after = ["network-online.target" "nftables.service" "${seedName}.service"] ++ workerPaths ++ storageUnits ++ ["${endpointName}.service"];
         requires = ["nftables.service" "${seedName}.service"] ++ workerPaths ++ storageUnits ++ ["${endpointName}.service"];
@@ -431,9 +412,6 @@ in {
           npm_config_update_notifier = "false";
           npm_config_audit = "false";
           npm_config_fund = "false";
-        } // lib.optionalAttrs (capacity != null) {
-          NEKO7_MCP_MAX_SESSIONS = toString capacity.sessions;
-          NEKO7_MCP_SSE_LEASE_MS = "185000";
         };
         serviceConfig = executionSandbox // {
           ExecStart = "${runtime}";
@@ -442,10 +420,10 @@ in {
           RestrictNamespaces = true;
           SocketBindAllow = ["ipv4:tcp:${toString port}"];
           LoadCredential = ["bearer:${credentials}/bearer"];
-        } // lib.optionalAttrs (capacity != null) {
-          TasksMax = capacity.listenerTasks;
-          MemoryMax = capacity.listenerMemoryBytes;
-          CPUQuota = "${toString capacity.listenerCpuPercent}%";
+          KillMode = "control-group";
+          TasksMax = "infinity";
+          MemoryHigh = "infinity";
+          MemoryMax = "infinity";
         };
       };
 

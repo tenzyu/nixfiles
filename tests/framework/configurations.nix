@@ -45,7 +45,7 @@
               };
               home-manager.users.alice.home.sessionVariables.ADAPTER_DIRECT = "direct";
               local.context.flakePath = "/fixture";
-              local.context.systemStateVersion = "24.05";
+              system.stateVersion = "24.05";
               local.users.alice = {
                 context = {
                   isAdmin = true;
@@ -64,7 +64,6 @@
               local.users.alice.features.adapter-check.enable = true;
             };
             adapter-disabled.module.local = {
-              context.systemStateVersion = null;
               users.alice = {
                 enable = false;
                 features.adapter-check.enable = true;
@@ -76,13 +75,11 @@
             local.features.adapter-check.enable = true;
             local.features.nh.enable = true;
             local.features.zed-editor.enable = true;
-            local.user = {
-              name = "alice";
+            home = {
+              username = "alice";
               homeDirectory = "/fixture/alice";
+              stateVersion = "25.11";
             };
-            # The native identity is projected by the seed. Direct native
-            # options remain able to override defaults.
-            home.stateVersion = "25.11";
           };
         }
         {
@@ -94,7 +91,7 @@
           };
           configurations.nixos.adapter-active.module.local.users.alice.features.adapter-check.enable =
             lib.mkForce true;
-          configurations.nixos.adapter-active.module.local.context.systemStateVersion =
+          configurations.nixos.adapter-active.module.system.stateVersion =
             lib.mkDefault "23.11";
         }
       ];
@@ -142,7 +139,7 @@ in
         wifi = enabled: (flake.debug.extendModules {
           modules = [{
             configurations.homeManager.wifi-fixture.module = {
-              local.user = {name = "alice"; homeDirectory = "/fixture/alice";};
+              home = {username = "alice"; homeDirectory = "/fixture/alice";};
               home.stateVersion = "25.11";
               local.features = {zsh.enable = true; iwd.enable = enabled;};
             };
@@ -168,27 +165,14 @@ in
       expected = {nativeEnable = true; nativeDisable = false;};
     };
 
-    testSystemStateVersionProjection = {
+    testSystemStateVersionIsNative = {
       expr = {
         native = active.config.system.stateVersion;
         home = embedded.home.stateVersion;
-        definitions =
-          map (definition: {
-            inherit (definition) value;
-            projected = lib.hasSuffix "/materializers/options.nix" definition.file;
-          })
+        definitions = map (definition: definition.value)
           active.options.system.stateVersion.definitionsWithLocations;
       };
-      expected = {
-        native = "24.05";
-        home = "25.11";
-        definitions = [
-          {
-            value = "24.05";
-            projected = true;
-          }
-        ];
-      };
+      expected = {native = "24.05"; home = "25.11"; definitions = ["24.05"];};
     };
 
     testUnsetSystemStateVersionUsesNixpkgsDefault = {
@@ -219,32 +203,15 @@ in
       };
     };
 
-    testSystemStateVersionEditorOptions = {
+    testNoShadowStateVersionOption = {
       expr = let
-        seedContext = kind: let
-          configuration = flake.debug.options.configurations.${kind}.type.getSubOptions ["fixture"];
-        in
-          (configuration.module.type.getSubOptions []).local.context;
-        seedOption = (seedContext "nixos").systemStateVersion;
-        targetOption = active.options.local.context.systemStateVersion;
+        c = (active.extendModules {modules = [{local.context.systemStateVersion = "24.05";}];}).config;
       in {
-        seedType = seedOption.type.name;
-        targetType = targetOption.type.name;
-        acceptsString = seedOption.type.check "24.05";
-        acceptsNull = seedOption.type.check null;
-        acceptsNumber = seedOption.type.check 2411;
-        homeSeed = (seedContext "homeManager") ? systemStateVersion;
-        homeTarget = standalone.local.context ? systemStateVersion;
+        native = active.options.system.stateVersion.type.check "24.05";
+        rejectsNumber = !(active.options.system.stateVersion.type.check 2405);
+        shadow = (builtins.tryEval (builtins.deepSeq c.local.context true)).success;
       };
-      expected = {
-        seedType = "nullOr";
-        targetType = "nullOr";
-        acceptsString = true;
-        acceptsNull = true;
-        acceptsNumber = false;
-        homeSeed = false;
-        homeTarget = false;
-      };
+      expected = {native = true; rejectsNumber = true; shadow = false;};
     };
 
     testQemuGuestCapabilityIsExplicitRatherThanHiddenInAProfile = {
@@ -994,8 +961,8 @@ in
         projected = (fixture.extendModules {
           modules = [{
             configurations.homeManager.adapter-defaults.module = {
-              local.user = {
-                name = "bob";
+              home = {
+                username = "bob";
                 homeDirectory = "/fixture/bob";
               };
               local.features.adapter-check.enable = true;

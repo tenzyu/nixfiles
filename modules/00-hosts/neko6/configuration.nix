@@ -1,6 +1,6 @@
 {...}: {
   configurations.nixos.neko6.module = {
-    local.context.systemStateVersion = "26.11";
+    system.stateVersion = "26.11";
     local.features = {
       wsl-integration.enable = true;
       nix.enable = true;
