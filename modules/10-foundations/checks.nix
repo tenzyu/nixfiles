@@ -374,6 +374,12 @@
         selected = changed.local.jay.package;
         changedHome = changed.home-manager.users.tenzyu;
         parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
+        renamed = parse (hosts.neko5.extendModules {
+          modules = [{networking.hostName = lib.mkForce "jay-identity-fixture";}];
+        }).config.home-manager.users.tenzyu;
+        outputIdentity = renamed.actions.share-output-create.name == "jay-identity-fixture-share"
+          && renamed.actions.share-output-remove.name == renamed.actions.share-output-create.name
+          && (lib.last renamed.outputs).match.connector == "VO-" + renamed.actions.share-output-create.name;
         beforeKeys = (parse hm).shortcuts;
         afterKeys = (parse changedHome).shortcuts;
         findPackage = name: ps: lib.findFirst (p: lib.getName p == name)
@@ -394,6 +400,7 @@
         assert lib.assertMsg (rejects {shortcuts.logo-h = "focus-right";})
           "An integration can replace a core shortcut";
         assert lib.assertMsg followsOwner "Jay runtime consumers did not follow the selected package";
+        assert lib.assertMsg outputIdentity "Jay virtual output identities did not follow the host";
         pkgs.runCommand "jay-composition" {} "touch $out";
 
       clipboard = pkgs.runCommand "clipboard-integration" {
