@@ -54,10 +54,7 @@
       home.packages = [
         (pkgs.writeShellApplication {
           name = "game-scope";
-          runtimeInputs = with pkgs; [
-            gamemode
-            gamescope
-          ];
+          runtimeInputs = [pkgs.gamemode] ++ lib.optional (osConfig == null) pkgs.gamescope;
           text = ''
             set -euo pipefail
 
