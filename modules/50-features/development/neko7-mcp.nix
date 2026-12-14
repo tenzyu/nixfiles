@@ -161,6 +161,7 @@ in {
     workerService = worker: let
       build = worker.profile == null;
       isolated = worker.privateNetwork;
+      dependencies = ["${seedName}.service" "nftables.service"] ++ storageUnits;
       cli = if build then "${buildCli}/bin/neko7-build" else
         "${execCli}/bin/neko7-exec" + lib.optionalString (worker.profile != "default") " --profile ${worker.profile}";
     in {
@@ -169,10 +170,8 @@ in {
         else if isolated then "Persistent MCP ${worker.profile} execution worker"
         else "Persistent noninteractive MCP command worker";
       restartIfChanged = false;
-      after = (lib.optional (!isolated) "network-online.target")
-        ++ (if isolated then ["${seedName}.service" "nftables.service"] else ["nftables.service" "${seedName}.service"])
-        ++ storageUnits;
-      requires = (if isolated then ["${seedName}.service" "nftables.service"] else ["nftables.service" "${seedName}.service"]) ++ storageUnits;
+      after = lib.optional (!isolated) "network-online.target" ++ dependencies;
+      requires = dependencies;
       bindsTo = storageUnits ++ ["nftables.service"];
       wants = lib.optional (!isolated) "network-online.target";
       environment = executionEnvironment;

@@ -165,7 +165,7 @@ def submit_batch(values, batch_id):
     # Validate the entire input before publishing any child. A batch is an
     # ordered client-side group of independent jobs, not an atomic build.
     if not 1 <= len(values) <= MAX_BATCH:
-        raise ValueError("expected 1..64 installables")
+        raise ValueError(f"expected 1..{MAX_BATCH} installables")
     if not re.fullmatch(r"[0-9a-f]{32}", batch_id):
         raise ValueError("invalid batch ID")
     requests = [request(Path.cwd(), value).record() for value in values]
