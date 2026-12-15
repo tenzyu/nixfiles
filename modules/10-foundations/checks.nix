@@ -114,6 +114,15 @@
         modules = [self.lib.neko5GamescopeModule];
       }).config];
       neko5-xwayland-policy = desktop.xwaylandPolicy;
+      neko5-dbus-activation =
+        lib.all (host: let
+          c = hosts.${host}.config;
+          active = host == "neko5";
+        in (lib.any (p: p.name == "neko5-dbus-activation-contract") c.system.checks) == active)
+        (lib.attrNames hosts)
+        && !lib.any (p: toString p == toString primary.system.path) primary.services.dbus.packages
+        && !(lib.elem "/share/dbus-1" primary.environment.pathsToLink)
+        && !(lib.elem "/etc/dbus-1" primary.environment.pathsToLink);
       neko5-usb-policy = lib.all (host: let
         c = hosts.${host}.config;
         enabled = host == "neko5";
@@ -192,6 +201,7 @@
       personal-workload-immich = "Immich workload VM";
       personal-workload-syncthing = "Syncthing workload VM";
       splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
+      neko5-dbus-activation-contract = "Full neko5 profile activation coverage (also required by the system build)";
     };
     registeredChecks = removeAttrs config.checks ["validation"];
     unknownDeferred = lib.subtractLists (lib.attrNames registeredChecks) (lib.attrNames deferredChecks);
@@ -203,6 +213,17 @@
       host-policy =
         assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
+
+      neko5-dbus-activation-contract = lib.findFirst
+        (p: p.name == "neko5-dbus-activation-contract")
+        (throw "Missing neko5 D-Bus activation contract") primary.system.checks;
+
+      neko5-dbus-activation-fixtures = pkgs.runCommand "neko5-dbus-activation-fixtures" {
+        nativeBuildInputs = [pkgs.python3];
+      } ''
+        python3 ${../../tests/hardware/dbus-activation.py} ${../../scripts/hardware/check-dbus-activation.py}
+        touch "$out"
+      '';
 
       # The fixture exercises boot/switch reconciliation and late hub bind,
       # using the exact executable installed by the host module.

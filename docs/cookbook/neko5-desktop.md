@@ -55,6 +55,34 @@ Rollback by booting the previous NixOS generation (a switch alone does not
 restore already-written sysfs values). Expect increased idle power and
 potential thermal impact; keep CPU/GPU and thermal protection policy intact.
 
+## D-Bus activation ownership
+
+neko5 registers D-Bus services and policy through `services.dbus.packages`,
+not through the general system profile. This follows the ownership change
+proposed in nixpkgs#549241. The host-local compatibility layer deduplicates
+provider store paths and explicitly registers systemd, GameMode and the
+selected input-method package. It leaves the other hosts unchanged.
+
+The system build validates the actual service files by (system/session bus,
+D-Bus Name), not by filename. The legacy profile projection retains the
+previous package selection and is used to verify that no activation or policy
+is lost. Duplicate names, missing registrations, and changed service
+definitions fail the build. New system applications with D-Bus activation
+must declare the provider through `services.dbus.packages` at its owning
+module; do not restore implicit profile discovery to silence a failure.
+
+```sh
+nix build --no-link .#checks.x86_64-linux.neko5-dbus-activation-contract
+```
+
+The full check uses actual package outputs and is also a required system
+build check; the small fixture test runs in the standard validation suite.
+The contract covers NixOS-managed service directories, not independently
+installed user/XDG service files. Reboot after switching, then compare
+`journalctl -b -t dbus-broker-launch` and verify portal, IME, Wi-Fi, RTKit,
+GameMode and Secret Service behavior. Roll back via the previous generation
+if a regression is observed.
+
 ## Build, enter and recover
 
 Build without activation from develop on neko5:
