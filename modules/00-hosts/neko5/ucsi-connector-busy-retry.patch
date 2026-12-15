@@ -1,0 +1,40 @@
+diff --git a/drivers/usb/typec/ucsi/ucsi.c b/drivers/usb/typec/ucsi/ucsi.c
+--- a/drivers/usb/typec/ucsi/ucsi.c
++++ b/drivers/usb/typec/ucsi/ucsi.c
+@@ -1827,7 +1827,7 @@
+ 	enum usb_role u_role = USB_ROLE_NONE;
+ 	u64 command;
+ 	char *name;
+-	int ret;
++	int ret, attempt;
+ 
+ 	name = kasprintf(GFP_KERNEL, "%s-con%d", dev_name(ucsi->dev), con->num);
+ 	if (!name)
+@@ -1857,9 +1857,26 @@
+ 	/* Get connector capability */
+ 	command = UCSI_GET_CONNECTOR_CAPABILITY;
+ 	command |= UCSI_CONNECTOR_NUMBER(con->num);
+-	ret = ucsi_send_command(ucsi, command, &con->cap, sizeof(con->cap));
++	/*
++	 * Some PPMs return BUSY immediately after GET_CAPABILITY.
++	 * Retry only this read-only query, without resetting the PPM or
++	 * reallocating the connector. The command layer handles CANCEL
++	 * and ACK before returning -EBUSY.
++	 */
++	for (attempt = 0; ; attempt++) {
++		ret = ucsi_send_command(ucsi, command, &con->cap,
++					sizeof(con->cap));
++		if (ret != -EBUSY || attempt == 3)
++			break;
++		dev_dbg(ucsi->dev, "con%d: capability busy, retry %d\n",
++			con->num, attempt + 1);
++		msleep(100U << attempt);
++	}
+ 	if (ret < 0)
+ 		goto out_unlock;
++	if (attempt)
++		dev_info(ucsi->dev, "con%d: capability recovered after %d retries\n",
++			 con->num, attempt);
+ 
+ 	if (UCSI_CONCAP(con, OPMODE_DRP))
+ 		cap->data = TYPEC_PORT_DRD;
