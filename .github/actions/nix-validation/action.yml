@@ -1,23 +1,7 @@
 name: Focused Nix validation
 description: Build the same validation derivation for every trust context.
-inputs:
-  github-token:
-    required: true
-    description: Token for GitHub source fetches.
-outputs:
-  validation-output:
-    description: Exact realised validation output.
-    value: ${{ steps.build.outputs.path }}
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/nix-setup
-      with:
-        github-token: ${{ inputs.github-token }}
-        numtide: 'true'
-    - id: build
-      shell: bash
-      run: |
-        set -euo pipefail
-        output=$(nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false .#checks.x86_64-linux.validation)
-        echo "path=$output" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false .#checks.x86_64-linux.validation

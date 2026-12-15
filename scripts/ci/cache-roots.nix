@@ -1,4 +1,4 @@
-{jay, rom}: let
+{jay, rom, gates}: let
   identity = p: {
     drv = p.drvPath;
     path = p.outPath;
@@ -18,7 +18,7 @@
       else null)
     entries;
 
-  candidate = {root, members, package, repository, allowedLicenses}: let
+  candidate = {root, members, gate, package, repository, allowedLicenses}: let
     src = package.src or {};
     rev = if builtins.isAttrs src then src.rev or null else null;
     urls = if builtins.isAttrs src then src.urls or [] else [];
@@ -41,6 +41,7 @@
     inherit eligible;
     root = identity root;
     members = map identity members;
+    gate = identity gate;
     # Evidence, not an additional lockfile or an authorization fingerprint.
     source =
       if eligible
@@ -51,6 +52,7 @@ in {
   jay = candidate {
     root = jay;
     members = [jay];
+    gate = gates.jay;
     package = jay;
     repository = "mahkoh/jay";
     allowedLicenses = [["GPL-3.0"] ["GPL-3.0-only"]];
@@ -58,6 +60,7 @@ in {
   operator-rom = candidate {
     root = rom;
     members = [rom rom.monitor];
+    gate = gates.operator-rom;
     package = rom.monitor;
     repository = "manic-systems/rom";
     allowedLicenses = [["EUPL-1.2"]];

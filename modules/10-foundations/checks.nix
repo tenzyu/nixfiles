@@ -549,6 +549,14 @@
         touch "$out"
       '';
 
+      # Verify the selected binary without starting a compositor or requiring a GPU.
+      # This gate belongs to the ordinary focused DAG, not a second CI build.
+      jay-package = pkgs.runCommand "jay-package" {} ''
+        test -x ${lib.getExe primary.local.jay.package}
+        ${lib.getExe primary.local.jay.package} version
+        touch "$out"
+      '';
+
       # Publication policy and offline argument boundary; remote verification is on demand.
       cache-publication = assert import ../../scripts/ci/test-cache-roots.nix; pkgs.runCommand "ci-cache-publication" {nativeBuildInputs = [pkgs.python3];} ''
         python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}
@@ -589,6 +597,14 @@
           publicationRoots = import ../../scripts/ci/cache-roots.nix {
             jay = primary.local.jay.package;
             rom = config.packages.operator-rom;
+            gates = {
+              jay = focusedChecks.jay-package;
+              operator-rom = focusedChecks.package-operator-rom;
+            };
+          };
+          publicationPolicyGate = {
+            drv = focusedChecks.cache-publication.drvPath;
+            path = focusedChecks.cache-publication.outPath;
           };
           plan = {
             focused = lib.attrNames focusedChecks;

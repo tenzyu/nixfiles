@@ -1,4 +1,4 @@
-"""Publish only admitted, realised public runtime closures after focused validation."""
+"""Publish admitted runtime closures with independent, realised verification gates."""
 import argparse
 import json
 import os
@@ -77,20 +77,34 @@ def verify_same(expected, actual, key):
                 f"Missing expected signature: {path}")
 
 
+def derivation_requisites(drv):
+    return set(run("nix-store", "-qR", drv, timeout=300).splitlines())
+
+
+def gate_passed(gate, requisites, valid):
+    return gate["drv"] in requisites and valid(store_path(gate["path"]))
+
+
 def select_candidate(candidate, requisites, valid):
     root = candidate["root"]
     members = candidate["members"]
+    gate = candidate["gate"]
     path = store_path(root["path"])
     if not candidate["eligible"]:
         return None, "public package origin or declared license outside policy"
     if root["drv"] not in requisites:
-        return None, "outside successful validation DAG"
+        return None, "outside focused validation DAG"
+    if not gate_passed(gate, requisites, valid):
+        return None, "package verification gate not realised in focused validation DAG"
     if not valid(path):
         return None, "not realised (no build requested)"
     custom = {store_path(member["path"]) for member in members}
     require(path in custom, "Root is not an admitted custom member")
-    require(all(member["drv"] in requisites for member in members),
-            "Custom member outside successful validation DAG")
+    require(gate["path"] not in custom, "Package output cannot be its own verification gate")
+    gate_requisites = derivation_requisites(gate["drv"])
+    require(all(member["drv"] in gate_requisites and member["drv"] in requisites
+                for member in members),
+            "Custom member outside package verification DAG")
     return (path, custom), None
 
 
@@ -133,7 +147,7 @@ def registry():
         "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
         "--option", "allow-import-from-derivation", "false", "--max-jobs", "0", "--builders", "",
         ".#checks.x86_64-linux.validation",
-        "--apply", "v: { validationDrv = v.drvPath; validationOutput = v.outPath; roots = v.publicationRoots; }",
+        "--apply", "v: { validationDrv = v.drvPath; policyGate = v.publicationPolicyGate; roots = v.publicationRoots; }",
         timeout=600))
 
 
@@ -141,12 +155,15 @@ def source_commit():
     return run("git", "rev-parse", "HEAD")
 
 
-def prepare(validation_output):
+def prepare():
     started = time.monotonic()
     data = registry()
-    require(validation_output == data["validationOutput"] and valid(validation_output),
-            "Successful validation output identity is absent or differs")
-    requisites = set(run("nix-store", "-qR", data["validationDrv"], timeout=300).splitlines())
+    # The aggregate may have failed on an unrelated check. The canonical DAG
+    # still determines which exact gates were scheduled; valid gate outputs,
+    # not the aggregate output, establish successful package verification.
+    requisites = derivation_requisites(data["validationDrv"])
+    require(gate_passed(data["policyGate"], requisites, valid),
+            "Publication policy verification gate not realised in focused validation DAG")
     roots, custom, closure, excluded, sources = [], set(), {}, {}, {}
     for name, candidate in sorted(data["roots"].items()):
         try:
@@ -162,11 +179,13 @@ def prepare(validation_output):
             roots.append(path)
             custom.update(members)
             closure.update(local)
-            sources[name] = {"output": path, "members": sorted(members), **candidate["source"]}
+            sources[name] = {"output": path, "members": sorted(members),
+                             "gate": candidate["gate"], **candidate["source"]}
         except (Rejected, subprocess.SubprocessError) as error:
             excluded[name] = str(error)
     metrics = budget(closure, custom)
-    plan = {"commit": source_commit(), "validation": validation_output,
+    plan = {"commit": source_commit(), "validationDrv": data["validationDrv"],
+            "policyGate": data["policyGate"],
             "roots": roots, "custom": sorted(custom), "closure": closure,
             "excluded": excluded, "metrics": metrics, "sources": sources}
     for name, reason in excluded.items():
@@ -216,12 +235,12 @@ def check_public_identity(policy):
             "Cachix account or pinned public key differs")
 
 
-def publish(plan_path, validation_output, client):
+def publish(plan_path, client):
     # The admission result is used in memory, not supplied by a caller as a
     # mutable plan. Only the Cachix child receives the write credential.
     token = os.environ.pop("CACHIX_AUTH_TOKEN", "")
     check_context(os.environ, source_commit())
-    plan = prepare(validation_output)
+    plan = prepare()
     write_plan(plan_path, plan)
     if not plan["roots"]:
         return plan
@@ -279,8 +298,6 @@ def main():
     for name in ("prepare", "publish", "verify"):
         command = commands.add_parser(name)
         command.add_argument("plan", type=Path)
-        if name != "verify":
-            command.add_argument("validation_output")
         if name == "publish":
             command.add_argument("client")
     args = parser.parse_args()
@@ -288,10 +305,10 @@ def main():
         verify(json.loads(args.plan.read_text()))
         return
     if args.command == "prepare":
-        plan = prepare(args.validation_output)
+        plan = prepare()
         write_plan(args.plan, plan)
     else:
-        plan = publish(args.plan, args.validation_output, args.client)
+        plan = publish(args.plan, args.client)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as stream:
             print(f'count={len(plan["roots"])}', file=stream)

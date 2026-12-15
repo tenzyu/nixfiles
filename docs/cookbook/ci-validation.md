@@ -44,8 +44,9 @@ The existing Numtide and SplitCast policies remain independent. No client needs
 a write token; native Nix and selector4nix keep their existing provider order
 and the private Harmonia remains Tailnet-only.
 
-The only publisher is the successful focused validation job on a push or
-dispatch of the canonical main branch. The GitHub Environment
+The only publisher is the focused validation job on a push or dispatch of
+the canonical main branch, after its build attempt (including an unsuccessful
+aggregate result, but not a cancelled run or failed setup). The GitHub Environment
 `nix-cache-production` must be restricted to main and contain the
 cache-scoped `CACHIX_AUTH_TOKEN`. Do not add a repository-wide write token.
 The environment and job condition are distinct enforcement boundaries.
@@ -63,9 +64,18 @@ any changed source or dependency redistribution obligations. A different
 upstream origin or unsupported declared license excludes the package.
 Metadata checks do not independently prove a license or detect private bytes
 embedded by a trusted build recipe; review such changes before merging.
-An output must belong to the successful validation derivation graph and be
-present in the same store. Missing outputs are skipped, not built for
-publication. The [publisher](../../scripts/ci/cache-publication.py) audits
+An output and its exact package verification gate must both belong to the
+focused validation derivation graph and be present in the same store. Each
+gate's own derivation requisites must contain every admitted custom member.
+Jay uses the selected executable's offline version command; ROM reuses its
+existing package-operator-rom smoke check. Their package builds retain their
+upstream checks. The common cache-publication policy check must also pass.
+A successful gate is a valid output of the exact check derivation, not a
+generic job status or a package output standing in for a test.
+An unrelated failed check leaves aggregate validation red but does not
+invalidate independently successful package gates. Failed, missing, stale or
+unrelated gates cannot authorise publication. Missing outputs are skipped,
+not built for publication. The [publisher](../../scripts/ci/cache-publication.py) audits
 each runtime closure, permits only reviewed custom members and verifies every
 other member's metadata and signature against the official NixOS cache.
 An unknown member excludes that root. The union's uncompressed NAR size is
@@ -100,8 +110,8 @@ See [Jay upstream](https://github.com/mahkoh/jay),
 [Jay patches](../../patches/jay) and [ROM patches](../../patches/operator-rom).
 The public git history retains the exact `flake.lock`, patches and recipe
 for each reviewed version. The registry emits exact binary identities and current source provenance;
-the admission receipt records the git commit, output paths and upstream
-revisions. These are evidence, not a second approval lockfile. From that source
+the admission receipt records the git commit, exact package gate identities,
+output paths and upstream revisions. These are evidence, not a second approval lockfile. From that source
 revision, the complete pinned application source and Cargo vendor trees
 (including their license files) can be obtained with:
 
@@ -131,8 +141,17 @@ For a real signed protocol test with an already realised ROM output in the
 isolated worker store, run `python3 scripts/ci/test-cache-publication-store.py`.
 It exercises an ephemeral file cache, repeated publication, cold substitution,
 wrong keys, corrupted NARs and missing references without a production token.
-For live admission without publishing, use the exact successful validation
-output path with `python3 scripts/ci/cache-publication.py prepare /tmp/cache-plan.json OUTPUT`.
+On a Nix build host with sandbox namespace support, the same script's
+`partial-gates` mode builds deliberately failing fixture aggregates with
+`--keep-going` and checks that independent valid gates remain admissible.
+Where builds are delegated to a separate worker, realise the successful
+fixture gates and attempt the three failed aggregates from
+[test-cache-publication-gates.nix](../../scripts/ci/test-cache-publication-gates.nix)
+through that worker, then run the script's `verify-partial-gates` mode in
+the same store. The latter verifies store state, not the scheduling behavior
+of a single cold build.
+For live admission without publishing, after attempting focused validation
+in the same store, run `python3 scripts/ci/cache-publication.py prepare /tmp/cache-plan.json`.
 Only main's actual publication receipt establishes Cachix delivery.
 
 A new lockfile may temporarily select runtime dependencies not yet available
