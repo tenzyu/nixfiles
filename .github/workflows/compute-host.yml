@@ -20,12 +20,12 @@ jobs:
       matrix:
         check: [multi-machine-lab, platform-services]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - name: Execute NixOS machine evidence
         run: |
           test -c /dev/kvm
@@ -37,12 +37,12 @@ jobs:
     outputs:
       workloads: ${{ steps.outputs.outputs.workloads }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - id: outputs
         run: |
           set -euo pipefail
@@ -60,12 +60,12 @@ jobs:
       matrix:
         workload: ${{ fromJSON(needs.discover-workloads.outputs.workloads) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - name: Build independent VM image and system
         env:
           WORKLOAD: ${{ matrix.workload }}
@@ -86,12 +86,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - name: Evaluate production deployment boundaries
         run: |
           set -euo pipefail
@@ -124,17 +124,13 @@ jobs:
       matrix:
         workload: [neko7-minecraft-system, neko7-t3-runtime, neko7-splitcast-runtime]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          # Same signed upstream cache already trusted by nixfiles and pinned
-          # llm-agents.nix; no unsigned substitution or package changes.
-          extra_nix_config: |
-            extra-substituters = https://cache.numtide.com
-            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+          github-token: ${{ github.token }}
+          numtide: 'true'
       - name: Configure existing signed SplitCast cache
         if: matrix.workload == 'neko7-splitcast-runtime'
         run: |
@@ -175,7 +171,7 @@ jobs:
           esac
       - name: Preserve failed build diagnostic
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: build-log-${{ matrix.workload }}
           path: ${{ runner.temp }}/workload-build.log
@@ -187,12 +183,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - name: Verify host policy and execute firewall machine test
         run: |
           test -c /dev/kvm
@@ -211,12 +207,12 @@ jobs:
       matrix:
         kind: [container]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - name: Check KVM availability (required for real machine evidence)
         run: |
           test -c /dev/kvm

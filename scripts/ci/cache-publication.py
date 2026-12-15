@@ -1,0 +1,305 @@
+"""Publish only admitted, realised public runtime closures after focused validation."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+
+POLICY = Path(__file__).resolve().parents[2] / "modules/50-features/nix/_internal/shared-caches.json"
+CACHE_NAME = "tenzyu"
+UPSTREAM = "https://cache.nixos.org"
+UPSTREAM_KEY = "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
+MAX_NAR_BYTES = 4_000_000_000
+STORE_PATH = re.compile(r"/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9+._?=-]+")
+READ_OPTIONS = [
+    "--option", "narinfo-cache-negative-ttl", "0",
+    "--option", "narinfo-cache-positive-ttl", "0",
+    "--option", "connect-timeout", "15",
+    "--option", "download-attempts", "2",
+    "--option", "require-sigs", "true",
+]
+
+
+class Rejected(ValueError):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise Rejected(message)
+
+
+def run(*args, timeout=300):
+    return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE,
+                          timeout=timeout).stdout.strip()
+
+
+def store_path(path):
+    require(isinstance(path, str) and STORE_PATH.fullmatch(path)
+            and not path.endswith(".drv"), f"Not an output path: {path}")
+    return path
+
+
+def path_info(paths, *, store=None, recursive=False):
+    paths = list(paths)
+    if not paths:
+        return {}
+    options = ["--store", store] if store else []
+    result = json.loads(run("nix", "path-info", "--json", "--json-format", "1",
+                            *READ_OPTIONS, *options,
+                            *(["--recursive"] if recursive else []), *paths))
+    require(isinstance(result, dict) and set(paths) <= result.keys(),
+            "Incomplete path-info response")
+    return result
+
+
+def verify_signatures(store, key, paths):
+    if paths:
+        run("nix", "store", "verify", "--store", store, "--no-contents",
+            "--sigs-needed", "1", "--option", "trusted-public-keys", key,
+            *READ_OPTIONS, *paths)
+
+
+def identity(info):
+    return info["narHash"], info["narSize"], frozenset(info["references"])
+
+
+def verify_same(expected, actual, key):
+    require(set(expected) == set(actual), "Remote closure membership differs")
+    prefix = key.split(":", 1)[0] + ":"
+    for path, info in expected.items():
+        remote = actual[path]
+        require(identity(info) == identity(remote), f"Remote identity differs: {path}")
+        require(any(s.startswith(prefix) for s in remote.get("signatures", [])),
+                f"Missing expected signature: {path}")
+
+
+def select_candidate(candidate, requisites, valid):
+    root = candidate["root"]
+    members = candidate["members"]
+    path = store_path(root["path"])
+    if not candidate["eligible"]:
+        return None, "public package origin or declared license outside policy"
+    if root["drv"] not in requisites:
+        return None, "outside successful validation DAG"
+    if not valid(path):
+        return None, "not realised (no build requested)"
+    custom = {store_path(member["path"]) for member in members}
+    require(path in custom, "Root is not an admitted custom member")
+    require(all(member["drv"] in requisites for member in members),
+            "Custom member outside successful validation DAG")
+    return (path, custom), None
+
+
+def audit_closure(root, custom):
+    local = path_info([root], recursive=True)
+    require(custom <= local.keys(), "Admitted member missing from runtime closure")
+    for path, info in local.items():
+        store_path(path)
+        require(set(info["references"]) <= local.keys(), f"Incomplete closure: {path}")
+        require(type(info["narSize"]) is int and info["narSize"] >= 0,
+                f"Invalid NAR size: {path}")
+    upstream = {p: i for p, i in local.items() if p not in custom}
+    # A missing upstream object is not an invitation to publish it.
+    remote = path_info(sorted(upstream), store=UPSTREAM)
+    verify_same(upstream, remote, UPSTREAM_KEY)
+    verify_signatures(UPSTREAM, UPSTREAM_KEY, sorted(upstream))
+    return local
+
+
+def budget(closure, custom):
+    total = sum(info["narSize"] for info in closure.values())
+    require(total <= MAX_NAR_BYTES, f"Uncompressed closure exceeds budget: {total}")
+    return {"objects": len(closure), "narBytes": total,
+            "customObjects": len(custom),
+            "customNarBytes": sum(closure[p]["narSize"] for p in custom)}
+
+
+def valid(path):
+    return subprocess.run(["nix-store", "--check-validity", path],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          timeout=30).returncode == 0
+
+
+def cache_policy():
+    return json.loads(POLICY.read_text())[CACHE_NAME]
+
+
+def registry():
+    return json.loads(run(
+        "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
+        "--option", "allow-import-from-derivation", "false", "--max-jobs", "0", "--builders", "",
+        ".#checks.x86_64-linux.validation",
+        "--apply", "v: { validationDrv = v.drvPath; validationOutput = v.outPath; roots = v.publicationRoots; }",
+        timeout=600))
+
+
+def source_commit():
+    return run("git", "rev-parse", "HEAD")
+
+
+def prepare(validation_output):
+    started = time.monotonic()
+    data = registry()
+    require(validation_output == data["validationOutput"] and valid(validation_output),
+            "Successful validation output identity is absent or differs")
+    requisites = set(run("nix-store", "-qR", data["validationDrv"], timeout=300).splitlines())
+    roots, custom, closure, excluded, sources = [], set(), {}, {}, {}
+    for name, candidate in sorted(data["roots"].items()):
+        try:
+            selected, reason = select_candidate(candidate, requisites, valid)
+            if selected is None:
+                excluded[name] = reason
+                continue
+            path, members = selected
+            local = audit_closure(path, members)
+            for shared in local.keys() & closure.keys():
+                require(identity(local[shared]) == identity(closure[shared]),
+                        f"Conflicting local identity: {shared}")
+            roots.append(path)
+            custom.update(members)
+            closure.update(local)
+            sources[name] = {"output": path, "members": sorted(members), **candidate["source"]}
+        except (Rejected, subprocess.SubprocessError) as error:
+            excluded[name] = str(error)
+    metrics = budget(closure, custom)
+    plan = {"commit": source_commit(), "validation": validation_output,
+            "roots": roots, "custom": sorted(custom), "closure": closure,
+            "excluded": excluded, "metrics": metrics, "sources": sources}
+    for name, reason in excluded.items():
+        print(f"Not admitted: {name}: {reason}")
+    print(json.dumps({"commit": plan["commit"], "roots": roots, "sources": sources, "metrics": metrics,
+                      "admissionSeconds": round(time.monotonic() - started, 3)},
+                     sort_keys=True))
+    return plan
+
+
+def write_plan(path, plan):
+    # Only the final complete file becomes visible to the next step.
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
+        json.dump(plan, temp, sort_keys=True)
+        temp.write("\n")
+        temporary = Path(temp.name)
+    temporary.replace(path)
+
+
+def check_context(env, commit):
+    require(env.get("GITHUB_REPOSITORY") == "tenzyu/nixfiles"
+            and env.get("GITHUB_REF") == "refs/heads/main"
+            and env.get("GITHUB_EVENT_NAME") in {"push", "workflow_dispatch"}
+            and env.get("GITHUB_SHA") == commit,
+            "Publication requires exact trusted main run")
+
+
+def check_plan(plan):
+    require(plan["commit"] == source_commit(), "Publication plan revision differs")
+    roots = plan["roots"]
+    custom = set(plan["custom"])
+    closure = plan["closure"]
+    require(roots and set(roots) <= custom <= closure.keys(),
+            "Empty or malformed publication plan")
+    for path in closure:
+        store_path(path)
+    require(budget(closure, custom) == plan["metrics"], "Publication budget differs")
+    return roots
+
+
+def check_public_identity(policy):
+    url = f"https://cachix.org/api/v1/cache/{CACHE_NAME}"
+    remote = json.loads(run("curl", "--fail", "--silent", "--show-error", "--max-time", "15", url))
+    require(remote.get("name") == CACHE_NAME and remote.get("githubUsername") == "tenzyu"
+            and remote.get("isPublic") is True and remote.get("uri") == policy["url"]
+            and policy["key"] in remote.get("publicSigningKeys", []),
+            "Cachix account or pinned public key differs")
+
+
+def publish(plan_path, validation_output, client):
+    # The admission result is used in memory, not supplied by a caller as a
+    # mutable plan. Only the Cachix child receives the write credential.
+    token = os.environ.pop("CACHIX_AUTH_TOKEN", "")
+    check_context(os.environ, source_commit())
+    plan = prepare(validation_output)
+    write_plan(plan_path, plan)
+    if not plan["roots"]:
+        return plan
+    require(bool(token), "Cache write credential is not available")
+    roots = check_plan(plan)
+    policy = cache_policy()
+    check_public_identity(policy)
+    # Refuse to sign corrupted local output even when its registered metadata is valid.
+    run("nix", "store", "verify", "--option", "require-sigs", "true", *plan["custom"])
+    started = time.monotonic()
+    subprocess.run([client, "push", "--omit-deriver", CACHE_NAME, *roots],
+                   env={**os.environ, "CACHIX_AUTH_TOKEN": token}, check=True, timeout=600)
+    print(f"Publication wall time: {time.monotonic() - started:.3f}s")
+    return plan
+
+
+def verify(plan):
+    roots = check_plan(plan)
+    policy = cache_policy()
+    custom = {p: plan["closure"][p] for p in plan["custom"]}
+    remote = path_info(sorted(custom), store=policy["url"])
+    verify_same(custom, remote, policy["key"])
+    verify_signatures(policy["url"], policy["key"], sorted(custom))
+    keys = f'{UPSTREAM_KEY} {policy["key"]}'
+    seconds = cold_consume(plan, [UPSTREAM, policy["url"]], keys)
+    print(json.dumps({"coldSeconds": round(seconds, 3),
+                      "customCompressedBytes": sum(i["downloadSize"] for i in remote.values()),
+                      "compiled": 0, "roots": roots}))
+
+
+def cold_consume(plan, caches, keys):
+    roots = plan["roots"]
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="nixfiles-cold-cache-") as directory:
+        store = f"local?root={directory}"
+        require(not any((Path(directory) / path.lstrip("/")).exists() for path in roots),
+                "Cold consumer already contains an output")
+        actual = run("nix", "build", "--store", store, "--max-jobs", "0",
+                     "--builders", "", "--no-link", "--print-out-paths",
+                     "--option", "build-users-group", "",
+                     "--option", "substituters", " ".join(caches),
+                     "--option", "trusted-public-keys", keys,
+                     *READ_OPTIONS, *roots, timeout=600).splitlines()
+        require(set(actual) == set(roots), "Cold consumer output identity differs")
+        actual_info = path_info(roots, store=store, recursive=True)
+        require(set(actual_info) == set(plan["closure"]), "Cold closure differs")
+        for path, info in plan["closure"].items():
+            require(identity(info) == identity(actual_info[path]), f"Cold identity differs: {path}")
+    return time.monotonic() - started
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("prepare", "publish", "verify"):
+        command = commands.add_parser(name)
+        command.add_argument("plan", type=Path)
+        if name != "verify":
+            command.add_argument("validation_output")
+        if name == "publish":
+            command.add_argument("client")
+    args = parser.parse_args()
+    if args.command == "verify":
+        verify(json.loads(args.plan.read_text()))
+        return
+    if args.command == "prepare":
+        plan = prepare(args.validation_output)
+        write_plan(args.plan, plan)
+    else:
+        plan = publish(args.plan, args.validation_output, args.client)
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a") as stream:
+            print(f'count={len(plan["roots"])}', file=stream)
+            print(f'excluded={len(plan["excluded"])}', file=stream)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (Rejected, OSError, subprocess.SubprocessError, KeyError) as error:
+        raise SystemExit(f"Cache delivery rejected: {error}") from None

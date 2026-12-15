@@ -34,6 +34,123 @@ Each workflow cancels superseded runs for the same event and ref; a manual audit
 
 When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed SplitCast cache copy audit. The audit verifies the pinned outputs and closure in an isolated store. It does not test the live neko7 daemon. The source-owned substituter and signing key are scoped to the enabled consumer role. No external cache availability probe is an ordinary PR gate; `checks.x86_64-linux.splitcast-cache-cli` checks syntax, help and rejection of invalid arguments offline.
 
+## Shared CI binary cache
+
+The signed public [tenzyu Cachix cache](https://app.cachix.org/cache/tenzyu)
+reuses selected runtime outputs of the ordinary focused validation build. CI,
+the native NixOS daemons and the isolated neko7 worker consume the pinned
+policy in [shared-caches.json](../../modules/50-features/nix/_internal/shared-caches.json).
+The existing Numtide and SplitCast policies remain independent. No client needs
+a write token; native Nix and selector4nix keep their existing provider order
+and the private Harmonia remains Tailnet-only.
+
+The only publisher is the successful focused validation job on a push or
+dispatch of the canonical main branch. The GitHub Environment
+`nix-cache-production` must be restricted to main and contain the
+cache-scoped `CACHIX_AUTH_TOKEN`. Do not add a repository-wide write token.
+The environment and job condition are distinct enforcement boundaries.
+Merged main code and its maintainers are trusted; a cache signature is not a
+deployment approval. Protect main from unreviewed changes when granting other
+people repository write access.
+
+[cache-roots.nix](../../scripts/ci/cache-roots.nix) derives candidates from the
+actual selected packages and admits public package families by upstream
+repository, public archive provenance and declared application license.
+Nix owns all revision, patch, vendor and compiler-dependent output identities.
+Ordinary flake.lock, source revision, vendor and patch changes need no
+publication-policy edit. Trusted main review owns those changes, including
+any changed source or dependency redistribution obligations. A different
+upstream origin or unsupported declared license excludes the package.
+Metadata checks do not independently prove a license or detect private bytes
+embedded by a trusted build recipe; review such changes before merging.
+An output must belong to the successful validation derivation graph and be
+present in the same store. Missing outputs are skipped, not built for
+publication. The [publisher](../../scripts/ci/cache-publication.py) audits
+each runtime closure, permits only reviewed custom members and verifies every
+other member's metadata and signature against the official NixOS cache.
+An unknown member excludes that root. The union's uncompressed NAR size is
+bounded by 4,000,000,000 bytes per admission; the hosted free quota and LRU
+govern total retained compressed storage across runs and other publishers.
+Cachix's default NixOS upstream avoids duplicate upstream uploads. Retain
+that setting. No system generation, Home Manager generation, VM image, build
+dependency, derivation, check output or private object is a publication root.
+
+The pinned Cachix client is substituted with builds prohibited; no hook,
+store scan, cache credential on PRs, or second build of a package is needed.
+The token is passed only to the publishing child; it is not included in Nix
+evaluation or the plan. After upload, a fresh isolated store with builds and
+remote builders disabled must resolve the exact roots and runtime references
+using the pinned keys and signature checking. Admission, delivery and cold
+consumption receipts are independent of the validation result. Publication
+and verification errors are reported as warnings so they cannot turn a
+successful existing validation into a test failure. No successful verification
+means no proven delivery. The cold store is not a live host or a VM.
+
+### Corresponding source and redistribution
+
+The admitted package families are Jay (GPL-3.0-only) and operator-rom
+(EUPL-1.2, upstream ROM and its local symlink wrapper).
+The pinned Nixpkgs inputs, upstream source archives and vendored Cargo inputs
+in the reviewed source revision identify the corresponding source, including
+dependency sources, license texts, build instructions and local modifications.
+See [Jay upstream](https://github.com/mahkoh/jay),
+[ROM upstream](https://github.com/manic-systems/rom),
+[Jay's local package selection](../../modules/50-features/desktop/jay.nix),
+[ROM's wrapper](../../pkgs/operator-rom/package.nix),
+[Jay patches](../../patches/jay) and [ROM patches](../../patches/operator-rom).
+The public git history retains the exact `flake.lock`, patches and recipe
+for each reviewed version. The registry emits exact binary identities and current source provenance;
+the admission receipt records the git commit, output paths and upstream
+revisions. These are evidence, not a second approval lockfile. From that source
+revision, the complete pinned application source and Cargo vendor trees
+(including their license files) can be obtained with:
+
+~~~sh
+nix eval --json .#checks.x86_64-linux.validation.publicationRoots
+nix build --no-link --print-out-paths \
+  .#nixosConfigurations.neko5.config.local.jay.package.src \
+  .#nixosConfigurations.neko5.config.local.jay.package.cargoDeps \
+  .#packages.x86_64-linux.operator-rom.monitor.src \
+  .#packages.x86_64-linux.operator-rom.monitor.cargoDeps
+~~~
+
+These are source retrieval commands, not publication commands. Keep the
+corresponding-source directions and license notices available alongside the
+public cache's project documentation; review any new source or license
+obligation during ordinary source/lockfile review. The application license
+metadata gate does not audit all vendored dependency licenses automatically.
+The official runtime cache identity checks are technical evidence, not a
+blanket legal determination for future outputs. SplitCast's
+existing independent redistribution review and cache are unchanged.
+
+### Evidence and recovery
+
+Run the offline admission check with
+`neko7-build submit .#checks.x86_64-linux.cache-publication`.
+For a real signed protocol test with an already realised ROM output in the
+isolated worker store, run `python3 scripts/ci/test-cache-publication-store.py`.
+It exercises an ephemeral file cache, repeated publication, cold substitution,
+wrong keys, corrupted NARs and missing references without a production token.
+For live admission without publishing, use the exact successful validation
+output path with `python3 scripts/ci/cache-publication.py prepare /tmp/cache-plan.json OUTPUT`.
+Only main's actual publication receipt establishes Cachix delivery.
+
+A new lockfile may temporarily select runtime dependencies not yet available
+in the official NixOS cache. Admission then skips the affected root rather
+than publishing unreviewed dependencies; rerunning main validation after the
+upstream cache catches up needs no policy change.
+
+An ordinary cache miss, eviction or failed substitution is not a new
+deployment failure policy: Nix may build from source via the existing builder.
+The negative narinfo TTL is 30 seconds so recently published outputs can be
+discovered again. Signature checks remain mandatory. In a cache outage remove
+the shared cache policy in a reviewed generation or use the prior generation;
+the existing private cache and remote-builder configuration are unchanged.
+Disable production publication by removing the main job's write step and
+revoke its cache-scoped credential if needed. Credential revocation and public
+key removal are separate actions; a host rollback does not revoke a token or
+delete an already public object.
+
 Add regression tests for local behavior or privilege contracts not covered upstream. Prefer a native option override, a negative fixture, or a real protocol test that falsifies the contract. Fixed values and order are justified only when the behavior or policy depends on them. Do not mirror implementation literals as an independent configuration catalog.
 
 ## Catppuccin source updates

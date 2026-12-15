@@ -21,21 +21,65 @@ concurrency:
 jobs:
   validate:
     name: Nix evaluation and focused regression tests
+    if: github.ref != 'refs/heads/main' || (github.event_name != 'push' && github.event_name != 'workflow_dispatch') || github.repository != 'tenzyu/nixfiles'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-validation
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          # Same signed upstream cache used by the compute artifact workflow.
-          extra_nix_config: |
-            accept-flake-config = false
-            extra-substituters = https://cache.numtide.com
-            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-      - run: nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation
+          github-token: ${{ github.token }}
+
+  validate-main:
+    name: Trusted main validation and cache publication
+    if: github.repository == 'tenzyu/nixfiles' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: nix-cache-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - id: validation
+        uses: ./.github/actions/nix-validation
+        with:
+          github-token: ${{ github.token }}
+      - id: client
+        name: Substitute pinned Cachix client (no compilation)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          out=$(nix build --inputs-from . --no-update-lock-file --no-write-lock-file --option allow-import-from-derivation false --max-jobs 0 --builders '' --no-link --print-out-paths nixpkgs#cachix)
+          test -x "$out/bin/cachix"
+          echo "path=$out/bin/cachix" >> "$GITHUB_OUTPUT"
+      - id: publication
+        if: steps.client.outcome == 'success'
+        name: Publish only admitted closures
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          CACHIX_CLIENT: ${{ steps.client.outputs.path }}
+          VALIDATION_OUTPUT: ${{ steps.validation.outputs.validation-output }}
+        run: python3 scripts/ci/cache-publication.py publish "$RUNNER_TEMP/cache-plan.json" "$VALIDATION_OUTPUT" "$CACHIX_CLIENT"
+      - id: consumption
+        if: steps.publication.outcome == 'success' && steps.publication.outputs.count != '0'
+        name: Verify signed availability from an empty store
+        continue-on-error: true
+        run: python3 scripts/ci/cache-publication.py verify "$RUNNER_TEMP/cache-plan.json"
+      - name: Cache delivery receipt
+        if: always()
+        env:
+          EXCLUDED: ${{ steps.publication.outputs.excluded }}
+          CLIENT: ${{ steps.client.outcome }}
+          PUBLICATION: ${{ steps.publication.outcome }}
+          CONSUMPTION: ${{ steps.consumption.outcome }}
+        run: |
+          printf 'Cache delivery: excluded=%s client=%s publication=%s consumption=%s\n' "$EXCLUDED" "$CLIENT" "$PUBLICATION" "$CONSUMPTION" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$CLIENT $PUBLICATION $CONSUMPTION" == *failure* ]]; then
+            echo '::warning::Cache delivery failed; validation result is unchanged.'
+          fi
 
   stateful:
     name: MCP lifecycle VM
@@ -43,12 +87,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
@@ -60,10 +104,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/nix-setup
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
       - run: bash scripts/ci/audit-splitcast-cache.sh --strict

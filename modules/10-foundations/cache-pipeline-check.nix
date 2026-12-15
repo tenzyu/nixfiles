@@ -3,6 +3,8 @@
     host = name: self.nixosConfigurations.${name};
     client = (host "neko5").config;
     server = (host "neko7").config;
+    shared = (builtins.fromJSON (builtins.readFile ../50-features/nix/_internal/shared-caches.json)).tenzyu;
+    workerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
     harmonia = server.services.harmonia.cache;
     tailnet = server.services.tailscale.interfaceName;
@@ -37,6 +39,22 @@
       && !self.nixosConfigurations.neko6.config.local.features.nix-cache-client.enable
       && client.nix.settings.require-sigs
       && server.nix.settings.require-sigs
+      && lib.all (cfg:
+        lib.elem shared.url cfg.nix.settings.extra-substituters
+        && lib.elem shared.key cfg.nix.settings.extra-trusted-public-keys
+        && cfg.nix.settings.fallback
+        && cfg.nix.settings.narinfo-cache-negative-ttl == 30
+      ) [client server]
+      && lib.any (s: s.url == shared.url) selector.settings.substituters
+      && lib.all (line: lib.elem line (lib.splitString "\n" workerNixConfig)) [
+        "require-sigs = true"
+        "sandbox = true"
+        "sandbox-fallback = false"
+        "fallback = true"
+        "narinfo-cache-negative-ttl = 30"
+        "extra-substituters = ${shared.url}"
+        "extra-trusted-public-keys = ${shared.key}"
+      ]
       && selector.enable
       && selector.configureSubstituter == "keep"
       && selector.settings.server.ip == "127.0.0.1"

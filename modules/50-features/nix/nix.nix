@@ -1,4 +1,6 @@
-{...}: {
+{...}: let
+  shared = builtins.attrValues (builtins.fromJSON (builtins.readFile ./_internal/shared-caches.json));
+in {
   flake.modules.nixos.nix = {
     config,
     lib,
@@ -19,6 +21,9 @@
           # Required caches and public keys are declared below instead.
           accept-flake-config = false;
           auto-optimise-store = true;
+          # Binary caches are accelerators, not a requirement for realisation.
+          fallback = true;
+          narinfo-cache-negative-ttl = 30;
 
           # Configure Catppuccin on the system daemon, not only in Home Manager.
           # HM-only nix.settings may not apply to privileged NixOS rebuilds.
@@ -26,14 +31,12 @@
             "https://catppuccin.cachix.org"
             "https://nix-community.cachix.org"
             "https://cache.nixos-cuda.org"
-            "https://cache.numtide.com"
-          ];
+          ] ++ map (cache: cache.url) shared;
           extra-trusted-public-keys = [
             "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
             "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
             "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
-            "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
-          ];
+          ] ++ map (cache: cache.key) shared;
         };
         gc = {
           automatic = true;

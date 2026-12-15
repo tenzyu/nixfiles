@@ -5,7 +5,11 @@
 The NixOS `nix` feature sets `nix.settings.accept-flake-config = false`.
 This prevents the machine from silently trusting `nixConfig` supplied by
 an arbitrary Flake. The repository defines shared substituters and signing keys in
-`modules/50-features/nix/nix.nix`. Only the enabled capture or production role adds the SplitCast release
+[nix.nix](../../modules/50-features/nix/nix.nix) and
+[shared-caches.json](../../modules/50-features/nix/_internal/shared-caches.json).
+The latter also configures CI and the isolated MCP worker. The shared Cachix
+key adds a signing authority to Nix trust, not a package-scoped ACL. Only
+trusted main may publish; see [CI validation](ci-validation.md#shared-ci-binary-cache). Only the enabled capture or production role adds the SplitCast release
 substituter and key from `modules/50-features/media/_internal/cache.nix`.
 Do not re-enable global auto-accept to repair a cache miss.
 
