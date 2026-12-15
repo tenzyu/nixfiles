@@ -9,6 +9,8 @@
     primary = hosts.neko5.config;
     server = hosts.neko7.config;
     hm = primary.home-manager.users.tenzyu;
+    usbPolicy = lib.findFirst (p: lib.getName p == "neko5-usb-policy")
+      (throw "Missing neko5 USB reliability policy") primary.environment.systemPackages;
     keys = jay.shortcuts;
     startup = map (action: action.exec) jay.on-graphics-initialized;
     privileged = action: builtins.isAttrs action && (action.privileged or false);
@@ -112,6 +114,15 @@
         modules = [self.lib.neko5GamescopeModule];
       }).config];
       neko5-xwayland-policy = desktop.xwaylandPolicy;
+      neko5-usb-policy = lib.all (host: let
+        c = hosts.${host}.config;
+        enabled = host == "neko5";
+      in (lib.elem "usbcore.autosuspend=-1" c.boot.kernelParams) == enabled
+        && (c.systemd.services ? neko5-usb-policy) == enabled
+        && (lib.hasInfix "neko5-usb-policy" c.services.udev.extraRules) == enabled)
+        (lib.attrNames hosts)
+        && primary.systemd.services.neko5-usb-policy.serviceConfig.ExecStart
+          == "${lib.getExe usbPolicy} apply";
       neko5-huc = primary.hardware.enableRedistributableFirmware
         && lib.all (host:
           let
@@ -192,6 +203,16 @@
       host-policy =
         assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
+
+      # The fixture exercises boot/switch reconciliation and late hub bind,
+      # using the exact executable installed by the host module.
+      neko5-usb-policy = pkgs.runCommand "neko5-usb-policy-test" {
+        nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.systemd];
+      } ''
+        bash ${../../tests/hardware/neko5-usb-policy.sh} ${lib.getExe usbPolicy}
+        udevadm verify --resolve-names=late --no-style ${pkgs.writeText "99-neko5-usb-policy.rules" primary.services.udev.extraRules}
+        touch "$out"
+      '';
 
       # No daemon, store mutation, network or evaluator fallback in this test.
       iets-smoke = pkgs.runCommand "iets-evaluator-smoke" {
