@@ -3,7 +3,11 @@
 `nix build -L --no-link .#checks.x86_64-linux.game-backup-minecraft` runs the
 packaged operator and writer with inert lifecycle and privilege-transition
 mocks. It injects I/O faults and restores the archive into an isolated
-directory. The same packaged fixture can use the real `setpriv` by
+directory. Each operator invocation and fixture barrier has its own deadline.
+The five-minute outer watchdog is a liveness backstop, not a suite performance
+assertion: concurrent CI compilation can slow the many independent scenarios.
+Progress is unbuffered and a watchdog termination is reported explicitly.
+The same packaged fixture can use the real `setpriv` by
 building `(import ./tests/minecraft-backup/fixture.nix { inherit pkgs; root = fixturePath;
 mockIdentity = false; }).runner` and running it in a private user and
 mount namespace with UID/GID 0 and 27009 mapped and a fresh tmpfs at
