@@ -83,6 +83,38 @@ installed user/XDG service files. Reboot after switching, then compare
 GameMode and Secret Service behavior. Roll back via the previous generation
 if a regression is observed.
 
+## UCSI recovery (no custom kernel)
+
+On BIOS 3.70 / EC 2.0, Linux 7.3.8 intermittently reports
+`error -EBUSY: PPM init failed` and registers no Type-C port.
+A traced late driver rebind succeeded on the unmodified kernel. This is a
+recovery workaround, not proof of the underlying firmware race. No AML
+override, blacklist, or kernel patch is installed.
+
+```sh
+neko5-ucsi-recover --check
+# Disconnect USB-C data, power and display cables first.
+sudo neko5-ucsi-recover --usb-c-disconnected
+```
+
+Recovery requires the matching current-boot journal error and the bound
+ucsi_acpi driver; a present connector is never deliberately unbound.
+At most two rebinds are performed, with a fresh failure cursor required
+before another attempt. Unknown states and different errors stop recovery.
+The connector check is not a test of USB PD or video functionality.
+
+Automatic startup recovery is **disabled by default**. If USB-C is not
+used for charging or video and a temporary USB-C data interruption is
+acceptable, explicitly set
+`local.features.neko5-hardware.ucsiBootRecovery = true;`.
+Enable it with USB-C cables disconnected and test after reboot; enabling
+the service in a live switch may start it. No periodic worker remains.
+The timeout bounds observations, not time spent in kernel sysfs writes.
+Remove the opt-in if USB-C charging or video will be used. If recovery
+fails, reboot using the previous generation or inspect the driver binding;
+do not increase retry counts indefinitely. The unrelated USB-A SuperSpeed
+hub failure is outside this recovery's scope.
+
 ## Build, enter and recover
 
 Build without activation from develop on neko5:

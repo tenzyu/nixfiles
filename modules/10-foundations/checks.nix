@@ -234,6 +234,13 @@
 
       # The fixture exercises boot/switch reconciliation and late hub bind,
       # using the exact executable installed by the host module.
+      neko5-ucsi-recovery = pkgs.runCommand "neko5-ucsi-recovery-test" {
+        nativeBuildInputs = [pkgs.python3];
+      } ''
+        python3 ${../../tests/hardware/ucsi-recovery.py} ${../../scripts/hardware/neko5-ucsi-recover.py}
+        touch "$out"
+      '';
+
       neko5-usb-policy = pkgs.runCommand "neko5-usb-policy-test" {
         nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.systemd];
       } ''
