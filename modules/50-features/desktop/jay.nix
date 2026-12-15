@@ -33,7 +33,10 @@
   in {
     options.local.jay.package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.unstable.jay;
+      default = pkgs.unstable.jay.overrideAttrs (old: {
+        # CQ event waits are not necessarily storage I/O.
+        patches = (old.patches or []) ++ [../../../patches/jay/no-iowait.patch];
+      });
       description = "Jay compositor, portal, client commands and matching configuration schema.";
     };
     config = lib.mkIf config.local.features.jay.enable {
