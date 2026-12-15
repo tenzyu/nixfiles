@@ -14,8 +14,8 @@ build evaluator="iets":
     @bash tools/operator/os.sh build "$1"
 
 # Build and switch to the exact realised system.
-switch evaluator="iets":
-    @bash tools/operator/os.sh switch "$1"
+switch *args:
+    @bash tools/operator/os.sh switch "$@"
 
 # Build and register the next boot generation without live activation.
 boot evaluator="iets":

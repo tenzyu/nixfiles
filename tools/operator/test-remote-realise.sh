@@ -220,7 +220,7 @@ echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
 mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py,telemetry.py} tools/operator/
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py,telemetry.py,switch_profile.py} tools/operator/
 cp "$justfile" justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
@@ -246,6 +246,21 @@ for suffix in log.split("remote authentication: ")[1:]:
     assert "\x1b[" not in suffix.split("authentication accepted", 1)[0], suffix
 CHECK
 rm events
+export XDG_STATE_HOME="$scratch/profile-state"
+TERM=dumb just switch --profile > profile-log 2>&1
+expect resolve register plan root nh
+python3 - <<'CHECK'
+import json, os, pathlib
+path, = pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")
+r = json.loads(path.read_text())
+assert r["complete"], r
+assert [(p["name"], p["status"]) for p in r["phases"]] == [
+    ("evaluation", "done"), ("remote", "skipped"), ("import", "skipped"),
+    ("root", "done"), ("activation", "done")], r
+assert [s["name"] for s in r["steps"]] == [
+    "resolve (iets)", "register derivations (iets)", "inspect derivation", "local-root"], r
+CHECK
+rm events
 TERM=xterm script -qec 'stty rows 30 cols 100; just build > ui-out' /dev/null > ui-hit
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-hit "$OPERATOR_EVIDENCE/hit.ansi"; fi
 expect resolve register plan root
@@ -268,6 +283,21 @@ test "$status" = 70 || test "$status" = 1
 expect resolve register plan auth-check remote
 "$REAL_GREP" -F 'Switch failed (exit 70,' ui-fail >/dev/null
 python3 "$OPERATOR_DIR/test-progress.py" --screen ui-switch-hit ui-log ui-fail
+reset
+printf 'fixture-response\nfixture-response\n' |
+  TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch --profile' /dev/null > ui-profile
+expect resolve register plan auth-check auth-prompt remote auth-check auth-prompt import root nh
+python3 - <<'CHECK'
+import json, os, pathlib
+reports = [json.loads(p.read_text()) for p in pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")]
+r, = [r for r in reports if r["phases"][1]["status"] == "done"]
+assert r["complete"], r
+assert all(p["status"] == "done" for p in r["phases"]), r
+assert r["elapsed_ms"] == r["unattributed_ms"] + sum(p["elapsed_ms"] for p in r["phases"]), r
+assert r["remote_observation"]["nix_http_observed_bytes"] == 31250000, r
+assert r["remote_observation"]["host_first_sample"] is not None, r
+CHECK
+"$REAL_GREP" -F 'Switch profile:' ui-profile >/dev/null
 reset
 TERM=xterm TELEMETRY_FAIL=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-telemetry-fail
 expect resolve register plan auth-check remote auth-check import root nh

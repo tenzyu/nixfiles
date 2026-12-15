@@ -8,7 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
-cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$(dirname "$script")/telemetry.py" "$scratch/repo/tools/operator/"
+cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$(dirname "$script")/telemetry.py" "$(dirname "$script")/switch_profile.py" "$scratch/repo/tools/operator/"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
@@ -125,6 +125,38 @@ expect iets valid 'nh switch'
 reset
 run boot nix
 expect nix valid 'nh boot'
+reset
+export XDG_STATE_HOME="$scratch/state"
+run switch --profile > "$FIXTURE/profile-out" 2> "$FIXTURE/profile-log"
+expect iets valid 'nh switch'
+python3 - <<'CHECK'
+import json, os, pathlib
+path, = pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")
+r = json.loads(path.read_text())
+assert r["complete"] and r["exit_status"] == 0, r
+assert [p["name"] for p in r["phases"]] == ["local", "activation"], r
+assert all(p["status"] == "done" for p in r["phases"]), r
+assert r["elapsed_ms"] == r["unattributed_ms"] + sum(p["elapsed_ms"] for p in r["phases"]), r
+assert r["steps"][0]["name"] == "local-realisation (iets)", r
+assert not path.with_name("events").exists()
+CHECK
+reset
+status=0
+FAIL_NH=1 run switch nix --profile > "$FIXTURE/profile-out" 2> "$FIXTURE/profile-log" || status=$?
+test "$status" = 42
+expect nix valid 'nh switch'
+python3 - <<'CHECK'
+import json, os, pathlib
+reports = [json.loads(p.read_text()) for p in pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")]
+r, = [r for r in reports if r["exit_status"] == 42]
+assert not r["complete"] and r["phases"][-1]["status"] == "incomplete", r
+assert r["evaluator"] == "nix", r
+CHECK
+reset
+fail switch --profile --profile
+test ! -e "$FIXTURE/events"
+fail build --profile
+test ! -e "$FIXTURE/events"
 reset
 REMOTE=1 run build
 expect "remote --iets $TARGET" valid
