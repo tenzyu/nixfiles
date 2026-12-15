@@ -114,6 +114,13 @@
         modules = [self.lib.neko5GamescopeModule];
       }).config];
       neko5-xwayland-policy = desktop.xwaylandPolicy;
+      neko5-network-ownership =
+        primary.networking.wireless.iwd.enable
+        && primary.networking.wireless.iwd.settings.General.EnableNetworkConfiguration
+        && !primary.networking.networkmanager.enable
+        && primary.networking.dhcpcd.enable
+        && primary.networking.dhcpcd.allowInterfaces == ["en*" "eth*"]
+        && primary.networking.dhcpcd.wait == "if-carrier-up";
       neko5-dbus-activation =
         lib.all (host: let
           c = hosts.${host}.config;
