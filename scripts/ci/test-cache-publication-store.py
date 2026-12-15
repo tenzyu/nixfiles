@@ -3,12 +3,14 @@
 Requires the selected operator-rom output to be realised already. Run on neko7
 outside a Nix derivation; independent local stores use temporary directories.
 """
+import argparse
 import importlib.util
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 import time
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     "publication", Path(__file__).with_name("cache-publication.py"))
@@ -32,7 +34,53 @@ def expect_failure(action, reason):
         raise AssertionError(f"Unexpected success: {reason}")
 
 
-def main():
+def partial_scenarios():
+    return json.loads(pub.run(
+        "nix", "eval", "--impure", "--json", "--expr",
+        'let f = builtins.getFlake (toString ./.); in '
+        'import ./scripts/ci/test-cache-publication-gates.nix '
+        '{pkgs = f.inputs.nixpkgs.legacyPackages.x86_64-linux;}'))
+
+
+def verify_partial_case(name, case):
+    data = case["registry"]
+    assert not pub.valid(case["validation"]["path"]), name
+    # Both package outputs are realised, regardless of which check failed.
+    assert all(pub.valid(c["root"]["path"]) for c in data["roots"].values()), name
+    with patch.object(pub, "registry", return_value=data):
+        if case["expected"] is None:
+            assert not pub.valid(data["policyGate"]["path"]), name
+            try:
+                pub.prepare()
+            except pub.Rejected as error:
+                assert "Publication policy verification gate" in str(error), error
+                print(f"PASS: {name} blocks all publication", flush=True)
+            else:
+                raise AssertionError("Failed policy admitted publication")
+        else:
+            plan = pub.prepare()
+            assert sorted(plan["sources"]) == sorted(case["expected"]), plan
+            assert sorted(plan["excluded"]) == sorted(set(data["roots"]) - set(case["expected"]))
+            assert all(pub.valid(c["gate"]["path"]) == (n in case["expected"])
+                       for n, c in data["roots"].items()), name
+            print(f"PASS: {name}: admitted {case['expected']}; aggregate failed", flush=True)
+
+
+def test_partial_validation():
+    # Drive genuine Nix failures, then run the production admission logic
+    # against the exact fixture identities. No token or remote cache is used.
+    scenarios = partial_scenarios()
+    for name in ("unrelated", "failedPackage", "failedPolicy"):
+        case = scenarios[name]
+        build = subprocess.run(
+            ["nix", "build", "--keep-going", "--no-link", "--builders", "",
+             "--option", "allow-import-from-derivation", "false",
+             case["validation"]["drv"] + "^out"], timeout=300)
+        assert build.returncode != 0, name
+        verify_partial_case(name, case)
+
+
+def test_signed_protocol():
     roots = json.loads(pub.run("nix", "eval", "--json",
                                ".#checks.x86_64-linux.validation.publicationRoots"))
     candidate = roots["operator-rom"]
@@ -74,6 +122,20 @@ def main():
         expect_failure(lambda: pub.cold_consume(plan, [uri], key), "corrupt NAR rejected")
         metadata.unlink()
         expect_failure(lambda: pub.cold_consume(plan, [uri], key), "missing runtime dependency rejected")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", nargs="?", default="protocol",
+                        choices=["protocol", "partial-gates", "verify-partial-gates"])
+    mode = parser.parse_args().mode
+    if mode == "partial-gates":
+        test_partial_validation()
+    elif mode == "verify-partial-gates":
+        for name, case in partial_scenarios().items():
+            verify_partial_case(name, case)
+    else:
+        test_signed_protocol()
 
 
 if __name__ == "__main__":

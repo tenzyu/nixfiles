@@ -28,9 +28,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: ./.github/actions/nix-validation
+      - uses: ./.github/actions/nix-setup
         with:
           github-token: ${{ github.token }}
+          numtide: 'true'
+      - uses: ./.github/actions/nix-validation
 
   validate-main:
     name: Trusted main validation and cache publication
@@ -42,11 +44,16 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - id: validation
-        uses: ./.github/actions/nix-validation
+      - uses: ./.github/actions/nix-setup
         with:
           github-token: ${{ github.token }}
+          numtide: 'true'
+      - id: validation
+        uses: ./.github/actions/nix-validation
       - id: client
+        # Explicit status check: unrelated test failures do not erase valid
+        # package gates. Setup failure and cancellation still prevent delivery.
+        if: ${{ !cancelled() && (steps.validation.outcome == 'success' || steps.validation.outcome == 'failure') }}
         name: Substitute pinned Cachix client (no compilation)
         continue-on-error: true
         run: |
@@ -55,28 +62,28 @@ jobs:
           test -x "$out/bin/cachix"
           echo "path=$out/bin/cachix" >> "$GITHUB_OUTPUT"
       - id: publication
-        if: steps.client.outcome == 'success'
+        if: ${{ !cancelled() && steps.client.outcome == 'success' }}
         name: Publish only admitted closures
         continue-on-error: true
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
           CACHIX_CLIENT: ${{ steps.client.outputs.path }}
-          VALIDATION_OUTPUT: ${{ steps.validation.outputs.validation-output }}
-        run: python3 scripts/ci/cache-publication.py publish "$RUNNER_TEMP/cache-plan.json" "$VALIDATION_OUTPUT" "$CACHIX_CLIENT"
+        run: python3 scripts/ci/cache-publication.py publish "$RUNNER_TEMP/cache-plan.json" "$CACHIX_CLIENT"
       - id: consumption
-        if: steps.publication.outcome == 'success' && steps.publication.outputs.count != '0'
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.publication.outputs.count != '0' }}
         name: Verify signed availability from an empty store
         continue-on-error: true
         run: python3 scripts/ci/cache-publication.py verify "$RUNNER_TEMP/cache-plan.json"
       - name: Cache delivery receipt
         if: always()
         env:
+          VALIDATION: ${{ steps.validation.outcome }}
           EXCLUDED: ${{ steps.publication.outputs.excluded }}
           CLIENT: ${{ steps.client.outcome }}
           PUBLICATION: ${{ steps.publication.outcome }}
           CONSUMPTION: ${{ steps.consumption.outcome }}
         run: |
-          printf 'Cache delivery: excluded=%s client=%s publication=%s consumption=%s\n' "$EXCLUDED" "$CLIENT" "$PUBLICATION" "$CONSUMPTION" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'Cache delivery: validation=%s excluded=%s client=%s publication=%s consumption=%s\n' "$VALIDATION" "$EXCLUDED" "$CLIENT" "$PUBLICATION" "$CONSUMPTION" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$CLIENT $PUBLICATION $CONSUMPTION" == *failure* ]]; then
             echo '::warning::Cache delivery failed; validation result is unchanged.'
           fi
