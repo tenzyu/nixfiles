@@ -145,7 +145,7 @@ assert [step for step in events() if step in ("guest stop", "tar", "file-sync", 
 ]
 if not real:
     assert events().index("writer preflight") < events().index("guest stop")
-subprocess.run([tar, "-xzf", str(final), "-C", str(root / "restore"), "--no-same-owner"], check=True)
+subprocess.run([tar, "-xzf", str(final), "-C", str(root / "restore"), "--no-same-owner"], check=True, timeout=10)
 assert sorted(x.name for x in (root / "restore").iterdir()) == ["survival"]
 restored = root / "restore/survival"
 assert (restored / "world/level.dat").read_bytes() == world

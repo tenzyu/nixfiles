@@ -38,7 +38,7 @@
     };
   };
   runner = pkgs.writeShellScript "minecraft-fixture-run" ''
-    exec ${pkgs.python3}/bin/python3 -I ${./test-backup.py} \
+    exec ${pkgs.python3}/bin/python3 -I -u ${./test-backup.py} \
       ${pkgs.lib.getExe operator} ${pkgs.lib.escapeShellArg root} \
       ${if mockIdentity then "mock" else "real"} ${pkgs.gnutar}/bin/tar
   '';
