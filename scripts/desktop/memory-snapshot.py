@@ -83,6 +83,13 @@ def process_pss(proc=Path("/proc"), detailed=False):
     return rows, unavailable
 
 
+def generation_path(path):
+    try:
+        return str(Path(path).resolve(strict=True))
+    except OSError:
+        return None
+
+
 def snapshot(detailed=False):
     # KPI first; process enumeration is not an atomic snapshot.
     started = time.monotonic_ns()
@@ -93,8 +100,9 @@ def snapshot(detailed=False):
                 for k in ("cpu", "memory", "io")}
     identity = {
         "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
-        "current_system": str(Path("/run/current-system").resolve(strict=False)),
-        "booted_system": str(Path("/run/booted-system").resolve(strict=False)),
+        "current_system": generation_path("/run/current-system"),
+        "booted_system": generation_path("/run/booted-system"),
+        "online_cpus": optional_text("/sys/devices/system/cpu/online"),
         "kernel": os.uname().release,
         "machine": os.uname().machine,
         "product": optional_text("/sys/class/dmi/id/product_name"),
@@ -209,7 +217,10 @@ def scheduler_sample(proc=Path("/proc")):
             os.close(fd)
     stat = dict(line.split(maxsplit=1) for line in (proc / "stat").read_text().splitlines()
                 if " " in line)
-    cgroup_cpu = cgroup_counters({task["cgroup"] for task in tasks.values()}, "cpu.stat")
+    # Root cpu.stat uses global per-CPU accounting, not the non-root
+    # cgroup execution-runtime accumulator. /proc/stat is the system source.
+    groups = {task["cgroup"] for task in tasks.values()} - {"/", None}
+    cgroup_cpu = cgroup_counters(groups, "cpu.stat")
     return {
         "started_ns": started,
         "finished_ns": time.monotonic_ns(),
@@ -265,7 +276,7 @@ def wakeup_delta(before, after):
 def cgroup_cpu_delta(before, after):
     a, b = before.get("cgroup_cpu", {}), after.get("cgroup_cpu", {})
     result = {}
-    for group in a.keys() & b.keys():
+    for group in (a.keys() & b.keys()) - {"/"}:
         first, last = a[group], b[group]
         if first["inode"] != last["inode"]:
             continue
@@ -301,6 +312,8 @@ def group_activity(before, after, hz):
         group["cpu_one_core_percent"] = group["cpu_seconds"] / elapsed * 100
         group["context_switches_per_second"] = (
             group["voluntary_ctxt_switches"] + group["nonvoluntary_ctxt_switches"]) / elapsed
+    matched_switches = sum(g["voluntary_ctxt_switches"] + g["nonvoluntary_ctxt_switches"]
+                           for g in groups.values())
     # /proc/stat guest fields are already included in user/nice.
     cpu = [b-a for a, b in zip(before["system_cpu_ticks"][:8], after["system_cpu_ticks"][:8])]
     return {
@@ -310,13 +323,19 @@ def group_activity(before, after, hz):
         "unavailable_before": before["unavailable"], "unavailable_after": after["unavailable"],
         "sample_duration_ms": [(s["finished_ns"]-s["started_ns"])/1e6 for s in (before, after)],
         "system_context_switches": after["system_ctxt"] - before["system_ctxt"],
+        "matched_thread_context_switches": matched_switches,
+        "system_cpu_tick_hz": hz,
         "system_cpu_ticks_delta": dict(zip(
             ("user","nice","system","idle","iowait","irq","softirq","steal"), cpu)),
-        "cgroups": groups,
-        "cgroup_cpu_stat_delta": cgroup_cpu_delta(before, after),
+        "matched_thread_cgroups": groups,
+        "nonroot_cgroup_cpu_stat_delta": cgroup_cpu_delta(before, after),
         "schedstat_try_to_wake_up_delta": wakeup_delta(before, after),
         "pressure_before": before["pressure"], "pressure_after": after["pressure"],
-        "scope": "Matched thread identities only; exited/new/migrated threads excluded from cgroup deltas. System counters include all tasks.",
+        "scope": {
+            "matched_thread_cgroups": "Endpoint-matched threads only; new/exited/migrated threads excluded. Not total cgroup activity.",
+            "nonroot_cgroup_cpu_stat_delta": "Stable observed non-root cgroups; usage/user/system include descendants and short-lived tasks charged to them. Other cpu.stat fields have their native semantics. Do not sum ancestors and descendants.",
+            "system": "/proc/stat includes all tasks; sampling is not atomic with cgroup or thread counters.",
+        },
     }
 
 
@@ -405,22 +424,46 @@ def jay_inventory(binary, display):
     return result
 
 
-def audit(seconds, wakeups=False, jay_binary=None, jay_display=None):
+WAKEUP_EVENTS = ("sched:sched_wakeup", "sched:sched_wakeup_new")
+
+
+def collect_wakeups(perf_bin, seconds):
+    # perf can exit zero while emitting <not supported> or <not counted>.
+    # A requested audit succeeds only with both actual event counts.
+    if not Path(perf_bin).is_absolute():
+        raise ValueError("perf executable must be an absolute path")
+    result = command_output([perf_bin, "stat", "-a", "--no-big-num", "--no-scale",
+                             "-x,", "--log-fd", "1", "-e", ",".join(WAKEUP_EVENTS),
+                             "--", "sleep", str(seconds)], timeout=seconds + 15)
+    if result.get("exit_code") != 0:
+        raise ValueError("perf failed: " + (result.get("error") or result.get("stderr")
+                                            or f"exit {result.get('exit_code')}").strip())
+    counts = {}
+    for line in result.get("stdout", "").splitlines():
+        fields = [field.strip() for field in line.split(",")]
+        if len(fields) < 3 or fields[2] not in WAKEUP_EVENTS:
+            continue
+        event = fields[2]
+        if event in counts or not fields[0].isdigit():
+            raise ValueError(f"invalid perf count for {event}: {fields[0]}")
+        if len(fields) < 5 or not re.fullmatch(r"100(?:\.0+)?", fields[4]):
+            raise ValueError(f"incomplete perf scheduling for {event}")
+        counts[event] = int(fields[0])
+    if counts.keys() != set(WAKEUP_EVENTS):
+        raise ValueError("perf omitted requested wakeup tracepoints")
+    return {"counts": counts, "scope": "system-wide", "requested_seconds": seconds}
+
+
+def audit(seconds, perf_bin=None, jay_binary=None, jay_display=None):
     before = scheduler_sample()
-    # Do not infer wakeups from context switches. Use actual tracepoints if explicitly requested.
-    if wakeups and shutil.which("perf"):
-        started = time.monotonic()
-        wakeup_result = command_output(["perf", "stat", "-a", "--no-big-num", "-x,",
-                                        "-e", "sched:sched_wakeup,sched:sched_wakeup_new",
-                                        "--", "sleep", str(seconds)], timeout=seconds + 15)
-        if wakeup_result.get("exit_code") != 0:
-            time.sleep(max(0, seconds - (time.monotonic() - started)))
+    if perf_bin is not None:
+        wakeup_result = collect_wakeups(perf_bin, seconds)
     else:
         time.sleep(seconds)
-        wakeup_result = {"unavailable": "perf not on PATH" if wakeups else "not requested"}
+        wakeup_result = None
     after = scheduler_sample()
     result = snapshot(detailed=True)
-    result["audit_schema_version"] = 3
+    result["audit_schema_version"] = 4
     result["memory_totals"] = memory_totals(result["processes"])
     result["memory_by_cgroup"] = group_memory(result["processes"])
     result["cgroup_memory_stat"] = cgroup_counters(result["memory_by_cgroup"], "memory.stat")
@@ -436,7 +479,8 @@ def audit(seconds, wakeups=False, jay_binary=None, jay_display=None):
         "PSS sums readable userspace mappings only; USS is private clean/dirty plus private hugetlb.",
         "Wakeups, when requested, are system-wide tracepoint event counts, not per-cgroup.",
         "schedstat wakeup accounting is reported only when already enabled; null is unavailable.",
-        "cgroup cpu.stat and memory.stat are hierarchical; do not sum parent and child.",
+        "Non-root cpu.stat usage/user/system and memory.stat are hierarchical; do not sum parent and child.",
+        "Thread endpoint deltas omit churn; matched context switches are reported separately from system totals.",
         "Null totals mean a constituent field was unavailable; never interpret as zero.",
         "Unit inventory covers loaded units, not all installed D-Bus activators.",
         "Command lines and environment variables of userspace processes are intentionally not collected.",
@@ -456,7 +500,7 @@ def main():
     parser.add_argument("--jay-bin")
     parser.add_argument("--jay-display")
     parser.add_argument("--seconds", type=int, default=10)
-    parser.add_argument("--wakeups", action="store_true")
+    parser.add_argument("--wakeups", metavar="ABSOLUTE_PERF", help="Require both system-wide scheduler wakeup tracepoints")
     args = parser.parse_args()
     if not 1 <= args.seconds <= 300 or (args.wakeups and not args.audit):
         parser.error("seconds must be 1..300; wakeups requires --audit")
@@ -469,7 +513,10 @@ def main():
     elif args.paths_only:
         result = collect_paths(command_output)
     elif args.audit:
-        result = audit(args.seconds, args.wakeups, args.jay_bin, args.jay_display)
+        try:
+            result = audit(args.seconds, args.wakeups, args.jay_bin, args.jay_display)
+        except ValueError as error:
+            parser.exit(1, f"desktop audit failed: {error}\n")
     else:
         result = snapshot()
     print(json.dumps(result, indent=2))
