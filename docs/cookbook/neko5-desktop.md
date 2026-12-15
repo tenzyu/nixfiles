@@ -241,6 +241,14 @@ activation and fresh login, verify that Phoenix retains login across a
 normal exit and relaunch. Check Japanese glyphs, voice and GPU rendering
 against the manual launch. Global shortcuts portal support is not implied.
 
+The launcher supplies GStreamer core and app/video libraries to Phoenix and
+its media helpers, with a matching scanner and explicit core/base/good/bad/libav
+plugin search path. It does not install codecs into global nix-ld paths.
+The `phoenix-runtime` flake check exercises SONAME loading and H.264/AAC MP4
+decoding through the actual launcher using a stand-in process. After activation,
+restart Phoenix via `discord-phoenix-native` and play an embedded MP4 with audio;
+the check does not exercise the manually installed Phoenix binary or its UI.
+
 The launcher exposes libva to Phoenix and its codec probe and defaults
 VA-API driver discovery to the active system graphics closure. For Go Live,
 verify that the Intel H.264 encoder probe succeeds, PipeWire captures

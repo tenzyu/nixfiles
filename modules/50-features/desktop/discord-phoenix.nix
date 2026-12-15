@@ -15,7 +15,14 @@
     pkgs,
     ...
   }: let
-    libraries = with pkgs; [
+    gstLibraries = with pkgs.gst_all_1; [gstreamer gst-plugins-base];
+    gstPlugins = gstLibraries ++ (with pkgs.gst_all_1; [
+      gst-plugins-good
+      gst-plugins-bad
+      gst-libav
+    ]);
+    mediaLibraries = [pkgs.libva] ++ gstLibraries;
+    libraries = (with pkgs; [
       alsa-lib
       libxkbcommon
       libxcb
@@ -25,8 +32,7 @@
       # The media engine loads these dynamically, so ldd misses them.
       pipewire
       libpulseaudio
-      libva
-    ];
+    ]) ++ mediaLibraries;
     # Keep the system variable fonts; use static CJK faces only for Phoenix.
     fontConfig = pkgs.writeText "discord-phoenix-fonts.conf" ''
       <?xml version="1.0"?>
@@ -44,11 +50,13 @@
     launcher = pkgs.writeShellScriptBin "discord-phoenix-native" ''
       # Scope the foreign runtime libraries to this manually installed app.
       export NIX_LD_LIBRARY_PATH="${lib.makeLibraryPath libraries}:''${NIX_LD_LIBRARY_PATH:-/run/current-system/sw/share/nix-ld/lib}"
-      # The out-of-process codec probe must see libva even if its ELF
-      # interpreter bypasses nix-ld. Use the active system GPU drivers,
-      # not a separately pinned Mesa or VA-API driver.
-      export LD_LIBRARY_PATH="${lib.makeLibraryPath [pkgs.libva]}:/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      # Media helpers can bypass nix-ld. Expose only the dynamically loaded
+      # media libraries here, retaining the active system GPU driver path.
+      export LD_LIBRARY_PATH="${lib.makeLibraryPath mediaLibraries}:/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
       export LIBVA_DRIVERS_PATH="''${LIBVA_DRIVERS_PATH:-/run/opengl-driver/lib/dri}"
+      # GStreamer discovers codecs independently of the ELF loader.
+      export GST_PLUGIN_SYSTEM_PATH_1_0="${lib.makeSearchPath "lib/gstreamer-1.0" (map lib.getLib gstPlugins)}"
+      export GST_PLUGIN_SCANNER_1_0="${lib.getLib pkgs.gst_all_1.gstreamer}/libexec/gstreamer-1.0/gst-plugin-scanner"
       export FONTCONFIG_FILE=${fontConfig}
       export LC_ALL=ja_JP.UTF-8
       export FC_LANG=ja
