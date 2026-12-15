@@ -1,0 +1,29 @@
+diff --git a/rom/src/cli.rs b/rom/src/cli.rs
+--- a/rom/src/cli.rs
++++ b/rom/src/cli.rs
+@@ -758,0 +759,16 @@
++// Live logs need a carriage return before every line feed, but the TTY
++// may already perform that translation. Do not mutate the shared terminal
++// mode or emit a redundant CR into synchronized terminal transactions.
++fn live_log_newline() -> &'static [u8] {
++  let mut attributes = std::mem::MaybeUninit::<libc::termios>::uninit();
++  // SAFETY: tcgetattr writes a termios to a valid, aligned out pointer.
++  if unsafe { libc::tcgetattr(libc::STDERR_FILENO, attributes.as_mut_ptr()) } == 0 {
++    // SAFETY: a successful tcgetattr initialized the structure.
++    let flags = unsafe { attributes.assume_init() }.c_oflag;
++    if flags & (libc::OPOST | libc::ONLCR) == (libc::OPOST | libc::ONLCR) {
++      return b"\n";
++    }
++  }
++  b"\r\n"
++}
++
+@@ -784,0 +801,5 @@
++          let newline = if matches!(self, Self::Live(_)) {
++            live_log_newline()
++          } else {
++            b"\n"
++          };
+@@ -786 +807 @@
+-          self.write(b"\n")?;
++          self.write(newline)?;

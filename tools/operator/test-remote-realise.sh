@@ -296,6 +296,9 @@ assert all(p["status"] == "done" for p in r["phases"]), r
 assert r["elapsed_ms"] == r["unattributed_ms"] + sum(p["elapsed_ms"] for p in r["phases"]), r
 assert r["remote_observation"]["nix_http_observed_bytes"] == 31250000, r
 assert r["remote_observation"]["host_first_sample"] is not None, r
+rows = r["projection_observations"]
+assert [row["phase"] for row in rows] == ["remote", "import"], rows
+assert all(row["state"] == "finished" and row["pending_bytes"] == 0 for row in rows), rows
 CHECK
 "$REAL_GREP" -F 'Switch profile:' ui-profile >/dev/null
 reset

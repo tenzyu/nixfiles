@@ -13,6 +13,27 @@ The operator uses upstream `just` to run recipes and `fzf` to select entries. Th
 daemon, state database, service orchestrator or second configuration system.
 The existing nixpkgs input pins both tools. The menu itself needs no new evaluator or state database. System lifecycle presentation delegates native activities to ROM through a bounded, optional projection of the native journal. The renderer never owns the native producer's stderr pipe or its exit status. Direct native commands remain available.
 
+## Live build observation
+
+The native stderr journal is the exact source of diagnostic and HTTP transfer
+evidence. ROM receives a bounded presentation projection: consecutive
+cumulative Nix progress snapshots may replace earlier unsent snapshots for the
+same activity ID. Structural events, diagnostics, phase changes, unknown
+records and the last snapshot before each ordering barrier are not conflated.
+A frozen or crashed renderer cannot stall native store operations; its
+projection is retired for that phase only, with the cause reported and the raw
+journal retained. A subsequent phase starts a fresh monitor.
+
+The optional remote telemetry publisher owns no terminal output. ROM reads
+its replaceable, phase-scoped status file; a missing or stale snapshot does
+not retire the DAG. The import phase does not inherit the remote footer.
+Interactive profiles include per-phase projection state, retirement reason,
+received/conflated event counts and peak pending bytes. The profiler does
+not interpret renderer retirement as native failure.
+One ROM owns the terminal frame at a time; formatted live log rows end at column zero under either ONLCR
+setting. ROM adds CR only when the TTY does not perform LF translation,
+without changing shared terminal modes.
+
 ## Switch profiling
 
 Use `just switch --profile` (iets) or `just switch nix --profile`.

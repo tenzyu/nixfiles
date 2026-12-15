@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 from pathlib import Path
 
@@ -29,15 +30,20 @@ HEADINGS = {
 PHASES = {*HEADINGS, "root", "activation"}
 
 
-def message(line):
+def native_record(line):
+    if line.startswith(b"@nix "):
+        try:
+            event = json.loads(line[5:])
+            if isinstance(event, dict):
+                return event
+        except (ValueError, UnicodeError, RecursionError):
+            pass
+    return None
+
+
+def native_message(line, event):
     """Decode only diagnostic messages; activity records belong to ROM."""
-    if not line.startswith(b"@nix "):
-        return line.decode(errors="replace").rstrip("\r\n")
-    try:
-        event = json.loads(line[5:])
-    except ValueError:
-        return line.decode(errors="replace").rstrip("\r\n")
-    if not isinstance(event, dict):
+    if event is None:
         return line.decode(errors="replace").rstrip("\r\n")
     if event.get("action") == "msg" and isinstance(event.get("msg"), str):
         return event["msg"]
@@ -48,6 +54,26 @@ def message(line):
     if event.get("action") in ("start", "stop", "result"):
         return None
     return line.decode(errors="replace").rstrip("\r\n")
+
+
+def message(line):
+    return native_message(line, native_record(line))
+
+
+def progress_key(event):
+    # Native resProgress is a cumulative snapshot (done, expected, running,
+    # failed), not a delta. Only the presentation may conflate it. Start,
+    # stop, messages, phases, unknown/malformed records are ordering barriers.
+    if event is None or event.get("action") != "result":
+        return None
+    kind = event.get("type")
+    if type(kind) is not int or kind != 105:
+        return None
+    ident, fields = event.get("id"), event.get("fields")
+    if (type(ident) is int and 0 <= ident < 2**64 and isinstance(fields, list)
+            and len(fields) == 4 and all(type(v) is int and 0 <= v < 2**64 for v in fields)):
+        return ident
+    return None
 
 
 def routine(text):
@@ -123,8 +149,83 @@ class Journal:
             self.directory.rmdir()
 
 
+class ProjectionBuffer:
+    """Ordered structural records plus latest, unsent cumulative snapshots.
+
+    The journal and accounting consumers receive the exact stream. Only this
+    bounded, frame-oriented projection conflates progress. In particular, an
+    activity's last snapshot always precedes its stop event, and an identifier
+    reused after a stop cannot overwrite the earlier activity.
+    """
+    def __init__(self, capacity=MONITOR_CAPACITY):
+        self.capacity = capacity
+        self.pending = bytearray()
+        self.latest = {}
+        self.snapshot_bytes = 0
+        self.received_records = 0
+        self.received_bytes = 0
+        self.conflated_records = 0
+        self.peak_bytes = 0
+
+    def metrics(self):
+        return {
+            "received_records": self.received_records,
+            "received_bytes": self.received_bytes,
+            "conflated_records": self.conflated_records,
+            "peak_pending_bytes": self.peak_bytes,
+            "pending_bytes": self.size(),
+        }
+
+    def __bool__(self):
+        return bool(self.pending or self.latest)
+
+    def size(self):
+        return len(self.pending) + self.snapshot_bytes
+
+    def seal(self):
+        self.pending.extend(b"".join(self.latest.values()))
+        self.latest.clear()
+        self.snapshot_bytes = 0
+
+    def offer(self, data, key):
+        self.received_records += 1
+        self.received_bytes += len(data)
+        if key is None:
+            if self.size() + len(data) > self.capacity:
+                raise BufferError("ROM structural event backlog")
+            self.seal()
+            self.pending.extend(data)
+            self.peak_bytes = max(self.peak_bytes, self.size())
+            return
+        previous = self.latest.get(key, b"")
+        size = self.size() - len(previous) + len(data)
+        if size > self.capacity:
+            raise BufferError("ROM distinct activity backlog")
+        # Move replacement to the end to preserve the order of the surviving
+        # observations. No conflation crosses a structural ordering barrier.
+        if key in self.latest:
+            self.conflated_records += 1
+        self.latest.pop(key, None)
+        self.latest[key] = data
+        self.snapshot_bytes += len(data) - len(previous)
+        self.peak_bytes = max(self.peak_bytes, self.size())
+
+    def pump(self, fd):
+        # If the pipe is saturated, retain snapshots in replaceable form
+        # instead of prematurely converting them into an immutable backlog.
+        if not self.pending and self.latest:
+            self.seal()
+        if not self.pending:
+            return
+        try:
+            count = os.write(fd, self.pending)
+        except BlockingIOError:
+            return
+        del self.pending[:count]
+
+
 class Monitor:
-    """Best-effort projection. Overflow retires the entire projection, not events."""
+    """One phase-scoped, bounded projection; never owns native execution."""
     def __init__(self, executable, stream, directory, telemetry_path):
         self.outcome = directory / "outcome"
         self.outcome.unlink(missing_ok=True)
@@ -137,31 +238,24 @@ class Monitor:
             stdin=subprocess.PIPE, stdout=stream, stderr=stream, env=env, bufsize=0,
         )
         os.set_blocking(self.proc.stdin.fileno(), False)
-        self.pending = bytearray()
+        self.queue = ProjectionBuffer()
 
-    def offer(self, data):
-        if len(self.pending) + len(data) > MONITOR_CAPACITY:
-            raise BufferError("ROM fell behind")
-        self.pending.extend(data)
+    def offer(self, data, key=None):
+        self.queue.offer(data, key)
 
     def pump(self):
         if self.proc.poll() is not None:
             raise BrokenPipeError("ROM exited")
-        if self.pending:
-            try:
-                count = os.write(self.proc.stdin.fileno(), self.pending)
-            except BlockingIOError:
-                return
-            del self.pending[:count]
+        self.queue.pump(self.proc.stdin.fileno())
 
     def finish(self, verified):
         deadline = time.monotonic() + HANDOFF_SECONDS
         try:
-            while self.pending:
+            while self.queue:
                 self.pump()
                 if time.monotonic() >= deadline:
                     return False
-                if self.pending:
+                if self.queue:
                     time.sleep(POLL_INTERVAL)
             self.outcome.write_text("verified\n" if verified else "stopped\n", encoding="ascii")
             self.proc.stdin.close()
@@ -195,6 +289,7 @@ class Transcript:
         self.monitor = None
         self.rom = shutil.which("nixfiles-rom")
         self.monitor_failed = False
+        self.projection_observations = []
         self.paused = False
         self.recent = collections.deque(maxlen=12)
         self.tty = stream.isatty() and os.environ.get("TERM") != "dumb"
@@ -202,9 +297,22 @@ class Transcript:
         self.evaluator = ""
         self.telemetry = None
         self.telemetry_requested = False
+        # Stable per-operation address, independent of sampler creation.
+        self.status_path = journal.directory / "remote-status" if journal is not None else None
+
+    def newline(self):
+        if self.tty:
+            try:
+                flags = termios.tcgetattr(self.stream.fileno())[1]
+                translate = termios.OPOST | termios.ONLCR
+                if flags & translate != translate:
+                    return "\r\n"
+            except (OSError, ValueError, termios.error):
+                return "\r\n"
+        return "\n"
 
     def write(self, text):
-        self.stream.write(text)
+        self.stream.write(text.replace("\n", self.newline()))
         self.stream.flush()
 
     def heading(self, text):
@@ -223,16 +331,25 @@ class Transcript:
                 raise OSError("ROM unavailable")
             self.monitor = Monitor(
                 self.rom, self.stream, self.journal.directory,
-                self.telemetry.path if self.telemetry is not None else None,
+                self.status_path if self.current == "remote" else None,
             )
-        except OSError:
-            self.incomplete_projection()
+        except OSError as error:
+            self.incomplete_projection(str(error))
 
-    def incomplete_projection(self):
+    def record_projection(self, proc, state, reason=None):
+        row = {"phase": self.current, "state": state, "reason": reason}
+        if proc is not None:
+            row.update(proc.queue.metrics())
+        self.projection_observations.append(row)
+
+    def incomplete_projection(self, reason="observation incomplete"):
+        if self.monitor_failed and self.monitor is None:
+            return
         self.monitor_failed = True
         if self.journal is not None:
             self.journal.retain = True
         proc, self.monitor = self.monitor, None
+        self.record_projection(proc, "retired", reason)
         if proc is not None:
             proc.cancel()
             # ROM no longer owns the terminal. Retire its last visible status
@@ -241,8 +358,8 @@ class Transcript:
                 fd = os.open(f"/proc/self/fd/{self.stream.fileno()}",
                              os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
                 try:
-                    os.write(fd, b"\x1b[?2026l\x1b[?25h\x1b[0m\r\x1b[2K"
-                             b"Live monitor retired; native operation continues.\n")
+                    os.write(fd, b"\x1b[?2026l\x1b[?25h\x1b[0m\r\x1b[2K" +
+                             f"Live monitor retired ({self.current}: {reason}); native operation continues.{self.newline()}".encode())
                 finally:
                     os.close(fd)
             except (OSError, ValueError):
@@ -255,12 +372,19 @@ class Transcript:
 
     def stop_monitor(self, verified=False):
         proc, self.monitor = self.monitor, None
-        if proc is not None and not proc.finish(verified):
-            self.incomplete_projection()
+        if proc is not None:
+            if proc.finish(verified):
+                self.record_projection(proc, "finished")
+            else:
+                self.record_projection(proc, "retired", "ROM handoff failed")
+                self.monitor_failed = True
+                if self.journal is not None:
+                    self.journal.retain = True
         if proc is not None or self.monitor_failed:
             self.reset_terminal()
         if self.monitor_failed:
-            self.heading("Live monitor retired; native operation remains authoritative")
+            reason = self.projection_observations[-1]["reason"]
+            self.heading(f"Live monitor retired ({self.current}: {reason}); native operation remains authoritative")
         self.monitor_failed = False
 
     def poll(self):
@@ -270,8 +394,8 @@ class Transcript:
         if self.monitor is not None:
             try:
                 self.monitor.pump()
-            except OSError:
-                self.incomplete_projection()
+            except OSError as error:
+                self.incomplete_projection(str(error))
 
     def end_remote(self, interrupted=False):
         telemetry, self.telemetry = self.telemetry, None
@@ -282,6 +406,10 @@ class Transcript:
         now = time.monotonic()
         summary = telemetry.observation.summary(now, telemetry.disconnected or interrupted)
         nix_summary = telemetry.nix.summary(now, interrupted)
+        try:
+            self.stop_monitor(verified=not interrupted)
+        finally:
+            telemetry.close()
         if os.environ.get("NIXFILES_PROFILE_EVENTS"):
             # Persist the same observations displayed by the existing sidecar.
             # Raw endpoint credentials and native log messages are not collected.
@@ -303,18 +431,14 @@ class Transcript:
                 path.write_text(json.dumps(record) + "\n")
             except OSError:
                 self.heading("Remote profile observation unavailable")
-        telemetry.stop()
-        try:
-            self.stop_monitor(verified=not interrupted)
-        finally:
-            telemetry.close()
         self.heading(summary)
         self.heading(nix_summary)
 
     def native(self, data):
+        event = native_record(data)
         if self.telemetry is not None and self.current == "remote" and not self.paused:
-            self.telemetry.nix.ingest(data)
-        text = message(data)
+            self.telemetry.nix.ingest_record(event)
+        text = native_message(data, event)
         if routine(text):
             self.recent.append(text[-4096:])
             return
@@ -322,9 +446,9 @@ class Transcript:
             self.start_monitor()
         if self.monitor is not None:
             try:
-                self.monitor.offer(data)
-            except BufferError:
-                self.incomplete_projection()
+                self.monitor.offer(data, progress_key(event))
+            except BufferError as error:
+                self.incomplete_projection(str(error))
         # The journal is the diagnostic source of truth. Do not fall back to
         # synchronous terminal writes in the hot path if the renderer fails.
         if text is not None:
@@ -354,11 +478,12 @@ class Transcript:
             self.telemetry_requested = True
             if self.tty:
                 try:
-                    self.telemetry = RemoteTelemetry(*detail.split(" ", 1))
+                    self.telemetry = RemoteTelemetry(*detail.split(" ", 1), status_path=self.status_path)
                 except (OSError, ValueError, TypeError):
-                    self.heading("Remote host telemetry unavailable")
-                else:
-                    self.start_monitor()
+                    # A missing/stale footer is data, not a renderer failure.
+                    # Do not write to a terminal currently owned by ROM.
+                    pass
+                self.start_monitor()
             return
         if key not in self.phases:
             raise ValueError(f"unknown lifecycle phase: {key}")
@@ -406,6 +531,12 @@ class Transcript:
 
     def finish(self, status):
         self.end_remote(interrupted=bool(status))
+        if os.environ.get("NIXFILES_PROFILE_EVENTS"):
+            try:
+                path = Path(os.environ["NIXFILES_PROFILE_EVENTS"]).with_name("projection-observation.json")
+                path.write_text(json.dumps(self.projection_observations) + "\n")
+            except OSError:
+                self.heading("ROM profile observation unavailable")
         if status and self.recent:
             self.heading("Recent native diagnostics")
             for text in self.recent:
