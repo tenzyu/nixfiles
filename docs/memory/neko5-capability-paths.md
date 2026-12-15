@@ -47,8 +47,9 @@ For each of browser media, Discord voice/share, OBS capture, osu! audio,
 Steam, file open/save, credential unlock/SSH, and clipboard restore,
 capture paths during the operation. Compare the same workload, generation,
 applications, settings, duration and thermal state before/after. Use at
-least three settled idle captures; record actual wakeup events if perf is
-available. Unit transition times (InactiveExit → ActiveEnter) are explicitly
+least three settled idle captures; use the locked-perf wakeup recipe when
+tracepoint access is available (requested wakeup collection fails explicitly
+if either event cannot be counted). Unit transition times (InactiveExit → ActiveEnter) are explicitly
 not client-observed readiness: Type=simple is not readiness notification.
 Record cold/warm request-to-first-useful-result latencies separately (chooser
 visible, audio available, network connected, or archive acknowledgment).

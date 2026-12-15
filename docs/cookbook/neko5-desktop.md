@@ -369,7 +369,7 @@ From the desktop user's reviewed nixfiles checkout:
 ```sh
 just desktop-paths > paths-idle.json
 just desktop-audit > before.json
-# Optional real scheduler tracepoint counts, when perf is installed:
+# Optional real scheduler tracepoint counts (perf resolved from locked nixpkgs):
 just desktop-audit-wakeups > before-wakeups.json
 ```
 
@@ -380,12 +380,22 @@ memory.stat, system CPU/context switches, PSI, and loaded system/user
 services, sockets, timers and paths with activation relationships.
 Schedstat wakeup accounting is included only if already enabled;
 the optional perf tracepoint counts are system-wide, not per-cgroup.
+The wakeup recipe resolves perf before sudo without adding a resident service
+or requiring perf in root's PATH. If either event is missing, unsupported,
+partially scheduled or perf fails, the recipe exits nonzero rather than
+returning an ordinary audit. The normal audit needs no perf.
+Schema 4 separates matched-thread cgroup deltas (with explicit switch
+coverage) from stable non-root cpu.stat deltas and system /proc/stat ticks.
+Only the latter non-root usage counters retain CPU charged by short-lived
+tasks; endpoint thread deltas do not. Current/booted generation paths are
+null when missing, and online CPU IDs and tick units are recorded.
 Missing counters, inaccessible units and task churn are explicit.
 The audit also reports observed AF_UNIX peer relationships and selected
 D-Bus name registrations. Missing peers or names do not prove non-use.
 Unit transition times are not end-to-end application readiness.
-Do not sum hierarchical cgroup counters with ancestors; do not equate
-context switches with wakeups. Do not use one capture as an atomic
+Do not sum hierarchical cgroup counters with ancestors; do not divide
+non-root execution-runtime counters by root cpu.stat (global per-CPU
+accounting). Do not equate context switches with wakeups. Do not use one capture as an atomic
 snapshot. Audit work is included; compare identical capture procedures.
 Do not share unreviewed output; process argv and environment are omitted.
 

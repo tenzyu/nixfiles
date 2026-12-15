@@ -10,6 +10,8 @@ from types import SimpleNamespace
 module = runpy.run_path(str(Path(__file__).with_name("memory-snapshot.py")))
 process_pss = module["process_pss"]
 group_activity = module["group_activity"]
+collect_wakeups = module["collect_wakeups"]
+generation_path = module["generation_path"]
 group_memory = module["group_memory"]
 task_stat = module["task_stat"]
 scheduler_sample = module["scheduler_sample"]
@@ -73,10 +75,61 @@ class ProcessAccounting(unittest.TestCase):
         self.assertEqual(delta["new_threads"], 1)
         self.assertEqual(delta["exited_threads"], 1)
         self.assertEqual(delta["migrated_threads"], 1)
-        self.assertEqual(delta["cgroups"]["/a"]["cpu_seconds"], .1)
-        self.assertEqual(delta["cgroups"]["/a"]["context_switches_per_second"], 4)
-        self.assertEqual(delta["cgroup_cpu_stat_delta"]["/a"]["usage_usec"], 10)
+        self.assertEqual(delta["matched_thread_cgroups"]["/a"]["cpu_seconds"], .1)
+        self.assertEqual(delta["matched_thread_cgroups"]["/a"]["context_switches_per_second"], 4)
+        self.assertEqual(delta["matched_thread_context_switches"], 8)
+        self.assertEqual(delta["system_context_switches"], 20)
+        self.assertEqual(delta["system_cpu_tick_hz"], 100)
+        self.assertEqual(delta["nonroot_cgroup_cpu_stat_delta"]["/a"]["usage_usec"], 10)
+        self.assertNotIn("cgroups", delta)
+        self.assertNotIn("cgroup_cpu_stat_delta", delta)
         self.assertEqual(delta["schedstat_try_to_wake_up_delta"], 4)
+
+    def test_root_cpu_accounting_never_enters_nonroot_deltas(self):
+        def sample(value, inode=1):
+            return {"cgroup_cpu": {
+                "/": {"inode": 1, "counters": {"usage_usec": value}},
+                "/app": {"inode": 2, "counters": {"usage_usec": value * 2}},
+                "/recreated": {"inode": inode, "counters": {"usage_usec": value}},
+            }}
+        self.assertEqual(module["cgroup_cpu_delta"](sample(10), sample(20, 3)),
+                         {"/app": {"usage_usec": 20}})
+
+    def test_requested_wakeup_measurement_requires_complete_tracepoint_counts(self):
+        valid = "0,,sched:sched_wakeup,1000000,100.00,\n42,,sched:sched_wakeup_new,1000000,100.00,\n"
+        calls = []
+        def run(args, timeout):
+            calls.append((args, timeout))
+            return {"exit_code": 0, "stdout": valid, "stderr": ""}
+        with patch.dict(collect_wakeups.__globals__, {"command_output": run}):
+            self.assertEqual(collect_wakeups("/fixture/perf", 2)["counts"],
+                             {"sched:sched_wakeup": 0, "sched:sched_wakeup_new": 42})
+            self.assertEqual(calls[0][0][0], "/fixture/perf")
+            self.assertIn("--no-scale", calls[0][0])
+            self.assertEqual(calls[0][1], 17)
+            with self.assertRaisesRegex(ValueError, "absolute path"):
+                collect_wakeups("perf", 2)
+        for output in (valid.splitlines()[0], valid.replace("42", "<not counted>"),
+                       valid.replace("100.00", "50.00"), valid + valid):
+            with patch.dict(collect_wakeups.__globals__, {"command_output":
+                    lambda *args, **kwargs: {"exit_code": 0, "stdout": output}}):
+                with self.assertRaises(ValueError):
+                    collect_wakeups("/fixture/perf", 2)
+        for failure in ({"error": "missing"}, {"exit_code": 1, "stderr": "permission denied"}):
+            with patch.dict(collect_wakeups.__globals__, {"command_output":
+                    lambda *args, **kwargs: failure}):
+                with self.assertRaisesRegex(ValueError, "perf failed"):
+                    collect_wakeups("/fixture/perf", 2)
+
+    def test_missing_generation_is_not_a_real_store_path(self):
+        with tempfile.TemporaryDirectory() as root:
+            link = Path(root, "current")
+            self.assertIsNone(generation_path(link))
+            target = Path(root, "system")
+            link.symlink_to(target)
+            self.assertIsNone(generation_path(link))
+            target.mkdir()
+            self.assertEqual(generation_path(link), str(target))
 
     def test_proc_stat_comm_and_schedstat(self):
         fields = ["S"] + ["0"]*19
