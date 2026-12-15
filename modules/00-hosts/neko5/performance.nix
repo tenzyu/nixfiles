@@ -2,15 +2,6 @@
   # Physical host policy. The official osu! package is never patched.
   flake.modules.nixos.neko5-hardware = {config, lib, ...}: {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
-      # No OTD daemon: the official osu! process owns the in-process tablet driver.
-      # Keep the two known critical HID devices out of runtime autosuspend.
-      # 8089:0009 = SayoDevice O3C; 056a:037a = Wacom CTL-472.
-      # Both were already 'on' in the Nov 7 snapshot; these rules prevent drift.
-      services.udev.extraRules = ''
-        ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="8089", ATTR{idProduct}=="0009", TEST=="power/control", ATTR{power/control}="on"
-        ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="056a", ATTR{idProduct}=="037a", TEST=="power/control", ATTR{power/control}="on"
-      '';
-
       # PREEMPT_DYNAMIC was confirmed on neko5's 7.3 kernel. Full kernel
       # preemption is a bounded, revertible latency candidate. It is not
       # PREEMPT_RT and does not confer FIFO scheduling on managed .NET tasks.

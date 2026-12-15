@@ -18,6 +18,43 @@ Keep the game's mutable fullscreen, OpenGL, embedded OTD and Limit8x settings fo
 
 Firefox retains upstream capability detection and renderer trimming; do not force GPU features from package presence. The [visibility policy](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/docshell/base/CanonicalBrowsingContext.cpp#L2077-L2103) and [renderer trimming](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/gfx/webrender_bindings/RendererOGL.cpp#L382-L399) are revision-bound rationale, not measurements of memory savings. Store maintenance and remote-build recovery are described in [store maintenance](nix-store-clean.md) and [whole-DAG realisation](nix-remote-realisation.md).
 
+## USB reliability-first power policy
+
+neko5 opts out of USB runtime autosuspend, USB2 hardware L1, USB3 U1/U2,
+USB port power-off, and xHCI PCI runtime suspend. The policy is host-local,
+independent of device identifiers and physical port numbers. It applies to
+root hubs, downstream hubs and their devices. No periodic poller is installed.
+The hub interface's bind event is used because the port objects themselves
+do not have a device bus/class uevent. An activation oneshot also reconciles
+existing objects on boot and switch. Sysfs controls that do not exist on the
+device are not applicable.
+
+The policy addresses a 2109:0812 VL812 SuperSpeed-only disconnect storm
+(which also removed its downstream 0b95:1790 AX88179 Ethernet interface).
+The observed USB2 companion hub did not disconnect in the same log excerpt.
+No claim is made that LPM is the confirmed cause or that hardware faults are
+preventable. Userspace hotplug enforcement follows enumeration and does not
+eliminate the initial enumeration race. System sleep, normal wakeup, kernel
+error recovery and safety protections are not disabled.
+
+After activating and rebooting, verify the live policy and record the kernel
+log baseline:
+
+```sh
+sudo neko5-usb-policy check
+sudo journalctl -kf -n 0
+```
+
+Verify again after attaching a hub with USB2 and USB3 devices; check each
+available U1/U2 status, not just port permission. If the check reports drift,
+`sudo neko5-usb-policy apply` reconciles currently present objects. Compare
+unintended hub/child disconnect counts over comparable multi-hour workloads,
+excluding manual unplug and sleep. Disconnects despite verified policy
+require physical/link/firmware diagnosis rather than automatic USB resets.
+Rollback by booting the previous NixOS generation (a switch alone does not
+restore already-written sysfs values). Expect increased idle power and
+potential thermal impact; keep CPU/GPU and thermal protection policy intact.
+
 ## Build, enter and recover
 
 Build without activation from develop on neko5:
