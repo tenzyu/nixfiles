@@ -31,6 +31,11 @@
     networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
     networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable = "*";
 
+    # iwd configures Wi-Fi independently. Do not wait for an IP address on
+    # unplugged Ethernet interfaces; retain DHCP startup waiting when an
+    # admitted wired interface has carrier.
+    networking.dhcpcd.wait = "if-carrier-up";
+
     # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
     services.gvfs.enable = false;
 
