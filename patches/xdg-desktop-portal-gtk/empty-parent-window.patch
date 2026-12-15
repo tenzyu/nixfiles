@@ -1,0 +1,100 @@
+diff --git a/src/access.c b/src/access.c
+index b2eb816..7e9bd43 100644
+--- a/src/access.c
++++ b/src/access.c
+@@ -278,7 +278,7 @@ handle_access_dialog (XdpImplAccess *object,
+ 
+   choices = g_variant_lookup_value (arg_options, "choices", G_VARIANT_TYPE ("a(ssa(ss)s)"));
+ 
+- if (arg_parent_window)
++ if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+diff --git a/src/account.c b/src/account.c
+index 6d2e494..a3e5ad8 100644
+--- a/src/account.c
++++ b/src/account.c
+@@ -172,7 +172,7 @@ handle_get_user_information (XdpImplAccount *object,
+   if (!g_variant_lookup (arg_options, "reason", "&s", &reason))
+     reason = NULL;
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+diff --git a/src/appchooser.c b/src/appchooser.c
+index 6b3a275..14d52ba 100644
+--- a/src/appchooser.c
++++ b/src/appchooser.c
+@@ -175,7 +175,7 @@ handle_choose_application (XdpImplAppChooser *object,
+       !g_variant_lookup (arg_options, "uri", "&s", &location))
+     location = NULL;
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+diff --git a/src/dynamic-launcher.c b/src/dynamic-launcher.c
+index 283d460..9d2e310 100644
+--- a/src/dynamic-launcher.c
++++ b/src/dynamic-launcher.c
+@@ -200,7 +200,7 @@ handle_prepare_install (XdpImplDynamicLauncher *object,
+ 
+   request = request_new (sender, arg_app_id, arg_handle);
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+diff --git a/src/filechooser.c b/src/filechooser.c
+index 8c711aa..decc526 100644
+--- a/src/filechooser.c
++++ b/src/filechooser.c
+@@ -467,7 +467,7 @@ handle_open (XdpImplFileChooser *object,
+ 
+   cancel_label = _("_Cancel");
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+diff --git a/src/print.c b/src/print.c
+index 06abaeb..e48f23b 100644
+--- a/src/print.c
++++ b/src/print.c
+@@ -524,7 +524,7 @@ handle_print (XdpImplPrint *object,
+   sender = g_dbus_method_invocation_get_sender (invocation);
+   request = request_new (sender, arg_app_id, arg_handle);
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+@@ -669,7 +669,7 @@ handle_prepare_print (XdpImplPrint *object,
+ 
+   request = request_new (sender, arg_app_id, arg_handle);
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)
+diff --git a/src/wallpaper.c b/src/wallpaper.c
+index 11c0614..1cf3146 100644
+--- a/src/wallpaper.c
++++ b/src/wallpaper.c
+@@ -211,7 +211,7 @@ handle_set_wallpaper_uri (XdpImplWallpaper *object,
+       goto out;
+     }
+ 
+-  if (arg_parent_window)
++  if (arg_parent_window && *arg_parent_window)
+     {
+       external_parent = create_external_window_from_handle (arg_parent_window);
+       if (!external_parent)

@@ -6,6 +6,13 @@
     ...
   }: let
     jay = config.local.jay.package;
+    # An empty parent_window is a valid XDG Portal request, not a failed
+    # window import. Keep real invalid/nonempty handle diagnostics.
+    gtkPortal = pkgs.xdg-desktop-portal-gtk.overrideAttrs (old: {
+      patches = (old.patches or []) ++ [
+        ../../../patches/xdg-desktop-portal-gtk/empty-parent-window.patch
+      ];
+    });
     startJay = pkgs.writeShellScriptBin "start-jay" ((import ../../../lib/local-vt-guard.nix) "Jay" + ''
       export XDG_CURRENT_DESKTOP=jay
       export XDG_SESSION_DESKTOP=jay
@@ -47,7 +54,7 @@
       programs.dconf.enable = true;
       xdg.portal = {
         enable = true;
-        extraPortals = [jay pkgs.xdg-desktop-portal-gtk];
+        extraPortals = [jay gtkPortal];
         config.jay = {
           default = ["gtk"];
           "org.freedesktop.impl.portal.ScreenCast" = ["jay"];
