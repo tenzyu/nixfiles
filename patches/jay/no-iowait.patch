@@ -18,7 +18,17 @@
  pub const IORING_UNREGISTER_BUFFERS: c::c_uint = 1;
 --- a/src/io_uring.rs
 +++ b/src/io_uring.rs
-@@ -235,6 +235,12 @@
+@@ -23,7 +23,9 @@
+ use crate::io_uring::pending_result::PendingResults;
+ use crate::io_uring::sys::IORING_CQE_F_MORE;
+ use crate::io_uring::sys::IORING_ENTER_GETEVENTS;
++use crate::io_uring::sys::IORING_ENTER_NO_IOWAIT;
+ use crate::io_uring::sys::IORING_FEAT_NODROP;
++use crate::io_uring::sys::IORING_FEAT_NO_IOWAIT;
+ use crate::io_uring::sys::IORING_OFF_CQ_RING;
+ use crate::io_uring::sys::IORING_OFF_SQ_RING;
+ use crate::io_uring::sys::IORING_OFF_SQES;
+@@ -235,6 +237,12 @@
          };
          let data = Rc::new(IoUringData {
              destroyed: Cell::new(false),
@@ -31,7 +41,7 @@
              fd,
              eng: eng.clone(),
              _sqesmap_map: sqesmap_map,
-@@ -309,6 +315,7 @@
+@@ -309,6 +317,7 @@
  
  struct IoUringData {
      destroyed: Cell<bool>,
@@ -39,7 +49,7 @@
  
      fd: OwnedFd,
      eng: Rc<AsyncEngine>,
-@@ -413,9 +420,9 @@
+@@ -413,9 +422,9 @@
              to_submit += self.encode();
              let res = {
                  let (to_submit, mut min_complete, flags) = if to_submit == 0 {
@@ -51,7 +61,7 @@
                  } else {
                      (!0, 0, 0)
                  };
-@@ -439,7 +446,7 @@
+@@ -439,7 +448,7 @@
                  }
              }
              if to_submit > 0 && !submitted_any {
@@ -60,7 +70,7 @@
                  if let Err(e) = res {
                      if e.0 != c::EINTR {
                          return Err(IoUringError::Enter(e));
-@@ -599,7 +606,7 @@
+@@ -599,7 +608,7 @@
          while !self.tasks.is_empty() {
              self.encode();
              let _ = io_uring_enter(self.fd.raw(), u32::MAX, 0, 0);
