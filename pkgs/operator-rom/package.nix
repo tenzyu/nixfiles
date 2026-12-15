@@ -8,6 +8,7 @@
 in
   runCommand "nixfiles-rom-${rom.version}" {
     inherit (rom) version;
+    passthru = {inherit monitor;};
     meta = monitor.meta // {mainProgram = "nixfiles-rom";};
   } ''
     mkdir -p "$out/bin"

@@ -550,6 +550,11 @@
       '';
 
       # Only the offline argument boundary; signed remote verification is on demand.
+      cache-publication = pkgs.runCommand "ci-cache-publication" {nativeBuildInputs = [pkgs.python3];} ''
+        python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}
+        touch "$out"
+      '';
+
       splitcast-cache-cli = pkgs.runCommand "splitcast-cache-cli" {nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq pkgs.gnused pkgs.gnugrep];} ''
         script=${../../scripts/ci/audit-splitcast-cache.sh}
         bash -n "$script"
@@ -581,6 +586,10 @@
         inherit name path;
       }) focusedChecks)).overrideAttrs (old: {
         passthru = (old.passthru or {}) // {
+          publicationRoots = import ../../scripts/ci/cache-roots.nix {
+            jay = primary.local.jay.package;
+            rom = config.packages.operator-rom;
+          };
           plan = {
             focused = lib.attrNames focusedChecks;
             deferred = deferredChecks;
