@@ -228,6 +228,14 @@ def run(script, action, evaluator):
                     remote.unlink()
                 except (OSError, ValueError):
                     print("Remote profile observation unavailable", file=sys.stderr)
+            projection = directory / "projection-observation.json"
+            result["projection_observations"] = None
+            if projection.exists():
+                try:
+                    result["projection_observations"] = json.loads(projection.read_text())
+                    projection.unlink()
+                except (OSError, ValueError):
+                    print("ROM profile observation unavailable", file=sys.stderr)
             path = directory / "profile.json"
             path.write_text(json.dumps(result, indent=2) + "\n")
             events.unlink()

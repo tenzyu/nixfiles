@@ -164,6 +164,9 @@ class NixHttpObservation:
             record = json.loads(line[5:])
         except (ValueError, UnicodeError, RecursionError):
             return
+        self.ingest_record(record)
+
+    def ingest_record(self, record):
         if not isinstance(record, dict):
             return
         ident = record.get("id")
@@ -223,14 +226,14 @@ class NixHttpObservation:
 
 class RemoteTelemetry:
     """Optional sidecar; no terminal ownership and no blocking on remote I/O."""
-    def __init__(self, destination, key):
+    def __init__(self, destination, key, status_path=None):
         if not DESTINATION.fullmatch(destination) or not KEY.fullmatch(key):
             raise ValueError("invalid telemetry SSH endpoint")
         ssh = shutil.which("ssh")
         self.nix = NixHttpObservation(time.monotonic())
         self.observation = Observation(destination.split("@", 1)[1])
-        self.directory = tempfile.TemporaryDirectory(prefix="nixfiles-telemetry-")
-        self.path = Path(self.directory.name) / "status"
+        self.directory = tempfile.TemporaryDirectory(prefix="nixfiles-telemetry-") if status_path is None else None
+        self.path = Path(self.directory.name) / "status" if self.directory is not None else status_path
         self.buffer = bytearray()
         self.process = None
         self.disconnected = ssh is None
@@ -316,7 +319,11 @@ class RemoteTelemetry:
     def close(self):
         self.stop()
         try:
-            self.directory.cleanup()
+            if self.directory is not None:
+                self.directory.cleanup()
+            else:
+                self.path.unlink(missing_ok=True)
+                self.path.with_suffix(".tmp").unlink(missing_ok=True)
         except OSError:
             pass
 

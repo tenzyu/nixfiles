@@ -14,7 +14,7 @@ import sys
 import termios
 import time
 
-from progress import Transcript, message, routine
+from progress import Journal, ProjectionBuffer, Transcript, message, native_record, progress_key, routine
 from telemetry import NixHttpObservation, Observation, cpu_counters, decode, delta
 import io
 
@@ -28,6 +28,96 @@ def test_diagnostics():
     assert not routine(message(record("trace: arbitrary diagnostic")))
     assert message(b"@nix invalid") == "@nix invalid"
     print("Diagnostic admission tests passed")
+
+
+def test_projection_conflation():
+    def event(action, ident, kind=None, **kwargs):
+        return b"@nix " + json.dumps(dict(action=action, id=ident, type=kind, **kwargs)).encode() + b"\n"
+
+    def snapshot(ident, done):
+        return event("result", ident, 105, fields=[done, 2_000_000, 0, 0])
+
+    queue = ProjectionBuffer()
+    structural = event("start", 7, 100, parent=0, text="copying")
+    queue.offer(structural, None)
+    # The reported cold build contained 1.12 million progress records.
+    # A paused consumer must not turn this burst into 100 MiB of pending data.
+    for done in range(1_120_540):
+        data = snapshot(7, done)
+        queue.offer(data, progress_key(native_record(data)))
+    assert queue.size() < 512, queue.size()
+    assert queue.metrics()["conflated_records"] == 1_120_539
+    assert queue.metrics()["peak_pending_bytes"] < 512
+    final = snapshot(7, 1_120_539)
+    stop = event("stop", 7)
+    queue.offer(stop, None)
+    # An identifier reused across a lifecycle barrier cannot erase history.
+    queue.offer(structural, None)
+    queue.offer(snapshot(7, 1), 7)
+    queue.offer(snapshot(8, 2), 8)
+    queue.offer(snapshot(7, 3), 7)
+    diagnostic = event("msg", 0, msg="warning: preserve me")
+    queue.offer(diagnostic, None)
+    invalid = event("result", 7, 105, fields=[True, 10, 0, 0])
+    assert progress_key(native_record(invalid)) is None
+    queue.offer(invalid, None)
+    assert queue.pending == (structural + final + stop + structural
+                             + snapshot(8, 2) + snapshot(7, 3) + diagnostic + invalid)
+    # A blocked write cannot reorder NDJSON or consume unsent data.
+    read, write = os.pipe()
+    try:
+        os.set_blocking(write, False)
+        filler = b"x" * 4096
+        while True:
+            try:
+                os.write(write, filler)
+            except BlockingIOError:
+                break
+        expected = bytes(queue.pending)
+        queue.pump(write)
+        assert bytes(queue.pending) == expected
+        os.set_blocking(read, False)
+        while True:
+            try:
+                os.read(read, 65536)
+            except BlockingIOError:
+                break
+        queue.pump(write)
+        assert not queue and os.read(read, len(expected)) == expected
+    finally:
+        os.close(read)
+        os.close(write)
+    print("Projection: 1,120,540 cumulative updates bounded, structural barriers and backpressure preserved")
+
+
+def test_footer_attachment_lifecycle():
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}):
+            journal = Journal()
+        view = Transcript(io.StringIO(), "build", journal)
+        view.tty = True
+        view.event("init", "remote,import", "fixture · build · nix")
+        view.event("start", "remote", "remote")
+        # The graph can begin before the optional sampler is admitted.
+        view.rom = "fixture-rom"
+        with patch("progress.Monitor") as monitor, patch("progress.RemoteTelemetry", side_effect=OSError("sampler unavailable")):
+            view.start_monitor()
+            assert monitor.call_args.args[-1] == view.status_path
+            first = view.monitor
+            view.event("telemetry", "remote", "fixture@neko7 /root/.ssh/key")
+            assert view.monitor is first and not view.monitor_failed
+            view.native(b'@nix {"action":"result","id":1,"type":105,"fields":[1,2,0,0]}\n')
+            first.offer.assert_called_once()
+            assert view.telemetry is None
+            view.event("done", "remote", "verified")
+            view.event("start", "import", "import")
+            view.start_monitor()
+            assert monitor.call_count == 2 and monitor.call_args.args[-1] is None
+            view.event("done", "import", "verified")
+        journal.close()
+    print("Footer attachment: sampler failure preserves the active graph; import gets a fresh footer-free epoch")
+
 
 
 def test_host_telemetry():
@@ -315,7 +405,7 @@ def exercise(mode):
         os.close(fd)
 
 
-def test_rom_footer():
+def test_rom_footer(onlcr=True):
     """Inspect live terminal cells after log bursts, graph changes and resize."""
     import pyte
 
@@ -333,6 +423,12 @@ def test_rom_footer():
 
         publish()
         master, slave = pty.openpty()
+        attrs = termios.tcgetattr(slave)
+        if onlcr:
+            attrs[1] |= termios.OPOST | termios.ONLCR
+        else:
+            attrs[1] &= ~termios.ONLCR
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
         proc = subprocess.Popen(
             ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
@@ -419,7 +515,47 @@ def test_rom_footer():
                 proc.kill()
                 proc.wait()
             os.close(master)
-    print("ROM live footer: graph growth/shrink, log burst, refresh, resize and final frame passed")
+    print(f"ROM live footer (ONLCR={onlcr}): graph growth/shrink, log burst, refresh, resize and final frame passed")
+
+
+def test_rom_log_origin():
+    """The live log cursor is independent of the tty's LF translation."""
+    import pyte
+    master, slave = pty.openpty()
+    attrs = termios.tcgetattr(slave)
+    attrs[1] &= ~termios.ONLCR
+    termios.tcsetattr(slave, termios.TCSANOW, attrs)
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+    proc = subprocess.Popen(
+        ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
+        stdin=subprocess.PIPE, stdout=slave, stderr=slave, env=dict(os.environ, TERM="xterm"),
+    )
+    os.close(slave)
+    screen = pyte.Screen(120, 30)
+    stream = pyte.ByteStream(screen)
+    messages = [
+        "these 18 paths will be fetched (20.1 MiB download, 20.1 MiB unpacked):",
+        "  /nix/store/" + "a" * 32 + "-first-fixture",
+        "  /nix/store/" + "b" * 32 + "-second-fixture",
+    ]
+    try:
+        for text in messages:
+            proc.stdin.write(b"@nix " + json.dumps(dict(action="msg", level=1, msg=text)).encode() + b"\n")
+        proc.stdin.flush()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if select.select([master], [], [], .1)[0]:
+                stream.feed(os.read(master, 65536))
+            if all(text in [line.rstrip() for line in screen.display] for text in messages):
+                break
+        else:
+            raise AssertionError("structured log rows drift with ONLCR disabled: " + visible(screen))
+    finally:
+        proc.kill()
+        proc.wait()
+        os.close(master)
+    print("ROM structured logs retain column origins with ONLCR disabled")
+
 
 
 def test_native_outcome():
@@ -458,7 +594,9 @@ def test_observer_isolation():
 
         # Never read stdin. The previous synchronous pipe cannot finish even
         # a fraction of the producer below while this child is alive.
-        executable("nixfiles-rom", 'printf "%s" "$NIXFILES_ROM_TELEMETRY_FILE" > "$STATUS_PATH"\nexec sleep 30\n')
+        executable("nixfiles-rom", 'if [[ -n ${NIXFILES_ROM_TELEMETRY_FILE:-} ]]; then\n'
+                   'printf "%s" "$NIXFILES_ROM_TELEMETRY_FILE" > "$STATUS_PATH"\nexec sleep 30\n'
+                   'else\ncat >/dev/null\nprintf "fresh import projection\\r\\n" >&2\nfi\n')
         executable("ssh", "exit 99\n")
         executable("sudo", 'exec "$PYTHON" "$COUNTERS"\n')
         counters = directory / "counters.py"
@@ -486,15 +624,19 @@ def test_observer_isolation():
         adapter.write_text(
             'set -euo pipefail\n'
             f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
-            'phase_event init remote "fixture · build · nix"\n'
+            'phase_event init remote,import "fixture · build · nix"\n'
             'phase_event peer "" neko7\n'
             'phase_event start remote fixture\n'
             'phase_event telemetry remote "nixbuilder@neko7 /root/.ssh/neko7-nixbuilder"\n'
             '"$PYTHON" "$PRODUCER"\n'
             'phase_event done remote verified\n'
+            'phase_event start import fixture\n'
+            'echo import-fixture >&2\n'
+            'phase_event done import verified\n'
         )
         env = dict(os.environ, TERM="xterm", PATH=str(bin_dir)+os.pathsep+os.environ["PATH"],
                    XDG_STATE_HOME=str(state), STATUS_PATH=str(path_file), PYTHON=sys.executable,
+                   NIXFILES_PROFILE_EVENTS=str(directory / "profile-events"),
                    COUNTERS=str(counters), PRODUCER=str(producer), PRODUCER_DONE=str(marker))
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
@@ -533,9 +675,14 @@ def test_observer_isolation():
             assert producer_elapsed is not None and producer_elapsed < 3, producer_elapsed
             assert len(snapshots) >= 3, snapshots
             logs = list(state.glob("nixfiles/operator/operation-*/native.log"))
-            assert len(logs) == 1 and logs[0].stat().st_size == len(line)*records, logs
-            assert logs[0].read_bytes() == line*records
+            assert len(logs) == 1 and logs[0].stat().st_size == len(line)*records + len(b"import-fixture\n"), logs
+            assert logs[0].read_bytes() == line*records + b"import-fixture\n"
             assert b"Build complete" in captured and b"Live monitor retired" in captured, captured
+            assert b"fresh import projection" in captured, captured
+            rows = json.loads((directory / "projection-observation.json").read_text())
+            assert [(r["phase"], r["state"]) for r in rows] == [("remote", "retired"), ("import", "finished")], rows
+            assert rows[0]["reason"] == "ROM structural event backlog", rows
+            assert rows[0]["peak_pending_bytes"] <= 1024 * 1024, rows
             print(f"Frozen ROM: {records} native records, {len(line)*records} bytes in "
                   f"{producer_elapsed:.3f}s; {len(snapshots)} distinct host snapshots; exact journal retained")
         finally:
@@ -562,12 +709,16 @@ def replay(path):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         test_diagnostics()
+        test_projection_conflation()
+        test_footer_attachment_lifecycle()
         test_host_telemetry()
         test_nix_http_attribution()
         test_phase_contract()
         test_rejected_protocol_never_acknowledges_activation()
         test_rom_contract()
         test_rom_footer()
+        test_rom_footer(onlcr=False)
+        test_rom_log_origin()
         test_native_outcome()
         test_observer_isolation()
     else:
