@@ -52,10 +52,10 @@ remote_realise() (
   if [[ -n ${NIXFILES_UI_FD:-} ]]; then
     log_format=internal-json
     build_log_format=internal-json
-    phase_event start evaluation "Resolve and register the locked derivation"
   else
     echo '==> evaluation: resolve and register the locked derivation' >&2
   fi
+  phase_event start evaluation "Resolve and register the locked derivation"
   if [[ $evaluator == iets && $target != /nix/store/*.drv ]]; then
     # Register sources and ATerms as the operator, never evaluate a flake via sudo.
     timing_flags=()
@@ -87,9 +87,8 @@ remote_realise() (
     authenticate() {
       local stage=$1
       if ! sudo -n -v 2>/dev/null; then
-        if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-          phase_event pause "$stage" "Enter sudo password"
-        else
+        phase_event pause "$stage" "Enter sudo password"
+        if [[ -z ${NIXFILES_UI_FD:-} ]]; then
           echo "==> authentication (sudo): enter password" >&2
         fi
         if [[ -n ${NIXFILES_UI_FD:-} ]]; then
@@ -131,10 +130,9 @@ remote_realise() (
     phase_event done import "Output valid in local store"
   else
     nix-store --store daemon --check-validity "$out"
-    if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-      phase_event skip remote "Local output valid"
-      phase_event skip import "Local output valid"
-    else
+    phase_event skip remote "Local output valid"
+    phase_event skip import "Local output valid"
+    if [[ -z ${NIXFILES_UI_FD:-} ]]; then
       echo 'Output already valid; no remote build or transfer.' >&2
     fi
   fi

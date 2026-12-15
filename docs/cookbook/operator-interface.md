@@ -13,6 +13,34 @@ The operator uses upstream `just` to run recipes and `fzf` to select entries. Th
 daemon, state database, service orchestrator or second configuration system.
 The existing nixpkgs input pins both tools. The menu itself needs no new evaluator or state database. System lifecycle presentation delegates native activities to ROM through a bounded, optional projection of the native journal. The renderer never owns the native producer's stderr pipe or its exit status. Direct native commands remain available.
 
+## Switch profiling
+
+Use `just switch --profile` (iets) or `just switch nix --profile`.
+The actual switch runs once, using the same route, activation and terminal
+presentation as an ordinary switch. A timing summary is printed to stderr
+and a versioned JSON report is stored under
+`${XDG_STATE_HOME:-$HOME/.local/state}/nixfiles/operator/profile-*/profile.json`.
+Each invocation owns a private directory; failures and interruptions retain
+a partial report with the original exit status. No persistent sampler or
+extra build is started.
+
+The remote route measures evaluation, remote realisation, closure import,
+GC root registration, and activation. The local route combines evaluation
+and realisation in the native build phase. Skipped remote/import phases
+are reported explicitly. The existing native command boundaries provide
+nested step durations; sudo prompt wait on the remote/import route is a
+subset of its phase, not an additive duration. NH activation includes any
+elevation wait and is not decomposed into systemd units. Unattributed
+time includes startup, monitor bootstrap, gaps and shutdown of the
+execution adapter. Time is measured from Linux boot uptime (10 ms
+resolution), not wall-clock calendar time. CPU busy/iowait and PSI some-stall deltas are aggregate
+local host counters; they do not attribute usage to Nix or to the remote
+builder. The largest time bucket is a latency candidate, not proof
+of a resource bottleneck. Existing interactive remote telemetry still
+reports remote host and observed Nix HTTP rates separately; when available,
+its existing observations are also included in the JSON. Non-interactive
+execution does not start the interactive remote telemetry sidecar.
+
 ## Lock updates
 
 Use `just update` or `just update nixpkgs home-manager`. The recipe reuses

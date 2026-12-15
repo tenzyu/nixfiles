@@ -5,16 +5,29 @@ trap 'exit 143' TERM
 source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
 
 usage() {
-  echo 'Usage: bash tools/operator/os.sh {plan|build|switch|boot} [iets|nix]' >&2
+  echo 'Usage: bash tools/operator/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)]' >&2
   exit 2
 }
 die() { echo "$*" >&2; exit 1; }
 
-(( $# >= 1 && $# <= 2 )) || usage
+(( $# >= 1 )) || usage
 action=$1
-evaluator=${2:-iets}
+shift
 case "$action" in plan|build|switch|boot) ;; *) usage ;; esac
-case "$evaluator" in iets|nix) ;; *) usage ;; esac
+evaluator=
+profile=false
+for arg in "$@"; do
+  case "$arg" in
+    iets|nix) [[ -z $evaluator ]] || usage; evaluator=$arg ;;
+    --profile) [[ $action == switch && $profile == false ]] || usage; profile=true ;;
+    *) usage ;;
+  esac
+done
+evaluator=${evaluator:-iets}
+if "$profile"; then
+  command -v python3 >/dev/null || die 'Profiling requires python3.'
+  exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/switch_profile.py" "${BASH_SOURCE[0]}" "$action" "$evaluator"
+fi
 
 cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 host=$(hostname -s)
@@ -63,12 +76,12 @@ else
   fi
 fi
 
+phases=local
+if "$remote"; then phases=evaluation,remote,import,root; fi
+if [[ $action != build ]]; then phases+=,activation; fi
+phase_event init "$phases" "$host · $action · $evaluator"
 log_format=bar
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-  phases=local
-  if "$remote"; then phases=evaluation,remote,import,root; fi
-  if [[ $action != build ]]; then phases+=,activation; fi
-  phase_event init "$phases" "$host · $action · $evaluator"
   log_format=internal-json
 else
   echo "==> $host: $action ($evaluator)" >&2
@@ -102,7 +115,13 @@ else
   # uses the controlling terminal; the activation filter does not read stdin or
   # clear terminal lines. A terminal alone is not a reason to disable it.
   if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
-    exec nh os "$action" "$out"
+    if [[ -z ${NIXFILES_PROFILE_EVENTS:-} ]]; then
+      exec nh os "$action" "$out"
+    fi
+    phase_event start activation "NH · sudo may prompt"
+    nh os "$action" "$out"
+    phase_event done activation "Generation activated"
+    exit 0
   fi
 
   phase_event start activation "NH · sudo may prompt"
@@ -137,9 +156,8 @@ else
     /^nixos-rebuild-switch-to-configuration\.service: Consumed [0-9.]+(us|ms|s|min|h).* wall clock time.*\.$/ { next }
     { print; fflush() }
   '; then
-    if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-      phase_event done activation "Generation activated"
-    else
+    phase_event done activation "Generation activated"
+    if [[ -z ${NIXFILES_UI_FD:-} ]]; then
       printf '==> %s: %s complete\n' "$host" "$action" >&2
     fi
   else

@@ -13,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from telemetry import RemoteTelemetry
+from telemetry import RemoteTelemetry, STALE_SECONDS
 
 ROUTINE = (
     re.compile(r"iets: input '[^'\n]+' is not in the store \(/nix/store/[^)\n]+\), fetching it"),
@@ -282,6 +282,27 @@ class Transcript:
         now = time.monotonic()
         summary = telemetry.observation.summary(now, telemetry.disconnected or interrupted)
         nix_summary = telemetry.nix.summary(now, interrupted)
+        if os.environ.get("NIXFILES_PROFILE_EVENTS"):
+            # Persist the same observations displayed by the existing sidecar.
+            # Raw endpoint credentials and native log messages are not collected.
+            observation = telemetry.observation
+            nix = telemetry.nix
+            record = {
+                "host": observation.host,
+                "host_summary": summary,
+                "host_first_sample": observation.first,
+                "host_last_sample": observation.last,
+                "host_partial": (observation.invalid or telemetry.disconnected or interrupted
+                                 or observation.last_seen is None or now - observation.last_seen > STALE_SECONDS),
+                "nix_http_summary": nix_summary,
+                "nix_http_observed_bytes": nix.total if nix.progress_seen else None,
+                "nix_http_partial": bool(nix.partial or interrupted or nix.activities),
+            }
+            try:
+                path = Path(os.environ["NIXFILES_PROFILE_EVENTS"]).with_name("remote-observation.json")
+                path.write_text(json.dumps(record) + "\n")
+            except OSError:
+                self.heading("Remote profile observation unavailable")
         telemetry.stop()
         try:
             self.stop_monitor(verified=not interrupted)
