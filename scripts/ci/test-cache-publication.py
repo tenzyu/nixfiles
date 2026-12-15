@@ -16,7 +16,7 @@ ROOT = "/nix/store/" + "0" * 32 + "-fixture"
 DEP = "/nix/store/" + "1" * 32 + "-dependency"
 DRV = ROOT + ".drv"
 MEMBER = {"path": ROOT, "drv": DRV}
-CANDIDATE = {"root": MEMBER, "members": [MEMBER], "reviewed": True}
+CANDIDATE = {"root": MEMBER, "members": [MEMBER], "eligible": True}
 CTX = {"GITHUB_REPOSITORY": "tenzyu/nixfiles", "GITHUB_REF": "refs/heads/main",
        "GITHUB_EVENT_NAME": "push", "GITHUB_SHA": "abc"}
 KEY = "official-1:public"
@@ -32,7 +32,7 @@ class Admission(unittest.TestCase):
         self.assertEqual(pub.select_candidate(CANDIDATE, {DRV}, lambda _: True),
                          ((ROOT, {ROOT}), None))
         for candidate, dag, realised in [
-            ({**CANDIDATE, "reviewed": False}, {DRV}, True),
+            ({**CANDIDATE, "eligible": False}, {DRV}, True),
             (CANDIDATE, set(), True),
             (CANDIDATE, {DRV}, False),
         ]:
@@ -41,7 +41,7 @@ class Admission(unittest.TestCase):
                 self.assertIsNone(selection)
                 self.assertTrue(reason)
 
-    def test_unreviewed_custom_member_not_in_dag(self):
+    def test_custom_member_not_in_dag(self):
         candidate = {**CANDIDATE, "members": [MEMBER, {"path": DEP, "drv": DEP + ".drv"}]}
         with self.assertRaises(pub.Rejected):
             pub.select_candidate(candidate, {DRV}, lambda _: True)
@@ -97,6 +97,23 @@ class Admission(unittest.TestCase):
                         {"GITHUB_SHA": "wrong"}):
             with self.subTest(changed=changed), self.assertRaises(pub.Rejected):
                 pub.check_context({**CTX, **changed}, "abc")
+
+    def test_prepare_receipt_records_current_revision_and_members(self):
+        source = {"repository": "mahkoh/jay", "rev": "v2",
+                  "license": ["GPL-3.0-only"],
+                  "url": "https://github.com/mahkoh/jay/archive/v2.tar.gz"}
+        data = {"validationOutput": DEP, "validationDrv": DEP + ".drv",
+                "roots": {"jay": {**CANDIDATE, "source": source}}}
+        with patch.object(pub, "registry", return_value=data), \
+             patch.object(pub, "valid", return_value=True), \
+             patch.object(pub, "run", return_value=DRV) as run, \
+             patch.object(pub, "source_commit", return_value="new-commit"), \
+             patch.object(pub, "audit_closure", return_value={ROOT: info()}):
+            plan = pub.prepare(DEP)
+            self.assertEqual(plan["commit"], "new-commit")
+            self.assertEqual(plan["sources"]["jay"],
+                             {"output": ROOT, "members": [ROOT], **source})
+            run.assert_called_once_with("nix-store", "-qR", DEP + ".drv", timeout=300)
 
     def test_no_publish_on_denied_context(self):
         with patch.dict(os.environ, {**CTX, "GITHUB_EVENT_NAME": "pull_request",

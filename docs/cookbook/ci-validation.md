@@ -54,9 +54,15 @@ deployment approval. Protect main from unreviewed changes when granting other
 people repository write access.
 
 [cache-roots.nix](../../scripts/ci/cache-roots.nix) derives candidates from the
-actual selected packages and binds redistribution review to the exact source,
-Cargo vendor input, patch fingerprints and ROM wrapper recipe. A source
-change requires updating that review; it does not reuse an old binary path.
+actual selected packages and admits public package families by upstream
+repository, public archive provenance and declared application license.
+Nix owns all revision, patch, vendor and compiler-dependent output identities.
+Ordinary flake.lock, source revision, vendor and patch changes need no
+publication-policy edit. Trusted main review owns those changes, including
+any changed source or dependency redistribution obligations. A different
+upstream origin or unsupported declared license excludes the package.
+Metadata checks do not independently prove a license or detect private bytes
+embedded by a trusted build recipe; review such changes before merging.
 An output must belong to the successful validation derivation graph and be
 present in the same store. Missing outputs are skipped, not built for
 publication. The [publisher](../../scripts/ci/cache-publication.py) audits
@@ -82,19 +88,20 @@ means no proven delivery. The cold store is not a live host or a VM.
 
 ### Corresponding source and redistribution
 
-The initial custom outputs are Jay (GPL-3.0-only, upstream v1.15.1) and
-operator-rom (EUPL-1.2, upstream ROM v0.6.2 and its local symlink wrapper).
+The admitted package families are Jay (GPL-3.0-only) and operator-rom
+(EUPL-1.2, upstream ROM and its local symlink wrapper).
 The pinned Nixpkgs inputs, upstream source archives and vendored Cargo inputs
 in the reviewed source revision identify the corresponding source, including
 dependency sources, license texts, build instructions and local modifications.
-See [Jay upstream](https://github.com/mahkoh/jay/tree/v1.15.1),
-[ROM upstream](https://github.com/manic-systems/rom/tree/v0.6.2),
+See [Jay upstream](https://github.com/mahkoh/jay),
+[ROM upstream](https://github.com/manic-systems/rom),
 [Jay's local package selection](../../modules/50-features/desktop/jay.nix),
 [ROM's wrapper](../../pkgs/operator-rom/package.nix),
 [Jay patches](../../patches/jay) and [ROM patches](../../patches/operator-rom).
 The public git history retains the exact `flake.lock`, patches and recipe
-for each reviewed version. The registry emits exact binary identities; record
-the source revision and roots in the delivery receipt. From that source
+for each reviewed version. The registry emits exact binary identities and current source provenance;
+the admission receipt records the git commit, output paths and upstream
+revisions. These are evidence, not a second approval lockfile. From that source
 revision, the complete pinned application source and Cargo vendor trees
 (including their license files) can be obtained with:
 
@@ -110,10 +117,10 @@ nix build --no-link --print-out-paths \
 These are source retrieval commands, not publication commands. Keep the
 corresponding-source directions and license notices available alongside the
 public cache's project documentation; review any new source or license
-obligation before approving the registry change. The initial source inventory
-contains 225 Jay and 90 ROM vendored manifests, all with declared licenses.
-This inventory and the official runtime cache identity checks are technical
-evidence, not a blanket legal determination for future outputs. SplitCast's
+obligation during ordinary source/lockfile review. The application license
+metadata gate does not audit all vendored dependency licenses automatically.
+The official runtime cache identity checks are technical evidence, not a
+blanket legal determination for future outputs. SplitCast's
 existing independent redistribution review and cache are unchanged.
 
 ### Evidence and recovery
@@ -127,6 +134,11 @@ wrong keys, corrupted NARs and missing references without a production token.
 For live admission without publishing, use the exact successful validation
 output path with `python3 scripts/ci/cache-publication.py prepare /tmp/cache-plan.json OUTPUT`.
 Only main's actual publication receipt establishes Cachix delivery.
+
+A new lockfile may temporarily select runtime dependencies not yet available
+in the official NixOS cache. Admission then skips the affected root rather
+than publishing unreviewed dependencies; rerunning main validation after the
+upstream cache catches up needs no policy change.
 
 An ordinary cache miss, eviction or failed substitution is not a new
 deployment failure policy: Nix may build from source via the existing builder.

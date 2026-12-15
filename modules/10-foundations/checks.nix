@@ -549,8 +549,8 @@
         touch "$out"
       '';
 
-      # Only the offline argument boundary; signed remote verification is on demand.
-      cache-publication = pkgs.runCommand "ci-cache-publication" {nativeBuildInputs = [pkgs.python3];} ''
+      # Publication policy and offline argument boundary; remote verification is on demand.
+      cache-publication = assert import ../../scripts/ci/test-cache-roots.nix; pkgs.runCommand "ci-cache-publication" {nativeBuildInputs = [pkgs.python3];} ''
         python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}
         touch "$out"
       '';

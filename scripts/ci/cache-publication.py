@@ -1,4 +1,4 @@
-"""Publish only reviewed, realised runtime closures after focused validation."""
+"""Publish only admitted, realised public runtime closures after focused validation."""
 import argparse
 import json
 import os
@@ -81,8 +81,8 @@ def select_candidate(candidate, requisites, valid):
     root = candidate["root"]
     members = candidate["members"]
     path = store_path(root["path"])
-    if not candidate["reviewed"]:
-        return None, "source or patch review required"
+    if not candidate["eligible"]:
+        return None, "public package origin or declared license outside policy"
     if root["drv"] not in requisites:
         return None, "outside successful validation DAG"
     if not valid(path):
@@ -96,7 +96,7 @@ def select_candidate(candidate, requisites, valid):
 
 def audit_closure(root, custom):
     local = path_info([root], recursive=True)
-    require(custom <= local.keys(), "Reviewed member missing from runtime closure")
+    require(custom <= local.keys(), "Admitted member missing from runtime closure")
     for path, info in local.items():
         store_path(path)
         require(set(info["references"]) <= local.keys(), f"Incomplete closure: {path}")
@@ -147,7 +147,7 @@ def prepare(validation_output):
     require(validation_output == data["validationOutput"] and valid(validation_output),
             "Successful validation output identity is absent or differs")
     requisites = set(run("nix-store", "-qR", data["validationDrv"], timeout=300).splitlines())
-    roots, custom, closure, excluded = [], set(), {}, {}
+    roots, custom, closure, excluded, sources = [], set(), {}, {}, {}
     for name, candidate in sorted(data["roots"].items()):
         try:
             selected, reason = select_candidate(candidate, requisites, valid)
@@ -162,15 +162,16 @@ def prepare(validation_output):
             roots.append(path)
             custom.update(members)
             closure.update(local)
+            sources[name] = {"output": path, "members": sorted(members), **candidate["source"]}
         except (Rejected, subprocess.SubprocessError) as error:
             excluded[name] = str(error)
     metrics = budget(closure, custom)
     plan = {"commit": source_commit(), "validation": validation_output,
             "roots": roots, "custom": sorted(custom), "closure": closure,
-            "excluded": excluded, "metrics": metrics}
+            "excluded": excluded, "metrics": metrics, "sources": sources}
     for name, reason in excluded.items():
         print(f"Not admitted: {name}: {reason}")
-    print(json.dumps({"roots": roots, "metrics": metrics,
+    print(json.dumps({"commit": plan["commit"], "roots": roots, "sources": sources, "metrics": metrics,
                       "admissionSeconds": round(time.monotonic() - started, 3)},
                      sort_keys=True))
     return plan
