@@ -38,7 +38,13 @@
       profile = s.local.features.jay.enable == (compositor == "jay") && sh.local.features.jay.enable == (compositor == "jay") && s.local.features.gamescope.enable == (compositor == "gamescope");
       launcher = (builtins.elem "start-jay" names) == (compositor == "jay") && (builtins.elem "start-gamescope" names) == (compositor == "gamescope");
       legacyDesktopDisabled = !s.programs.hyprland.enable && !sh.local.features.waybar.enable && !sh.local.features.hyprpaper.enable;
-      systemPolicy = s.local.features.neko5-hardware.enable && (builtins.elem "preempt=full" s.boot.kernelParams) && s.powerManagement.cpuFreqGovernor == "powersave" && (s.systemd.services ? neko5-hwp-epp) && s.services.tailscale.enable && s.services.pipewire.enable && s.services.openssh.enable && s.nix.distributedBuilds;
+      systemPolicy = s.local.features.neko5-hardware.enable
+        && s.boot.kernelPackages.kernel.isZen
+        && builtins.all (param: builtins.elem param s.boot.kernelParams) ["preempt=full" "intel_pstate=disable"]
+        && s.powerManagement.cpuFreqGovernor == "performance"
+        && !(s.systemd.services ? neko5-hwp-epp)
+        && builtins.elem "multi-user.target" s.systemd.services.neko5-cpu-latency.wantedBy
+        && s.services.tailscale.enable && s.services.pipewire.enable && s.services.openssh.enable && s.nix.distributedBuilds;
       resourcePolicy = let
         vm = s.boot.kernel.sysctl;
         prefs = sh.programs.firefox.profiles.default.settings;

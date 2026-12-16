@@ -12,7 +12,24 @@ The kernel/resource experiment is intentionally outside this integration.
 
 The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `nix run .#operator -- inspect` or `nix eval`; verify runtime values separately.
 
-Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, permanent CPU latency QoS or another resource governor without evidence. Keep dynamic HWP P-states and the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
+Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
+
+neko5 builds the pinned Zen kernel with PDS sleep credit and dynamic full preemption.
+The host selects ACPI CPUFreq performance and leaves turbo limits to the platform.
+The 5 µs CPU latency request applies system-wide, including on battery. It can
+increase idle power. Stop `neko5-cpu-latency.service` to release it until the
+next start. Boot the previous generation to roll back the whole policy.
+
+After reboot, verify the running kernel, every policy and the effective global
+latency in microseconds. Other clients can request a tighter bound.
+
+```sh
+zgrep -E '^CONFIG_(SCHED_ALT|SCHED_PDS|SCHED_PDS_SLEEP_CREDIT|PREEMPT_DYNAMIC)=y' /proc/config.gz
+cat /proc/cmdline
+grep -H . /sys/devices/system/cpu/cpufreq/policy*/scaling_{driver,governor}
+systemctl is-active neko5-cpu-latency.service
+sudo od -An -td4 -N4 /dev/cpu_dma_latency
+```
 
 Keep the game's mutable fullscreen, OpenGL, embedded OTD and Limit8x settings for comparable osu! measurements. Nix does not overwrite these settings. HuC authentication is intended to enable the hardware encoding path, not to force GuC submission or OBS Low Power Encoding. Verify actual firmware and rate-control capabilities after reboot.
 
