@@ -60,7 +60,9 @@
       "TUN" "NET_NS" "WIREGUARD" "NF_TABLES" "KVM_INTEL" "VIRTIO_PCI" "OVERLAY_FS"
       "FUSE_FS"
     ];
-    keep = ["net/netfilter" "net/ipv4/netfilter" "net/ipv6/netfilter"];
+    # Preserve the firewall and VPN rule extensions without recursively
+    # reserving the IPVS and ipset subtrees on this laptop.
+    keep = ["net/netfilter/Kconfig" "net/ipv4/netfilter" "net/ipv6/netfilter"];
   };
   latency = {
     symbols = [

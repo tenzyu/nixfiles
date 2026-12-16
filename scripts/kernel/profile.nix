@@ -13,6 +13,10 @@
     else lib.replaceStrings ["-"] ["_"] m;
   selectors = collect "selectModules";
   validSymbol = name: builtins.match "[A-Za-z0-9_]+" name != null;
+  validProbe = pair: builtins.isList pair && builtins.length pair == 2
+    && builtins.all (v: builtins.isString v && v != "") pair;
+  # streamline_config interpolates each colon-separated entry into a Perl regex.
+  validPrefix = path: builtins.match "[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*" path != null;
   valid = group:
     builtins.all (name:
       builtins.elem name [
@@ -24,6 +28,9 @@
       ]) (builtins.attrNames group);
 in
   assert lib.assertMsg (builtins.all valid groups) "Unknown kernel profile field";
+  assert lib.assertMsg (builtins.all validPrefix (collect "keep")) "Invalid Kconfig prefix";
+  assert lib.assertMsg (builtins.all validProbe (collect "probes")) "Expected AF_ALG type and algorithm";
+  assert lib.assertMsg (builtins.all (m: validSymbol (normalize m)) (collect "modules")) "Invalid reserve module";
   assert lib.assertMsg (builtins.all validSymbol (selectors ++ collect "symbols")) "Invalid Kconfig symbol"; {
     inherit selectors;
     symbols = lib.unique (selectors ++ collect "symbols");

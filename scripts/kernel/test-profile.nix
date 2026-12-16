@@ -10,6 +10,7 @@ lib: let
       };
     };
   empty = resolve {};
+  rejects = group: !(builtins.tryEval (resolve {invalid = group;})).success;
   added = resolve {
     device = {
       modules = ["usb_storage" "extra"];
@@ -25,5 +26,9 @@ in
   assert added.modules == empty.modules ++ ["extra"];
   assert added.selectors == ["SELECTOR"] && added.symbols == ["SELECTOR" "REQUIRED"];
   assert added.keepWithout ["device"] == "" && added.keepWithout [] == "drivers/device" && added.probes == [["hash" "test"]];
-  assert !(builtins.tryEval (resolve {typo.moduls = ["lost"];})).success;
-  assert !(builtins.tryEval (resolve {typo.selectModules = ["BAD NAME"];})).success; true
+  assert rejects {moduls = ["lost"];};
+  assert rejects {selectModules = ["BAD NAME"];};
+  assert rejects {keep = ["net/.*"];};
+  assert rejects {keep = ["crypto:net"];};
+  assert rejects {modules = ["../bad"];};
+  assert rejects {probes = [["hash"]];}; true

@@ -33,10 +33,12 @@
       patch = null;
       structuredExtraConfig = with lib.kernel; lib.genAttrs [
         "DRM_XE" "ATM" "CAN" "FIREWIRE" "MEDIA_DIGITAL_TV_SUPPORT"
+        "KVM_AMD" "SND_SOC_SOF_AMD_TOPLEVEL" "SOUNDWIRE_AMD"
         "MEDIA_RADIO_SUPPORT" "MEDIA_SDR_SUPPORT" "MEDIA_ANALOG_TV_SUPPORT"
         "DEBUG_INFO_BTF_MODULES" "MODULE_COMPRESS_XZ"
       ] (_: lib.mkForce no) // {
         MEDIA_ATTACH = lib.mkForce unset;
+        KVM_AMD_SEV = lib.mkForce unset;
         MEDIA_SUPPORT_FILTER = lib.mkForce yes;
         MEDIA_CAMERA_SUPPORT = lib.mkForce yes;
         DEBUG_INFO_BTF = lib.mkForce yes;

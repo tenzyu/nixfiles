@@ -43,14 +43,23 @@ The AMD Promontory exception applies only to the compact profile.
 
 Kbuild streamline_config.pl prunes unrequested modules outside LMC_KEEP.
 The [host policy](../../modules/00-hosts/neko5/_internal/kernel-profile.nix)
-groups hotplug modules, required symbols, selectors, protected directories
+groups hotplug modules, required symbols, selectors, protected Kconfig prefixes
 and AF_ALG probes. Keep measured names in neko5.modules. A selector is
 both requested before olddefconfig and checked afterwards. Multiple
 selectors can enable one module. On this board, preserve Comet Lake,
 HDA, AVS and SoundWire even when the runtime sample used only HDA.
 
+The firewall uses the common netfilter Kconfig and the IPv4 and IPv6
+trees. Matching `net/netfilter/Kconfig` keeps the common rules while
+allowing localmodconfig to prune the separate `ipset` and `ipvs` trees.
+Check legacy ipset rules and IPVS consumers before using this profile
+on a load balancer or Kubernetes node. Restore `net/netfilter` in
+`networkAndVM.keep` to reserve both trees. An observed module or boot
+requirement still participates in localmodconfig outside those prefixes.
+The crypto tree stays protected for dynamic requests such as iwd CMAC.
+
 Run `just kernel-cost` to resolve a config per protected group with only
-that group's directory protection removed, then one with all protections
+that group's prefix protection removed, then one with all protections
 removed. Each line gives the omitted group, resolved module setting count
 and config path. Compare each to baseline independently. Dependencies
 can overlap. These are diagnostic configs. They can lack dynamic netfilter
