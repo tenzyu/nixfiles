@@ -1,5 +1,6 @@
 """Publish admitted runtime closures with independent, realised verification gates."""
 import argparse
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -268,14 +269,57 @@ def check_seed(path):
     require(size <= 1024 ** 3, "Kernel object cache exceeds 1 GiB")
 
 
-def prepare_kernel(*, seed=False):
-    kernel = json.loads(run(
+def selected_kernel():
+    return json.loads(run(
         "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
         "--option", "allow-import-from-derivation", "false",
         ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel",
         "--apply", """k: { inherit (k) isZen drvPath; license = k.meta.license.spdxId;
                            config = k.configfile.outPath; out = k.out.outPath;
                            modules = k.modules.outPath; seed = k.kcache.outPath; }""", timeout=600))
+
+
+def producer_key():
+    key = os.environ.get("NEKO7_CACHE_KEY", "")
+    require(re.fullmatch(r"neko7-cache-1:[A-Za-z0-9+/]{43}=", key),
+            "Set NEKO7_CACHE_KEY to the verified public key from just cache-key")
+    return key
+
+
+def receive_outputs(paths, store, key, *, destination=None):
+    remote = path_info(paths, store=store)
+    verify_signatures(store, key, paths)
+    budget(remote, set(paths))
+    options = ["--to", destination] if destination else []
+    run("nix", "copy", "--from", store, *options, "--option", "trusted-public-keys", key,
+        *READ_OPTIONS, *paths, timeout=1200)
+    verify_same(path_info(paths, store=destination), remote, key)
+
+
+def receive_kernel(*, seed=False):
+    check_context(os.environ, source_commit())
+    key = producer_key()
+    kernel = selected_kernel()
+    names = ("seed",) if seed else ("out", "modules")
+    paths = [store_path(kernel[name]) for name in names]
+    address = run("tailscale", "ip", "-4", "neko7")
+    require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
+            "Expected neko7 tailnet IPv4 address")
+    store = f"http://{address}:5000"
+    deadline = time.monotonic() + (600 if seed else 4 * 3600)
+    while True:
+        try:
+            path_info(paths, store=store)
+            break
+        except subprocess.CalledProcessError:
+            require(time.monotonic() < deadline, f"Timed out waiting for {paths}")
+            print(f"Awaiting {kernel['drvPath']} on neko7", flush=True)
+            time.sleep(60)
+    receive_outputs(paths, store, key)
+
+
+def prepare_kernel(*, seed=False):
+    kernel = selected_kernel()
     roots = kernel_roots(kernel)
     if seed:
         path = store_path(kernel["seed"])
@@ -312,7 +356,8 @@ def publish(plan_path, client, *, kernel=False, seed=False):
     require(bool(token), "Cache write credential is not available")
     check_public_identity(policy)
     # Refuse to sign corrupted local output even when its registered metadata is valid.
-    run("nix", "store", "verify", "--option", "require-sigs", "true", *plan["custom"])
+    pin = ["--option", "extra-trusted-public-keys", producer_key()] if kernel or seed else []
+    run("nix", "store", "verify", "--option", "require-sigs", "true", *pin, *plan["custom"])
     started = time.monotonic()
     subprocess.run([client, "push", "--omit-deriver", CACHE_NAME, *roots],
                    env={**os.environ, "CACHIX_AUTH_TOKEN": token}, check=True, timeout=600)
@@ -368,6 +413,7 @@ def cold_consume(plan, caches, keys):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("receive-kernel").add_argument("--seed", action="store_true")
     for name in ("prepare", "publish", "verify"):
         command = commands.add_parser(name)
         command.add_argument("plan", type=Path)
@@ -377,6 +423,9 @@ def main():
             targets.add_argument("--kernel", action="store_true")
             targets.add_argument("--seed", action="store_true")
     args = parser.parse_args()
+    if args.command == "receive-kernel":
+        receive_kernel(seed=args.seed)
+        return
     if args.command == "verify":
         verify(json.loads(args.plan.read_text()))
         return

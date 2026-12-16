@@ -100,3 +100,7 @@ kernel-inventory:
 # Hold a temporary latency request until interrupted, then restore the service.
 kernel-latency us:
     @sudo -- python3 -I scripts/kernel/latency.py "$1"
+
+# Enrol the public Harmonia pin and OIDC identifiers in the production environment.
+kernel-connect client_id audience:
+    @bash scripts/ci/connect-kernel.sh "$1" "$2"

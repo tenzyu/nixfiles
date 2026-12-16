@@ -8,14 +8,19 @@ on:
 permissions:
   contents: read
 
-# Keep a cold build alive across unrelated main pushes.
+# The producer runs independently. Only the latest main revision needs a consumer.
 concurrency:
   group: neko5-kernel-cache
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   kernel:
-    name: Build and publish neko5 kernel
+    name: Verify and publish neko7 kernel outputs
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NEKO7_CACHE_KEY: ${{ vars.NEKO7_CACHE_KEY }}
     if: github.repository == 'tenzyu/nixfiles' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     environment: nix-cache-production
     runs-on: ubuntu-latest
@@ -27,12 +32,36 @@ jobs:
       - uses: ./.github/actions/nix-setup
         with:
           github-token: ${{ github.token }}
-      - name: Build selected runtime outputs and generated Kconfig
+      - name: Build only the generated config and policy checks
         run: |
           kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
           nix build --no-link --print-out-paths --no-update-lock-file --no-write-lock-file \
             --option allow-import-from-derivation false --cores 2 --max-jobs 1 \
-            "$kernel^out,modules" "$kernel.configfile" .#checks.x86_64-linux.cache-publication
+            "$kernel.configfile" .#checks.x86_64-linux.cache-publication
+      - name: Probe signed public outputs without building
+        id: cache
+        run: |
+          kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
+          if nix build --no-link --no-update-lock-file --no-write-lock-file --max-jobs 0 --builders '' \
+              "$kernel^out,modules"; then
+            echo 'runtime=true' >> "$GITHUB_OUTPUT"
+          fi
+          seed=$(nix eval --raw --no-update-lock-file --no-write-lock-file "$kernel.kcache.outPath")
+          policy=modules/50-features/nix/_internal/shared-caches.json
+          if nix store verify --store "$(jq -er .tenzyu.url "$policy")" --no-contents --sigs-needed 1 \
+              --option trusted-public-keys "$(jq -er .tenzyu.key "$policy")" "$seed"; then
+            echo 'seed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Join the tailnet with a short-lived workload identity
+        if: steps.cache.outputs.runtime != 'true' || steps.cache.outputs.seed != 'true'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:nix-kernel-ci
+      - name: Receive exact signed outputs from neko7
+        if: steps.cache.outputs.runtime != 'true'
+        run: python3 scripts/ci/cache-publication.py receive-kernel
       - id: client
         name: Substitute pinned Cachix client (no compilation)
         run: |
@@ -47,9 +76,12 @@ jobs:
         run: python3 scripts/ci/cache-publication.py publish --kernel "$RUNNER_TEMP/kernel.json" "$CACHIX_CLIENT"
       - name: Verify signed cold substitution
         run: python3 scripts/ci/cache-publication.py verify "$RUNNER_TEMP/kernel.json"
-      - name: Publish isolated compiler objects when built locally
+      - name: Receive signed compiler objects from neko7
+        if: steps.cache.outputs.seed != 'true'
+        run: python3 scripts/ci/cache-publication.py receive-kernel --seed
+      - name: Publish verified compiler objects
+        if: steps.cache.outputs.seed != 'true'
         id: seed
-        continue-on-error: true
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
           CACHIX_CLIENT: ${{ steps.client.outputs.path }}

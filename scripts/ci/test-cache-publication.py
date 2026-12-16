@@ -34,6 +34,33 @@ def info(size=1, references=(), signatures=()):
 
 
 class Admission(unittest.TestCase):
+    def test_producer_waits_only_for_requested_outputs(self):
+        key = "neko7-cache-1:" + "A" * 43 + "="
+        env = {**CTX, "NEKO7_CACHE_KEY": key}
+        metadata = dict(drvPath=DRV, out=ROOT, modules=DEP, seed=GATE["path"])
+        with patch.dict(os.environ, env, clear=True), \
+             patch.object(pub, "source_commit", return_value="abc"), \
+             patch.object(pub, "selected_kernel", return_value=metadata), \
+             patch.object(pub, "run", return_value="100.70.80.90") as lookup, \
+             patch.object(pub, "path_info", side_effect=[subprocess.CalledProcessError(1, "nix"), {}, {}]), \
+             patch.object(pub.time, "sleep") as sleep, \
+             patch.object(pub, "receive_outputs") as copy:
+            pub.receive_kernel()
+            sleep.assert_called_once_with(60)
+            copy.assert_called_once_with([ROOT, DEP], "http://100.70.80.90:5000", key)
+            pub.receive_kernel(seed=True)
+            copy.assert_called_with([GATE["path"]], "http://100.70.80.90:5000", key)
+            lookup.return_value = "203.0.113.1"
+            with self.assertRaises(pub.Rejected):
+                pub.receive_kernel()
+            os.environ["NEKO7_CACHE_KEY"] = "invalid"
+            with self.assertRaises(pub.Rejected):
+                pub.receive_kernel()
+            os.environ["GITHUB_REF"] = "refs/heads/topic"
+            with self.assertRaisesRegex(pub.Rejected, "trusted main"):
+                pub.receive_kernel()
+            self.assertEqual(copy.call_count, 2)
+
     def test_kernel_requires_both_outputs_and_generated_pds_config(self):
         with tempfile.TemporaryDirectory() as work, patch.object(pub, "valid", return_value=True) as valid:
             config = Path(work) / "config"

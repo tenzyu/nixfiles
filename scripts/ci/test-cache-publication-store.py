@@ -104,6 +104,12 @@ def test_signed_protocol():
         signed = pub.path_info(custom, store=uri)
         pub.verify_same({p: closure[p] for p in custom}, signed, key)
         pub.verify_signatures(uri, key, custom)
+        with tempfile.TemporaryDirectory() as local:
+            destination = f"local?root={local}"
+            expect_failure(lambda: pub.receive_outputs(custom, uri, wrong, destination=destination),
+                           "wrong producer key rejected")
+            pub.receive_outputs(custom, uri, key, destination=destination)
+            print("PASS: signed producer import to empty store", flush=True)
         snapshot = {p.relative_to(cache): p.stat().st_size for p in cache.rglob("*") if p.is_file()}
         pub.run(*export)
         assert snapshot == {p.relative_to(cache): p.stat().st_size for p in cache.rglob("*") if p.is_file()}

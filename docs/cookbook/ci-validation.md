@@ -98,39 +98,65 @@ means no proven delivery. The cold store is not a live host or a VM.
 
 ### neko5 kernel
 
-The independent [kernel workflow](../../.github/workflows/neko5-kernel.yml)
-runs on canonical main pushes and manual main dispatches under the same
-production environment. A new push queues behind an active build. A failed
-kernel delivery fails that job without blocking Jay or ROM publication.
+[neko7](../../modules/00-hosts/neko7/kernel-producer.nix) polls the public
+main ref two minutes after boot and three minutes after each completed check.
+Its [producer](../../scripts/ci/produce-kernel.sh) uses a dynamic user, no
+GitHub credential and no checkout from a personal home directory. It requests
+one locked kernel derivation with 14 cores and keeps the image, modules and
+compiler cache rooted. An unchanged revision with all three links skips
+evaluation. Failed builds retry. A running build finishes before the next
+poll. Intermediate revisions can be superseded.
 
-Nix selects the exact Zen kernel from [neko5](../../modules/00-hosts/neko5/performance.nix).
-Reproduce the build without credentials with
+The [GitHub workflow](../../.github/workflows/neko5-kernel.yml) builds only
+Kconfig and policy checks. It probes the public cache with builds disabled.
+On a miss, it joins the tailnet and checks the exact store paths from its
+own main checkout against the pinned Harmonia key. It verifies signatures
+before copying, compares NAR identities after copying, and runs the existing
+closure audit before publication. It waits up to four hours for runtime
+outputs. A newer push supersedes the waiting job. No hosted kernel compile,
+SSH session or self-hosted Actions runner is required.
 
-```bash
-kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
-nix build --no-link --print-out-paths "$kernel^out,modules" "$kernel.configfile" .#checks.x86_64-linux.cache-publication
-```
+Only the verified image and modules are runtime roots. The PDS, sleep credit
+and alternative scheduler gates still apply. The separate `kcache` admission
+runs after runtime verification and can wait another ten minutes. The public
+tenzyu.cachix.org payload may include debug information and build paths.
+Only self-contained kernel compiler objects up to 1 GiB are admitted.
+Lab directories are never uploaded. See [kernel experiments](neko5-desktop.md#kernel-experiments).
 
-Only `out` and `modules` are admitted together. When both outputs already
-match the signed cache, skip the upload and still verify cold consumption.
-A signature or identity conflict fails admission. The [neko7 experiment
-commands](neko5-desktop.md#kernel-experiments) have no publishing credentials.
-The generated config must
-enable SCHED_ALT, SCHED_PDS and SCHED_PDS_SLEEP_CREDIT. The config and
-development headers are not publication roots. The same closure budget,
-upstream audit, signatures and isolated cold verification apply. For the
-GPL-2.0-only kernel, retain the pinned Nixpkgs kernel recipe, Zen sources,
-patches and generated config for the published revision.
+#### Connect the producer once
 
-After runtime verification, the same trusted main workflow can publish
-the exact kernel's separate `kcache` output to tenzyu.cachix.org. It contains
-compiler objects, potentially including debug information and build paths.
-Admission limits the payload to 1 GiB, checks the file layout and rejects
-symlinks and Nix references. No local lab cache is uploaded. If the runtime
-was substituted and no seed exists locally, skip this step. Do not compile a
-kernel to refill an evicted seed in this workflow. A published seed gets its
-own signature and cold consumption check. See [kernel experiments](neko5-desktop.md#kernel-experiments)
-for the read-only consumer.
+1. Keep the GitHub Environment `nix-cache-production` restricted to main.
+   Retain its cache-scoped Cachix token. In the Tailscale policy, create
+   `tag:nix-kernel-ci` with an admin owner. Grant that source only TCP 5000
+   to the exact tailnet IP of neko7. Check existing broad grants too. The
+   endpoint can serve other store paths known to a client, so protect this
+   identity. Do not grant SSH, subnet routes or general tailnet access.
+2. In [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials)
+   create a GitHub Actions OpenID Connect identity. Use issuer
+   `https://token.actions.githubusercontent.com`, Auth Keys write limited to
+   that tag, and the exact production environment subject. The standard
+   subject is `repo:tenzyu/nixfiles:environment:nix-cache-production`.
+   For [immutable GitHub subjects](https://docs.github.com/en/actions/reference/security/oidc)
+   use `repo:tenzyu@OWNER_ID/nixfiles@REPO_ID:environment:nix-cache-production`
+   with IDs from `gh api repos/tenzyu/nixfiles --jq '[.owner.id,.id]'`.
+   Require custom claims `ref=refs/heads/main` and
+   `workflow_ref=tenzyu/nixfiles/.github/workflows/neko5-kernel.yml@refs/heads/main`.
+3. On neko7 with a GitHub CLI login allowed to manage environment variables,
+   run `just kernel-connect CLIENT_ID AUDIENCE`. This sets the nonsecret
+   `TS_CLIENT_ID`, `TS_AUDIENCE` and `NEKO7_CACHE_KEY` using the local public
+   key. Do not copy the signing secret. Verify the pin with `just cache-key`.
+4. After merge, update neko7 to main and run `just switch` there once.
+   Run `sudo systemctl start --no-block neko5-kernel.service` to start now.
+   Inspect `journalctl -fu neko5-kernel.service` and
+   `systemctl list-timers neko5-kernel.timer`. Rerun with
+   `gh workflow run neko5-kernel.yml -R tenzyu/nixfiles --ref main`.
+   A warm public hit does not exercise the private connection.
+
+To suspend production use `sudo systemctl stop neko5-kernel.timer` and let
+any build finish. Disable the federated identity to revoke future connections.
+A local `just switch` on neko5 retains its normal SSH-NG build path.
+For the GPL-2.0-only kernel retain the pinned recipe, sources, patches
+and generated config for each published revision.
 
 ### Corresponding source and redistribution
 
