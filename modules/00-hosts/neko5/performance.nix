@@ -48,6 +48,7 @@
     # making its object cache a dependency of the booted system.
     recovery = !builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     tuned = !recovery && builtins.length config.boot.kernelPatches > builtins.length patches;
+    mounts = import ../../../scripts/kernel/cache.nix;
     codec = "${pkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
     baseline = (extendModules {
       modules = [{boot.kernelPatches = lib.mkForce patches;}];
@@ -115,8 +116,10 @@
             mkdir -p "$kcache"
             export CCACHE_REMOTE_STORAGE="file://$kcache"
           '' else ''
+            kernelShared=${if tuned then "''" else mounts.shared}
+            kernelManual=${if tuned then "''" else mounts.manual}
             source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
-              ${if tuned then baseline.kcache else "/neko5-seed"} ${codec}
+              ${if tuned then baseline.kcache else mounts.wire} ${codec}
           '') + ''
             echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
           '' + old.preUnpack + lib.optionalString (!recovery) ''
@@ -129,7 +132,11 @@
           '' + (if recovery then ''
             ${lib.getExe pkgs.ccache} --trim-dir "$kcache" --trim-max-size 1GiB --trim-method mtime
           '' else ''
-            ${codec} pack "$TMPDIR/objects" "$kcache"
+            if [[ -n $kernelShared ]]; then
+              ${codec} export "$CCACHE_DIR" "$kcache" "$kernelShared" "$kernelSeed"
+            else
+              ${codec} pack "$TMPDIR/objects" "$kcache"
+            fi
           '');
         } // lib.optionalAttrs (!recovery) {
           passthru = old.passthru // {configfile = filtered; unfiltered = original; requirements = required; inherit restoreSource profile; inherit (policy) probes keepWithout;};

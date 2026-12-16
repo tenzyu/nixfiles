@@ -1,9 +1,16 @@
 # Source with a private backend, an optional previous seed and a codec command.
 export CCACHE_COMPILERCHECK=content
-export CCACHE_REMOTE_STORAGE="file://$1|update-mtime=true"
-seed=$2
-if [[ $seed == /neko5-seed && -d /neko5-last ]]; then
-    seed=/neko5-last
+kernelSeed=$2
+if [[ -n ${kernelManual:-} && -d $kernelManual ]]; then
+    kernelSeed=$kernelManual
+    kernelShared=
 fi
-echo "Kernel cache source: $seed"
-"${@:3}" inherit "$seed" "$1"
+if [[ -n ${kernelShared:-} && -r $kernelShared/index ]]; then
+    export CCACHE_REMOTE_STORAGE="file://$kernelShared/raw|read-only"
+    echo "Kernel cache: shared read-only backend"
+else
+    kernelShared=
+    export CCACHE_REMOTE_STORAGE="file://$1|update-mtime=true"
+    echo "Kernel cache source: $kernelSeed"
+    "${@:3}" inherit "$kernelSeed" "$1"
+fi
