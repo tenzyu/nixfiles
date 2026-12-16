@@ -1,5 +1,4 @@
 {
-  # Physical host policy. The official osu! package is never patched.
   flake.modules.nixos.neko5-hardware = {config, lib, pkgs, ...}: {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
       boot.kernelPackages = pkgs.linuxPackages_zen;
@@ -7,7 +6,6 @@
         name = "neko5-pds";
         patch = null;
         structuredExtraConfig = with lib.kernel; {
-          # Match Liquorix 7.3.8: alt_core.c selects 2 << 20 ns with Zen tuning.
           ZEN_INTERACTIVE = yes;
           SCHED_ALT = yes;
           # Hidden by SCHED_ALT. Drop only the incompatible nixpkgs defaults.
@@ -22,15 +20,18 @@
         };
       }];
 
-      # HuC authentication enables VDEnc rate control (CBR/VBR) on Comet
-      # Lake. Phoenix requests H.264 EncSliceLP + VBR; without HuC, iHD
-      # exposes only CQP for that entrypoint. Do not enable GuC submission
-      # or force Low Power in applications; preserve the existing render path.
+      # Comet Lake VDEnc needs HuC for VBR. Leave GuC submission disabled.
       boot.kernelParams = lib.mkAfter [
         "preempt=full"
         "intel_pstate=disable"
         "i915.enable_guc=2"
+        "rcu_nocbs=all"
+        "rcutree.enable_rcu_lazy=0"
       ];
+
+      services.udev.extraRules = ''
+        ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}=="*kyber*", ATTR{queue/scheduler}="kyber"
+      '';
 
       powerManagement.cpuFreqGovernor = "performance";
 
@@ -49,8 +50,6 @@
         '';
       };
 
-      # Keep compressed swap, but do not bias reclaim toward file pages or
-      # directory/inode retention without workload-specific evidence.
       boot.kernel.sysctl = {
         "vm.swappiness" = 60;
         "vm.vfs_cache_pressure" = 100;
@@ -71,11 +70,6 @@
           persistent = false;
         };
       };
-
-      # Keep thermald and Intel microcode for platform correctness/thermal
-      # safety; LZ4 zram is not a draw-path latency optimizer.
-      # No manual RT promotion, IRQ pinning, i915 forced max freq or thermal
-      # protections off. Audio RT admission remains under existing RTKit policy.
     };
   };
 }
