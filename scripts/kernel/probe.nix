@@ -2,10 +2,13 @@
 let
   k = (builtins.getFlake (builtins.getEnv "PWD")).nixosConfigurations.neko5.config.boot.kernelPackages.kernel;
   previous = builtins.getEnv "PREVIOUS_CONFIG";
+  replace = from: to: phase: let
+    result = builtins.replaceStrings [from] [to] phase;
+  in assert from == to || result != phase; result;
   mk = tag: prev: cfg: k.overrideAttrs (old: {
     probeTag = tag;
-    configurePhase = builtins.replaceStrings [(toString k.configfile)] [(toString cfg)] old.configurePhase;
-    preUnpack = builtins.replaceStrings ["/neko5-seed"] [(if prev == null then "/empty" else toString prev.kcache)] old.preUnpack;
+    configurePhase = replace (toString k.configfile) (toString cfg) old.configurePhase;
+    preUnpack = replace "/neko5-seed" (if prev == null then "/empty" else toString prev.kcache) old.preUnpack;
     buildPhase = ''
       export CCACHE_DEBUG=1 CCACHE_DEBUGDIR=$out/debug
       export CCACHE_LOGFILE=$out/log
