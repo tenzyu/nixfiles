@@ -111,7 +111,11 @@ kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 nix build --no-link --print-out-paths "$kernel^out,modules" "$kernel.configfile" .#checks.x86_64-linux.cache-publication
 ```
 
-Only `out` and `modules` are admitted together. The generated config must
+Only `out` and `modules` are admitted together. When both outputs already
+match the signed cache, skip the upload and still verify cold consumption.
+A signature or identity conflict fails admission. The [neko7 experiment
+commands](neko5-desktop.md#kernel-experiments) have no publishing credentials.
+The generated config must
 enable SCHED_ALT, SCHED_PDS and SCHED_PDS_SLEEP_CREDIT. The config and
 development headers are not publication roots. The same closure budget,
 upstream audit, signatures and isolated cold verification apply. For the

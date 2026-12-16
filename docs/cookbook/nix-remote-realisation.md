@@ -111,7 +111,7 @@ transport and connection settings.
 
 ### Remote cache discovery and GitHub release recovery
 
-For a cold target the adapter checks Jay and ROM output paths from the
+For a cold target the adapter checks Jay, ROM and Zen kernel runtime output paths from the
 registered derivation graph against the SSH-NG store. For missing outputs
 it checks the [shared cache pin](../../modules/50-features/nix/_internal/shared-caches.json),
 requests local substitution with builds disabled, then copies to the peer

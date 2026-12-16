@@ -116,11 +116,12 @@ remote_realise() (
       policy=$operator_dir/../../modules/50-features/nix/_internal/shared-caches.json
       cache=$(jq -er .tenzyu.url "$policy") || return
       pin=$(jq -er .tenzyu.key "$policy") || return
-      candidates=$(nix-store -qR "$drv" | awk '/^\/nix\/store\/[a-z0-9]+-(jay|rom|nixfiles-rom)-[0-9.]+\.drv$/') || return
+      candidates=$(nix-store -qR "$drv" | awk '/^\/nix\/store\/[a-z0-9]+-(jay|rom|nixfiles-rom|linux-zen)-[0-9.]+\.drv$/') || return
       [[ -n $candidates ]] || return 0
       mapfile -t packages <<< "$candidates"
       while read -r path; do
         [[ $path =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._=-]+$ ]] || continue
+        [[ $path != *-linux-zen-*-dev ]] || continue
         if remote_nix path-info --store "$peer" "$path" >/dev/null 2>&1; then continue; fi
         if nix store verify --store "$cache" --sigs-needed 1 --no-contents \
           --option trusted-public-keys "$pin" --option narinfo-cache-negative-ttl 0 \

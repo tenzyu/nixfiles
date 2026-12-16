@@ -589,3 +589,52 @@ Application acceptance:
 Build the focused package/desktop checks:
 `nix build --no-link .#checks.x86_64-linux.validation`.
 Stop sysmand and close affected applications before disabling a feature; preserve user data, databases and keyring entries.
+
+## Kernel experiments
+
+Run `just kernel` in a matching checkout on neko7 before switching on neko5.
+This realises the selected daily image and modules without activation. It
+requests one local build with 14 cores. Other Nix clients can still run.
+A matching path in the store or signed cache wins before compilation.
+The normal switch keeps its existing builder limits. Starting CI and a local
+build on two cold stores can still duplicate work. Wait for CI if you only
+need the published daily kernel. For local changes use neko7.
+
+`just kernel minimal` builds the [reduced driver candidate](../../modules/00-hosts/neko5/kernel-experiments.nix).
+It removes AMDGPU, Radeon, Nouveau and InfiniBand. It does not change the
+booted system or select a different daily kernel. Keep the daily generation
+available for rollback and recovery.
+
+On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
+tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
+resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
+To compare the union against an unpacked candidate module output, run
+
+```bash
+python3 scripts/kernel/inventory.py --compare "$modules"/lib/modules/* ~/neko5-*.json
+```
+
+Missing modules fail the comparison. A clean result only covers observed
+modules. Check initrd drivers, root and boot filesystems, display, audio,
+input, networking and suspend on hardware before promoting any reduction.
+
+Use `just kernel-lab daily sched` for incremental scheduler builds and
+`just kernel-lab minimal full` for an experimental image and modules.
+Neither command installs or publishes anything. Use `just kernel` for the
+actual Nix outputs. The lab and benchmarks share the same object cache.
+
+`just kernel-bench` and `just kernel-bench minimal` use the pinned Zen source
+and generated config in separate Kbuild directories with a shared ccache
+under `$XDG_CACHE_HOME/nixfiles/kernel` (default `~/.cache/nixfiles/kernel`).
+Each run removes five object files, times two builds and compares SHA-256.
+Stats include compiler probes. The first pass may already be warm.
+This measures local object reuse without the Nix packaging patches, linking,
+module compression or signing. Only CI publishes daily Nix outputs.
+
+On an active neko5, `just kernel-latency 20` temporarily substitutes a PM QoS
+request for the daily service. Supported values are 5, 20, 100 and 2000 µs.
+Other clients can lower the effective value. Ctrl-C restores the service.
+After a forced kill, run `sudo systemctl start neko5-cpu-latency.service`.
+For a one-boot PDS comparison append `sched_pds_sleep_credit=0` in the boot
+loader. The next ordinary boot restores the compiled default. This Zen
+version selects the PDS base slice at compile time.

@@ -211,6 +211,9 @@ reset
 CACHE=hit bash "$script" .#fixture > out
 expect plan auth-check verify substitute warm remote auth-check import root
 reset
+JAY=/nix/store/33333333333333333333333333333333-linux-zen-7.3.8 CACHE=hit bash "$script" .#fixture > out
+expect plan auth-check verify substitute warm remote auth-check import root
+reset
 CACHE=miss bash "$script" .#fixture > out
 expect plan auth-check verify remote auth-check import root
 reset

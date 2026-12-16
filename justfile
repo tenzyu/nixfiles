@@ -81,3 +81,23 @@ portal-audit seconds="30":
 # Native realised runtime closure, exact NAR sizes and reference graph (no build).
 closure-audit root="/run/current-system":
     @nix path-info --store daemon --recursive --json --json-format 2 "$1"
+
+# On neko7, realise only the kernel image and modules without activation.
+kernel profile="daily":
+    @bash scripts/kernel/build.sh "$1"
+
+# Incremental, unpublished ccache build of the scheduler or a full trial kernel.
+kernel-lab profile="daily" target="sched":
+    @bash scripts/kernel/build.sh "$1" "$2"
+
+# Compare two real Kbuild passes on neko7, outside the publication store.
+kernel-bench profile="daily":
+    @bash scripts/kernel/build.sh "$1" bench
+
+# Capture the running hardware and module set locally.
+kernel-inventory:
+    @python3 scripts/kernel/inventory.py
+
+# Hold a temporary latency request until interrupted, then restore the service.
+kernel-latency us:
+    @sudo -- python3 -I scripts/kernel/latency.py "$1"

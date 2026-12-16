@@ -184,6 +184,23 @@ class Admission(unittest.TestCase):
             prepare.assert_not_called()
             run.assert_not_called()
 
+    def test_signed_kernel_hit_skips_upload_and_conflict_fails_closed(self):
+        plan = {"commit": "abc", "roots": [ROOT], "custom": [ROOT],
+                "closure": {ROOT: info()}, "metrics": pub.budget({ROOT: info()}, {ROOT})}
+        with tempfile.TemporaryDirectory() as work, \
+             patch.dict(os.environ, CTX, clear=True), \
+             patch.object(pub, "source_commit", return_value="abc"), \
+             patch.object(pub, "prepare_kernel", return_value=plan), \
+             patch.object(pub, "cache_policy", return_value={}), \
+             patch.object(pub, "verified_remote") as remote, \
+             patch.object(pub.subprocess, "run") as run:
+            target = Path(work) / "plan.json"
+            self.assertEqual(pub.publish(target, "client", kernel=True), plan)
+            remote.side_effect = pub.Rejected("conflict")
+            with self.assertRaisesRegex(pub.Rejected, "conflict"):
+                pub.publish(target, "client", kernel=True)
+            run.assert_not_called()
+
     def test_token_only_reaches_cachix_after_admission(self):
         plan = {"commit": "abc", "validation": ROOT, "roots": [ROOT],
                 "custom": [ROOT], "closure": {ROOT: info()}, "excluded": {},

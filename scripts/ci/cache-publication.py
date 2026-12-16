@@ -273,9 +273,12 @@ def publish(plan_path, client, *, kernel=False):
     write_plan(plan_path, plan)
     if not plan["roots"]:
         return plan
-    require(bool(token), "Cache write credential is not available")
     roots = check_plan(plan)
     policy = cache_policy()
+    if kernel and verified_remote(plan, policy, allow_missing=True):
+        print("Signed kernel outputs already available; skipping upload")
+        return plan
+    require(bool(token), "Cache write credential is not available")
     check_public_identity(policy)
     # Refuse to sign corrupted local output even when its registered metadata is valid.
     run("nix", "store", "verify", "--option", "require-sigs", "true", *plan["custom"])
@@ -286,13 +289,23 @@ def publish(plan_path, client, *, kernel=False):
     return plan
 
 
+def verified_remote(plan, policy, *, allow_missing=False):
+    custom = {p: plan["closure"][p] for p in plan["custom"]}
+    try:
+        remote = path_info(sorted(custom), store=policy["url"])
+    except subprocess.CalledProcessError:
+        if allow_missing:
+            return None
+        raise
+    verify_same(custom, remote, policy["key"])
+    verify_signatures(policy["url"], policy["key"], sorted(custom))
+    return remote
+
+
 def verify(plan):
     roots = check_plan(plan)
     policy = cache_policy()
-    custom = {p: plan["closure"][p] for p in plan["custom"]}
-    remote = path_info(sorted(custom), store=policy["url"])
-    verify_same(custom, remote, policy["key"])
-    verify_signatures(policy["url"], policy["key"], sorted(custom))
+    remote = verified_remote(plan, policy)
     keys = f'{UPSTREAM_KEY} {policy["key"]}'
     seconds = cold_consume(plan, [UPSTREAM, policy["url"]], keys)
     print(json.dumps({"coldSeconds": round(seconds, 3),
