@@ -7,6 +7,8 @@
         name = "neko5-pds";
         patch = null;
         structuredExtraConfig = with lib.kernel; {
+          # Match Liquorix 7.3.8: alt_core.c selects 2 << 20 ns with Zen tuning.
+          ZEN_INTERACTIVE = yes;
           SCHED_ALT = yes;
           # Hidden by SCHED_ALT. Drop only the incompatible nixpkgs defaults.
           SCHED_AUTOGROUP = lib.mkForce unset;
