@@ -49,7 +49,7 @@
         neko5-hardware.enable = true;
         laptop-input.enable = true;
 
-        kernel-latest.enable = true;
+        kernel-latest.enable = false;
         systemd-boot.enable = true;
         zsh.enable = true;
 

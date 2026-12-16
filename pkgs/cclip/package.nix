@@ -23,6 +23,8 @@ stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-rjDCYag0aG9mZuwzWNS5z/CzeEtpdjc9iMypKqIZK60=";
   };
 
+  patches = [./db-queue.patch];
+
   # Direct ext-data-control-v1 client bindings. PRIMARY is supported at v1
   # (the legacy wlroots interface required v2). Use official protocol XML.
   # No additional runtime adapter, daemon, or dual-protocol negotiation.

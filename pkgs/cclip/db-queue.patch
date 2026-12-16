@@ -1,0 +1,46 @@
+--- a/src/cclipd/sql.c
++++ b/src/cclipd/sql.c
+@@ -305,26 +305,17 @@
+
+     pthread_mutex_lock(&thread_state.mutex);
+-    while (!thread_state.should_exit) {
+-        /* wait for new entry to be queued (mutex must be held by us) */
+-        pthread_cond_wait(&thread_state.cond, &thread_state.mutex);
+-
+-        /* we are now holding the mutex */
+-
++    for (;;) {
+         struct queue_entry entry;
+         if (!queue_pop(&entry)) {
+-            /* if we woke up but queue is empty we most likely were asked to die. */
++            if (thread_state.should_exit)
++                break;
++            pthread_cond_wait(&thread_state.cond, &thread_state.mutex);
+             continue;
+         }
+
+-        do {
+-            /* release the mutex so that other thread can keep feeding data */
+-            pthread_mutex_unlock(&thread_state.mutex);
+-
+-            process_queue_entry(db, &entry);
+-            queue_entry_free_contents(&entry);
+-
+-            /* check for more entries in the buffer */
+-            pthread_mutex_lock(&thread_state.mutex);
+-        } while (queue_pop(&entry));
++        pthread_mutex_unlock(&thread_state.mutex);
++        process_queue_entry(db, &entry);
++        queue_entry_free_contents(&entry);
++        pthread_mutex_lock(&thread_state.mutex);
+     }
+
+@@ -378,6 +369,8 @@
+     log_print(DEBUG, "stopping db thread");
+
++    pthread_mutex_lock(&thread_state.mutex);
+     thread_state.should_exit = true;
+     pthread_cond_signal(&thread_state.cond);
++    pthread_mutex_unlock(&thread_state.mutex);
+     pthread_join(thread_state.thread, NULL);
+ }

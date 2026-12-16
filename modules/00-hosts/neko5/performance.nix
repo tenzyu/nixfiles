@@ -1,43 +1,55 @@
 {
-  # Physical host policy. The official osu! package is never patched.
-  flake.modules.nixos.neko5-hardware = {config, lib, ...}: {
+  flake.modules.nixos.neko5-hardware = {config, lib, pkgs, ...}: {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
-      # PREEMPT_DYNAMIC was confirmed on neko5's 7.3 kernel. Full kernel
-      # preemption is a bounded, revertible latency candidate. It is not
-      # PREEMPT_RT and does not confer FIFO scheduling on managed .NET tasks.
-      # HuC authentication enables VDEnc rate control (CBR/VBR) on Comet
-      # Lake. Phoenix requests H.264 EncSliceLP + VBR; without HuC, iHD
-      # exposes only CQP for that entrypoint. Do not enable GuC submission
-      # or force Low Power in applications; preserve the existing render path.
+      boot.kernelPackages = pkgs.linuxPackages_zen;
+      boot.kernelPatches = [{
+        name = "neko5-pds";
+        patch = null;
+        structuredExtraConfig = with lib.kernel; {
+          ZEN_INTERACTIVE = yes;
+          SCHED_ALT = yes;
+          # Hidden by SCHED_ALT. Drop only the incompatible nixpkgs defaults.
+          SCHED_AUTOGROUP = lib.mkForce unset;
+          SCHED_CLASS_EXT = lib.mkForce unset;
+          SCHED_CORE = lib.mkForce unset;
+          SCHED_PDS = yes;
+          SCHED_PDS_SLEEP_CREDIT = yes;
+          PREEMPT_DYNAMIC = yes;
+          X86_ACPI_CPUFREQ = lib.mkForce yes;
+          CPU_FREQ_GOV_PERFORMANCE = yes;
+        };
+      }];
+
+      # Comet Lake VDEnc needs HuC for VBR. Leave GuC submission disabled.
       boot.kernelParams = lib.mkAfter [
         "preempt=full"
+        "intel_pstate=disable"
         "i915.enable_guc=2"
+        "rcu_nocbs=all"
+        "rcutree.enable_rcu_lazy=0"
       ];
 
-      # HWP active + intel_pstate performance restricts the CPU P-state range
-      # to its upper boundary (kernel intel_pstate documentation). On the
-      # 2026-11-07 foreground run the package reached 94-98C and throttled.
-      # On neko5 only, permit dynamic P-states while keeping EPP aggressive.
-      # This is a thermal/latency hypothesis, NOT a verified p99 win; compare
-      # under sustained osu! gameplay and roll back if frame timing worsens.
-      powerManagement.cpuFreqGovernor = lib.mkForce "powersave";
-      systemd.services.neko5-hwp-epp = {
-        description = "neko5: performance EPP with dynamic Intel HWP P-states";
+      services.udev.extraRules = ''
+        ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}=="*kyber*", ATTR{queue/scheduler}="kyber"
+      '';
+
+      powerManagement.cpuFreqGovernor = "performance";
+
+      # The kernel removes the signed 32-bit latency request on last close.
+      systemd.services.neko5-cpu-latency = {
+        description = "Hold CPU DMA latency at 5 microseconds";
         wantedBy = ["multi-user.target"];
-        after = ["cpufreq.service"];
-        serviceConfig.Type = "oneshot";
+        serviceConfig = {
+          Restart = "on-failure";
+          NoNewPrivileges = true;
+        };
         script = ''
-          for policy in /sys/devices/system/cpu/cpufreq/policy*; do
-            pref="$policy/energy_performance_preference"
-            if [ -w "$pref" ]; then
-              printf '%s\n' performance > "$pref"
-            fi
-          done
+          exec 3<>/dev/cpu_dma_latency
+          printf '\005\000\000\000' >&3
+          exec ${pkgs.coreutils}/bin/sleep infinity
         '';
       };
 
-      # Keep compressed swap, but do not bias reclaim toward file pages or
-      # directory/inode retention without workload-specific evidence.
       boot.kernel.sysctl = {
         "vm.swappiness" = 60;
         "vm.vfs_cache_pressure" = 100;
@@ -58,11 +70,6 @@
           persistent = false;
         };
       };
-
-      # Keep thermald and Intel microcode for platform correctness/thermal
-      # safety; LZ4 zram is not a draw-path latency optimizer.
-      # No manual RT promotion, IRQ pinning, i915 forced max freq or thermal
-      # protections off. Audio RT admission remains under existing RTKit policy.
     };
   };
 }

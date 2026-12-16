@@ -6,13 +6,40 @@ source but disabled on neko5. Both configurations preserve HOME, kernel, Mesa/i9
 official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
-The kernel/resource experiment is intentionally outside this integration.
 
 ## Source ownership and performance policy
 
 The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `nix run .#operator -- inspect` or `nix eval`; verify runtime values separately.
 
-Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, permanent CPU latency QoS or another resource governor without evidence. Keep dynamic HWP P-states and the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
+Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
+
+neko5 builds the pinned Zen kernel with PDS sleep credit and dynamic full preemption.
+On Zen 7.3.8, ZEN_INTERACTIVE selects the Liquorix PDS base slice of
+2,097,152 ns. Sleep credit is enabled by default. After a kernel update,
+verify that the interval below still reads 2097152. The alternative scheduler
+returns its base slice for this syscall even for a normal task.
+The host selects ACPI CPUFreq performance and leaves turbo limits to the platform.
+RCU callbacks are offloaded on all CPUs with lazy batching disabled.
+NVMe disks select Kyber when available and retain the kernel latency defaults.
+
+The 5 µs CPU latency request applies system-wide, including on battery. It can
+increase idle power. Stop `neko5-cpu-latency.service` to release it until the
+next start. Boot the previous generation to roll back the whole policy.
+
+After reboot, verify the running kernel, every policy and the effective global
+latency in microseconds. Other clients can request a tighter bound.
+
+```sh
+cat /proc/cmdline
+cat /sys/module/rcutree/parameters/enable_rcu_lazy
+grep -H . /sys/block/nvme*n*/queue/scheduler
+zgrep -E '^CONFIG_(ZEN_INTERACTIVE|SCHED_ALT|SCHED_PDS|SCHED_PDS_SLEEP_CREDIT|PREEMPT_DYNAMIC)=y' /proc/config.gz
+cat /proc/cmdline
+nix shell nixpkgs#python3 -c python3 -c 'import os; print(round(os.sched_rr_get_interval(0) * 1e9))'
+grep -H . /sys/devices/system/cpu/cpufreq/policy*/scaling_{driver,governor}
+systemctl is-active neko5-cpu-latency.service
+sudo od -An -td4 -N4 /dev/cpu_dma_latency
+```
 
 Keep the game's mutable fullscreen, OpenGL, embedded OTD and Limit8x settings for comparable osu! measurements. Nix does not overwrite these settings. HuC authentication is intended to enable the hardware encoding path, not to force GuC submission or OBS Low Power Encoding. Verify actual firmware and rate-control capabilities after reboot.
 
