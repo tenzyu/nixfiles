@@ -6,9 +6,27 @@ from unittest.mock import call, patch
 
 from inventory import missing_modules
 from latency import hold
+from seed import transfer
 
 
 class KernelTests(unittest.TestCase):
+    def test_seed_roundtrip_breaks_store_references_and_caps_encoded_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = Path("ab") / ("c" * 38)
+            raw = root / "raw"
+            (raw / "ab").mkdir(parents=True)
+            payload = b"/nix/store/" + b"1" * 32 + b"-linux-dev\x00"
+            (raw / entry).write_bytes(payload)
+            (raw / "ab" / ("d" * 38)).write_bytes(b"x" * 128)
+            wire = root / "wire"
+            self.assertEqual(transfer(raw, wire, True, limit=100), 1)
+            self.assertLess(max(map(len, (wire / entry).read_bytes().splitlines())), 32)
+            transfer(wire, root / "decoded", False)
+            self.assertEqual((root / "decoded" / entry).read_bytes(), payload)
+            with self.assertRaises(ValueError):
+                transfer(raw, root / "empty", True, limit=1)
+
     def test_inventory_union_includes_builtins_and_compressed_drivers(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

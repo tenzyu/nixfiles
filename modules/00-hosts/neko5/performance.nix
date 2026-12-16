@@ -28,11 +28,29 @@
           "INFINIBAND_IPOIB" "INFINIBAND_IPOIB_CM"
         ] (_: lib.mkForce lib.kernel.unset);
       }];
+    compact = {
+      name = "neko5-inventory";
+      patch = null;
+      structuredExtraConfig = with lib.kernel; lib.genAttrs [
+        "DRM_XE" "ATM" "CAN" "FIREWIRE" "MEDIA_DIGITAL_TV_SUPPORT"
+        "MEDIA_RADIO_SUPPORT" "MEDIA_SDR_SUPPORT" "MEDIA_ANALOG_TV_SUPPORT"
+        "DEBUG_INFO_BTF_MODULES" "MODULE_COMPRESS_XZ"
+      ] (_: lib.mkForce no) // {
+        MEDIA_ATTACH = lib.mkForce unset;
+        MEDIA_SUPPORT_FILTER = lib.mkForce yes;
+        MEDIA_CAMERA_SUPPORT = lib.mkForce yes;
+        DEBUG_INFO_BTF = lib.mkForce yes;
+        MODULE_COMPRESS_ZSTD = lib.mkForce yes;
+      };
+    };
+    patches = basePatches ++ [compact];
     # Additional tuning patches can consume the signed baseline without
     # making its object cache a dependency of the booted system.
-    tuned = builtins.length config.boot.kernelPatches > builtins.length basePatches;
+    recovery = !builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
+    tuned = !recovery && builtins.length config.boot.kernelPatches > builtins.length patches;
+    codec = "${pkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
     baseline = (extendModules {
-      modules = [{boot.kernelPatches = lib.mkForce basePatches;}];
+      modules = [{boot.kernelPatches = lib.mkForce patches;}];
     }).config.boot.kernelPackages.kernel;
   in {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
@@ -51,17 +69,47 @@
               export NIX_BUILD_CORES=14
             fi
             export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
+          '' + (if recovery then ''
             mkdir -p "$kcache"
-            export CCACHE_REMOTE_STORAGE="${lib.optionalString tuned "file://${baseline.kcache}|read-only "}file://$kcache"
+            export CCACHE_REMOTE_STORAGE="file://$kcache"
+          '' else ''
+            export CCACHE_REMOTE_STORAGE="file://$TMPDIR/objects"
+            mkdir -p "$TMPDIR/objects"
+            ${lib.optionalString tuned "${codec} unpack ${baseline.kcache} $TMPDIR/objects"}
+          '') + ''
             echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
           '' + old.preUnpack;
           postBuild = (old.postBuild or "") + ''
             ${lib.getExe pkgs.ccache} --show-stats
+          '' + (if recovery then ''
             ${lib.getExe pkgs.ccache} --trim-dir "$kcache" --trim-max-size 1GiB --trim-method mtime
+          '' else ''
+            ${codec} pack "$TMPDIR/objects" "$kcache"
+          '');
+        } // lib.optionalAttrs (!recovery) {
+          outputChecks.kcache.allowedReferences = [];
+          preBuild = (old.preBuild or "") + ''
+            for symbol in \
+              EFI_STUB BLK_DEV_NVME EXT4_FS VFAT_FS ZRAM SATA_AHCI BLK_DEV_SR MMC_REALTEK_PCI \
+              USB_XHCI_PCI USB_STORAGE USB_UAS EXFAT_FS NTFS3_FS USB_HID HIDRAW UHID INPUT_UINPUT \
+              HID_WACOM HID_LOGITECH_HIDPP USB_VIDEO_CLASS SND_USB_AUDIO SND_HDA_INTEL SND_SOC_SOF_COMETLAKE \
+              DRM_I915 UCSI_ACPI E1000E USB_NET_AX88179_178A IWLWIFI IWLMVM BT_HCIBTUSB \
+              TUN NET_NS WIREGUARD NF_TABLES KVM_INTEL VIRTIO_PCI OVERLAY_FS FUSE_FS \
+              BPF_SYSCALL DEBUG_INFO_BTF FTRACE PERF_EVENTS MQ_IOSCHED_KYBER RCU_NOCB_CPU RCU_LAZY \
+              SCHED_PDS SCHED_PDS_SLEEP_CREDIT PREEMPT_DYNAMIC X86_ACPI_CPUFREQ CPU_FREQ_GOV_PERFORMANCE MODULE_COMPRESS_ZSTD
+            do
+              grep -Eq "^CONFIG_$symbol=[ym]$" "$buildRoot/.config" || {
+                echo "Missing neko5 kernel capability: $symbol" >&2
+                exit 1
+              }
+            done
           '';
         });
       });
-      boot.kernelPatches = basePatches;
+      boot.kernelPatches = patches;
+      specialisation.neko5-recovery.configuration = {
+        boot.kernelPatches = lib.mkForce basePatches;
+      };
 
       # Comet Lake VDEnc needs HuC for VBR. Leave GuC submission disabled.
       boot.kernelParams = lib.mkAfter [

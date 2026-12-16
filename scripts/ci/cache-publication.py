@@ -1,5 +1,7 @@
 """Publish admitted runtime closures with independent, realised verification gates."""
 import argparse
+import base64
+import binascii
 import ipaddress
 import json
 import os
@@ -260,13 +262,17 @@ def check_seed(path):
         else:
             require(entry.is_file(), "Unexpected kernel cache entry")
             size += entry.stat().st_size
-            if suffix == "CACHEDIR.TAG":
-                continue
+            require(size <= 1024 ** 3, "Kernel object cache exceeds 1 GiB")
             require(re.fullmatch(r"[0-9a-f]{2}/[0-9a-f]{38}", suffix),
                     "Unexpected kernel cache file")
+            try:
+                with entry.open("rb") as stream:
+                    header = base64.b64decode(stream.read(28), validate=True)
+            except binascii.Error as error:
+                raise Rejected("Malformed kernel cache encoding") from error
+            require(header.startswith(b"\xcc\xac"), "Expected a ccache entry")
             objects += 1
     require(objects > 0, "Empty kernel cache")
-    require(size <= 1024 ** 3, "Kernel object cache exceeds 1 GiB")
 
 
 def selected_kernel():

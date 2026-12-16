@@ -121,6 +121,10 @@ and alternative scheduler gates still apply. The separate `kcache` admission
 runs after runtime verification and can wait another ten minutes. The public
 tenzyu.cachix.org payload may include debug information and build paths.
 Only self-contained kernel compiler objects up to 1 GiB are admitted.
+The builder wraps Base64 at 28 characters so embedded 32-character store
+hashes cannot create NAR references. This encoding provides no secrecy.
+Nix disallows references on the seed output. CI checks entry headers,
+the byte budget and the signed, single-path closure before publication.
 Lab directories are never uploaded. See [kernel experiments](neko5-desktop.md#kernel-experiments).
 
 #### Connect the producer once
