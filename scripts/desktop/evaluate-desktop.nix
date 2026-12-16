@@ -40,7 +40,21 @@
       legacyDesktopDisabled = !s.programs.hyprland.enable && !sh.local.features.waybar.enable && !sh.local.features.hyprpaper.enable;
       systemPolicy = s.local.features.neko5-hardware.enable
         && s.boot.kernelPackages.kernel.isZen
-        && builtins.all (param: builtins.elem param s.boot.kernelParams) ["preempt=full" "intel_pstate=disable"]
+        && builtins.all (param: let
+          key = builtins.head (lib.splitString "=" param);
+        in builtins.filter (lib.hasPrefix (key + "=")) s.boot.kernelParams == [param]) [
+          "preempt=full"
+          "intel_pstate=disable"
+          "i915.enable_guc=2"
+          "rcu_nocbs=all"
+          "rcutree.enable_rcu_lazy=0"
+        ]
+        && builtins.any (line: builtins.all (token: lib.hasInfix token line) [
+          ''ENV{DEVTYPE}=="disk"''
+          ''KERNEL=="nvme[0-9]*n[0-9]*"''
+          ''ATTR{queue/scheduler}=="*kyber*"''
+          ''ATTR{queue/scheduler}="kyber"''
+        ]) (lib.splitString "\n" s.services.udev.extraRules)
         && s.powerManagement.cpuFreqGovernor == "performance"
         && !(s.systemd.services ? neko5-hwp-epp)
         && builtins.elem "multi-user.target" s.systemd.services.neko5-cpu-latency.wantedBy
