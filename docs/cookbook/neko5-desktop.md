@@ -600,18 +600,41 @@ and the caller has not requested the two-core CI profile. The dedicated
 request has one kernel root. Other prerequisites and unrelated builds still
 use the daemon's job limits. `just kernel` is optional on neko7.
 
-The daily config disables AMDGPU, Radeon, Nouveau and InfiniBand. Keep the
-previous boot generation until hardware, suspend and recovery media work.
-The kernel wraps the selected target compiler with ccache. Each build writes
-to a private temporary directory and produces a separate `kcache` output
-trimmed to 1 GiB. Additional `boot.kernelPatches` use the baseline output
-read-only. If unavailable, Nix may build the baseline first. Edits to the
-baseline itself change the seed. No writable host cache enters a sandbox.
+The daily kernel omits the discrete GPU families, Xe, InfiniBand, ATM,
+CAN, FireWire and TV/radio/SDR drivers. It keeps UVC, vmlinux BTF and
+DWARF, omits split module BTF and compresses modules with Zstd. Module
+type tracing may be limited.
+
+The daily config runs the kernel's localmodconfig filter against
+[neko5 module names](../../modules/00-hosts/neko5/neko5.modules), then
+resolves dependencies with olddefconfig. The builder never samples its
+own devices. [The host module](../../modules/00-hosts/neko5/performance.nix)
+keeps Kconfig families for hotplug, recovery and development, checks required
+symbols before compilation, and checks all observed names against installed
+modules and built-ins before publication. Keep the manifest sorted and
+review additions after testing new peripherals. A module name alone cannot
+enable a driver missing from the starting config.
+
+Choose the neko5-recovery specialisation from the boot menu to use the
+previous broad driver profile with XZ and module BTF. Keep the known-good
+generation until boot, suspend, USB and recovery media are tested. The
+specialisation follows future nixpkgs updates, so it does not pin a binary.
+
+The target compiler uses ccache with a private local cache and a file
+backend. Additional boot.kernelPatches start from a private decoded copy
+of the compact baseline seed. Nix may build that baseline on a cache miss.
+On neko7 the Nix pre-build hook mounts the last successful main seed for
+baseline builds across config and nixpkgs revisions. A missing or undecodable
+seed starts cold. Compiler contents, flags and source changes can cause
+misses. Each build exports up to 1 GiB of newly written or reused entries,
+newest first, and logs retained/total entries and bytes.
+The Nix store seed is immutable. No writable host cache enters a sandbox.
 
 On neko7, `just kernel-lab sched` builds the scheduler and
 `just kernel-lab full` builds an experimental image and modules.
-`just kernel-bench` times two builds of five objects and compares hashes.
-The lab requests the selected seed with compilation disabled and keeps its
+`just kernel-bench` times five objects across three empty local caches,
+requires hits on each seed handoff and compares hashes.
+The sched and full targets request the selected seed with compilation disabled and keep their
 own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
 source without Nix packaging patches. Compiler flags and paths affect reuse.
 It never installs or publishes outputs.
@@ -619,6 +642,7 @@ It never installs or publishes outputs.
 On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
 tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
 resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
+Review only the names with `jq -r '.loaded[]' ~/neko5-*.json | LC_ALL=C sort -u`.
 To compare the union against an unpacked module output, run
 
 ```bash

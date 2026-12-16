@@ -31,6 +31,13 @@ def inventory():
     }
 
 
+def read_snapshot(path):
+    data = path.read_text()
+    if path.suffix == ".modules":
+        return {"loaded": data.split()}
+    return json.loads(data)
+
+
 def missing_modules(tree, snapshots):
     def name(path):
         return Path(path).name.split(".ko")[0].replace("-", "_")
@@ -47,7 +54,7 @@ if __name__ == "__main__":
     parser.add_argument("snapshots", type=Path, nargs="*")
     args = parser.parse_args()
     if args.compare and args.snapshots:
-        missing = missing_modules(args.compare, [json.loads(p.read_text()) for p in args.snapshots])
+        missing = missing_modules(args.compare, [read_snapshot(p) for p in args.snapshots])
         print(json.dumps({"missing": missing}))
         raise SystemExit(bool(missing))
     if args.compare or args.snapshots:

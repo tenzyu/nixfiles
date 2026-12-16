@@ -95,7 +95,7 @@
         primary.nix.settings.max-jobs == 0
         && lib.any (m: m.hostName == "neko7"
           && m.maxJobs == server.nix.settings.max-jobs) primary.nix.buildMachines;
-      neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
+      neko5-desktop = desktop.onlyRecovery && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       neko5-demand-driven = desktop.demandDriven;
@@ -558,7 +558,8 @@
       '';
 
       # Publication policy and offline argument boundary; remote verification is on demand.
-      cache-publication = assert import ../../scripts/ci/test-cache-roots.nix; pkgs.runCommand "ci-cache-publication" {nativeBuildInputs = [pkgs.python3];} ''
+      cache-publication = assert import ../../scripts/ci/test-cache-roots.nix; pkgs.runCommandCC "ci-cache-publication" {nativeBuildInputs = [pkgs.python3 pkgs.ccache];} ''
+        bash ${../../scripts/kernel}/test-generation.sh
         bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
         python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}
         touch "$out"

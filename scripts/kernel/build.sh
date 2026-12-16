@@ -9,8 +9,10 @@ fi
 src=$("${build[@]}" "$kernel.src")
 config=$("${build[@]}" "$kernel.configfile")
 export src config target="$1"
-if seed=$(nix build --max-jobs 0 --builders '' --no-link --print-out-paths "$kernel^kcache" 2>/dev/null); then
-    export CCACHE_REMOTE_STORAGE="file://$seed|read-only"
+if [[ $target == bench ]]; then
+    unset seed
+elif seed=$(nix build --max-jobs 0 --builders '' --no-link --print-out-paths "$kernel^kcache" 2>/dev/null); then
+    export seed
 else
     echo "No kernel seed available. Using local ccache." >&2
 fi

@@ -237,7 +237,11 @@ in {
     && lib.elem "steam-gaming" comparison
     && lib.elem "game-scope" comparison
     && lib.all (name: f.nixosConfigurations.${name}.config.home-manager.users.tenzyu.local.features.xclip.enable) ["neko6" "neko7"];
-  onlyProbe = c.specialisation == {} && probe.specialisation == {};
+  onlyRecovery = lib.all (host:
+    builtins.attrNames host.specialisation == ["neko5-recovery"]
+    && host.specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath
+      != host.boot.kernelPackages.kernel.outPath
+  ) [c probe];
   audioIsolated = lib.all (name: let
     otherSystem = f.nixosConfigurations.${name}.config;
     other = otherSystem.home-manager.users.tenzyu;
