@@ -44,7 +44,7 @@ The existing Numtide and SplitCast policies remain independent. No client needs
 a write token; native Nix and selector4nix keep their existing provider order
 and the private Harmonia remains Tailnet-only.
 
-The only publisher is the focused validation job on a push or dispatch of
+The focused validation job publishes Jay and ROM on a push or dispatch of
 the canonical main branch, after its build attempt (including an unsuccessful
 aggregate result, but not a cancelled run or failed setup). The GitHub Environment
 `nix-cache-production` must be restricted to main and contain the
@@ -96,9 +96,31 @@ and verification errors are reported as warnings so they cannot turn a
 successful existing validation into a test failure. No successful verification
 means no proven delivery. The cold store is not a live host or a VM.
 
+### neko5 kernel
+
+The independent [kernel workflow](../../.github/workflows/neko5-kernel.yml)
+runs on canonical main pushes and manual main dispatches under the same
+production environment. A new push queues behind an active build. A failed
+kernel delivery fails that job without blocking Jay or ROM publication.
+
+Nix selects the exact Zen kernel from [neko5](../../modules/00-hosts/neko5/performance.nix).
+Reproduce the build without credentials with
+
+```bash
+kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
+nix build --no-link --print-out-paths "$kernel^out,modules" "$kernel.configfile" .#checks.x86_64-linux.cache-publication
+```
+
+Only `out` and `modules` are admitted together. The generated config must
+enable SCHED_ALT, SCHED_PDS and SCHED_PDS_SLEEP_CREDIT. The config and
+development headers are not publication roots. The same closure budget,
+upstream audit, signatures and isolated cold verification apply. For the
+GPL-2.0-only kernel, retain the pinned Nixpkgs kernel recipe, Zen sources,
+patches and generated config for the published revision.
+
 ### Corresponding source and redistribution
 
-The admitted package families are Jay (GPL-3.0-only) and operator-rom
+The focused validation package families are Jay (GPL-3.0-only) and operator-rom
 (EUPL-1.2, upstream ROM and its local symlink wrapper).
 The pinned Nixpkgs inputs, upstream source archives and vendored Cargo inputs
 in the reviewed source revision identify the corresponding source, including
