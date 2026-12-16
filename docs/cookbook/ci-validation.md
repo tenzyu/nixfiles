@@ -107,12 +107,12 @@ compiler cache rooted. An unchanged revision with all three links skips
 evaluation. Failed builds retry. A running build finishes before the next
 poll. Intermediate revisions can be superseded.
 
-The [GitHub workflow](../../.github/workflows/neko5-kernel.yml) builds only
-Kconfig and policy checks. It probes the public cache with builds disabled.
+The [GitHub workflow](../../.github/workflows/neko5-kernel.yml) builds Kconfig and
+policy checks first. It probes the public cache with builds disabled.
 On a miss, it joins the tailnet and checks the exact store paths from its
 own main checkout against the pinned Harmonia key. It verifies signatures
 before copying, compares NAR identities after copying, and runs the existing
-closure audit before publication. It waits up to four hours for runtime
+closure audit and builds the selected initrd before runtime publication. It waits up to four hours for runtime
 outputs. A newer push supersedes the waiting job. No hosted kernel compile,
 SSH session or self-hosted Actions runner is required.
 

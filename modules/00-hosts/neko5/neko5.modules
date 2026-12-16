@@ -1,8 +1,10 @@
 8021q
+8250
 842_compress
 842_decompress
 ac
 ac97_bus
+acpi_cpufreq
 acpi_pad
 aead
 aes
@@ -55,6 +57,7 @@ hid_logitech_dj
 hid_logitech_hidpp
 hid_multitouch
 i2c_algo_bit
+i2c_designware_platform
 i2c_hid
 i2c_hid_acpi
 i2c_i801
@@ -210,6 +213,7 @@ thermal
 thunderbolt
 tiny_power_button
 toshiba_acpi
+tpm_tis
 ttm
 tun
 typec
@@ -217,6 +221,7 @@ typec_ucsi
 ucsi_acpi
 udp_diag
 uinput
+usbcore
 usbhid
 usbnet
 uvc

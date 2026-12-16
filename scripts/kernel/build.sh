@@ -4,7 +4,22 @@ kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 build=(nix build --no-link --no-update-lock-file --no-write-lock-file
        --max-jobs 1 --cores 14 --builders '' --print-out-paths)
 if [[ $# == 0 ]]; then
-    exec "${build[@]}" "$kernel^out,modules"
+    state="${XDG_CACHE_HOME:-$HOME/.cache}/nixfiles/kernel"
+    mkdir -p "$state"
+    # Only use a realised store output. Never realise an old kernel to obtain a seed.
+    previous=$(readlink -e "$state/last-kcache" || true)
+    if [[ $previous =~ ^/nix/store/[a-z0-9]{32}-linux-zen-[0-9.]+-kcache$ && -d $previous ]] &&
+       nix-store --check-validity "$previous"; then
+        echo "Requesting local kernel seed: $previous" >&2
+        build+=(--option extra-sandbox-paths "/neko5-last=$previous")
+    fi
+    "${build[@]}" "$kernel^out,modules" .#nixosConfigurations.neko5.config.system.build.initialRamdisk
+    # Register an indirect GC root only after kernel and initrd both succeeded.
+    seed=$(nix eval --raw --no-write-lock-file "$kernel.kcache.outPath")
+    if [[ -d $seed ]] && nix-store --check-validity "$seed"; then
+        nix-store --realise "$seed" --add-root "$state/last-kcache" --indirect >/dev/null
+    fi
+    exit 0
 fi
 src=$("${build[@]}" "$kernel.src")
 config=$("${build[@]}" "$kernel.configfile")

@@ -559,6 +559,7 @@
 
       # Publication policy and offline argument boundary; remote verification is on demand.
       cache-publication = assert import ../../scripts/ci/test-cache-roots.nix; pkgs.runCommandCC "ci-cache-publication" {nativeBuildInputs = [pkgs.python3 pkgs.ccache];} ''
+        python3 -B ${../../scripts/kernel}/test_proposal.py
         bash ${../../scripts/kernel}/test-generation.sh
         bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
         python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}

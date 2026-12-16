@@ -605,6 +605,8 @@ CAN, FireWire and TV/radio/SDR drivers. It keeps UVC, vmlinux BTF and
 DWARF, omits split module BTF and compresses modules with Zstd. Module
 type tracing may be limited.
 
+See [the hardware profile](neko5-kernel-profile.md) for scans, config diffs, boot verification and the cache probe.
+
 The daily config runs the kernel's localmodconfig filter against
 [neko5 module names](../../modules/00-hosts/neko5/neko5.modules), then
 resolves dependencies with olddefconfig. The builder never samples its

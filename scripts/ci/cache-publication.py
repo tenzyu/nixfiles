@@ -327,6 +327,12 @@ def receive_kernel(*, seed=False):
 def prepare_kernel(*, seed=False):
     kernel = selected_kernel()
     roots = kernel_roots(kernel)
+    if not seed:
+        # Exercise NixOS module closure and initrd assembly before publishing.
+        run("nix", "build", "--no-link", "--no-update-lock-file", "--no-write-lock-file",
+            "--option", "allow-import-from-derivation", "false", "--max-jobs", "1",
+            "--cores", "2", "--builders", "", ".#nixosConfigurations.neko5.config.system.build.initialRamdisk",
+            timeout=1200)
     if seed:
         path = store_path(kernel["seed"])
         if not valid(path):
