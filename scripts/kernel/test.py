@@ -6,7 +6,7 @@ from unittest.mock import call, patch
 
 from inventory import missing_modules, read_snapshot
 from latency import hold
-from seed import inherit, transfer
+from seed import encode, inherit, promote, transfer
 
 
 class KernelTests(unittest.TestCase):
@@ -50,6 +50,35 @@ class KernelTests(unittest.TestCase):
                 empty = root / ("cold-" + source)
                 inherit(root / source, empty)
                 self.assertEqual(list(empty.iterdir()), [])
+
+    def test_only_complete_seeds_refresh_the_bounded_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wire, shared = root / "wire", root / "shared"
+            (wire / "ab").mkdir(parents=True)
+            a, b = [Path("ab") / (c * 38) for c in "ab"]
+            payload = bytes.fromhex("ccac00")
+            (wire / a).write_bytes(encode(payload))
+            promote(wire, shared)
+            raw = shared / "raw"
+            inode = (raw / a).stat().st_ino
+            promote(wire, shared)
+            self.assertEqual((raw / a).stat().st_ino, inode)
+            self.assertFalse((raw / a).stat().st_mode & 0o222)
+            (wire / a).write_bytes(encode(payload + b"x"))
+            (wire / b).write_bytes(b"!!!")
+            with self.assertRaises(ValueError):
+                promote(wire, shared)
+            self.assertEqual((raw / a).read_bytes(), payload)
+            (wire / a).unlink()
+            (wire / b).write_bytes(encode(payload))
+            with patch("seed.atomic", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    promote(wire, shared)
+            self.assertFalse((raw / b).exists())
+            promote(wire, shared, budget=len(payload))
+            self.assertFalse((raw / a).exists())
+            self.assertTrue((raw / b).exists())
 
     def test_inventory_union_includes_builtins_and_compressed_drivers(self):
         with tempfile.TemporaryDirectory() as directory:
