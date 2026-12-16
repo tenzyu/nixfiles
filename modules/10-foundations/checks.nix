@@ -95,7 +95,7 @@
         primary.nix.settings.max-jobs == 0
         && lib.any (m: m.hostName == "neko7"
           && m.maxJobs == server.nix.settings.max-jobs) primary.nix.buildMachines;
-      neko5-desktop = desktop.onlyProbe && desktop.audioIsolated && desktop.presentationCcsScope
+      neko5-desktop = desktop.onlyRecovery && desktop.audioIsolated && desktop.presentationCcsScope
         && profilePasses desktop.primary && profilePasses desktop.probe
         && desktop.primary.resourcePolicy && desktop.probe.resourcePolicy;
       neko5-demand-driven = desktop.demandDriven;
