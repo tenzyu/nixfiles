@@ -625,12 +625,12 @@ specialisation follows future nixpkgs updates, so it does not pin a binary.
 The target compiler uses ccache with a private local cache and a file
 backend. Additional boot.kernelPatches start from a private decoded copy
 of the compact baseline seed. Nix may build that baseline on a cache miss.
-On neko7 the Nix pre-build hook mounts the last successful main seed for
-baseline builds across config and nixpkgs revisions. A missing or undecodable
-seed starts cold. Compiler contents, flags and source changes can cause
-misses. Each build exports up to 1 GiB of newly written or reused entries,
-newest first, and logs retained/total entries and bytes.
-The Nix store seed is immutable. No writable host cache enters a sandbox.
+On neko7 the [producer](ci-validation.md) keeps signed public entries
+across configurations. The daemon maps these read-only for baseline
+builds. A fresh local cache receives hits and misses. Only entries in
+that build's local cache are eligible for export. The 1 GiB transport
+limit applies after encoding. Inspect the [kernel profile](neko5-kernel-profile.md)
+for retention, diagnostics and rollback.
 
 On neko7, `just kernel-lab sched` builds the scheduler and
 `just kernel-lab full` builds an experimental image and modules.

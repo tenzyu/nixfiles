@@ -11,7 +11,8 @@ if [[ $# == 0 ]]; then
     if [[ $previous =~ ^/nix/store/[a-z0-9]{32}-linux-zen-[0-9.]+-kcache$ && -d $previous ]] &&
        nix-store --check-validity "$previous"; then
         echo "Requesting local kernel seed: $previous" >&2
-        build+=(--option extra-sandbox-paths "/neko5-last=$previous")
+        mount=$(nix eval --raw -f scripts/kernel/cache.nix manual)
+        build+=(--option extra-sandbox-paths "$mount=$previous")
     fi
     "${build[@]}" "$kernel^out,modules" .#nixosConfigurations.neko5.config.system.build.initialRamdisk
     # Register an indirect GC root only after kernel and initrd both succeeded.

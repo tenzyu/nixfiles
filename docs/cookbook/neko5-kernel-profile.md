@@ -60,8 +60,30 @@ Kbuild's include paths. After installation the source goes back under dev
 and Kbuild rewrites its Makefile and source link for external modules.
 The recovery profile keeps the original nixpkgs layout.
 
-The first build after this change populates new keys. For later builds,
-check the selected seed and the hit/miss breakdown with
+The daemon's Linux sandbox gives independent builds the same visible
+`/build/source` and `/build/build` paths. Keep the SDK restoration step.
+Changing the top directory can change DWARF and the preprocessor key.
+The MCP local store does not inherit this daemon hook.
+
+The main producer retains up to 2 GiB of decoded public entries under
+`/var/lib/neko5-kernel/shared/raw`. That allows more than two full
+1 GiB wire seeds after Base64 expansion. Budget separately for the
+index, filesystem overhead, one staged import, store roots and build
+scratch. New promotions refresh entry mtimes and evict oldest entries
+first. A reader racing eviction may compile a miss. No build writes
+through the shared file backend. The publisher validates the entire
+incoming layout before replacing individual files atomically.
+Unchanged entries skip decoding. During export, matching SHA-256 hashes
+of both raw and encoded bytes allow copying the existing encoding.
+
+Use `journalctl -u neko5-kernel` to check signature errors, decoded counts
+and retained bytes. A missing index uses the private fallback. To disable
+the shared path, remove the hook in the host configuration and redeploy
+through the normal reviewed workflow. To restore the previous producer
+and private import, revert the cache change on both hosts. Preserve the
+GC roots. Neither procedure requires deleting the cache.
+
+For each build, check the selected seed and the hit/miss breakdown with
 `nix log .#nixosConfigurations.neko5.config.boot.kernelPackages.kernel`.
 An imported entry count alone does not establish reuse. The packed seed
 is capped at 1 GiB. Header changes may legitimately invalidate results.

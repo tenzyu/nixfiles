@@ -125,11 +125,28 @@ The builder wraps Base64 at 28 characters so embedded 32-character store
 hashes cannot create NAR references. This encoding provides no secrecy.
 Nix disallows references on the seed output. CI checks entry headers,
 the byte budget and the signed, single-path closure before publication.
-After deploying neko7 with `just switch`, the daemon's pre-build hook resolves
-the producer's existing result-kcache GC root for opted-in Zen builds.
-It maps only a matching immutable store directory into the sandbox.
-This is an optional host input outside the derivation hash. Builds on other
-hosts can proceed cold. The first run with an incompatible format starts cold.
+The neko7 timer first requests image and modules with local and remote
+compilation disabled. Only a runtime miss enables the main build. The
+separate seed request always has zero build slots. A missing seed is
+retried on the next timer tick. A locally built seed can feed the existing
+CI admission path immediately via the result-kcache GC root.
+
+Before updating the shared backend, the producer runs
+`nix store verify --sigs-needed 1` on the **local** seed with the public
+tenzyu substituter and only its pinned key. This checks contents and
+requires a signature over the local NAR fingerprint, including on a local
+build. A failed verification leaves the previous public root and backend
+in use. The systemd state directory owns both. The pre-build hook exposes
+only the public-kcache root and decoded public data. A matching derivation
+name can request reads. It grants no producer privileges. The dynamic
+service user writes files, Nix build users can only read them. Never add
+a writable sandbox path or put private debug outputs there.
+
+The seed is a history-dependent side output. Selection by recency and
+manifest contents can yield distinct NARs at the same input-addressed path.
+A signature mismatch must stop promotion. Keep the existing CI NAR and
+reference checks. A future migration could publish a separate
+content-addressed artifact indexed by the verified kernel derivation.
 Lab directories are never uploaded. See [kernel experiments](neko5-desktop.md#kernel-experiments).
 
 #### Connect the producer once
