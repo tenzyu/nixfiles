@@ -603,8 +603,17 @@ use the daemon's job limits. `just kernel` is optional on neko7.
 The daily kernel omits the discrete GPU families, Xe, InfiniBand, ATM,
 CAN, FireWire and TV/radio/SDR drivers. It keeps UVC, vmlinux BTF and
 DWARF, omits split module BTF and compresses modules with Zstd. Module
-type tracing may be limited. The pre-build check in the host performance
-module guards boot, input, audio, video, networking and tracing support.
+type tracing may be limited.
+
+The daily config runs the kernel's localmodconfig filter against
+[neko5 module names](../../modules/00-hosts/neko5/neko5.modules), then
+resolves dependencies with olddefconfig. The builder never samples its
+own devices. [The host module](../../modules/00-hosts/neko5/performance.nix)
+keeps Kconfig families for hotplug, recovery and development, checks required
+symbols before compilation, and checks all observed names against installed
+modules and built-ins before publication. Keep the manifest sorted and
+review additions after testing new peripherals. A module name alone cannot
+enable a driver missing from the starting config.
 
 Choose the neko5-recovery specialisation from the boot menu to use the
 previous broad driver profile with XZ and module BTF. Keep the known-good
@@ -633,6 +642,7 @@ It never installs or publishes outputs.
 On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
 tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
 resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
+Review only the names with `jq -r '.loaded[]' ~/neko5-*.json | LC_ALL=C sort -u`.
 To compare the union against an unpacked module output, run
 
 ```bash

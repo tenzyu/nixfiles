@@ -55,7 +55,48 @@
   in {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
       boot.kernelPackages = pkgs.linuxPackages_zen.extend (_: prev: {
-        kernel = prev.kernel.overrideAttrs (old: {
+        kernel = prev.kernel.overrideAttrs (old: let
+          original = old.passthru.configfile;
+          # Filter nixpkgs' validated config in the same patched Kbuild tree.
+          filtered = original.overrideAttrs (_: {
+            LSMOD = ./neko5.modules;
+            LMC_KEEP = lib.concatStringsSep ":" [
+              "arch" "block" "crypto" "fs" "kernel" "lib" "mm" "net" "security" "sound" "virt"
+              "drivers/(acpi|ata|block|bluetooth|cdrom|char|cpufreq|cpuidle|dma|firmware|hid|hwtracing)"
+              "drivers/(i2c|input|iommu|md|mmc|nvme|pci|platform/x86|power/supply|rtc|scsi|thermal|thunderbolt)"
+              "drivers/(virtio|virt|vhost|video/backlight|watchdog|gpu/drm/(i915|display)|media/usb/uvc|pinctrl/intel)"
+              "drivers/usb/(core|common|host|storage|typec|serial|class|misc)"
+              "drivers/net/(Kconfig|usb|virtio|tun|wireguard|ethernet/intel|wireless/intel)"
+            ];
+            buildPhase = ''
+              export buildRoot=build
+              install -Dm600 ${original} "$buildRoot/.config"
+              export LSMOD LMC_KEEP
+              # localmodconfig uses interactive oldconfig. Feed the same
+              # streamline pass to olddefconfig for unattended builds.
+              export ARCH="$kernelArch" SRCARCH=x86
+              (cd "$buildRoot" && perl ../scripts/kconfig/streamline_config.pl --localmodconfig .. Kconfig > .config.next)
+              mv "$buildRoot/.config.next" "$buildRoot/.config"
+              # intel_vsec is not resolved by streamline_config.pl on 7.3.
+              scripts/config --file "$buildRoot/.config" -m INTEL_VSEC
+              make "''${makeFlags[@]}" O="$buildRoot" ARCH="$kernelArch" olddefconfig
+              for symbol in \
+                INTEL_VSEC AC97_BUS SND_DMAENGINE_PCM EFI_STUB BLK_DEV_NVME EXT4_FS VFAT_FS ZRAM SATA_AHCI BLK_DEV_SR MMC_REALTEK_PCI \
+                USB_XHCI_PCI USB_STORAGE USB_UAS EXFAT_FS NTFS3_FS USB_HID HIDRAW UHID INPUT_UINPUT \
+                HID_WACOM HID_LOGITECH_HIDPP USB_VIDEO_CLASS SND_USB_AUDIO SND_HDA_INTEL SND_SOC_SOF_COMETLAKE \
+                DRM_I915 UCSI_ACPI E1000E USB_NET_AX88179_178A IWLWIFI IWLMVM BT_HCIBTUSB \
+                TUN NET_NS WIREGUARD NF_TABLES KVM_INTEL VIRTIO_PCI OVERLAY_FS FUSE_FS \
+                BPF_SYSCALL DEBUG_INFO_BTF FTRACE PERF_EVENTS MQ_IOSCHED_KYBER RCU_NOCB_CPU RCU_LAZY \
+                SCHED_PDS SCHED_PDS_SLEEP_CREDIT PREEMPT_DYNAMIC X86_ACPI_CPUFREQ CPU_FREQ_GOV_PERFORMANCE MODULE_COMPRESS_ZSTD
+              do
+                grep -Eq "^CONFIG_$symbol=[ym]$" "$buildRoot/.config" || {
+                  echo "Missing neko5 kernel capability: $symbol" >&2
+                  exit 1
+                }
+              done
+            '';
+          });
+        in {
           outputs = old.outputs ++ ["kcache"];
           makeFlags = map (flag:
             if lib.hasPrefix "CC=" flag
@@ -86,23 +127,15 @@
             ${codec} pack "$TMPDIR/objects" "$kcache"
           '');
         } // lib.optionalAttrs (!recovery) {
-          outputChecks.kcache.allowedReferences = [];
-          preBuild = (old.preBuild or "") + ''
-            for symbol in \
-              EFI_STUB BLK_DEV_NVME EXT4_FS VFAT_FS ZRAM SATA_AHCI BLK_DEV_SR MMC_REALTEK_PCI \
-              USB_XHCI_PCI USB_STORAGE USB_UAS EXFAT_FS NTFS3_FS USB_HID HIDRAW UHID INPUT_UINPUT \
-              HID_WACOM HID_LOGITECH_HIDPP USB_VIDEO_CLASS SND_USB_AUDIO SND_HDA_INTEL SND_SOC_SOF_COMETLAKE \
-              DRM_I915 UCSI_ACPI E1000E USB_NET_AX88179_178A IWLWIFI IWLMVM BT_HCIBTUSB \
-              TUN NET_NS WIREGUARD NF_TABLES KVM_INTEL VIRTIO_PCI OVERLAY_FS FUSE_FS \
-              BPF_SYSCALL DEBUG_INFO_BTF FTRACE PERF_EVENTS MQ_IOSCHED_KYBER RCU_NOCB_CPU RCU_LAZY \
-              SCHED_PDS SCHED_PDS_SLEEP_CREDIT PREEMPT_DYNAMIC X86_ACPI_CPUFREQ CPU_FREQ_GOV_PERFORMANCE MODULE_COMPRESS_ZSTD
-            do
-              grep -Eq "^CONFIG_$symbol=[ym]$" "$buildRoot/.config" || {
-                echo "Missing neko5 kernel capability: $symbol" >&2
-                exit 1
-              }
-            done
+          passthru = old.passthru // {configfile = filtered;};
+          configurePhase = let
+            phase = builtins.replaceStrings [(toString original)] [(toString filtered)] old.configurePhase;
+          in assert lib.assertMsg (phase != old.configurePhase) "Kernel builder no longer links the selected config"; phase;
+          postInstall = old.postInstall + ''
+            ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+              --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${./neko5.modules}
           '';
+          outputChecks.kcache.allowedReferences = [];
         });
       });
       boot.kernelPatches = patches;

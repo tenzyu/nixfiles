@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from inventory import missing_modules
+from inventory import missing_modules, read_snapshot
 from latency import hold
 from seed import inherit, transfer
 
@@ -57,7 +57,12 @@ class KernelTests(unittest.TestCase):
             (root / "kernel").mkdir()
             (root / "kernel/kvm-intel.ko.xz").touch()
             (root / "modules.builtin").write_text("kernel/fs/ext4/ext4.ko\n")
-            snapshots = [{"loaded": ["kvm_intel", "ext4", "wacom"]}, {"loaded": ["uvcvideo"]}]
+            (root / "kernel/i915.ko.zst").touch()
+            manifest = root / "neko5.modules"
+            manifest.write_text("kvm_intel\next4\nwacom\ni915\n")
+            observed = root / "resume.json"
+            observed.write_text('{"loaded": ["uvcvideo"]}')
+            snapshots = [read_snapshot(manifest), read_snapshot(observed)]
             self.assertEqual(missing_modules(root, snapshots), ["uvcvideo", "wacom"])
 
     def test_interrupt_restores_original_qos_owner(self):
