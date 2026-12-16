@@ -58,6 +58,11 @@ on a load balancer or Kubernetes node. Restore `net/netfilter` in
 requirement still participates in localmodconfig outside those prefixes.
 The crypto tree stays protected for dynamic requests such as iwd CMAC.
 
+Kbuild chooses some reverse dependencies by iterating Perl hashes.
+Fix the interpreter's hash seed and key order only for streamline_config.
+`just kernel-cost` first checks a second derivation with different ambient
+Perl settings against the baseline byte for byte.
+
 Run `just kernel-cost` to resolve a config per protected group with only
 that group's prefix protection removed, then one with all protections
 removed. Each line gives the omitted group, resolved module setting count

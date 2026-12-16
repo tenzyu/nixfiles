@@ -85,7 +85,10 @@
               # localmodconfig uses interactive oldconfig. Feed the same
               # streamline pass to olddefconfig for unattended builds.
               export ARCH="$kernelArch" SRCARCH=x86
-              (cd "$buildRoot" && perl ../scripts/kconfig/streamline_config.pl --localmodconfig .. Kconfig > .config.next)
+              # streamline_config walks Perl hashes when choosing reverse
+              # dependencies. Vary only LMC_KEEP between cost measurements.
+              (cd "$buildRoot" && PERL_HASH_SEED=0 PERL_PERTURB_KEYS=0 \
+                perl ../scripts/kconfig/streamline_config.pl --localmodconfig .. Kconfig > .config.next)
               mv "$buildRoot/.config.next" "$buildRoot/.config"
               scripts/config --file "$buildRoot/.config" ${lib.concatMapStringsSep " " (sym: "-m ${sym}") policy.selectors}
               make "''${makeFlags[@]}" O="$buildRoot" ARCH="$kernelArch" olddefconfig
