@@ -109,6 +109,26 @@ a new global trust exemption. Valid local outputs skip build and transfer.
 See [remote adapter](../../tools/operator/remote-realise.sh) for the actual
 transport and connection settings.
 
+### Remote cache discovery and GitHub release recovery
+
+For a cold target the adapter checks Jay and ROM output paths from the
+registered derivation graph against the SSH-NG store. For missing outputs
+it checks the [shared cache pin](../../modules/50-features/nix/_internal/shared-caches.json),
+requests local substitution with builds disabled, then copies to the peer
+with destination substitution enabled. This can transfer runtime dependencies
+through the client when the peer lacks them. A miss leaves the native build
+in charge. Activate the shared cache configuration on both hosts for normal
+daemon substitution. A client setting alone cannot update a running peer.
+
+After a failed remote build, [recovery](../../tools/operator/recovery.py)
+matches curl 403 diagnostics to graph members with a single flat SHA-256
+GitHub release output. It reuses valid local files or attempts a local
+hash-checked fetch, falling back to GitHub CLI when available. Authenticate
+with `gh auth login --hostname github.com` for that fallback. The adapter
+never injects a token into the derivation or SSH command. Only exact store
+paths are copied before one retry of the same target. A failed recovery
+preserves the build failure and prevents activation.
+
 ## Signed HTTP cache
 
 The server endpoint belongs to [neko7 topology](../../modules/00-hosts/neko7/network.nix).

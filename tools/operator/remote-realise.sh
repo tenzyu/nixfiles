@@ -107,8 +107,59 @@ remote_realise() (
     phase_event start remote "Awaiting native build activity"
     authenticate remote
     phase_event telemetry remote "$destination $key"
-    actual=$(phase_interval=0 phase_run "remote-realisation (builder)" remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
-      --no-link --print-out-paths "$drv^$output")
+    # Query exact outputs in the registered DAG, including when neko7 still
+    # runs a generation without the shared cache. Never evaluate as root.
+    operator_dir=$(dirname -- "${BASH_SOURCE[0]}")
+    warm_cache() {
+      local policy cache pin candidates path
+      local -a packages
+      policy=$operator_dir/../../modules/50-features/nix/_internal/shared-caches.json
+      cache=$(jq -er .tenzyu.url "$policy") || return
+      pin=$(jq -er .tenzyu.key "$policy") || return
+      candidates=$(nix-store -qR "$drv" | awk '/^\/nix\/store\/[a-z0-9]+-(jay|rom|nixfiles-rom)-[0-9.]+\.drv$/') || return
+      [[ -n $candidates ]] || return 0
+      mapfile -t packages <<< "$candidates"
+      while read -r path; do
+        [[ $path =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._=-]+$ ]] || continue
+        if remote_nix path-info --store "$peer" "$path" >/dev/null 2>&1; then continue; fi
+        if nix store verify --store "$cache" --sigs-needed 1 --no-contents \
+          --option trusted-public-keys "$pin" --option narinfo-cache-negative-ttl 0 \
+          --option connect-timeout 4 --option download-attempts 1 "$path" &&
+          nix build --store daemon --max-jobs 0 --builders "" --no-link \
+            --option narinfo-cache-negative-ttl 0 --option extra-substituters "$cache" \
+            --option extra-trusted-public-keys "$pin" "$path"; then
+          remote_nix copy --substitute-on-destination --to "$peer" "$path" || return
+        fi
+      done < <(nix-store -q --outputs "${packages[@]}")
+    }
+    warm_cache >&2 || echo 'Shared cache unavailable; continuing with native realisation.' >&2
+
+    build_remote() {
+      remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
+        --no-link --print-out-paths "$drv^$output"
+    }
+    realise_with_recovery() (
+      local failures status sources path
+      failures=$(mktemp) || exit 1
+      trap 'rm -f -- "$failures"' EXIT
+      # Preserve stdout for the exact output comparison and stream diagnostics.
+      if { build_remote 2>&1 1>&3 | python3 "$operator_dir/recovery.py" observe "$failures" >&2; } 3>&1; then
+        exit 0
+      else
+        status=${PIPESTATUS[0]}
+      fi
+      (( status != 0 )) || exit 1
+      (( status < 128 )) || exit "$status"
+      sources=$(python3 "$operator_dir/recovery.py" recover "$drv" "$failures") || exit "$status"
+      [[ -n $sources ]] || exit "$status"
+      authenticate remote || exit "$status"
+      while read -r path; do
+        [[ $path =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._=-]+$ ]] || exit "$status"
+        remote_nix copy --to "$peer" "$path" >&2 || exit "$status"
+      done <<< "$sources"
+      build_remote
+    )
+    actual=$(phase_interval=0 phase_run "remote-realisation (builder)" realise_with_recovery)
     [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'
     phase_event done remote "Remote output verified"
     # Signed HTTP caches (including an enrolled selector4nix/Harmonia)
