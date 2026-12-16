@@ -17,6 +17,12 @@ stub() {
   printf '#!%s\n%s\n' "$(type -P bash)" "$2" > "$scratch/bin/$1"
   chmod +x "$scratch/bin/$1"
 }
+export JAY=/nix/store/33333333333333333333333333333333-jay-1.15.1
+export ASSET=/nix/store/44444444444444444444444444444444-asset
+mkdir -p tools/operator modules/50-features/nix/_internal
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,recovery.py,progress.py,telemetry.py,switch_profile.py} tools/operator/
+script=$PWD/tools/operator/remote-realise.sh
+echo '{"tenzyu":{"url":"https://fixture.invalid","key":"fixture:pin"}}' > modules/50-features/nix/_internal/shared-caches.json
 stub grep '
 [[ $* == "-vE ^[[:space:]]*(#|$) /etc/nix/machines" ]] || exit 60
 echo "ssh-ng://nixbuilder@neko7 x86_64-linux /root/.ssh/neko7-nixbuilder 4 1 big-parallel - -"
@@ -25,6 +31,10 @@ if [[ ${MULTIPLE:-0} == 1 ]]; then echo "second-machine"; fi
 stub nix '
 case "$1 $2" in
   "derivation show")
+    if [[ $3 == "$ASSET.drv" ]]; then
+      printf "{\"derivations\":{\"%s.drv\":{\"outputs\":{\"out\":{\"method\":\"flat\",\"hash\":\"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}},\"name\":\"asset\",\"env\":{\"out\":\"%s\"},\"structuredAttrs\":{\"urls\":[\"https://github.com/org/repo/releases/download/v1/asset\"]}}}}\n" "${ASSET##*/}" "$ASSET"
+      exit 0
+    fi
     echo plan >> "$FIXTURE/events"
     [[ $* == *"--store daemon --no-update-lock-file --no-write-lock-file"* ]] || exit 61
     if [[ ${NO_OUTPUT:-0} == 1 ]]; then
@@ -32,7 +42,19 @@ case "$1 $2" in
     else
       printf "{\"derivations\":{\"%s\":{\"outputs\":{\"out\":{\"path\":\"%s\"}}}}}\n" "${DRV##*/}" "${OUT##*/}"
     fi ;;
+  "store verify")
+    echo verify >> "$FIXTURE/events"
+    [[ $* == *"--store https://fixture.invalid --sigs-needed 1 --no-contents --option trusted-public-keys fixture:pin "* && ${*: -1} == "$JAY" && $CACHE == hit ]] ;;
+  "store prefetch-file")
+    echo fetch >> "$FIXTURE/events"
+    [[ $* == *"--name asset --expected-hash sha256-"* ]] || exit 82
+    printf "{\"storePath\":\"%s\"}\n" "${FETCHED:-$ASSET}" ;;
   "build --store")
+    if [[ ${*: -1} == "$JAY" ]]; then
+      [[ $* == *"--max-jobs 0 --builders  --no-link"* ]] || exit 83
+      echo substitute >> "$FIXTURE/events"
+      exit 0
+    fi
     echo root >> "$FIXTURE/events"
     [[ $* == *"--store daemon --offline --out-link"* && $* == *"$OUT"* && -f "$FIXTURE/valid" ]] || exit 62
     ln -sfn "$OUT" result ;;
@@ -54,6 +76,14 @@ case "$1 $2" in
   *) exit 65 ;;
 esac'
 stub nix-store '
+if [[ $1 == -qR ]]; then
+  if [[ -n ${CACHE:-} ]]; then echo "$JAY.drv"; fi
+  if [[ ${DENIED:-0} == 1 ]]; then echo "$ASSET.drv"; fi
+  exit 0
+fi
+if [[ $1 == -q && $2 == --outputs && $3 == "$JAY.drv" ]]; then echo "$JAY"; exit 0; fi
+if [[ $1 == -q && $2 == --outputs && $3 == "$ASSET.drv" ]]; then echo "$ASSET"; exit 0; fi
+if [[ $1 == --check-validity ]]; then exit 1; fi
 [[ $1 == --store && $2 == daemon && $3 == --check-validity ]] || exit 66
 case "$4" in
   "$DRV") [[ ${MISSING_DRV:-0} == 0 ]] ;;
@@ -106,6 +136,14 @@ format=bar-with-logs
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
 peer="ssh-ng://nixbuilder@neko7?ssh-key=/root/.ssh/neko7-nixbuilder&compress=true&max-connections=4"
 case "$1" in
+  path-info) [[ $* == "path-info --store $peer $JAY" && $CACHE == present ]] ;;
+  copy)
+    if [[ $* == "copy --substitute-on-destination --to $peer $JAY" ]]; then
+      echo warm >> "$FIXTURE/events"
+    elif [[ $* == "copy --to $peer $ASSET" ]]; then
+      echo seed >> "$FIXTURE/events"
+      touch "$FIXTURE/seeded"
+    else exit 84; fi ;;
   build)
     if [[ ${5:-} == local ]]; then
       echo import >> "$FIXTURE/events"
@@ -142,11 +180,16 @@ case "$1" in
       sleep 1.3
       printf "%s\n" "@nix {\"action\":\"stop\",\"id\":51}" "@nix {\"action\":\"stop\",\"id\":2}" "@nix {\"action\":\"stop\",\"id\":1}" >&2
     fi
+    if [[ ${DENIED:-0} == 1 && ! -e $FIXTURE/seeded ]]; then
+      printf "@nix {\"action\":\"start\",\"type\":105,\"id\":5,\"fields\":[\"%s.drv\"]}\n" "$ASSET" >&2
+      echo "@nix {\"action\":\"result\",\"id\":5,\"fields\":[\"curl: (22) The requested URL returned error: 403\"]}" >&2
+      exit 70
+    fi
     [[ ${FAIL_REMOTE:-0} == 0 ]] || exit 70
     printf "%s\n" "${WRONG_OUT:-$OUT}" ;;
   *) exit 73 ;;
 esac'
-reset() { rm -f events valid result; }
+reset() { rm -f events valid result seeded; }
 expect() { printf '%s\n' "$@" > expected; cmp expected events; }
 fail() { if bash "$script" "$@" > out; then echo 'unexpected success' >&2; exit 1; fi; }
 bash "$script" --plan .#fixture | jq -e --arg drv "$DRV" --arg out "$OUT" '.drv == $drv and .out == $out' >/dev/null
@@ -164,6 +207,21 @@ expect resolve register plan auth-check remote auth-check import root
 reset
 bash "$script" "$DRV" > out
 expect plan auth-check remote auth-check import root
+reset
+CACHE=hit bash "$script" .#fixture > out
+expect plan auth-check verify substitute warm remote auth-check import root
+reset
+CACHE=miss bash "$script" .#fixture > out
+expect plan auth-check verify remote auth-check import root
+reset
+CACHE=present bash "$script" .#fixture > out
+expect plan auth-check remote auth-check import root
+reset
+DENIED=1 bash "$script" .#fixture > out
+expect plan auth-check remote fetch auth-check seed remote auth-check import root
+reset
+DENIED=1 FETCHED=$JAY fail .#fixture
+expect plan auth-check remote fetch
 reset
 WRONG_OUT=/nix/store/wrong fail .#fixture
 expect plan auth-check remote
@@ -219,8 +277,6 @@ echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
 echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
-mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,progress.py,telemetry.py,switch_profile.py} tools/operator/
 cp "$justfile" justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
