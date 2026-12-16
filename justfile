@@ -81,3 +81,26 @@ portal-audit seconds="30":
 # Native realised runtime closure, exact NAR sizes and reference graph (no build).
 closure-audit root="/run/current-system":
     @nix path-info --store daemon --recursive --json --json-format 2 "$1"
+
+# On neko7, build the selected kernel only. Switch selects the same profile automatically.
+kernel:
+    @bash scripts/kernel/build.sh
+
+# Incremental local Kbuild using the signed object cache if available.
+kernel-lab target="sched":
+    @bash scripts/kernel/build.sh "$1"
+
+kernel-bench:
+    @bash scripts/kernel/build.sh bench
+
+# Capture the running hardware and module set locally.
+kernel-inventory:
+    @python3 scripts/kernel/inventory.py
+
+# Hold a temporary latency request until interrupted, then restore the service.
+kernel-latency us:
+    @sudo -- python3 -I scripts/kernel/latency.py "$1"
+
+# Enrol the public Harmonia pin and OIDC identifiers in the production environment.
+kernel-connect client_id audience:
+    @bash scripts/ci/connect-kernel.sh "$1" "$2"

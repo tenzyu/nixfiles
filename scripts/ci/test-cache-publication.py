@@ -34,6 +34,33 @@ def info(size=1, references=(), signatures=()):
 
 
 class Admission(unittest.TestCase):
+    def test_producer_waits_only_for_requested_outputs(self):
+        key = "neko7-cache-1:" + "A" * 43 + "="
+        env = {**CTX, "NEKO7_CACHE_KEY": key}
+        metadata = dict(drvPath=DRV, out=ROOT, modules=DEP, seed=GATE["path"])
+        with patch.dict(os.environ, env, clear=True), \
+             patch.object(pub, "source_commit", return_value="abc"), \
+             patch.object(pub, "selected_kernel", return_value=metadata), \
+             patch.object(pub, "run", return_value="100.70.80.90") as lookup, \
+             patch.object(pub, "path_info", side_effect=[subprocess.CalledProcessError(1, "nix"), {}, {}]), \
+             patch.object(pub.time, "sleep") as sleep, \
+             patch.object(pub, "receive_outputs") as copy:
+            pub.receive_kernel()
+            sleep.assert_called_once_with(60)
+            copy.assert_called_once_with([ROOT, DEP], "http://100.70.80.90:5000", key)
+            pub.receive_kernel(seed=True)
+            copy.assert_called_with([GATE["path"]], "http://100.70.80.90:5000", key)
+            lookup.return_value = "203.0.113.1"
+            with self.assertRaises(pub.Rejected):
+                pub.receive_kernel()
+            os.environ["NEKO7_CACHE_KEY"] = "invalid"
+            with self.assertRaises(pub.Rejected):
+                pub.receive_kernel()
+            os.environ["GITHUB_REF"] = "refs/heads/topic"
+            with self.assertRaisesRegex(pub.Rejected, "trusted main"):
+                pub.receive_kernel()
+            self.assertEqual(copy.call_count, 2)
+
     def test_kernel_requires_both_outputs_and_generated_pds_config(self):
         with tempfile.TemporaryDirectory() as work, patch.object(pub, "valid", return_value=True) as valid:
             config = Path(work) / "config"
@@ -49,6 +76,18 @@ class Admission(unittest.TestCase):
             valid.side_effect = lambda path: path != DEP
             with self.assertRaises(pub.Rejected):
                 pub.kernel_roots(kernel)
+
+    def test_seed_accepts_only_ccache_objects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaises(pub.Rejected):
+                pub.check_seed(root)
+            (root / "ab").mkdir()
+            (root / "ab" / ("1" * 38)).write_bytes(b"object")
+            pub.check_seed(root)
+            (root / "ab" / ("2" * 38)).symlink_to("/dev/null")
+            with self.assertRaises(pub.Rejected):
+                pub.check_seed(root)
 
     def test_kernel_audits_joint_closure(self):
         local = {ROOT: info(), DEP: info(references=[ROOT])}
@@ -182,6 +221,23 @@ class Admission(unittest.TestCase):
             with self.assertRaises(pub.Rejected):
                 pub.publish(Path("unused"), "unused")
             prepare.assert_not_called()
+            run.assert_not_called()
+
+    def test_signed_kernel_hit_skips_upload_and_conflict_fails_closed(self):
+        plan = {"commit": "abc", "roots": [ROOT], "custom": [ROOT],
+                "closure": {ROOT: info()}, "metrics": pub.budget({ROOT: info()}, {ROOT})}
+        with tempfile.TemporaryDirectory() as work, \
+             patch.dict(os.environ, CTX, clear=True), \
+             patch.object(pub, "source_commit", return_value="abc"), \
+             patch.object(pub, "prepare_kernel", return_value=plan), \
+             patch.object(pub, "cache_policy", return_value={}), \
+             patch.object(pub, "verified_remote") as remote, \
+             patch.object(pub.subprocess, "run") as run:
+            target = Path(work) / "plan.json"
+            self.assertEqual(pub.publish(target, "client", kernel=True), plan)
+            remote.side_effect = pub.Rejected("conflict")
+            with self.assertRaisesRegex(pub.Rejected, "conflict"):
+                pub.publish(target, "client", kernel=True)
             run.assert_not_called()
 
     def test_token_only_reaches_cachix_after_admission(self):

@@ -589,3 +589,50 @@ Application acceptance:
 Build the focused package/desktop checks:
 `nix build --no-link .#checks.x86_64-linux.validation`.
 Stop sysmand and close affected applications before disabling a feature; preserve user data, databases and keyring entries.
+
+## Kernel experiments
+
+On neko5 use `just switch`. The operator selects the direct Zen derivation
+from the registered system plan and requests its image and modules together
+on neko7 before the rest of the system. A store hit needs no compilation.
+On a cold build Kbuild uses 14 threads when at least 14 CPUs are available
+and the caller has not requested the two-core CI profile. The dedicated
+request has one kernel root. Other prerequisites and unrelated builds still
+use the daemon's job limits. `just kernel` is optional on neko7.
+
+The daily config disables AMDGPU, Radeon, Nouveau and InfiniBand. Keep the
+previous boot generation until hardware, suspend and recovery media work.
+The kernel wraps the selected target compiler with ccache. Each build writes
+to a private temporary directory and produces a separate `kcache` output
+trimmed to 1 GiB. Additional `boot.kernelPatches` use the baseline output
+read-only. If unavailable, Nix may build the baseline first. Edits to the
+baseline itself change the seed. No writable host cache enters a sandbox.
+
+On neko7, `just kernel-lab sched` builds the scheduler and
+`just kernel-lab full` builds an experimental image and modules.
+`just kernel-bench` times two builds of five objects and compares hashes.
+The lab requests the selected seed with compilation disabled and keeps its
+own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
+source without Nix packaging patches. Compiler flags and paths affect reuse.
+It never installs or publishes outputs.
+
+On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
+tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
+resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
+To compare the union against an unpacked module output, run
+
+```bash
+python3 scripts/kernel/inventory.py --compare "$modules"/lib/modules/* ~/neko5-*.json
+```
+
+Missing modules fail the comparison. A clean result only covers observed
+modules. Check initrd drivers, root and boot filesystems, display, audio,
+input, networking and suspend on hardware before further reductions.
+
+On an active neko5, `just kernel-latency 20` temporarily substitutes a PM QoS
+request for the daily service. Supported values are 5, 20, 100 and 2000 µs.
+Other clients can lower the effective value. Ctrl-C restores the service.
+After a forced kill, run `sudo systemctl start neko5-cpu-latency.service`.
+For a one-boot PDS comparison append `sched_pds_sleep_credit=0` in the boot
+loader. The next ordinary boot restores the compiled default. This Zen
+version selects the PDS base slice at compile time.

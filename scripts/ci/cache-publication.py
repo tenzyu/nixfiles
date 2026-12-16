@@ -1,5 +1,6 @@
 """Publish admitted runtime closures with independent, realised verification gates."""
 import argparse
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -247,16 +248,90 @@ def kernel_roots(kernel):
     return roots
 
 
-def prepare_kernel():
-    kernel = json.loads(run(
+def check_seed(path):
+    root = Path(path)
+    require(root.is_dir() and not root.is_symlink(), "Invalid kernel cache root")
+    objects = size = 0
+    for entry in root.rglob("*"):
+        suffix = entry.relative_to(root).as_posix()
+        require(not entry.is_symlink(), "Symlink in kernel cache")
+        if entry.is_dir():
+            require(re.fullmatch(r"[0-9a-f]{2}", suffix), "Unexpected kernel cache directory")
+        else:
+            require(entry.is_file(), "Unexpected kernel cache entry")
+            size += entry.stat().st_size
+            if suffix == "CACHEDIR.TAG":
+                continue
+            require(re.fullmatch(r"[0-9a-f]{2}/[0-9a-f]{38}", suffix),
+                    "Unexpected kernel cache file")
+            objects += 1
+    require(objects > 0, "Empty kernel cache")
+    require(size <= 1024 ** 3, "Kernel object cache exceeds 1 GiB")
+
+
+def selected_kernel():
+    return json.loads(run(
         "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
         "--option", "allow-import-from-derivation", "false",
         ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel",
         "--apply", """k: { inherit (k) isZen drvPath; license = k.meta.license.spdxId;
                            config = k.configfile.outPath; out = k.out.outPath;
-                           modules = k.modules.outPath; }""", timeout=600))
+                           modules = k.modules.outPath; seed = k.kcache.outPath; }""", timeout=600))
+
+
+def producer_key():
+    key = os.environ.get("NEKO7_CACHE_KEY", "")
+    require(re.fullmatch(r"neko7-cache-1:[A-Za-z0-9+/]{43}=", key),
+            "Set NEKO7_CACHE_KEY to the verified public key from just cache-key")
+    return key
+
+
+def receive_outputs(paths, store, key, *, destination=None):
+    remote = path_info(paths, store=store)
+    verify_signatures(store, key, paths)
+    budget(remote, set(paths))
+    options = ["--to", destination] if destination else []
+    run("nix", "copy", "--from", store, *options, "--option", "trusted-public-keys", key,
+        *READ_OPTIONS, *paths, timeout=1200)
+    verify_same(path_info(paths, store=destination), remote, key)
+
+
+def receive_kernel(*, seed=False):
+    check_context(os.environ, source_commit())
+    key = producer_key()
+    kernel = selected_kernel()
+    names = ("seed",) if seed else ("out", "modules")
+    paths = [store_path(kernel[name]) for name in names]
+    address = run("tailscale", "ip", "-4", "neko7")
+    require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
+            "Expected neko7 tailnet IPv4 address")
+    store = f"http://{address}:5000"
+    deadline = time.monotonic() + (600 if seed else 4 * 3600)
+    while True:
+        try:
+            path_info(paths, store=store)
+            break
+        except subprocess.CalledProcessError:
+            require(time.monotonic() < deadline, f"Timed out waiting for {paths}")
+            print(f"Awaiting {kernel['drvPath']} on neko7", flush=True)
+            time.sleep(60)
+    receive_outputs(paths, store, key)
+
+
+def prepare_kernel(*, seed=False):
+    kernel = selected_kernel()
     roots = kernel_roots(kernel)
+    if seed:
+        path = store_path(kernel["seed"])
+        if not valid(path):
+            print("No locally built kernel object cache")
+            return {"commit": source_commit(), "roots": [], "excluded": {}}
+        check_seed(path)
+        roots = [path]
     closure = audit_closure(roots, set(roots))
+    if seed:
+        require(len(closure) == 1 and not closure[path]["references"],
+                "Kernel cache must be self-contained")
     plan = {"commit": source_commit(), "kernel": kernel, "roots": roots,
             "custom": roots, "closure": closure, "excluded": {},
             "metrics": budget(closure, roots)}
@@ -264,21 +339,25 @@ def prepare_kernel():
     return plan
 
 
-def publish(plan_path, client, *, kernel=False):
+def publish(plan_path, client, *, kernel=False, seed=False):
     # The admission result is used in memory, not supplied by a caller as a
     # mutable plan. Only the Cachix child receives the write credential.
     token = os.environ.pop("CACHIX_AUTH_TOKEN", "")
     check_context(os.environ, source_commit())
-    plan = prepare_kernel() if kernel else prepare()
+    plan = prepare_kernel(seed=seed) if kernel or seed else prepare()
     write_plan(plan_path, plan)
     if not plan["roots"]:
         return plan
-    require(bool(token), "Cache write credential is not available")
     roots = check_plan(plan)
     policy = cache_policy()
+    if (kernel or seed) and verified_remote(plan, policy, allow_missing=True):
+        print("Signed kernel outputs already available; skipping upload")
+        return plan
+    require(bool(token), "Cache write credential is not available")
     check_public_identity(policy)
     # Refuse to sign corrupted local output even when its registered metadata is valid.
-    run("nix", "store", "verify", "--option", "require-sigs", "true", *plan["custom"])
+    pin = ["--option", "extra-trusted-public-keys", producer_key()] if kernel or seed else []
+    run("nix", "store", "verify", "--option", "require-sigs", "true", *pin, *plan["custom"])
     started = time.monotonic()
     subprocess.run([client, "push", "--omit-deriver", CACHE_NAME, *roots],
                    env={**os.environ, "CACHIX_AUTH_TOKEN": token}, check=True, timeout=600)
@@ -286,13 +365,23 @@ def publish(plan_path, client, *, kernel=False):
     return plan
 
 
+def verified_remote(plan, policy, *, allow_missing=False):
+    custom = {p: plan["closure"][p] for p in plan["custom"]}
+    try:
+        remote = path_info(sorted(custom), store=policy["url"])
+    except subprocess.CalledProcessError:
+        if allow_missing:
+            return None
+        raise
+    verify_same(custom, remote, policy["key"])
+    verify_signatures(policy["url"], policy["key"], sorted(custom))
+    return remote
+
+
 def verify(plan):
     roots = check_plan(plan)
     policy = cache_policy()
-    custom = {p: plan["closure"][p] for p in plan["custom"]}
-    remote = path_info(sorted(custom), store=policy["url"])
-    verify_same(custom, remote, policy["key"])
-    verify_signatures(policy["url"], policy["key"], sorted(custom))
+    remote = verified_remote(plan, policy)
     keys = f'{UPSTREAM_KEY} {policy["key"]}'
     seconds = cold_consume(plan, [UPSTREAM, policy["url"]], keys)
     print(json.dumps({"coldSeconds": round(seconds, 3),
@@ -324,13 +413,19 @@ def cold_consume(plan, caches, keys):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("receive-kernel").add_argument("--seed", action="store_true")
     for name in ("prepare", "publish", "verify"):
         command = commands.add_parser(name)
         command.add_argument("plan", type=Path)
         if name == "publish":
             command.add_argument("client")
-            command.add_argument("--kernel", action="store_true")
+            targets = command.add_mutually_exclusive_group()
+            targets.add_argument("--kernel", action="store_true")
+            targets.add_argument("--seed", action="store_true")
     args = parser.parse_args()
+    if args.command == "receive-kernel":
+        receive_kernel(seed=args.seed)
+        return
     if args.command == "verify":
         verify(json.loads(args.plan.read_text()))
         return
@@ -338,7 +433,7 @@ def main():
         plan = prepare()
         write_plan(args.plan, plan)
     else:
-        plan = publish(args.plan, args.client, kernel=args.kernel)
+        plan = publish(args.plan, args.client, kernel=args.kernel, seed=args.seed)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as stream:
             print(f'count={len(plan["roots"])}', file=stream)
