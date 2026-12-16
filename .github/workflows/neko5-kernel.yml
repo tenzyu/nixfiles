@@ -1,0 +1,49 @@
+name: neko5 kernel cache
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep a cold build alive across unrelated main pushes.
+concurrency:
+  group: neko5-kernel-cache
+  cancel-in-progress: false
+
+jobs:
+  kernel:
+    name: Build and publish neko5 kernel
+    if: github.repository == 'tenzyu/nixfiles' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: nix-cache-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nix-setup
+        with:
+          github-token: ${{ github.token }}
+      - name: Build selected runtime outputs and generated Kconfig
+        run: |
+          kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
+          nix build --no-link --print-out-paths --no-update-lock-file --no-write-lock-file \
+            --option allow-import-from-derivation false --cores 2 --max-jobs 1 \
+            "$kernel^out,modules" "$kernel.configfile" .#checks.x86_64-linux.cache-publication
+      - id: client
+        name: Substitute pinned Cachix client (no compilation)
+        run: |
+          set -euo pipefail
+          out=$(nix build --inputs-from . --no-update-lock-file --no-write-lock-file --option allow-import-from-derivation false --max-jobs 0 --builders '' --no-link --print-out-paths nixpkgs#cachix)
+          test -x "$out/bin/cachix"
+          echo "path=$out/bin/cachix" >> "$GITHUB_OUTPUT"
+      - name: Publish verified kernel and modules
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          CACHIX_CLIENT: ${{ steps.client.outputs.path }}
+        run: python3 scripts/ci/cache-publication.py publish --kernel "$RUNNER_TEMP/kernel.json" "$CACHIX_CLIENT"
+      - name: Verify signed cold substitution
+        run: python3 scripts/ci/cache-publication.py verify "$RUNNER_TEMP/kernel.json"

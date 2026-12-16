@@ -108,8 +108,8 @@ def select_candidate(candidate, requisites, valid):
     return (path, custom), None
 
 
-def audit_closure(root, custom):
-    local = path_info([root], recursive=True)
+def audit_closure(roots, custom):
+    local = path_info(roots, recursive=True)
     require(custom <= local.keys(), "Admitted member missing from runtime closure")
     for path, info in local.items():
         store_path(path)
@@ -172,7 +172,7 @@ def prepare():
                 excluded[name] = reason
                 continue
             path, members = selected
-            local = audit_closure(path, members)
+            local = audit_closure([path], members)
             for shared in local.keys() & closure.keys():
                 require(identity(local[shared]) == identity(closure[shared]),
                         f"Conflicting local identity: {shared}")
@@ -235,12 +235,41 @@ def check_public_identity(policy):
             "Cachix account or pinned public key differs")
 
 
-def publish(plan_path, client):
+def kernel_roots(kernel):
+    require(kernel["isZen"] and kernel["license"] == "GPL-2.0-only",
+            "Unreviewed kernel family or license")
+    config = Path(kernel["config"]).read_text().splitlines()
+    for symbol in ("SCHED_ALT", "SCHED_PDS", "SCHED_PDS_SLEEP_CREDIT"):
+        require(f"CONFIG_{symbol}=y" in config, f"Missing CONFIG_{symbol}=y")
+    roots = [store_path(kernel[name]) for name in ("out", "modules")]
+    require(len(set(roots)) == 2 and all(map(valid, roots)),
+            "Expected distinct realised kernel and module outputs")
+    return roots
+
+
+def prepare_kernel():
+    kernel = json.loads(run(
+        "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
+        "--option", "allow-import-from-derivation", "false",
+        ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel",
+        "--apply", """k: { inherit (k) isZen drvPath; license = k.meta.license.spdxId;
+                           config = k.configfile.outPath; out = k.out.outPath;
+                           modules = k.modules.outPath; }""", timeout=600))
+    roots = kernel_roots(kernel)
+    closure = audit_closure(roots, set(roots))
+    plan = {"commit": source_commit(), "kernel": kernel, "roots": roots,
+            "custom": roots, "closure": closure, "excluded": {},
+            "metrics": budget(closure, roots)}
+    print(json.dumps({"kernel": kernel, "metrics": plan["metrics"]}))
+    return plan
+
+
+def publish(plan_path, client, *, kernel=False):
     # The admission result is used in memory, not supplied by a caller as a
     # mutable plan. Only the Cachix child receives the write credential.
     token = os.environ.pop("CACHIX_AUTH_TOKEN", "")
     check_context(os.environ, source_commit())
-    plan = prepare()
+    plan = prepare_kernel() if kernel else prepare()
     write_plan(plan_path, plan)
     if not plan["roots"]:
         return plan
@@ -300,6 +329,7 @@ def main():
         command.add_argument("plan", type=Path)
         if name == "publish":
             command.add_argument("client")
+            command.add_argument("--kernel", action="store_true")
     args = parser.parse_args()
     if args.command == "verify":
         verify(json.loads(args.plan.read_text()))
@@ -308,7 +338,7 @@ def main():
         plan = prepare()
         write_plan(args.plan, plan)
     else:
-        plan = publish(args.plan, args.client)
+        plan = publish(args.plan, args.client, kernel=args.kernel)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as stream:
             print(f'count={len(plan["roots"])}', file=stream)

@@ -34,6 +34,28 @@ def info(size=1, references=(), signatures=()):
 
 
 class Admission(unittest.TestCase):
+    def test_kernel_requires_both_outputs_and_generated_pds_config(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(pub, "valid", return_value=True) as valid:
+            config = Path(work) / "config"
+            kernel = dict(isZen=True, license="GPL-2.0-only", config=config, out=ROOT, modules=DEP)
+            config.write_text("CONFIG_SCHED_ALT=y\nCONFIG_SCHED_PDS=y\n")
+            with self.assertRaises(pub.Rejected):
+                pub.kernel_roots(kernel)
+            config.write_text(config.read_text() + "CONFIG_SCHED_PDS_SLEEP_CREDIT=y\n")
+            self.assertEqual(pub.kernel_roots(kernel), [ROOT, DEP])
+            for change in (dict(isZen=False), dict(license="unknown"), dict(modules=ROOT)):
+                with self.assertRaises(pub.Rejected):
+                    pub.kernel_roots(kernel | change)
+            valid.side_effect = lambda path: path != DEP
+            with self.assertRaises(pub.Rejected):
+                pub.kernel_roots(kernel)
+
+    def test_kernel_audits_joint_closure(self):
+        local = {ROOT: info(), DEP: info(references=[ROOT])}
+        with patch.object(pub, "path_info", side_effect=[local, {}]) as query:
+            self.assertEqual(pub.audit_closure([ROOT, DEP], {ROOT, DEP}), local)
+            self.assertEqual(query.call_args_list[0].args, ([ROOT, DEP],))
+
     def test_selection(self):
         with patch.object(pub, "derivation_requisites", return_value={DRV}):
             self.assertEqual(pub.select_candidate(CANDIDATE, DAG, lambda _: True),
@@ -74,18 +96,18 @@ class Admission(unittest.TestCase):
         with patch.object(pub, "path_info", side_effect=[local, {}]), \
              patch.object(pub, "verify_signatures") as verify:
             with self.assertRaises(pub.Rejected):
-                pub.audit_closure(ROOT, {ROOT})
+                pub.audit_closure([ROOT], {ROOT})
             verify.assert_not_called()
         remote = {DEP: info(signatures=["cache.nixos.org-1:fixture"])}
         with patch.object(pub, "path_info", side_effect=[local, remote]), \
              patch.object(pub, "verify_signatures") as verify:
-            self.assertEqual(pub.audit_closure(ROOT, {ROOT}), local)
+            self.assertEqual(pub.audit_closure([ROOT], {ROOT}), local)
             verify.assert_called_once_with(pub.UPSTREAM, pub.UPSTREAM_KEY, [DEP])
 
     def test_incomplete_closure(self):
         with patch.object(pub, "path_info", return_value={ROOT: info(references=[DEP])}):
             with self.assertRaises(pub.Rejected):
-                pub.audit_closure(ROOT, {ROOT})
+                pub.audit_closure([ROOT], {ROOT})
 
     def test_identity_and_expected_signature(self):
         local = {ROOT: info()}
@@ -146,7 +168,7 @@ class Admission(unittest.TestCase):
                              {"output": ROOT, "members": [ROOT], "gate": GATE, **source})
             self.assertEqual([call.args[0] for call in deps.call_args_list],
                              [VALIDATION_DRV, GATE["drv"]])
-            audit.assert_called_once_with(ROOT, {ROOT})
+            audit.assert_called_once_with([ROOT], {ROOT})
             # A broken publication policy is not an unrelated test failure.
             realised.remove(POLICY_GATE["path"])
             with self.assertRaises(pub.Rejected):
