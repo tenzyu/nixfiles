@@ -82,7 +82,7 @@ portal-audit seconds="30":
 closure-audit root="/run/current-system":
     @nix path-info --store daemon --recursive --json --json-format 2 "$1"
 
-# On neko7, build the selected kernel only. Switch selects the same profile automatically.
+# On neko7, build the selected kernel and initrd. Switch selects the same profile automatically.
 kernel:
     @bash scripts/kernel/build.sh
 
@@ -96,6 +96,32 @@ kernel-bench:
 # Capture the running hardware and module set locally.
 kernel-inventory:
     @python3 scripts/kernel/inventory.py
+
+# Compare cold and inherited Kbuild objects in separate derivations on neko7.
+kernel-probe:
+    @nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./scripts/kernel/probe.nix'
+
+# Record a private snapshot of the running kernel.
+kernel-scan:
+    @python3 -B scripts/kernel/scan.py
+
+# Review observation changes without editing the manifest.
+kernel-plan +reports:
+    @python3 -B scripts/kernel/proposal.py plan "$@"
+
+# Union reviewed observations into the tracked kernel input.
+kernel-merge +reports:
+    @python3 -B scripts/kernel/proposal.py merge "$@"
+
+# Resolve the exact candidate and show the upstream-to-hardware config diff.
+kernel-config:
+    @python3 -B scripts/kernel/proposal.py config
+
+# Compare two scans against the selected boot output.
+kernel-verify before after:
+    @systemctl is-active iwd.service
+    @python3 -c 'import socket; s = socket.socket(socket.AF_ALG, socket.SOCK_SEQPACKET); s.bind(("hash", "cmac(aes)")); s.close()'
+    @python3 -B scripts/kernel/proposal.py verify "$@" --expected "$(nix eval --raw --no-write-lock-file .#nixosConfigurations.neko5.config.boot.kernelPackages.kernel.outPath)"
 
 # Hold a temporary latency request until interrupted, then restore the service.
 kernel-latency us:
