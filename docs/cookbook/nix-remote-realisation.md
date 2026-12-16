@@ -116,8 +116,9 @@ registered derivation graph against the SSH-NG store. For missing outputs
 it checks the [shared cache pin](../../modules/50-features/nix/_internal/shared-caches.json),
 requests local substitution with builds disabled, then copies to the peer
 with destination substitution enabled. This can transfer runtime dependencies
-through the client when the peer lacks them. A miss leaves the native build
-in charge. Activate the shared cache configuration on both hosts for normal
+through the client when the peer lacks them. On a miss, the direct Zen kernel input gets a separate
+SSH-NG request before the ordinary system realisation. Kernel make parallelism
+is set inside the derivation because SSH-NG does not forward client SetOptions. Activate the shared cache configuration on both hosts for normal
 daemon substitution. A client setting alone cannot update a running peer.
 
 After a failed remote build, [recovery](../../tools/operator/recovery.py)

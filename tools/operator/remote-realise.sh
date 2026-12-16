@@ -71,7 +71,10 @@ remote_realise() (
     jq -ce --arg output "$output" '
       def absolute: if startswith("/nix/store/") then . else "/nix/store/" + . end;
       (.derivations // .) | to_entries | select(length == 1) | .[0] |
-      {drv: (.key | absolute), out: (.value.outputs[$output].path | strings | absolute)}
+      [(.value.inputs.drvs // .value.inputDrvs // {} | keys[]) | absolute |
+       select(test("^/nix/store/[0-9a-z]{32}-linux-zen-[0-9.]+[.]drv$"))] as $kernels |
+      {kernel: (if ($kernels | length) == 1 then $kernels[0] else null end),
+       drv: (.key | absolute), out: (.value.outputs[$output].path | strings | absolute)}
       | select(.drv | test("^/nix/store/[0-9a-z]{32}-[^/]+[.]drv$"))
       | select(.out | test("^/nix/store/[0-9a-z]{32}-[^/]+$"))')
   if [[ -z ${NIXFILES_UI_FD:-} ]]; then elapsed evaluation; fi
@@ -121,7 +124,7 @@ remote_realise() (
       mapfile -t packages <<< "$candidates"
       while read -r path; do
         [[ $path =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._=-]+$ ]] || continue
-        [[ $path != *-linux-zen-*-dev ]] || continue
+        [[ $path != *-linux-zen-*-dev && $path != *-linux-zen-*-kcache ]] || continue
         if remote_nix path-info --store "$peer" "$path" >/dev/null 2>&1; then continue; fi
         if nix store verify --store "$cache" --sigs-needed 1 --no-contents \
           --option trusted-public-keys "$pin" --option narinfo-cache-negative-ttl 0 \
@@ -135,7 +138,15 @@ remote_realise() (
     }
     warm_cache >&2 || echo 'Shared cache unavailable; continuing with native realisation.' >&2
 
+    kernel=$(jq -r '.kernel // empty' <<< "$plan")
     build_remote() {
+      # One direct kernel derivation per request. Its build hook owns the
+      # make jobserver. Keep download recovery around both requests.
+      if [[ -n $kernel ]]; then
+        remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
+          --no-link --print-out-paths "$kernel^out,modules" >&2 || return
+        kernel=
+      fi
       remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
         --no-link --print-out-paths "$drv^$output"
     }

@@ -592,23 +592,34 @@ Stop sysmand and close affected applications before disabling a feature; preserv
 
 ## Kernel experiments
 
-Run `just kernel` in a matching checkout on neko7 before switching on neko5.
-This realises the selected daily image and modules without activation. It
-requests one local build with 14 cores. Other Nix clients can still run.
-A matching path in the store or signed cache wins before compilation.
-The normal switch keeps its existing builder limits. Starting CI and a local
-build on two cold stores can still duplicate work. Wait for CI if you only
-need the published daily kernel. For local changes use neko7.
+On neko5 use `just switch`. The operator selects the direct Zen derivation
+from the registered system plan and requests its image and modules together
+on neko7 before the rest of the system. A store hit needs no compilation.
+On a cold build Kbuild uses 14 threads when at least 14 CPUs are available
+and the caller has not requested the two-core CI profile. The dedicated
+request has one kernel root. Other prerequisites and unrelated builds still
+use the daemon's job limits. `just kernel` is optional on neko7.
 
-`just kernel minimal` builds the [reduced driver candidate](../../modules/00-hosts/neko5/kernel-experiments.nix).
-It removes AMDGPU, Radeon, Nouveau and InfiniBand. It does not change the
-booted system or select a different daily kernel. Keep the daily generation
-available for rollback and recovery.
+The daily config disables AMDGPU, Radeon, Nouveau and InfiniBand. Keep the
+previous boot generation until hardware, suspend and recovery media work.
+The kernel wraps the selected target compiler with ccache. Each build writes
+to a private temporary directory and produces a separate `kcache` output
+trimmed to 1 GiB. Additional `boot.kernelPatches` use the baseline output
+read-only. If unavailable, Nix may build the baseline first. Edits to the
+baseline itself change the seed. No writable host cache enters a sandbox.
+
+On neko7, `just kernel-lab sched` builds the scheduler and
+`just kernel-lab full` builds an experimental image and modules.
+`just kernel-bench` times two builds of five objects and compares hashes.
+The lab requests the selected seed with compilation disabled and keeps its
+own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
+source without Nix packaging patches. Compiler flags and paths affect reuse.
+It never installs or publishes outputs.
 
 On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
 tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
 resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
-To compare the union against an unpacked candidate module output, run
+To compare the union against an unpacked module output, run
 
 ```bash
 python3 scripts/kernel/inventory.py --compare "$modules"/lib/modules/* ~/neko5-*.json
@@ -616,20 +627,7 @@ python3 scripts/kernel/inventory.py --compare "$modules"/lib/modules/* ~/neko5-*
 
 Missing modules fail the comparison. A clean result only covers observed
 modules. Check initrd drivers, root and boot filesystems, display, audio,
-input, networking and suspend on hardware before promoting any reduction.
-
-Use `just kernel-lab daily sched` for incremental scheduler builds and
-`just kernel-lab minimal full` for an experimental image and modules.
-Neither command installs or publishes anything. Use `just kernel` for the
-actual Nix outputs. The lab and benchmarks share the same object cache.
-
-`just kernel-bench` and `just kernel-bench minimal` use the pinned Zen source
-and generated config in separate Kbuild directories with a shared ccache
-under `$XDG_CACHE_HOME/nixfiles/kernel` (default `~/.cache/nixfiles/kernel`).
-Each run removes five object files, times two builds and compares SHA-256.
-Stats include compiler probes. The first pass may already be warm.
-This measures local object reuse without the Nix packaging patches, linking,
-module compression or signing. Only CI publishes daily Nix outputs.
+input, networking and suspend on hardware before further reductions.
 
 On an active neko5, `just kernel-latency 20` temporarily substitutes a PM QoS
 request for the daily service. Supported values are 5, 20, 100 and 2000 µs.

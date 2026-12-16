@@ -247,16 +247,47 @@ def kernel_roots(kernel):
     return roots
 
 
-def prepare_kernel():
+def check_seed(path):
+    root = Path(path)
+    require(root.is_dir() and not root.is_symlink(), "Invalid kernel cache root")
+    objects = size = 0
+    for entry in root.rglob("*"):
+        suffix = entry.relative_to(root).as_posix()
+        require(not entry.is_symlink(), "Symlink in kernel cache")
+        if entry.is_dir():
+            require(re.fullmatch(r"[0-9a-f]{2}", suffix), "Unexpected kernel cache directory")
+        else:
+            require(entry.is_file(), "Unexpected kernel cache entry")
+            size += entry.stat().st_size
+            if suffix == "CACHEDIR.TAG":
+                continue
+            require(re.fullmatch(r"[0-9a-f]{2}/[0-9a-f]{38}", suffix),
+                    "Unexpected kernel cache file")
+            objects += 1
+    require(objects > 0, "Empty kernel cache")
+    require(size <= 1024 ** 3, "Kernel object cache exceeds 1 GiB")
+
+
+def prepare_kernel(*, seed=False):
     kernel = json.loads(run(
         "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
         "--option", "allow-import-from-derivation", "false",
         ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel",
         "--apply", """k: { inherit (k) isZen drvPath; license = k.meta.license.spdxId;
                            config = k.configfile.outPath; out = k.out.outPath;
-                           modules = k.modules.outPath; }""", timeout=600))
+                           modules = k.modules.outPath; seed = k.kcache.outPath; }""", timeout=600))
     roots = kernel_roots(kernel)
+    if seed:
+        path = store_path(kernel["seed"])
+        if not valid(path):
+            print("No locally built kernel object cache")
+            return {"commit": source_commit(), "roots": [], "excluded": {}}
+        check_seed(path)
+        roots = [path]
     closure = audit_closure(roots, set(roots))
+    if seed:
+        require(len(closure) == 1 and not closure[path]["references"],
+                "Kernel cache must be self-contained")
     plan = {"commit": source_commit(), "kernel": kernel, "roots": roots,
             "custom": roots, "closure": closure, "excluded": {},
             "metrics": budget(closure, roots)}
@@ -264,18 +295,18 @@ def prepare_kernel():
     return plan
 
 
-def publish(plan_path, client, *, kernel=False):
+def publish(plan_path, client, *, kernel=False, seed=False):
     # The admission result is used in memory, not supplied by a caller as a
     # mutable plan. Only the Cachix child receives the write credential.
     token = os.environ.pop("CACHIX_AUTH_TOKEN", "")
     check_context(os.environ, source_commit())
-    plan = prepare_kernel() if kernel else prepare()
+    plan = prepare_kernel(seed=seed) if kernel or seed else prepare()
     write_plan(plan_path, plan)
     if not plan["roots"]:
         return plan
     roots = check_plan(plan)
     policy = cache_policy()
-    if kernel and verified_remote(plan, policy, allow_missing=True):
+    if (kernel or seed) and verified_remote(plan, policy, allow_missing=True):
         print("Signed kernel outputs already available; skipping upload")
         return plan
     require(bool(token), "Cache write credential is not available")
@@ -342,7 +373,9 @@ def main():
         command.add_argument("plan", type=Path)
         if name == "publish":
             command.add_argument("client")
-            command.add_argument("--kernel", action="store_true")
+            targets = command.add_mutually_exclusive_group()
+            targets.add_argument("--kernel", action="store_true")
+            targets.add_argument("--seed", action="store_true")
     args = parser.parse_args()
     if args.command == "verify":
         verify(json.loads(args.plan.read_text()))
@@ -351,7 +384,7 @@ def main():
         plan = prepare()
         write_plan(args.plan, plan)
     else:
-        plan = publish(args.plan, args.client, kernel=args.kernel)
+        plan = publish(args.plan, args.client, kernel=args.kernel, seed=args.seed)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as stream:
             print(f'count={len(plan["roots"])}', file=stream)

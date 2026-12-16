@@ -82,17 +82,16 @@ portal-audit seconds="30":
 closure-audit root="/run/current-system":
     @nix path-info --store daemon --recursive --json --json-format 2 "$1"
 
-# On neko7, realise only the kernel image and modules without activation.
-kernel profile="daily":
+# On neko7, build the selected kernel only. Switch selects the same profile automatically.
+kernel:
+    @bash scripts/kernel/build.sh
+
+# Incremental local Kbuild using the signed object cache if available.
+kernel-lab target="sched":
     @bash scripts/kernel/build.sh "$1"
 
-# Incremental, unpublished ccache build of the scheduler or a full trial kernel.
-kernel-lab profile="daily" target="sched":
-    @bash scripts/kernel/build.sh "$1" "$2"
-
-# Compare two real Kbuild passes on neko7, outside the publication store.
-kernel-bench profile="daily":
-    @bash scripts/kernel/build.sh "$1" bench
+kernel-bench:
+    @bash scripts/kernel/build.sh bench
 
 # Capture the running hardware and module set locally.
 kernel-inventory:

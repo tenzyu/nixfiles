@@ -47,3 +47,13 @@ jobs:
         run: python3 scripts/ci/cache-publication.py publish --kernel "$RUNNER_TEMP/kernel.json" "$CACHIX_CLIENT"
       - name: Verify signed cold substitution
         run: python3 scripts/ci/cache-publication.py verify "$RUNNER_TEMP/kernel.json"
+      - name: Publish isolated compiler objects when built locally
+        id: seed
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          CACHIX_CLIENT: ${{ steps.client.outputs.path }}
+        run: python3 scripts/ci/cache-publication.py publish --seed "$RUNNER_TEMP/seed.json" "$CACHIX_CLIENT"
+      - name: Verify signed compiler cache substitution
+        if: steps.seed.outcome == 'success' && steps.seed.outputs.count == '1'
+        run: python3 scripts/ci/cache-publication.py verify "$RUNNER_TEMP/seed.json"

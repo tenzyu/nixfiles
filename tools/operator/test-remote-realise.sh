@@ -18,6 +18,7 @@ stub() {
   chmod +x "$scratch/bin/$1"
 }
 export JAY=/nix/store/33333333333333333333333333333333-jay-1.15.1
+export K=/nix/store/55555555555555555555555555555555-linux-zen-7.3.8
 export ASSET=/nix/store/44444444444444444444444444444444-asset
 mkdir -p tools/operator modules/50-features/nix/_internal
 cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,recovery.py,progress.py,telemetry.py,switch_profile.py} tools/operator/
@@ -37,7 +38,9 @@ case "$1 $2" in
     fi
     echo plan >> "$FIXTURE/events"
     [[ $* == *"--store daemon --no-update-lock-file --no-write-lock-file"* ]] || exit 61
-    if [[ ${NO_OUTPUT:-0} == 1 ]]; then
+    if [[ -n ${KERNEL:-} ]]; then
+      printf "{\"derivations\":{\"%s\":{\"inputs\":{\"drvs\":{\"%s.drv\":{}}},\"outputs\":{\"out\":{\"path\":\"%s\"}}}}}\\n" "${DRV##*/}" "${K##*/}" "${OUT##*/}"
+    elif [[ ${NO_OUTPUT:-0} == 1 ]]; then
       printf "{\"derivations\":{\"%s\":{\"outputs\":{}}}}\n" "${DRV##*/}"
     else
       printf "{\"derivations\":{\"%s\":{\"outputs\":{\"out\":{\"path\":\"%s\"}}}}}\n" "${DRV##*/}" "${OUT##*/}"
@@ -136,7 +139,8 @@ format=bar-with-logs
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
 peer="ssh-ng://nixbuilder@neko7?ssh-key=/root/.ssh/neko7-nixbuilder&compress=true&max-connections=4"
 case "$1" in
-  path-info) [[ $* == "path-info --store $peer $JAY" && $CACHE == present ]] ;;
+  path-info)
+    [[ $* == "path-info --store $peer $JAY" && $CACHE == present ]] ;;
   copy)
     if [[ $* == "copy --substitute-on-destination --to $peer $JAY" ]]; then
       echo warm >> "$FIXTURE/events"
@@ -164,6 +168,11 @@ case "$1" in
       fi
       [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
       touch "$FIXTURE/valid"
+      exit 0
+    fi
+    if [[ ${10:-} == "$K.drv^out,modules" && $5 == "$peer" ]]; then
+      echo kernel >> "$FIXTURE/events"
+      echo "$K"
       exit 0
     fi
     echo remote >> "$FIXTURE/events"
@@ -207,6 +216,9 @@ expect resolve register plan auth-check remote auth-check import root
 reset
 bash "$script" "$DRV" > out
 expect plan auth-check remote auth-check import root
+reset
+KERNEL=missing bash "$script" .#fixture > out
+expect plan auth-check kernel remote auth-check import root
 reset
 CACHE=hit bash "$script" .#fixture > out
 expect plan auth-check verify substitute warm remote auth-check import root

@@ -82,7 +82,7 @@ An unknown member excludes that root. The union's uncompressed NAR size is
 bounded by 4,000,000,000 bytes per admission; the hosted free quota and LRU
 govern total retained compressed storage across runs and other publishers.
 Cachix's default NixOS upstream avoids duplicate upstream uploads. Retain
-that setting. No system generation, Home Manager generation, VM image, build
+that setting. No system generation, Home Manager generation, VM image, arbitrary build
 dependency, derivation, check output or private object is a publication root.
 
 The pinned Cachix client is substituted with builds prohibited; no hook,
@@ -121,6 +121,16 @@ development headers are not publication roots. The same closure budget,
 upstream audit, signatures and isolated cold verification apply. For the
 GPL-2.0-only kernel, retain the pinned Nixpkgs kernel recipe, Zen sources,
 patches and generated config for the published revision.
+
+After runtime verification, the same trusted main workflow can publish
+the exact kernel's separate `kcache` output to tenzyu.cachix.org. It contains
+compiler objects, potentially including debug information and build paths.
+Admission limits the payload to 1 GiB, checks the file layout and rejects
+symlinks and Nix references. No local lab cache is uploaded. If the runtime
+was substituted and no seed exists locally, skip this step. Do not compile a
+kernel to refill an evicted seed in this workflow. A published seed gets its
+own signature and cold consumption check. See [kernel experiments](neko5-desktop.md#kernel-experiments)
+for the read-only consumer.
 
 ### Corresponding source and redistribution
 

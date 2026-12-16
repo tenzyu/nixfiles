@@ -50,6 +50,18 @@ class Admission(unittest.TestCase):
             with self.assertRaises(pub.Rejected):
                 pub.kernel_roots(kernel)
 
+    def test_seed_accepts_only_ccache_objects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaises(pub.Rejected):
+                pub.check_seed(root)
+            (root / "ab").mkdir()
+            (root / "ab" / ("1" * 38)).write_bytes(b"object")
+            pub.check_seed(root)
+            (root / "ab" / ("2" * 38)).symlink_to("/dev/null")
+            with self.assertRaises(pub.Rejected):
+                pub.check_seed(root)
+
     def test_kernel_audits_joint_closure(self):
         local = {ROOT: info(), DEP: info(references=[ROOT])}
         with patch.object(pub, "path_info", side_effect=[local, {}]) as query:

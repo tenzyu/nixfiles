@@ -1,8 +1,6 @@
 {
-  flake.modules.nixos.neko5-hardware = {config, lib, pkgs, ...}: {
-    config = lib.mkIf config.local.features.neko5-hardware.enable {
-      boot.kernelPackages = pkgs.linuxPackages_zen;
-      boot.kernelPatches = [{
+  flake.modules.nixos.neko5-hardware = {config, lib, pkgs, extendModules, ...}: let
+    basePatches = [{
         name = "neko5-pds";
         patch = null;
         structuredExtraConfig = with lib.kernel; {
@@ -18,7 +16,52 @@
           X86_ACPI_CPUFREQ = lib.mkForce yes;
           CPU_FREQ_GOV_PERFORMANCE = yes;
         };
+      } {
+        name = "neko5-reduced-drivers";
+        patch = null;
+        structuredExtraConfig = lib.genAttrs [
+          "DRM_AMDGPU" "DRM_RADEON" "DRM_NOUVEAU" "INFINIBAND"
+        ] (_: lib.mkForce lib.kernel.no) // lib.genAttrs [
+          "DRM_AMDGPU_CIK" "DRM_AMDGPU_SI" "DRM_AMDGPU_USERPTR"
+          "DRM_AMD_ACP" "DRM_AMD_DC_FP" "DRM_AMD_DC_SI" "DRM_AMD_ISP"
+          "DRM_AMD_SECURE_DISPLAY" "DRM_NOUVEAU_SVM" "HSA_AMD" "HSA_AMD_P2P"
+          "INFINIBAND_IPOIB" "INFINIBAND_IPOIB_CM"
+        ] (_: lib.mkForce lib.kernel.unset);
       }];
+    # Additional tuning patches can consume the signed baseline without
+    # making its object cache a dependency of the booted system.
+    tuned = builtins.length config.boot.kernelPatches > builtins.length basePatches;
+    baseline = (extendModules {
+      modules = [{boot.kernelPatches = lib.mkForce basePatches;}];
+    }).config.boot.kernelPackages.kernel;
+  in {
+    config = lib.mkIf config.local.features.neko5-hardware.enable {
+      boot.kernelPackages = pkgs.linuxPackages_zen.extend (_: prev: {
+        kernel = prev.kernel.overrideAttrs (old: {
+          outputs = old.outputs ++ ["kcache"];
+          makeFlags = map (flag:
+            if lib.hasPrefix "CC=" flag
+            then "CC=${lib.getExe pkgs.ccache} ${lib.removePrefix "CC=" flag}"
+            else flag
+          ) old.makeFlags;
+          preUnpack = ''
+            # SSH-NG ignores client SetOptions. Limit only this Kbuild on
+            # large builders. Keep the smaller CI allocation intact.
+            if (( NIX_BUILD_CORES != 2 && $(nproc) >= 14 )); then
+              export NIX_BUILD_CORES=14
+            fi
+            export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
+            mkdir -p "$kcache"
+            export CCACHE_REMOTE_STORAGE="${lib.optionalString tuned "file://${baseline.kcache}|read-only "}file://$kcache"
+            echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
+          '' + old.preUnpack;
+          postBuild = (old.postBuild or "") + ''
+            ${lib.getExe pkgs.ccache} --show-stats
+            ${lib.getExe pkgs.ccache} --trim-dir "$kcache" --trim-max-size 1GiB --trim-method mtime
+          '';
+        });
+      });
+      boot.kernelPatches = basePatches;
 
       # Comet Lake VDEnc needs HuC for VBR. Leave GuC submission disabled.
       boot.kernelParams = lib.mkAfter [
