@@ -125,6 +125,11 @@ The builder wraps Base64 at 28 characters so embedded 32-character store
 hashes cannot create NAR references. This encoding provides no secrecy.
 Nix disallows references on the seed output. CI checks entry headers,
 the byte budget and the signed, single-path closure before publication.
+After deploying neko7 with `just switch`, the daemon's pre-build hook resolves
+the producer's existing result-kcache GC root for opted-in Zen builds.
+It maps only a matching immutable store directory into the sandbox.
+This is an optional host input outside the derivation hash. Builds on other
+hosts can proceed cold. The first run with an incompatible format starts cold.
 Lab directories are never uploaded. See [kernel experiments](neko5-desktop.md#kernel-experiments).
 
 #### Connect the producer once

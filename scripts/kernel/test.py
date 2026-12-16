@@ -6,7 +6,7 @@ from unittest.mock import call, patch
 
 from inventory import missing_modules
 from latency import hold
-from seed import transfer
+from seed import inherit, transfer
 
 
 class KernelTests(unittest.TestCase):
@@ -26,6 +26,30 @@ class KernelTests(unittest.TestCase):
             self.assertEqual((root / "decoded" / entry).read_bytes(), payload)
             with self.assertRaises(ValueError):
                 transfer(raw, root / "empty", True, limit=1)
+
+    def test_generation_keeps_only_hits_and_new_objects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "old"
+            (old / "ab").mkdir(parents=True)
+            hit, stale, miss = [Path("ab") / (c * 38) for c in "abc"]
+            for entry in (hit, stale):
+                (old / entry).write_bytes(b"previous")
+            transfer(old, root / "wire", True)
+            current = root / "current"
+            inherit(root / "wire", current)
+            (current / hit).touch()
+            (current / miss).write_bytes(b"new")
+            transfer(current, root / "next", True)
+            inherit(root / "next", root / "restored")
+            self.assertEqual((root / "restored" / hit).read_bytes(), b"previous")
+            self.assertEqual((root / "restored" / miss).read_bytes(), b"new")
+            self.assertFalse((root / "restored" / stale).exists())
+            (root / "wire" / hit).write_bytes(b"!!!")
+            for source in ("wire", "missing"):
+                empty = root / ("cold-" + source)
+                inherit(root / source, empty)
+                self.assertEqual(list(empty.iterdir()), [])
 
     def test_inventory_union_includes_builtins_and_compressed_drivers(self):
         with tempfile.TemporaryDirectory() as directory:

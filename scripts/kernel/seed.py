@@ -1,8 +1,10 @@
 """Transport ccache's flat file backend without Nix store references."""
 import base64
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 
 def transfer(source, destination, pack, limit=1 << 30):
@@ -14,6 +16,9 @@ def transfer(source, destination, pack, limit=1 << 30):
         name = path.relative_to(source).as_posix()
         if not re.fullmatch(r"[a-f0-9]{2}/[a-f0-9]{38}", name) or path.is_symlink():
             raise ValueError(name)
+        # Imported entries start at epoch. ccache touches hits and writes misses.
+        if pack and path.stat().st_mtime_ns == 0:
+            continue
         data = path.read_bytes()
         if pack:
             # Nix scans for bare 32-byte hashes, including inside binary objects.
@@ -25,6 +30,8 @@ def transfer(source, destination, pack, limit=1 << 30):
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+        if not pack:
+            os.utime(target, ns=(0, 0))
         size += len(data)
         count += 1
     if not count:
@@ -33,8 +40,26 @@ def transfer(source, destination, pack, limit=1 << 30):
     return count
 
 
+def inherit(source, destination):
+    # Commit a complete import or start cold. Never reuse a partial decode.
+    if source.is_dir():
+        try:
+            with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+                staged = Path(tmp) / "objects"
+                transfer(source, staged, False)
+                staged.rename(destination)
+                return
+        except (OSError, ValueError) as error:
+            print(f"Skipping kernel seed: {error}", file=sys.stderr)
+    destination.mkdir()
+    print("kernel cache: cold start")
+
+
 if __name__ == "__main__":
     mode, src, dst = sys.argv[1:]
-    if mode not in ("pack", "unpack"):
-        raise SystemExit("expected pack or unpack")
-    transfer(Path(src), Path(dst), mode == "pack")
+    if mode == "inherit":
+        inherit(Path(src), Path(dst))
+    elif mode in ("pack", "unpack"):
+        transfer(Path(src), Path(dst), mode == "pack")
+    else:
+        raise SystemExit("expected inherit, pack or unpack")

@@ -614,14 +614,17 @@ specialisation follows future nixpkgs updates, so it does not pin a binary.
 The target compiler uses ccache with a private local cache and a file
 backend. Additional boot.kernelPatches start from a private decoded copy
 of the compact baseline seed. Nix may build that baseline on a cache miss.
-Changes to the baseline itself start cold. Each build exports up to 1 GiB
-of encoded entries, newest first, and logs retained/total entries and bytes.
+On neko7 the Nix pre-build hook mounts the last successful main seed for
+baseline builds across config and nixpkgs revisions. A missing or undecodable
+seed starts cold. Compiler contents, flags and source changes can cause
+misses. Each build exports up to 1 GiB of newly written or reused entries,
+newest first, and logs retained/total entries and bytes.
 The Nix store seed is immutable. No writable host cache enters a sandbox.
 
 On neko7, `just kernel-lab sched` builds the scheduler and
 `just kernel-lab full` builds an experimental image and modules.
-`just kernel-bench` times five objects with separate empty local caches,
-requires remote hits after a seed round trip and compares hashes.
+`just kernel-bench` times five objects across three empty local caches,
+requires hits on each seed handoff and compares hashes.
 The sched and full targets request the selected seed with compilation disabled and keep their
 own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
 source without Nix packaging patches. Compiler flags and paths affect reuse.

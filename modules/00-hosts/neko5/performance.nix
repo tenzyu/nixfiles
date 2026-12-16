@@ -73,9 +73,8 @@
             mkdir -p "$kcache"
             export CCACHE_REMOTE_STORAGE="file://$kcache"
           '' else ''
-            export CCACHE_REMOTE_STORAGE="file://$TMPDIR/objects"
-            mkdir -p "$TMPDIR/objects"
-            ${lib.optionalString tuned "${codec} unpack ${baseline.kcache} $TMPDIR/objects"}
+            source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
+              ${if tuned then baseline.kcache else "/neko5-seed"} ${codec}
           '') + ''
             echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
           '' + old.preUnpack;
