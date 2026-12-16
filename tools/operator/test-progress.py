@@ -496,6 +496,9 @@ def test_rom_footer(onlcr=True):
             wait_for(footer, "fresh snapshot after expiry")
             screen.resize(lines=20, columns=65)
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 65, 0, 0))
+            nix = "Nix HTTP(obs) 390 Mbps / 3.10 GiB"
+            publish()
+            wait_for(footer, "first narrow frame")
             send([{"action": "msg", "level": 1, "msg": "warning: footer-resized"}])
             wait_for(lambda: footer("footer-resized"), "resized footer")
             send([{"action": "stop", "id": i} for i in range(1, 13)])
