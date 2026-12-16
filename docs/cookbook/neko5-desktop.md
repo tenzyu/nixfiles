@@ -6,7 +6,6 @@ source but disabled on neko5. Both configurations preserve HOME, kernel, Mesa/i9
 official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
-The kernel/resource experiment is intentionally outside this integration.
 
 ## Source ownership and performance policy
 
@@ -20,6 +19,9 @@ On Zen 7.3.8, ZEN_INTERACTIVE selects the Liquorix PDS base slice of
 verify that the interval below still reads 2097152. The alternative scheduler
 returns its base slice for this syscall even for a normal task.
 The host selects ACPI CPUFreq performance and leaves turbo limits to the platform.
+RCU callbacks are offloaded on all CPUs with lazy batching disabled.
+NVMe disks select Kyber when available and retain the kernel latency defaults.
+
 The 5 µs CPU latency request applies system-wide, including on battery. It can
 increase idle power. Stop `neko5-cpu-latency.service` to release it until the
 next start. Boot the previous generation to roll back the whole policy.
@@ -28,6 +30,9 @@ After reboot, verify the running kernel, every policy and the effective global
 latency in microseconds. Other clients can request a tighter bound.
 
 ```sh
+cat /proc/cmdline
+cat /sys/module/rcutree/parameters/enable_rcu_lazy
+grep -H . /sys/block/nvme*n*/queue/scheduler
 zgrep -E '^CONFIG_(ZEN_INTERACTIVE|SCHED_ALT|SCHED_PDS|SCHED_PDS_SLEEP_CREDIT|PREEMPT_DYNAMIC)=y' /proc/config.gz
 cat /proc/cmdline
 nix shell nixpkgs#python3 -c python3 -c 'import os; print(round(os.sched_rr_get_interval(0) * 1e9))'
