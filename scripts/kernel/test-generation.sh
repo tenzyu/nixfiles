@@ -26,6 +26,10 @@ cmp cold-keep.o changed-keep.o
 cmp cold-change.o warm-change.o
 if cmp -s cold-change.o changed-change.o; then exit 1; fi
 
+python3 -B "$here/seed-report.py" "$work/cold-packed" "$previous" > report
+grep -q '"shared_results": 1,' report
+grep -q '"new_results": 1,' report
+
 # A read-only remote hit must survive re-export from a fresh local cache.
 python3 "$here/seed.py" promote "$work/cold-packed" "$work/shared"
 export CCACHE_DIR="$work/private"

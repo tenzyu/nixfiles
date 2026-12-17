@@ -121,8 +121,12 @@ and alternative scheduler gates still apply. The separate `kcache` admission
 runs after runtime verification and can wait another ten minutes. The public
 tenzyu.cachix.org payload may include debug information and build paths.
 Only self-contained kernel compiler objects up to 1 GiB are admitted.
-The builder wraps Base64 at 28 characters so embedded 32-character store
-hashes cannot create NAR references. This encoding provides no secrecy.
+Binary entries start with 0xff. After every 31 consecutive Nix base32
+characters the encoder inserts a NUL, breaking potential 32-character store
+hashes without Base64 expansion. This encoding provides no secrecy.
+The reader also accepts signed Base64 seeds. Deploy the updated producer
+on neko7 before the first binary seed promotion. An older producer cannot
+decode that seed and retains its previous backend until upgraded.
 Nix disallows references on the seed output. CI checks entry headers,
 the byte budget and the signed, single-path closure before publication.
 The neko7 timer first requests image and modules with local and remote

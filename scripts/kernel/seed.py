@@ -13,8 +13,20 @@ import time
 WIRE_LIMIT = 1 << 30
 
 
+# Nix scans for bare 32-character store hashes even in compressed data.
+# Break every 31-byte run, including runs already followed by a NUL.
+RUN = rb"[0-9abcdfghijklmnpqrsvwxyz]{31}"
+BINARY = b"\xff"
+
+
 def encode(data):
-    return re.sub(rb".{28}", rb"\g<0>\n", base64.b64encode(data))
+    return BINARY + re.sub(RUN, rb"\g<0>" + b"\0", data)
+
+
+def decode(data):
+    if data.startswith(BINARY):
+        return re.sub(b"(" + RUN + b")\0", rb"\1", data[1:])
+    return base64.b64decode(data.replace(b"\n", b""), validate=True)
 
 
 def transfer(source, destination, pack, limit=WIRE_LIMIT):
@@ -31,12 +43,11 @@ def transfer(source, destination, pack, limit=WIRE_LIMIT):
             continue
         data = path.read_bytes()
         if pack:
-            # Nix scans for bare 32-byte hashes, including inside binary objects.
             data = encode(data)
             if size + len(data) > limit:
                 continue
         else:
-            data = base64.b64decode(data.replace(b"\n", b""), validate=True)
+            data = decode(data)
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
@@ -142,7 +153,7 @@ def stage(wire, raw, known, staged):
                 and digest(target.read_bytes()) == known[name][1]):
             incoming[name] = known[name]
         else:
-            data = base64.b64decode(encoded.replace(b"\n", b""), validate=True)
+            data = decode(encoded)
             if not data.startswith(b"\xcc\xac"):
                 raise ValueError(name)
             atomic(staged / name, data)
@@ -180,14 +191,14 @@ def export(local, destination, shared, wire, limit=WIRE_LIMIT):
     for name, path in entries:
         length = path.stat().st_size
         eligible += length
-        if size + 4 * ((length + 2) // 3) > limit:
+        if size + length + len(BINARY) > limit:
             continue
         data = path.read_bytes()
         encoded = None
         if name in known and digest(data) == known[name][1]:
             try:
                 previous = (wire / name).read_bytes()
-                if digest(previous) == known[name][0]:
+                if previous.startswith(BINARY) and digest(previous) == known[name][0]:
                     encoded = previous
                     reused += 1
             except OSError:
