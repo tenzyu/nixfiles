@@ -93,6 +93,10 @@ kernel-lab target="sched":
 kernel-bench:
     @bash scripts/kernel/build.sh bench
 
+# Full isolated Kbuild from its own seed, with a traced repeat on misses.
+kernel-warm:
+    @bash scripts/kernel/warm.sh
+
 # Capture the running hardware and module set locally.
 kernel-inventory:
     @python3 scripts/kernel/inventory.py

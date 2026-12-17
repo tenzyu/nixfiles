@@ -68,3 +68,34 @@ if cmp -s original.o dependent.o; then exit 1; fi
 cp dependent.o changed.o
 gcc -g -MD -c dependent.c -o dependent.o
 cmp changed.o dependent.o
+
+# A measured miss and a manifest whose object is absent are different facts.
+export CCACHE_DIR="$work/replay" CCACHE_LOGFILE="$work/ccache.log"
+ln -s shared snapshot
+ccache gcc -c keep.c -o keep.o
+ccache gcc -g -MD -c dependent.c -o dependent.o
+unset CCACHE_LOGFILE
+ccache --print-stats > counters
+PYTHONPATH="$here" python3 -B - <<'PYTHON'
+from pathlib import Path
+import shutil
+from warm import summarize, check_modules
+
+cc = shutil.which("ccache")
+data = summarize(Path.cwd(), cc)
+assert data["remote_hits"] == 1 and data["misses"] == 1, data
+assert data["miss_classes"] == {"different_result_for_manifest": 1}, data
+assert data["hit_percent"] == 50
+for name in ("actual", "expected"):
+    path = Path(name, "lib/modules/1/kernel/sample.ko.zst")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"same")
+assert check_modules(Path("actual"), Path("expected")) == 1
+path.write_bytes(b"diff")
+try:
+    check_modules(Path("actual"), Path("expected"))
+except ValueError:
+    pass
+else:
+    raise AssertionError("module mismatch accepted")
+PYTHON
