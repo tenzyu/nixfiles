@@ -97,6 +97,10 @@ kernel-bench:
 kernel-warm:
     @bash scripts/kernel/warm.sh
 
+# Profile warm Kbuild and verify a one-symbol rebuild against an empty output tree.
+kernel-incremental:
+    @bash scripts/kernel/warm.sh incremental
+
 # Capture the running hardware and module set locally.
 kernel-inventory:
     @python3 scripts/kernel/inventory.py

@@ -9,12 +9,15 @@ kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 drv=$(nix eval --raw "$kernel.drvPath")
 echo "Reference $drv"
 cat /proc/loadavg
+incremental=false
+if [[ ${1:-} == incremental ]]; then incremental=true; fi
 replay() {
     local result
     result=$("${build[@]}" --impure -f scripts/kernel/warm.nix \
-        --argstr reference "$drv" --argstr run "$(cat /proc/sys/kernel/random/uuid)" --arg trace "$1")
+        --argstr reference "$drv" --argstr run "$(cat /proc/sys/kernel/random/uuid)" --arg incremental "$incremental" --arg trace "$1")
     echo "Report $result/result.json"
     cat "$result/result.json"
+    if [[ $incremental == true ]]; then exit 0; fi
     misses=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["misses"])' "$result/result.json")
 }
 replay false
