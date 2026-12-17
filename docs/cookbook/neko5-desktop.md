@@ -677,6 +677,70 @@ present despite a miss calls for checking the backend and entry integrity.
 The trace must account for every cacheable miss. Only the summary enters
 the report output. Keep these experimental outputs out of publication.
 
+#### One-symbol incremental Kbuild on neko7
+
+Run `just kernel-incremental` on an idle neko7 with room for two full object
+trees and private caches. Save the printed report path. The [experiment](../../scripts/kernel/incremental.py)
+uses the warm replay's locked kernel, read-only snapshot, make flags and goals.
+Only the report is useful. No test kernel is installed, activated or published.
+
+| Pass | Output tree | Question |
+| --- | --- | --- |
+| fresh_a | Empty before configure | Where does the warm build spend time? |
+| noop_a | Retain A | What does Make redo with no edits? |
+| incremental_b | Retain A, set PANIC_TIMEOUT from 0 to 1 | Which actions survive dependency checks? |
+| fresh_b | Empty at the same absolute path, same B config | Did reuse preserve the outputs? |
+
+Both B passes start with empty local compiler caches. Only the output tree
+differs by design. Report `seconds` for make and add `config_seconds` for
+B including olddefconfig and kernel.release. File hashing is outside these
+intervals. Run multiple times and retain the ranges. Fixed order, Linux
+page cache and concurrent work can bias the comparison. A fresh output
+tree still uses the same source and compiler snapshot.
+
+[fixdep](https://github.com/torvalds/linux/blob/master/scripts/basic/fixdep.c)
+tracks CONFIG tokens in prerequisites. Kbuild also checks saved commands
+and newer inputs. Keep .cmd files, generated headers and mtimes together.
+On this profile kernel/panic.c reads the symbol and IKCONFIG embeds the
+config through kernel/config_data.gz. Require exactly one changed config
+line, changed panic.o, configs.o and image, and matching A/no-op and B/B
+SHA-256 manifests for those files, System.map, Module.symvers, modules.order
+and all selected raw .ko files. This catches stale outputs like those
+studied in [Detecting Incorrect Build Rules](https://www.cst.cam.ac.uk/~acr31/pubs/licker-buildrules.pdf).
+The result applies to this edit only.
+The 7.3.8 include/linux/panic.h comment names CONFIG_PANIC_TIMEOUT.
+Even comments count for fixdep, so expect potentially broad invalidation.
+Look for include/config/PANIC_TIMEOUT in the newer prerequisites. Use kernel-warm for installed files.
+
+The [upstream timing series](https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11922.html)
+separates full, incremental and no-op builds on different hardware and configs.
+Its speedups do not predict this kernel. Linux 7.3.8 runs the Rust submake
+inside prepare before the main object traversal, even on a direct-hit C build.
+The [upstream parallel Rust proposal](https://lkml.iu.edu/hypermail/linux/kernel/2611.3/01051.html)
+moves those dependencies to consumers. It also handles generated exports,
+external modules and documentation. Do not simply delete the prerequisite.
+
+- `spans` contains start and end offsets in seconds around recursive make
+  recipes in the experimental source. Check the rust interval before objects,
+  then vmlinux_a (archive), vmlinux_o (relocatable link), modpost, vmlinux
+  and modfinal. Subtract start from end within each pair. Overlapping pairs
+  must not be summed. The markers leave the recipe commands unchanged.
+
+- `mean_cores` divides child user plus system CPU seconds by wall seconds.
+  Compare with the job count. Only fresh_a samples Linux threads
+  in Make's process group roughly every 100 ms, grouped by process name. R includes runnable tasks,
+  D indicates uninterruptible sleep. Short jobs can disappear between samples.
+  These counts estimate concurrency, not CPU shares or disk wait times.
+- `events` records seconds when selected Kbuild messages arrived. Use them to
+  locate linking, kallsyms, BTF and compression. Concurrent work overlaps.
+  A message does not prove a job finished or identify the critical path.
+- `actions`, `reasons` and `cc_targets` use Kbuild V=2 messages. Compare
+  incremental_b with noop_a before attributing a rebuild to the symbol.
+  The report limits CC examples to 32 per pass and lists the 20 most frequent
+  newer prerequisites for incremental_b using up to three trailing path parts.
+  `ccache` counts are per make invocation, excluding configuration.
+  Use the unprofiled kernel-warm run for baseline latency.
+
 On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
 tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
 resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.

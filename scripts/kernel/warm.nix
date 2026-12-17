@@ -1,5 +1,5 @@
 # A fresh build directory and private ccache, with one immutable remote snapshot.
-{reference, run, trace ? false}: let
+{reference, run, trace ? false, incremental ? false}: let
   host = (builtins.getFlake (builtins.getEnv "PWD")).nixosConfigurations.neko5;
   k = host.config.boot.kernelPackages.kernel;
   inherit (host) pkgs;
@@ -21,6 +21,22 @@
       test "$CCACHE_REMOTE_STORAGE" = "file://$TMPDIR/snapshot/raw|read-only"
       test "$NIX_BUILD_CORES" = ${toString mounts.cores}
     '';
+  } // (if incremental then {
+    postPatch = (old.postPatch or "") + ''
+      ${python} ${./incremental.py} --instrument
+    '';
+    # Let stdenv assemble the same parallel make command as the warm replay.
+    preBuild = (old.preBuild or "") + ''
+      mkdir -p "$report" "$out" "$modules" "$kcache"
+      make() {
+        ${python} ${./incremental.py} "${ccache}" "${reference}" \
+          "''${makeFlags[@]}" --build "$@" > "$report/result.json"
+      }
+    '';
+    postBuild = "unset -f make";
+    installPhase = "true";
+    dontFixup = true;
+  } else {
     preBuild = ''
       warmStart=$EPOCHREALTIME
     '' + (old.preBuild or "");
@@ -39,7 +55,7 @@
       ${python} ${./warm.py} "$TMPDIR" "${ccache}" "$modules" ${k.modules} \
         "$warmStart" "$warmCompiled" "$warmPacked" > "$report/result.json"
     '';
-  });
+  }));
 in
   assert k.drvPath == reference && run != "";
   replay.report
