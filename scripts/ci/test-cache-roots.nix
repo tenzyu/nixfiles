@@ -12,6 +12,7 @@ let
     cargoDeps = "/nix/store/${suffix}-vendor";
     patches = ["/nix/store/${suffix}-patch"];
   };
+  agenttransfer = package "shehryarsaroya" "agenttransfer" "v1" "MIT" "old";
   jay = package "mahkoh" "jay" "v1" "GPL-3.0" "old";
   monitor = package "manic-systems" "rom" "v1" "EUPL-1.2" "old";
   wrapper = m: suffix: {
@@ -25,10 +26,12 @@ let
     outPath = "/nix/store/${suffix}-gate-${name}";
   };
   gates = suffix: {
+    agenttransfer = gate "agenttransfer" suffix;
     jay = gate "jay" suffix;
     operator-rom = gate "rom" suffix;
   };
   roots = j: m: suffix: registry {
+    inherit agenttransfer;
     jay = j;
     rom = wrapper m suffix;
     gates = gates suffix;
@@ -42,6 +45,8 @@ let
   denyJay = j: !(roots j monitor "old").jay.eligible;
   denyRom = m: !(roots jay m "old").operator-rom.eligible;
 in
+  assert original.agenttransfer.eligible;
+  assert original.agenttransfer.members == [original.agenttransfer.root];
   assert original.jay.eligible && original.operator-rom.eligible;
   # The only version-specific values are derived identities and evidence.
   assert updated.jay.eligible && updated.operator-rom.eligible;
@@ -61,5 +66,5 @@ in
   assert denyJay (jay // {src = jay.src // {urls = jay.src.urls ++ ["https://private.example/jay.tar.gz"];};});
   assert denyJay (jay // {meta.license = [{spdxId = "GPL-3.0";} {spdxId = "unfree";}];});
   assert denyRom (package "manic-systems" "rom" "v2" "unfree" "new");
-  assert !(registry {inherit jay; gates = gates "old"; rom = (wrapper monitor "old") // {meta.license.spdxId = "unfree";};}).operator-rom.eligible;
+  assert !(registry {inherit jay agenttransfer; gates = gates "old"; rom = (wrapper monitor "old") // {meta.license.spdxId = "unfree";};}).operator-rom.eligible;
   true

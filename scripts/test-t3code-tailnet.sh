@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Exercise the evaluated restore script with a recording substitute for tailscale.
 set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -26,10 +25,14 @@ check() {
   fi
   echo "$name: PASS"
 }
+port=$2
+target=$3
 other='{"TCP":{"443":{"HTTPS":true}}}'
-present=$(jq '.TCP["8445"] = {HTTPS:true} | .Web["fixture.invalid:8445"].Handlers["/"].Proxy = "http://127.0.0.1:3773"' <<< "$other")
+present=$(jq --arg port "$port" --arg target "$target" '
+  .TCP[$port] = {HTTPS:true} | .Web["fixture.invalid:" + $port].Handlers["/"].Proxy = $target
+' <<< "$other")
 check present 0 '' "$present"
-check absent 0 'serve --bg --https=8445 http://127.0.0.1:3773' "$other"
-check occupied 1 '' "$(jq '.Web["fixture.invalid:8445"].Handlers["/"].Proxy = "http://127.0.0.1:4096"' <<< "$present")"
-check funnel 1 '' "$(jq '.AllowFunnel["fixture.invalid:8445"] = true' <<< "$present")"
+check absent 0 "serve --bg --https=$port $target" "$other"
+check occupied 1 '' "$(jq --arg hp "fixture.invalid:$port" '.Web[$hp].Handlers["/"].Proxy = "http://127.0.0.1:4096"' <<< "$present")"
+check funnel 1 '' "$(jq --arg hp "fixture.invalid:$port" '.AllowFunnel[$hp] = true' <<< "$present")"
 check foreground 1 '' "$(jq -n --argjson route "$present" '{Foreground:{session:$route}}')"

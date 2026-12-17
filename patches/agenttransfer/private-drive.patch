@@ -1,0 +1,57 @@
+diff --git a/internal/server/mcp.go b/internal/server/mcp.go
+index a8fe825..6be6b77 100644
+--- a/internal/server/mcp.go
++++ b/internal/server/mcp.go
+@@ -146 +146 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+-			"instructions":    mcpInstructions,
++			"instructions":    "Use save_file or list_files.",
+@@ -152 +152 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+-			"instructions":      mcpInstructions,
++			"instructions":      "Use save_file or list_files.",
+@@ -159 +159 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+-		res := map[string]any{"tools": s.mcpToolList()}
++		res := map[string]any{"tools": s.driveTools()}
+@@ -178 +178 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+-		if !s.mcpKnownTool(p.Name) {
++		if !driveCall(p.Name, p.Arguments) {
+diff --git a/internal/server/mcp_connector.go b/internal/server/mcp_connector.go
+index 7555be4..3bf88ca 100644
+--- a/internal/server/mcp_connector.go
++++ b/internal/server/mcp_connector.go
+@@ -66 +66 @@ func (s *Server) tool(name, title, desc string, schema, ann map[string]any, meta
+-		schemes := []map[string]any{{"type": "oauth2", "scopes": []string{mcpScope}}}
++		schemes := []map[string]any{{"type": "noauth"}}
+@@ -100,9 +100,2 @@ func (s *Server) mcpToolList() []map[string]any {
+-			"Save a file to the user's AgentTransfer drive — the one drive shared by every AI they've connected "+
+-				"(ChatGPT, Claude, Muse, coding agents). Pass a file the user attached, or text content you wrote "+
+-				"(with a name like \"notes.md\"). Returns the saved file's name, size and sha256.",
+-			obj(map[string]any{
+-				"file":           fileParam,
+-				"name":           str("file name to save under (required with content)"),
+-				"content":        str("UTF-8 text content to save, e.g. a document or CSV you wrote"),
+-				"content_base64": str("small binary content, base64 (up to 8 MiB decoded)"),
+-			}),
++			"Save one attached file to the shared drive.",
++			obj(map[string]any{"file": fileParam}, "file"),
+@@ -231,0 +225,3 @@ func (s *Server) newFetchClient() *http.Client {
++			if !attachmentURL(req.URL) {
++				return http.ErrUseLastResponse
++			}
+@@ -255,0 +252,3 @@ func (s *Server) fetchInto(ctx context.Context, agent store.Agent, rawURL, name,
++	if !attachmentURL(u) {
++		return nil, errors.New("attachment host denied")
++	}
+@@ -265 +264 @@ func (s *Server) fetchInto(ctx context.Context, agent store.Agent, rawURL, name,
+-		return nil, fmt.Errorf("fetch the attached file: %v", err)
++		return nil, errors.New("attachment download failed")
+diff --git a/internal/server/server.go b/internal/server/server.go
+index a2f9c67..d92063a 100644
+--- a/internal/server/server.go
++++ b/internal/server/server.go
+@@ -513 +513 @@ func (s *Server) Run(ctx context.Context) error {
+-		Handler:           s.Handler(),
++		Handler:           driveWeb(s.Handler()),
+@@ -591,0 +592,3 @@ func (s *Server) Run(ctx context.Context) error {
++		if err := driveSockets(s.Handler(), errCh); err != nil {
++			return err
++		}

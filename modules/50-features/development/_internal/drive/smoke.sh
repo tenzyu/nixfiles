@@ -4,7 +4,7 @@ client=$(dirname "$0")/client.sh
 umask 077
 tmp=$(mktemp -d /tmp/drive.XXXXXXXX)
 export RUNTIME_DIRECTORY=$tmp DATA_DIR=$tmp/data ACCOUNTS=true ADMIN_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))') HTTP_ADDR=127.0.0.1:18446 BEHIND_PROXY=true SMTP_ADDR=off PUBLIC_URL=http://127.0.0.1:18446 OPEN_SIGNUP=false STORAGE_QUOTA=128MB
-export DRIVE_CHAT_KEY=invalid DRIVE_SANDBOX_KEY=invalid
+export DRIVE_SANDBOX_UID=$(id -u)
 start(){
  "$bin" serve >"$tmp/log" 2>&1 &
  pid=$!
@@ -34,19 +34,25 @@ kill "$pid";wait "$pid" || true
 start
 sock(){ curl -fsS --unix-socket "$tmp/$1.sock" "http://localhost$2" "${@:3}"; }
 sha=$(printf probe|sha256sum|cut -d' ' -f1)
-sock sandbox /v1/files -X PUT -d probe |grep -q "$sha"
-test "$(sock sandbox /v1/files/$sha/content)" = probe
-sed "s|/run/neko-drive/|$tmp/|" "$client" >"$tmp/client"
+sock bridge/sandbox /v1/files -X PUT -d probe |grep -q "$sha"
+test "$(sock bridge/sandbox /v1/files/$sha/content)" = probe
+sed "s|/run/neko-drive/|$tmp/bridge/|" "$client" >"$tmp/client"
 bash "$tmp/client" get "$sha" "$tmp/file"
 test "$(cat "$tmp/file")" = probe
 if bash "$tmp/client" get "$sha" "$tmp/file" 2>/dev/null; then exit 1; fi
 echo sandbox-ok
-rpc(){ sock chat /mcp -H 'Content-Type: application/json' -d "$1"; }
+rpc(){ sock chat /mcp -H "Authorization: Bearer ignored" -H 'Content-Type: application/json' -d "$1"; }
 rpc '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'|grep -q 'openai/fileParams'
 rpc '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_files","arguments":{}}}'|grep -q "$sha"
 rpc '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_link","arguments":{}}}'|grep -q 'unknown tool'
 echo chat-ok
 kill "$pid";wait "$pid" || true
 start
-test "$(sock sandbox /v1/files/$sha/content)" = probe
+test "$(sock bridge/sandbox /v1/files/$sha/content)" = probe
 echo persistence-ok
+kill "$pid";wait "$pid" || true
+export DRIVE_SANDBOX_UID=$(( $(id -u) + 1 ))
+start
+test -S "$tmp/bridge/sandbox.sock"
+if sock bridge/sandbox /v1/files >/dev/null 2>&1;then exit 1;fi
+echo uid-denied

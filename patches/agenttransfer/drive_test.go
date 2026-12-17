@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ func TestDrivePolicy(t *testing.T) {
 			m, path, _ := strings.Cut(p, " ")
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, httptest.NewRequest(m, path, nil))
-			if w.Code != 404 {
+			if w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
 				t.Fatal(p, w.Code)
 			}
 		}
@@ -56,8 +57,30 @@ func TestDriveFlow(t *testing.T) {
 	_, key := e.createAgent("neko")
 	_, other := e.createAgent("other")
 	tools := hostedMCPRPC(t, e, key, "tools/list", map[string]any{})["tools"].([]any)
-	if len(tools) != 2 || !strings.Contains(fmt.Sprint(tools), "openai/fileParams") || strings.Contains(fmt.Sprint(tools), "content_base64") {
+	if len(tools) != 2 {
 		t.Fatal(tools)
+	}
+	seen := map[string]bool{}
+	for _, raw := range tools {
+		tool := raw.(map[string]any)
+		name := tool["name"].(string)
+		meta := tool["_meta"].(map[string]any)
+		for _, declaration := range []map[string]any{tool, meta} {
+			if !reflect.DeepEqual(declaration["securitySchemes"], []any{map[string]any{"type": "noauth"}}) {
+				t.Fatal(name, declaration)
+			}
+		}
+		if name == "save_file" {
+			schema := tool["inputSchema"].(map[string]any)
+			props := schema["properties"].(map[string]any)
+			if len(props) != 1 || props["file"] == nil || !reflect.DeepEqual(meta["openai/fileParams"], []any{"file"}) || !reflect.DeepEqual(schema["required"], []any{"file"}) {
+				t.Fatal(tool)
+			}
+		}
+		seen[name] = true
+	}
+	if !seen["save_file"] || !seen["list_files"] {
+		t.Fatal(seen)
 	}
 	data := bytes.Repeat([]byte{0, 255, 129, 9}, 16<<20)
 	h := bridge(e.srv.Handler(), key)

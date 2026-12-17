@@ -1,4 +1,4 @@
-{jay, rom, gates}: let
+{jay, rom, agenttransfer, gates}: let
   identity = p: {
     drv = p.drvPath;
     path = p.outPath;
@@ -49,6 +49,14 @@
       else null;
   };
 in {
+  agenttransfer = candidate {
+    root = agenttransfer;
+    members = [agenttransfer];
+    gate = gates.agenttransfer;
+    package = agenttransfer;
+    repository = "shehryarsaroya/agenttransfer";
+    allowedLicenses = [["MIT"]];
+  };
   jay = candidate {
     root = jay;
     members = [jay];
