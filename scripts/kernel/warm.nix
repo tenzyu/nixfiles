@@ -29,8 +29,10 @@
     preBuild = (old.preBuild or "") + ''
       mkdir -p "$report" "$out" "$modules" "$kcache"
       make() {
-        ${python} ${./incremental.py} "${ccache}" "${reference}" \
-          "''${makeFlags[@]}" --build "$@" > "$report/result.json"
+        # CPython can export LC_CTYPE=C.UTF-8 before main, invalidating ccache keys.
+        PYTHONCOERCECLOCALE=0 KBUILD_PARENT_CTYPE="''${LC_CTYPE-}" \
+          ${python} ${./incremental.py} "${ccache}" "${reference}" \
+            "''${makeFlags[@]}" --build "$@" > "$report/result.json"
       }
     '';
     postBuild = "unset -f make";

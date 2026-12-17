@@ -6,13 +6,18 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from incremental import artifacts, change, compare, measure
+from incremental import artifacts, change, compare, main, measure
 from inventory import missing_modules, read_snapshot
 from latency import hold
 from seed import decode, encode, export, inherit, promote, transfer
 
 
 class KernelTests(unittest.TestCase):
+    @patch.dict("os.environ", KBUILD_PARENT_CTYPE="", LC_CTYPE="C.UTF-8")
+    def test_incremental_rejects_locale_drift_before_build(self):
+        with self.assertRaisesRegex(ValueError, "LC_CTYPE"):
+            main("ccache", "reference", "--build")
+
     def test_incremental_requires_exact_input(self):
         config = b"CONFIG_TEST=y\nCONFIG_PANIC_TIMEOUT=0\n"
         self.assertEqual(change(config), b"CONFIG_TEST=y\nCONFIG_PANIC_TIMEOUT=1\n")

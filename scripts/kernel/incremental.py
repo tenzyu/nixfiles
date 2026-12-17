@@ -164,6 +164,8 @@ def measure(label, command, ccache):
 
 
 def main(ccache, reference, *args):
+    if os.environ.get("LC_CTYPE", "") != os.environ["KBUILD_PARENT_CTYPE"]:
+        raise ValueError("Python changed LC_CTYPE before Kbuild, invalidating ccache keys")
     split = args.index("--build")
     configure = ["make", *args[:split]]
     build = ["make", "V=2", *args[split + 1:]]
