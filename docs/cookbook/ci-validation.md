@@ -98,18 +98,25 @@ means no proven delivery. The cold store is not a live host or a VM.
 
 ### neko5 kernel
 
-[neko7](../../modules/00-hosts/neko7/kernel-producer.nix) polls the public
-main ref two minutes after boot and three minutes after each completed check.
+[neko7](../../modules/00-hosts/neko7/kernel-producer.nix) queues main once at boot. Run
+`just kernel-notify` on neko7 to queue it manually. The path unit consumes
+a pending directory before resolving main. Notifications during a build
+coalesce into one follow-up check. A reboot recreates the request.
 Its [producer](../../scripts/ci/produce-kernel.sh) uses a dynamic user, no
 GitHub credential and no checkout from a personal home directory. It requests
 one locked kernel derivation with the [shared core count](../../scripts/kernel/cache.nix) and keeps the image, modules and
 compiler cache rooted. An unchanged revision skips evaluation when runtime roots exist,
-the admitted and result seeds match and the shared index is readable. Failed builds retry. A running build finishes before the next
-poll. Intermediate revisions can be superseded.
+the admitted and result seeds match and the shared index is readable. After a failure (including Git HTTP 403), fix access and notify again.
+There is no periodic retry. Intermediate revisions can be superseded.
 
 The [GitHub workflow](../../.github/workflows/neko5-kernel.yml) builds Kconfig and
 policy checks first. It probes the public cache with builds disabled.
-On a miss, it joins the tailnet and checks the exact store paths from its
+It joins the tailnet and sends an empty `POST /main` to TCP 5001 even on a hit.
+The [hook](../../scripts/ci/kernel_hook.py) checks the peer tag via local
+Tailscale WhoIs. HTTP 202 acknowledges queueing only. No public webhook,
+revision input or GitHub secret is required on neko7. An offline host gets
+a workflow warning and catches up at boot.
+On a miss, CI checks the exact store paths from its
 own main checkout against the pinned Harmonia key. It verifies signatures
 before copying, compares NAR identities after copying, and runs the existing
 closure audit and builds the selected initrd before runtime publication. It waits up to four hours for runtime
@@ -129,19 +136,20 @@ on neko7 before the first binary seed promotion. An older producer cannot
 decode that seed and retains its previous backend until upgraded.
 Nix disallows references on the seed output. CI checks entry headers,
 the byte budget and the signed, single-path closure before publication.
-The neko7 timer first requests image and modules with local and remote
+The neko7 producer first requests image and modules with local and remote
 compilation disabled. Only a runtime miss enables the main build. The
 separate seed request always has zero build slots. A missing seed is
-retried on the next timer tick. A locally built seed can feed the existing
+retried on the next notification. CI sends a second notification after
+verifying a newly published seed. A locally built seed can feed the existing
 CI admission path immediately via the result-kcache GC root.
 
 Inspect `journalctl -u neko5-kernel.service -b` for the admission result.
 A missing local output (`unavailable`) or unreachable public metadata
-(`pending`) leaves the runtime usable and retries on the next tick. Check
+(`pending`) leaves the runtime usable and retries on the next notification. Check
 the preceding Nix error for transport failures and the main workflow for
 publication progress. Seed probes request fresh narinfo because the default
 [negative TTL](https://nix.dev/manual/nix/stable/command-ref/conf-file.html#conf-narinfo-cache-negative-ttl)
-can outlast several timer intervals. The daemon can restrict client settings.
+can outlast publication. The daemon can restrict client settings.
 
 For a new seed, the public metadata probe alone grants no trust.
 [`nix store verify`](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-store-verify.html)
@@ -171,7 +179,7 @@ Lab directories are never uploaded. See [kernel experiments](neko5-desktop.md#ke
 
 1. Keep the GitHub Environment `nix-cache-production` restricted to main.
    Retain its cache-scoped Cachix token. In the Tailscale policy, create
-   `tag:nix-kernel-ci` with an admin owner. Grant that source only TCP 5000
+   `tag:nix-kernel-ci` with an admin owner. Grant that source only TCP 5000 and 5001
    to the exact tailnet IP of neko7. Check existing broad grants too. The
    endpoint can serve other store paths known to a client, so protect this
    identity. Do not grant SSH, subnet routes or general tailnet access.
@@ -190,13 +198,14 @@ Lab directories are never uploaded. See [kernel experiments](neko5-desktop.md#ke
    `TS_CLIENT_ID`, `TS_AUDIENCE` and `NEKO7_CACHE_KEY` using the local public
    key. Do not copy the signing secret. Verify the pin with `just cache-key`.
 4. After merge, update neko7 to main and run `just switch` there once.
-   Run `sudo systemctl start --no-block neko5-kernel.service` to start now.
-   Inspect `journalctl -fu neko5-kernel.service` and
-   `systemctl list-timers neko5-kernel.timer`. Rerun with
+   Run `just kernel-notify` and inspect `journalctl -fu neko5-kernel.service`.
+   Check `systemctl is-active neko5-kernel.path neko5-kernel-hook.socket`.
+   Exercise the relay with
    `gh workflow run neko5-kernel.yml -R tenzyu/nixfiles --ref main`.
-   A warm public hit does not exercise the private connection.
+   Check the notification step for warnings and the host journal for HTTP 202.
 
-To suspend production use `sudo systemctl stop neko5-kernel.timer` and let
+To suspend automatic production until reboot, run
+`sudo systemctl stop neko5-kernel.path neko5-kernel-hook.socket` and let
 any build finish. Disable the federated identity to revoke future connections.
 A local `just switch` on neko5 retains its normal SSH-NG build path.
 For the GPL-2.0-only kernel retain the pinned recipe, sources, patches

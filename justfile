@@ -137,3 +137,7 @@ kernel-latency us:
 # Enrol the public Harmonia pin and OIDC identifiers in the production environment.
 kernel-connect client_id audience:
     @bash scripts/ci/connect-kernel.sh "$1" "$2"
+
+# Queue the latest main on neko7, even during a build.
+kernel-notify:
+    @sudo systemctl start neko5-kernel-notify.service

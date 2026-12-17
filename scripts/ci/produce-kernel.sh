@@ -26,7 +26,7 @@ if [[ -f admitted && $(<admitted) == "$rev" && public-kcache -ef result-kcache &
 fi
 fresh=(--option narinfo-cache-negative-ttl 0 --option narinfo-cache-positive-ttl 0)
 if ! "${build[@]}" --max-jobs 0 "${fresh[@]}" "$kernel^kcache"; then
-    echo "Kernel seed unavailable: rev=$rev, retrying without compilation" >&2
+    echo "Kernel seed unavailable: rev=$rev, waiting for next notification" >&2
     exit 0
 fi
 seed=$(readlink -e result-kcache)

@@ -1,7 +1,23 @@
-{...}: {
-  configurations.nixos.neko7.module = {config, pkgs, ...}: let
+{config, ...}: let
+  port = config.networking.hosts.neko7.endpoints.kernel-notify.port;
+in {
+  configurations.nixos.neko7.module = {
+    config,
+    pkgs,
+    ...
+  }: let
     mounts = import ../../../scripts/kernel/cache.nix;
     public = (builtins.fromJSON (builtins.readFile ../../50-features/nix/_internal/shared-caches.json)).tenzyu;
+    tailnet = config.services.tailscale.interfaceName;
+    queue = "/run/neko5-kernel-queue";
+    trigger = {
+      DynamicUser = true;
+      SupplementaryGroups = ["neko5-kernel-queue"];
+      ReadWritePaths = [queue];
+      NoNewPrivileges = true;
+      ProtectHome = true;
+      CapabilityBoundingSet = "";
+    };
     state = "/var/lib/neko5-kernel";
   in {
     # The name and marker select readers only. Even a forged request gets
@@ -16,12 +32,55 @@
       printf 'extra-sandbox-paths\n${mounts.wire}=%s\n\n' "$previous"
     '');
 
-    systemd.timers.neko5-kernel = {
-      wantedBy = ["timers.target"];
-      timerConfig = {
-        OnBootSec = "2min";
-        OnUnitInactiveSec = "3min";
+    users.groups.neko5-kernel-queue = {};
+    systemd.tmpfiles.rules = ["d ${queue} 0770 root neko5-kernel-queue -"];
+
+    # Consume before resolving main. PathExists rechecks on exit so a push
+    # during a build schedules one more reconciliation.
+    systemd.paths.neko5-kernel = {
+      wantedBy = ["multi-user.target"];
+      pathConfig.PathExists = "${queue}/pending";
+    };
+
+    systemd.services.neko5-kernel-notify = {
+      wantedBy = ["multi-user.target"];
+      serviceConfig =
+        trigger
+        // {
+          Type = "oneshot";
+          ExecStart = "${pkgs.coreutils}/bin/mkdir -p ${queue}/pending";
+        };
+    };
+
+    networking.firewall.interfaces.${tailnet}.allowedTCPPorts = [port];
+    networking.nftables.tables.kernel_notify = {
+      family = "inet";
+      content = ''
+        chain input {
+          type filter hook input priority -11; policy accept;
+          iifname != ${builtins.toJSON tailnet} tcp dport ${toString port} drop
+        }
+      '';
+    };
+
+    systemd.sockets.neko5-kernel-hook = {
+      wantedBy = ["sockets.target"];
+      socketConfig = {
+        ListenStream = "0.0.0.0:${toString port}";
+        Accept = true;
+        MaxConnections = 8;
       };
+    };
+    systemd.services."neko5-kernel-hook@" = {
+      path = [config.services.tailscale.package];
+      serviceConfig =
+        trigger
+        // {
+          StandardInput = "socket";
+          StandardOutput = "journal";
+          RuntimeMaxSec = "15s";
+          ExecStart = "${pkgs.python3}/bin/python3 ${../../../scripts/ci/kernel_hook.py} ${queue}/pending";
+        };
     };
 
     systemd.services.neko5-kernel = {
@@ -38,20 +97,19 @@
         SEED_KEY = public.key;
         SEED_CODEC = "${../../../scripts/kernel/seed.py}";
       };
+      preStart = "if [[ -d ${queue}/pending ]]; then rmdir ${queue}/pending; fi";
       script = builtins.readFile ../../../scripts/ci/produce-kernel.sh;
-      serviceConfig = {
-        Type = "oneshot";
-        DynamicUser = true;
-        UMask = "0022";
-        StateDirectory = "neko5-kernel";
-        WorkingDirectory = state;
-        TimeoutStartSec = "4h";
-        NoNewPrivileges = true;
-        PrivateTmp = true;
-        ProtectHome = true;
-        ProtectSystem = "strict";
-        CapabilityBoundingSet = "";
-      };
+      serviceConfig =
+        trigger
+        // {
+          Type = "oneshot";
+          UMask = "0022";
+          StateDirectory = "neko5-kernel";
+          WorkingDirectory = state;
+          TimeoutStartSec = "4h";
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+        };
     };
   };
 }
