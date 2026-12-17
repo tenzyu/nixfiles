@@ -1,3 +1,4 @@
+import base64
 import io
 from pathlib import Path
 import tempfile
@@ -6,7 +7,7 @@ from unittest.mock import call, patch
 
 from inventory import missing_modules, read_snapshot
 from latency import hold
-from seed import encode, export, inherit, promote, transfer
+from seed import decode, encode, export, inherit, promote, transfer
 
 
 class KernelTests(unittest.TestCase):
@@ -21,11 +22,19 @@ class KernelTests(unittest.TestCase):
             (raw / "ab" / ("d" * 38)).write_bytes(b"x" * 128)
             wire = root / "wire"
             self.assertEqual(transfer(raw, wire, True, limit=100), 1)
-            self.assertLess(max(map(len, (wire / entry).read_bytes().splitlines())), 32)
+            self.assertNotIn(b"1" * 32, (wire / entry).read_bytes())
             transfer(wire, root / "decoded", False)
             self.assertEqual((root / "decoded" / entry).read_bytes(), payload)
             with self.assertRaises(ValueError):
                 transfer(raw, root / "empty", True, limit=1)
+
+    def test_binary_seed_breaks_reference_runs_and_reads_signed_base64(self):
+        for n in (0, 30, 31, 32, 62, 63, 128, 4096):
+            data = b"\xcc\xac" + b"a" * n + b"\x00" * 3 + bytes(range(256))
+            wire = encode(data)
+            self.assertNotRegex(wire, rb"[0-9abcdfghijklmnpqrsvwxyz]{32}")
+            self.assertEqual(decode(wire), data)
+            self.assertEqual(decode(base64.encodebytes(data)), data)
 
     def test_generation_keeps_only_hits_and_new_objects(self):
         with tempfile.TemporaryDirectory() as directory:

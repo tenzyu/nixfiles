@@ -104,8 +104,8 @@ Changing the top directory can change DWARF and the preprocessor key.
 The MCP local store does not inherit this daemon hook.
 
 The main producer retains up to 2 GiB of decoded public entries under
-`/var/lib/neko5-kernel/shared/raw`. That allows more than two full
-1 GiB wire seeds after Base64 expansion. Budget separately for the
+`/var/lib/neko5-kernel/shared/raw`. The [binary transport](ci-validation.md#neko5-kernel)
+allows up to 1 GiB per generation including framing. Budget separately for the
 index, filesystem overhead, one staged import, store roots and build
 scratch. New promotions refresh entry mtimes and evict oldest entries
 first. A reader racing eviction may compile a miss. No build writes
@@ -127,6 +127,20 @@ An imported entry count alone does not establish reuse. The packed seed
 is capped at 1 GiB. Header changes may legitimately invalidate results.
 For diagnosis, compare CCACHE_DEBUG input text for the same object in two
 independent derivations. Keep debug output local and out of public seeds.
+
+Run `python3 scripts/kernel/seed-report.py BEFORE AFTER` with ccache 4.14
+on PATH and two verified kcache directories. The report uses
+[`ccache --inspect`](https://ccache.dev/manual/4.14.html) to compare the
+last result recorded for each manifest. Results present in both samples
+are reuse candidates. A previous manifest pointing to an absent result
+indicates an incomplete seed. A changed result under the same manifest
+warrants comparing the preprocessor inputs. For example, disabling IP_VS
+changes the layout of struct sk_buff even in translation units outside
+networking. Never ignore autoconf.h to raise the hit rate.
+
+Counts describe retained keys. The byte cap can omit both manifest and
+result, and the shared backend can retain older generations. Use the
+build log for call counts and keep missing evidence unclassified.
 
 On neko7, `just kernel` retains the last successful local seed under
 `$XDG_CACHE_HOME/nixfiles/kernel/last-kcache` (default cache directory

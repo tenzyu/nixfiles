@@ -267,7 +267,9 @@ def check_seed(path):
                     "Unexpected kernel cache file")
             try:
                 with entry.open("rb") as stream:
-                    header = base64.b64decode(stream.read(28), validate=True)
+                    prefix = stream.read(28)
+                    header = (prefix[1:] if prefix.startswith(b"\xff")
+                              else base64.b64decode(prefix, validate=True))
             except binascii.Error as error:
                 raise Rejected("Malformed kernel cache encoding") from error
             require(header.startswith(b"\xcc\xac"), "Expected a ccache entry")

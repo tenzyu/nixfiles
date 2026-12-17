@@ -88,6 +88,12 @@ class Admission(unittest.TestCase):
                 pub.check_seed(root)
             (root / "ab" / ("1" * 38)).write_bytes(b"zKwBAAEBAQAAAABrImT8BjQuMTQu")
             pub.check_seed(root)
+            entry = root / "ab" / ("1" * 38)
+            entry.write_bytes(b"\xffbad")
+            with self.assertRaises(pub.Rejected):
+                pub.check_seed(root)
+            entry.write_bytes(b"\xff\xcc\xac" + bytes(32))
+            pub.check_seed(root)
             (root / "ab" / ("2" * 38)).symlink_to("/dev/null")
             with self.assertRaises(pub.Rejected):
                 pub.check_seed(root)
