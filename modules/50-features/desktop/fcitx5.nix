@@ -12,7 +12,7 @@
         fcitx5.waylandFrontend = lib.mkDefault true;
         fcitx5.addons = [
           pkgs.fcitx5-mozc-ut
-          (pkgs.callPackage ../../../pkgs/karukan {})
+          pkgs.karukan
         ];
       };
     };
