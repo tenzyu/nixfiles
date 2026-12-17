@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import proposal
-from scan import scan
+from scan import history, scan
 
 
 class ProposalTests(unittest.TestCase):
@@ -41,13 +41,50 @@ class ProposalTests(unittest.TestCase):
                 self.invoke("merge")
         self.assertEqual(self.manifest.read_text(), "old\n")
 
-    def test_wrong_kernel_and_lost_binding(self):
+    def test_history_locations_and_corruption(self):
+        with patch.dict("os.environ", XDG_CONFIG_HOME=str(self.root), XDG_DATA_HOME=str(self.root)):
+            self.assertEqual(history(), [])
+            (self.root / "modprobed.db").write_text("old-driver\n")
+            db = self.root / "modprobed-db/modprobed.db"
+            db.parent.mkdir()
+            db.write_text("other\nold_driver\n")
+            self.assertEqual(history(), ["old_driver", "other"])
+            for bad in ["", "../oops", "good\nbad name"]:
+                db.write_text(bad)
+                with self.assertRaises(ValueError):
+                    history()
+
+    @patch.object(proposal, "target", return_value=dict(kernel="expected", probes=[]))
+    def test_history_loss_blocks_merge_and_verify(self, target):
+        old = self.root / "old.json"
+        old.write_text(json.dumps(self.data))
+        del self.data["history"]
+        self.assertEqual(self.invoke("verify", str(old)), 1)
+        with self.assertRaises(ValueError):
+            self.invoke("merge", str(old))
+        self.assertEqual(self.manifest.read_text(), "old\n")
+
+    @patch.object(proposal.socket, "socket")
+    def test_missing_cmac_blocks_verification(self, socket):
+        old = self.root / "old.json"
+        old.write_text(json.dumps(self.data))
+        bind = socket.return_value.__enter__.return_value.bind
+        bind.side_effect = OSError("algorithm unavailable")
+        with patch.object(proposal, "target", return_value=dict(
+                kernel="expected", probes=[["hash", "cmac(aes)"]])), self.assertRaises(OSError):
+            self.invoke("verify", str(old))
+        bind.assert_called_once_with(("hash", "cmac(aes)"))
+
+    @patch.object(proposal, "target")
+    def test_wrong_kernel_and_lost_binding(self, target):
         old = self.root / "old.json"
         old.write_text(json.dumps(self.data))
         for expected, code in [("expected", 0), ("other", 1)]:
-            self.assertEqual(self.invoke("verify", "--expected", expected, str(old)), code)
+            target.return_value = dict(kernel=expected, probes=[])
+            self.assertEqual(self.invoke("verify", str(old)), code)
+        target.return_value = dict(kernel="expected", probes=[])
         self.data["usb"] = []
-        self.assertEqual(self.invoke("verify", "--expected", "expected", str(old)), 1)
+        self.assertEqual(self.invoke("verify", str(old)), 1)
 
     def test_alias_is_separate_from_hard_and_soft_dependencies(self):
         dev = self.root / "bus/usb/devices/x"

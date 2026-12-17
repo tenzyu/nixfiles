@@ -4,9 +4,11 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 
+KERNEL = ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
 MANIFEST = Path("modules/00-hosts/neko5/neko5.modules")
 
 
@@ -38,48 +40,76 @@ def bindings(data):
                    for bus in ("pci", "usb") for d in data[bus] for driver in d["drivers"])
 
 
-def config_diff():
-    kernel = ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
+def check_crypto(probes):
+    for kind, algorithm in probes:
+        with socket.socket(socket.AF_ALG, socket.SOCK_SEQPACKET) as sock:
+            sock.bind((kind, algorithm))
+
+
+def target():
+    return json.loads(subprocess.check_output([
+        "nix", "eval", "--json", "--no-write-lock-file", KERNEL,
+        "--apply", "k: { kernel = k.outPath; inherit (k) probes; }"]))
+
+
+def config_diff(reference):
     def build(attr):
         return Path(subprocess.check_output([
             "nix", "build", "--no-link", "--print-out-paths", "--no-update-lock-file",
-            "--no-write-lock-file", kernel + "." + attr], text=True).strip())
+            "--no-write-lock-file", KERNEL + "." + attr], text=True).strip())
 
     def symbols(path):
         return dict(line.split("=", 1) for line in path.read_text().splitlines()
                     if line.startswith("CONFIG_") and "=" in line)
 
     after = symbols(build("configfile"))
-    before = symbols(build("unfiltered"))
+    before = symbols(reference or build("unfiltered"))
     required = build("requirements")
-    print("Required modules:", required)
+    profile = json.loads(subprocess.check_output([
+        "nix", "eval", "--json", "--no-write-lock-file", KERNEL + ".profile"]))
+    owners = {}
+    for group, rules in profile.items():
+        print(group, json.dumps(rules, sort_keys=True))
+        for field in ("symbols", "selectModules"):
+            for symbol in rules.get(field, []):
+                owners.setdefault("CONFIG_" + symbol, []).append(group)
+    print("Required modules:", required, len(required.read_text().splitlines()))
     print("Module settings:", list(before.values()).count("m"), "->", list(after.values()).count("m"))
     for key in sorted(before.keys() | after.keys()):
         old, new = before.get(key, "n"), after.get(key, "n")
         if old != new:
-            print(key, old, "->", new)
+            print(key, old, "->", new, *owners.get(key, []))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["plan", "merge", "verify", "config"])
     parser.add_argument("reports", nargs="*", type=Path)
-    parser.add_argument("--expected")
+    parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
     if args.mode == "config":
-        return config_diff()
+        return config_diff(args.reference)
     if not args.reports:
         parser.error("At least one scan is required")
     scans = list(map(read, args.reports))
+    lost_history = sorted(set().union(*(
+        set(earlier.get("history", [])) - set(later.get("history", []))
+        for earlier, later in zip(scans, scans[1:]))))
     if args.mode == "verify":
-        if len(scans) != 2 or not args.expected:
-            parser.error("verify requires BEFORE AFTER --expected KERNEL_STORE_PATH")
+        if len(scans) != 2:
+            parser.error("verify requires BEFORE AFTER")
         before, after = scans
+        expected = target()
+        check_crypto(expected["probes"])
+        for scan in scans:
+            observed(scan)
         lost = list((bindings(before) - bindings(after)).elements())
         missing = sorted(set(before["loaded"]) - set(after["loaded"]))
-        boot = after["booted_kernel"] == Path(args.expected).name
-        print(json.dumps(dict(expected_boot=boot, missing_bindings=lost, missing_loaded=missing)))
-        return int(not boot or bool(lost or missing))
+        boot = after["booted_kernel"] == Path(expected["kernel"]).name
+        print(json.dumps(dict(expected_boot=boot, missing_history=lost_history, missing_bindings=lost, missing_loaded=missing)))
+        return int(not boot or bool(lost or missing or lost_history))
+    if lost_history:
+        raise ValueError(f"Module history lost between scans: {lost_history}")
     previous = set(MANIFEST.read_text().split())
     keep = previous.union(*(observed(data) for data in scans))
     aliases = set().union(*(data["alias_only_closure"] for data in scans)) - keep

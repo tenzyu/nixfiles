@@ -16,6 +16,21 @@ def name(path):
     return Path(path).name.partition(".ko")[0].replace("-", "_")
 
 
+def history():
+    config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+    data = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share")
+    modules = set()
+    for db in (config / "modprobed.db", data / "modprobed-db/modprobed.db"):
+        try:
+            lines = db.read_text().splitlines()
+        except FileNotFoundError:
+            continue
+        if not lines or any(not re.fullmatch(r"[A-Za-z0-9_-]+", m) for m in lines):
+            raise ValueError(f"Invalid module history: {db}")
+        modules.update(map(name, lines))
+    return sorted(modules)
+
+
 def module_tree(release):
     for root in ("/run/booted-system/kernel-modules", "/"):
         tree = Path(root) / "lib/modules" / release
@@ -120,10 +135,7 @@ if __name__ == "__main__":
     kernel = Path("/run/booted-system/kernel")
     if kernel.exists():
         data["booted_kernel"] = kernel.resolve().parent.name
-    db = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "modprobed.db"
-    if db.is_file():
-        data["history"] = sorted({name(m) for m in db.read_text().splitlines()
-                                  if re.fullmatch(r"[A-Za-z0-9_-]+", m)})
+    data["history"] = history()
     result = scan(tree, Path("/sys/bus"), data)
     prefix = datetime.now().strftime("neko5-scan-%Y%m%d-%H%M%S-")
     with tempfile.NamedTemporaryFile("w", dir=Path.home(), prefix=prefix, suffix=".json", delete=False) as out:

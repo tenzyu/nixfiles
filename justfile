@@ -114,14 +114,17 @@ kernel-merge +reports:
     @python3 -B scripts/kernel/proposal.py merge "$@"
 
 # Resolve the exact candidate and show the upstream-to-hardware config diff.
-kernel-config:
-    @python3 -B scripts/kernel/proposal.py config
+kernel-config *args:
+    @python3 -B scripts/kernel/proposal.py config "$@"
+
+# Measure the marginal cost of each protected group using only Kconfig.
+kernel-cost:
+    @cat "$(nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./scripts/kernel/cost.nix')"
 
 # Compare two scans against the selected boot output.
 kernel-verify before after:
     @systemctl is-active iwd.service
-    @python3 -c 'import socket; s = socket.socket(socket.AF_ALG, socket.SOCK_SEQPACKET); s.bind(("hash", "cmac(aes)")); s.close()'
-    @python3 -B scripts/kernel/proposal.py verify "$@" --expected "$(nix eval --raw --no-write-lock-file .#nixosConfigurations.neko5.config.boot.kernelPackages.kernel.outPath)"
+    @python3 -B scripts/kernel/proposal.py verify "$@"
 
 # Hold a temporary latency request until interrupted, then restore the service.
 kernel-latency us:

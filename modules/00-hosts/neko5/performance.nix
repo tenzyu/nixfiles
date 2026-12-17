@@ -33,10 +33,12 @@
       patch = null;
       structuredExtraConfig = with lib.kernel; lib.genAttrs [
         "DRM_XE" "ATM" "CAN" "FIREWIRE" "MEDIA_DIGITAL_TV_SUPPORT"
+        "KVM_AMD" "SND_SOC_SOF_AMD_TOPLEVEL" "SOUNDWIRE_AMD"
         "MEDIA_RADIO_SUPPORT" "MEDIA_SDR_SUPPORT" "MEDIA_ANALOG_TV_SUPPORT"
         "DEBUG_INFO_BTF_MODULES" "MODULE_COMPRESS_XZ"
       ] (_: lib.mkForce no) // {
         MEDIA_ATTACH = lib.mkForce unset;
+        KVM_AMD_SEV = lib.mkForce unset;
         MEDIA_SUPPORT_FILTER = lib.mkForce yes;
         MEDIA_CAMERA_SUPPORT = lib.mkForce yes;
         DEBUG_INFO_BTF = lib.mkForce yes;
@@ -65,32 +67,17 @@
             make "''${makeFlags[@]}" outputmakefile
           '';
           original = old.passthru.configfile;
-          boot = config.boot;
-          required = pkgs.writeText "neko5.modules" (lib.concatLines (lib.unique (map (m:
-            if m == "autofs" then "autofs4" else lib.replaceStrings ["-"] ["_"] m
-          ) (
-            lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./neko5.modules))
-            ++ boot.initrd.availableKernelModules ++ boot.initrd.kernelModules ++ boot.kernelModules
-            ++ [
-              # iwd probes AF_ALG at startup. CMAC may unload before a scan.
-              "cmac" "algif_hash" "algif_skcipher" "algif_aead"
-              # USB input, cameras, audio, recovery media and tethering.
-              "wacom" "usbkbd" "usbmouse" "pcspkr" "snd_pcsp" "hid_logitech_dj"
-              "hid_logitech_hidpp" "hid_multitouch" "hid_sony" "hid_playstation" "xpad"
-              "usbhid" "uhid" "uinput" "uvcvideo" "snd_usb_audio" "usb_storage" "uas"
-              "cdc_ether" "cdc_ncm" "rndis_host" "r8152" "ax88179_178a" "cdc_acm"
-              "exfat" "ntfs3" "isofs" "udf" "btrfs" "vfat" "nls_utf8" "nls_cp437"
-              # Virtual machines, containers, VPN and network namespaces.
-              "virtio_pci" "virtio_blk" "virtio_net" "virtio_scsi" "vhost_net"
-              "overlay" "fuse" "tun" "veth" "bridge" "br_netfilter" "wireguard"
-              "loop" "dm_crypt" "dm_snapshot" "zram" "thunderbolt" "btusb" "iwlmvm"
-              "sch_fq" "sch_fq_codel" "sch_cake" "ifb" "sch_htb" "cls_bpf" "act_mirred"
-            ]
-          ))));
+          profile = import ./_internal/kernel-profile.nix;
+          policy = import ../../../scripts/kernel/profile.nix {
+            inherit lib profile;
+            inherit (config) boot;
+            observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./neko5.modules));
+          };
+          required = pkgs.writeText "neko5.modules" (lib.concatLines policy.modules);
           # Filter nixpkgs' validated config in the same patched Kbuild tree.
           filtered = original.overrideAttrs (_: {
             LSMOD = required;
-            LMC_KEEP = "crypto:net/netfilter:net/ipv4/netfilter:net/ipv6/netfilter:drivers/gpu/drm/i915:drivers/media/usb/uvc:sound/soc/sof:sound/soc/intel";
+            LMC_KEEP = policy.keepWithout [];
             buildPhase = ''
               export buildRoot=build
               install -Dm600 ${original} "$buildRoot/.config"
@@ -98,25 +85,16 @@
               # localmodconfig uses interactive oldconfig. Feed the same
               # streamline pass to olddefconfig for unattended builds.
               export ARCH="$kernelArch" SRCARCH=x86
-              (cd "$buildRoot" && perl ../scripts/kconfig/streamline_config.pl --localmodconfig .. Kconfig > .config.next)
+              # streamline_config walks Perl hashes when choosing reverse
+              # dependencies. Vary only LMC_KEEP between cost measurements.
+              (cd "$buildRoot" && PERL_HASH_SEED=0 PERL_PERTURB_KEYS=0 \
+                perl ../scripts/kconfig/streamline_config.pl --localmodconfig .. Kconfig > .config.next)
               mv "$buildRoot/.config.next" "$buildRoot/.config"
-              # 7.3 misses intel_vsec and the selectors of AC97_BUS and SND_DMAENGINE_PCM.
-              scripts/config --file "$buildRoot/.config" -m INTEL_VSEC -m SND_DESIGNWARE_I2S -m SND_SOC_AC97_CODEC -m SND_PCSP
+              scripts/config --file "$buildRoot/.config" ${lib.concatMapStringsSep " " (sym: "-m ${sym}") policy.selectors}
               make "''${makeFlags[@]}" O="$buildRoot" ARCH="$kernelArch" olddefconfig
               grep -qx CONFIG_HZ=1000 "$buildRoot/.config" || exit 1
               failed=0
-              for symbol in \
-                CRYPTO_CMAC CRYPTO_AES CRYPTO_HMAC CRYPTO_SHA1 CRYPTO_SHA256 CRYPTO_SHA512 CRYPTO_MD5 \
-                CRYPTO_USER_API_HASH CRYPTO_USER_API_SKCIPHER CRYPTO_USER_API_AEAD CRYPTO_ECB CRYPTO_CBC \
-                CRYPTO_DES CRYPTO_CCM CRYPTO_GCM KEYS KEY_DH_OPERATIONS CFG80211 MAC80211 RFKILL \
-                AUTOFS_FS EXT2_FS VIRTIO_BLK BLK_DEV_SD USB4 INTEL_VSEC AC97_BUS SND_DMAENGINE_PCM EFI_STUB BLK_DEV_NVME EXT4_FS VFAT_FS ZRAM SATA_AHCI BLK_DEV_SR MMC_REALTEK_PCI \
-                USB_XHCI_PCI USB_STORAGE USB_UAS EXFAT_FS NTFS3_FS USB_HID HIDRAW UHID INPUT_UINPUT \
-                HID_WACOM HID_LOGITECH_HIDPP USB_VIDEO_CLASS SND_USB_AUDIO SND_HDA_INTEL SND_SOC_SOF_COMETLAKE \
-                DRM_I915 UCSI_ACPI E1000E USB_NET_AX88179_178A IWLWIFI IWLMVM BT_HCIBTUSB \
-                TUN NET_NS WIREGUARD NF_TABLES KVM_INTEL VIRTIO_PCI OVERLAY_FS FUSE_FS \
-                BPF_SYSCALL DEBUG_INFO_BTF FTRACE PERF_EVENTS MQ_IOSCHED_KYBER RCU_NOCB_CPU RCU_LAZY \
-                SCHED_PDS SCHED_PDS_SLEEP_CREDIT PREEMPT_DYNAMIC X86_ACPI_CPUFREQ CPU_FREQ_GOV_PERFORMANCE MODULE_COMPRESS_ZSTD
-              do
+              for symbol in ${lib.escapeShellArgs policy.symbols}; do
                 grep -Eq "^CONFIG_$symbol=[ym]$" "$buildRoot/.config" || {
                   echo "Missing neko5 kernel capability: $symbol" >&2
                   failed=1
@@ -166,7 +144,7 @@
             fi
           '');
         } // lib.optionalAttrs (!recovery) {
-          passthru = old.passthru // {configfile = filtered; unfiltered = original; requirements = required; inherit restoreSource;};
+          passthru = old.passthru // {configfile = filtered; unfiltered = original; requirements = required; inherit restoreSource profile; inherit (policy) probes keepWithout;};
           configurePhase = let
             phase = builtins.replaceStrings [(toString original)] [(toString filtered)] old.configurePhase;
           in assert lib.assertMsg (phase != old.configurePhase) "Kernel builder no longer links the selected config"; phase;

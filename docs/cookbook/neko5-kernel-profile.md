@@ -9,8 +9,18 @@ Do not garbage-collect either fallback during testing.
 Run `just kernel-scan` on neko5 before and after demanding workloads. Repeat
 after resume, USB reconnects, networking changes and occasional VM use.
 Reports stay in the home directory. Pass previous reports explicitly to
-`just kernel-plan BEFORE.json MORE.json`. The scanner also reads an existing
-modprobed-db file under XDG_CONFIG_HOME. It does not start a recorder.
+`just kernel-plan BEFORE.json MORE.json`. Pass reports in chronological order. A missing historical name blocks
+merge and verification. The user timer `neko5-module-history.timer` runs
+modprobed-db storesilent after one minute and every 15 minutes. The first
+run may only create the configuration. Check the next run with
+`journalctl --user -u neko5-module-history.service`. Sampling can miss
+short-lived modules. Explicit reserves cover those cases.
+
+The scanner reads `$XDG_DATA_HOME/modprobed-db/modprobed.db` and the old
+`$XDG_CONFIG_HOME/modprobed.db`, using the usual XDG defaults. Keep the
+default DBPATH. An empty or malformed file fails the scan. With no file,
+only live observations contribute. Stop the timer with
+`systemctl --user stop neko5-module-history.timer` to pause collection.
 
 The scan joins sysfs bindings and modalias candidates with the booted
 modules.dep, modules.softdep and modules.builtin. Alias-only matches require
@@ -24,14 +34,42 @@ previous observation requires explicit review. Do not commit raw reports.
 
 Run `just kernel-config > /tmp/neko5-config.diff`. The reference is the
 pinned Zen config with the host patches before localmodconfig, not the
-previously booted config. The printed requirements path contains the
+previously booted config. Save a resolved config before editing the profile.
+Use `just kernel-config --reference /path/to/saved.config` to compare with
+that generation. The printed requirements path contains the
 union of observations, NixOS boot requests and hotplug reserves. NixOS
 uses autofs as an alias for autofs4. The Intel controller uses xhci_pci.
 The AMD Promontory exception applies only to the compact profile.
 
 Kbuild streamline_config.pl prunes unrequested modules outside LMC_KEEP.
-Keep netfilter for dynamic rules and Intel audio for firmware-selected
-topologies. olddefconfig resolves dependencies and selectors. Review changes
+The [host policy](../../modules/00-hosts/neko5/_internal/kernel-profile.nix)
+groups hotplug modules, required symbols, selectors, protected Kconfig prefixes
+and AF_ALG probes. Keep measured names in neko5.modules. A selector is
+both requested before olddefconfig and checked afterwards. Multiple
+selectors can enable one module. On this board, preserve Comet Lake,
+HDA, AVS and SoundWire even when the runtime sample used only HDA.
+
+The firewall uses the common netfilter Kconfig and the IPv4 and IPv6
+trees. Matching `net/netfilter/Kconfig` keeps the common rules while
+allowing localmodconfig to prune the separate `ipset` and `ipvs` trees.
+Check legacy ipset rules and IPVS consumers before using this profile
+on a load balancer or Kubernetes node. Restore `net/netfilter` in
+`networkAndVM.keep` to reserve both trees. An observed module or boot
+requirement still participates in localmodconfig outside those prefixes.
+The crypto tree stays protected for dynamic requests such as iwd CMAC.
+
+Kbuild chooses some reverse dependencies by iterating Perl hashes.
+Fix the interpreter's hash seed and key order only for streamline_config.
+`just kernel-cost` first checks a second derivation with different ambient
+Perl settings against the baseline byte for byte.
+
+Run `just kernel-cost` to resolve a config per protected group with only
+that group's prefix protection removed, then one with all protections
+removed. Each line gives the omitted group, resolved module setting count
+and config path. Compare each to baseline independently. Dependencies
+can overlap. These are diagnostic configs. They can lack dynamic netfilter
+rules or crypto algorithms even when all symbol checks pass. A failed
+assertion stops the measurement. Review changes
 to built-ins as well as module settings. The diff reports effective values,
 not a proof that every removed driver is physically incompatible.
 An unresolved mapping, missing capability or unexpected feature loss
@@ -46,7 +84,7 @@ the initrd before publishing runtime outputs. Never bypass missing modules.
 Use the same revision on neko5. Check `just switch`, reboot, repeat the
 workloads and run `just kernel-scan` then `just kernel-verify BEFORE.json AFTER.json`.
 Verification checks the selected kernel store path, USB/PCI bindings and
-the previously loaded names. Reproduce identical connections and workload
+the previously loaded names, module history, iwd and the declared AF_ALG probes. Reproduce identical connections and workload
 before investigating missing names. Test actual audio, video, input,
 network, suspend and latency separately. If boot fails, select the prior
 generation or neko5-recovery from the boot menu. Restore the last working
