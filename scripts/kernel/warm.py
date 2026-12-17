@@ -55,7 +55,7 @@ def breakdown(log, raw, ccache, expected):
     sources = Counter()
     with log.open(errors="replace") as stream:
         for line in stream:
-            match = re.match(r"^\[[^ ]+ +(\d+)\] (Command line|Source file|Manifest key|Result key|Result): (.*)$", line)
+            match = re.match(r"^\[[^ ]+ +(\d+) *\] (Command line|Source file|Manifest key|Result key|Result): (.*)$", line)
             if not match:
                 continue
             pid, field, value = match.groups()
