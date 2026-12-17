@@ -1,4 +1,4 @@
-# Exercise the timer with no daemon or network.
+# Exercise the producer with no daemon or network.
 set -euo pipefail
 producer=$(realpath "$1")
 work=$(mktemp -d)

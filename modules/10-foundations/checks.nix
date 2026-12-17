@@ -563,6 +563,7 @@
         python3 -B ${../../scripts/kernel}/test.py
         python3 -B ${../../scripts/kernel}/test_proposal.py
         bash ${../../scripts/kernel}/test-generation.sh
+        python3 -B ${../../scripts/ci}/test_kernel_hook.py
         bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
         python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}
         touch "$out"
