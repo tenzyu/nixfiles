@@ -75,7 +75,7 @@ in {
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
       exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} "$@"
     '';
-    runtimePath = lib.makeBinPath [
+    runtimePath = lib.makeBinPath ([
       inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
       pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
       pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
@@ -83,7 +83,7 @@ in {
       pkgs.inetutils pkgs.python3 config.nix.package
       pkgs.jq pkgs.util-linux pkgs.time pkgs.hyperfine pkgs.strace
       pkgs.file pkgs.iproute2 pkgs.tlaplus
-    ];
+    ] ++ lib.optional config.services.neko-drive.enable (pkgs.writeShellScriptBin "neko-drive" (builtins.readFile ./_internal/drive/client.sh)));
     execCli = pkgs.writeShellScriptBin "neko7-exec" ''
       export PATH="${runtimePath}:${buildCli}/bin"
       export PATH="$(dirname "$0"):$PATH"
@@ -222,6 +222,7 @@ in {
       exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
     '';
   in {
+    imports = [(import ./_internal/drive/service.nix network)];
     config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [workerModule {
       assertions = [
         {
