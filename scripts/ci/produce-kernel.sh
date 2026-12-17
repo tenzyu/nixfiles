@@ -1,11 +1,19 @@
 set -euo pipefail
-repo=https://github.com/tenzyu/nixfiles.git
-ref=refs/heads/main
-head=$(timeout 60 git ls-remote --exit-code --refs "$repo" "$ref")
-rev=${head%%[[:space:]]*}
-[[ $rev =~ ^[a-f0-9]{40}$ ]] || exit 1
+repository=tenzyu/nixfiles
+repo="https://github.com/$repository.git"
+if head=$(timeout 60 git ls-remote --exit-code --refs "$repo" refs/heads/main); then
+    rev=${head%%[[:space:]]*}
+    sourceRef="git+$repo?ref=main&rev=$rev"
+else
+    echo "Git main lookup failed, trying the GitHub commits API" >&2
+    rev=$(curl --disable --fail --silent --show-error --max-time 30 \
+        -H 'Accept: application/vnd.github.sha' \
+        "https://api.github.com/repos/$repository/commits/main")
+    sourceRef="tarball+https://codeload.github.com/$repository/tar.gz/$rev"
+fi
+[[ $rev =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid main revision" >&2; exit 1; }
 
-kernel="git+$repo?ref=main&rev=$rev#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
+kernel="$sourceRef#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
 build=(nix build --no-update-lock-file --no-write-lock-file --no-accept-flake-config
        --option allow-import-from-derivation false --cores "$KERNEL_CORES"
        --builders "" --out-link result --print-out-paths)

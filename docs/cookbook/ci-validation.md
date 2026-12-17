@@ -101,7 +101,15 @@ means no proven delivery. The cold store is not a live host or a VM.
 [neko7](../../modules/00-hosts/neko7/kernel-producer.nix) polls the public
 main ref two minutes after boot and three minutes after each completed check.
 Its [producer](../../scripts/ci/produce-kernel.sh) uses a dynamic user, no
-GitHub credential and no checkout from a personal home directory. It requests
+GitHub credential and no checkout from a personal home directory.
+If Git ref discovery fails, the producer asks the public
+[commits API](https://docs.github.com/en/rest/commits/commits#get-a-commit)
+for the main SHA and uses the archive pinned to that SHA for both runtime
+and seed requests. If both lookups fail or the SHA is malformed the unit
+fails before updating its state. The timer retries on the next tick.
+A new main commit can resolve to the same kernel and require no compile.
+
+It requests
 one locked kernel derivation with the [shared core count](../../scripts/kernel/cache.nix) and keeps the image, modules and
 compiler cache rooted. An unchanged revision skips evaluation when runtime roots exist,
 the admitted and result seeds match and the shared index is readable. Failed builds retry. A running build finishes before the next

@@ -9,7 +9,13 @@ export KERNEL_CORES=9 SEED_KEY=pinned SEED_URL=https://fixture.invalid SEED_CODE
 timeout() { shift; "$@"; }
 git() {
     [[ $* == "ls-remote --exit-code --refs https://github.com/tenzyu/nixfiles.git refs/heads/main" ]] || return 1
+    [[ -z ${GIT_DOWN:-} ]] || return 128
     printf '%s\trefs/heads/main\n' "$fixture_rev"
+}
+curl() {
+    [[ -n ${GIT_DOWN:-} && $* == *"Accept: application/vnd.github.sha https://api.github.com/repos/tenzyu/nixfiles/commits/main" ]] || exit 3
+    [[ -z ${API_DOWN:-} ]] || return 22
+    printf '%s' "${API_REPLY:-$fixture_rev}"
 }
 nix() {
     local fresh="--option narinfo-cache-negative-ttl 0 --option narinfo-cache-positive-ttl 0"
@@ -23,7 +29,11 @@ nix() {
         [[ -n ${SIGNED:-} ]] || return 2
         return 0
     fi
-    [[ ${*: -1} == "git+https://github.com/tenzyu/nixfiles.git?ref=main&rev=$fixture_rev#nixosConfigurations.neko5.config.boot.kernelPackages.kernel^"* ]] || exit 2
+    local sourceRef="git+https://github.com/tenzyu/nixfiles.git?ref=main&rev=$fixture_rev"
+    if [[ -n ${GIT_DOWN:-} ]]; then
+        sourceRef="tarball+https://codeload.github.com/tenzyu/nixfiles/tar.gz/$fixture_rev"
+    fi
+    [[ ${*: -1} == "$sourceRef#nixosConfigurations.neko5.config.boot.kernelPackages.kernel^"* ]] || exit 2
     case ${*: -1} in
         *^out,modules)
             [[ $* == *"--max-jobs 0"* && -n ${CACHED:-} ]] || return 1
@@ -46,7 +56,7 @@ nix-store() {
     [[ $* == "--realise $PWD/result-kcache --add-root public-kcache --indirect" ]] || exit 2
     ln -sfn result-kcache public-kcache
 }
-export -f timeout git nix python3 nix-store
+export -f timeout git curl nix python3 nix-store
 bash "$producer"
 [[ ! -e shared && ! -e public-kcache ]]
 export PUBLISHED=1
@@ -69,3 +79,14 @@ if FAIL=1 bash "$producer"; then exit 1; fi
 rm result-kcache
 CACHED=1 bash "$producer"
 [[ $(<revision) == "$fixture_rev" && $(wc -l < builds) == 3 ]]
+
+export GIT_DOWN=1
+previous=$fixture_rev
+fixture_rev=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+if API_DOWN=1 bash "$producer"; then exit 1; fi
+if API_REPLY=main bash "$producer"; then exit 1; fi
+[[ $(<revision) == "$previous" && $(wc -l < builds) == 3 ]]
+bash "$producer"
+[[ $(<revision) == "$fixture_rev" && $(<admitted) == "$fixture_rev" && $(wc -l < builds) == 4 ]]
+bash "$producer"
+[[ $(wc -l < builds) == 4 ]]

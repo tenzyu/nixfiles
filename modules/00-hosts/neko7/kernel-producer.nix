@@ -28,7 +28,7 @@
       description = "Realise the neko5 kernel from tenzyu/nixfiles main";
       after = ["network-online.target" "nix-daemon.socket"];
       wants = ["network-online.target"];
-      path = [config.nix.package pkgs.gitMinimal pkgs.coreutils pkgs.bash pkgs.python3];
+      path = [config.nix.package pkgs.gitMinimal pkgs.curl pkgs.coreutils pkgs.bash pkgs.python3];
       environment = {
         NIX_REMOTE = "daemon";
         GIT_TERMINAL_PROMPT = "0";
