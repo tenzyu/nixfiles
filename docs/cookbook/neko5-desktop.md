@@ -646,6 +646,37 @@ own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
 source without Nix packaging patches. Compiler flags and paths affect reuse.
 It never installs or publishes outputs.
 
+#### Full warm build on neko7
+
+Run `just kernel-warm` on the host with an idle producer and enough space
+for a full kernel build. The [driver](../../scripts/kernel/warm.sh) obtains
+the reference image, modules and seed first. It can build the reference
+if absent. It always runs one full replay, then one more with ccache
+logging if there were cacheable misses. It never activates the result.
+
+The [replay](../../scripts/kernel/warm.nix) pins the reference derivation
+and uses its decoded seed as the sole read-only backend. A unique run ID
+forces Kbuild even after a previous measurement. A Nix store hit would
+skip compilation. [Nix rebuild](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build.html)
+compares existing outputs including the history-dependent seed.
+This replay instead checks the config, bzImage, System.map and every
+installed in-tree module against the reference. A mismatch fails the run.
+
+The first report records seconds from preBuild to postBuild and separately
+the postBuild work including seed export. Setup, configuration, installation
+and verification are outside those timers. Counters include ccache calls
+from setup through postBuild. Direct and preprocessed hits sum to the
+numerator. Remote hits overlap them. The denominator excludes uncacheable
+calls. Record the load and repeat before comparing revisions.
+
+The optional trace uses [ccache logging](https://ccache.dev/manual/4.14.html)
+and reports its own counts. A missing result named by a retained manifest
+is evidence of an incomplete pair. Two absent keys alone cannot establish
+eviction. A different result calls for comparing compiler inputs. A result
+present despite a miss calls for checking the backend and entry integrity.
+The trace must account for every cacheable miss. Only the summary enters
+the report output. Keep these experimental outputs out of publication.
+
 On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
 tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
 resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
