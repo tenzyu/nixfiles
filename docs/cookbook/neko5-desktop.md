@@ -373,8 +373,13 @@ reads. Keep stock derivation/substitution; remove the shim when upstream
 supports backend selection. SSH already prefers OSC 52 upstream.
 
 Jay loads Adwaita 24 from a store-backed Xcursor path before launch;
-do not disable hardware cursor. Fcitx5 uses the existing Mozc package,
-privileged startup hook after D-Bus environment import and clipboard.
+do not disable hardware cursor. Fcitx5 starts via the privileged Jay hook
+after D-Bus environment import and clipboard. Mozc UT stays available.
+After switching, restart Fcitx5 with Logo+Ctrl+I. In `fcitx5-configtool`,
+add Karukan and move it immediately after the keyboard entry to use it
+with Logo+I. Check `fcitx5-remote -n` while active. The first use downloads
+the model and tokenizer from Hugging Face in the background. Kana and
+dictionary conversion work while waiting. Move Mozc back to restore it.
 QT_IM_MODULE=fcitx is scoped to Jay; native GTK text-input-v3 is preferred.
 Keep dictionaries;
 if needed, check fcitx5-configtool, fcitx5-diagnose, fcitx5-remote and
