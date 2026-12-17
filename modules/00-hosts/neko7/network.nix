@@ -27,6 +27,7 @@
     };
 
     endpoints = {
+      neko-drive.port = 18446;
       t3code.port = 3773;
       preview-gateway.port = 18080;
       incus-api = {port = 8443; scheme = "https";};
@@ -36,6 +37,7 @@
     };
 
     # A declaration does not install or publish a Serve route.
+    tailnetHttpsRoutes.neko-drive = {endpoint = "neko-drive"; port = 8446;};
     tailnetHttpsRoutes.t3code = {endpoint = "t3code"; port = 8445;};
   };
 }

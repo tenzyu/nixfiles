@@ -545,7 +545,8 @@
         cp ${../../scripts/test-t3code-tailnet.sh} test.sh
         chmod u+w test.sh
         substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
-        bash test.sh ${pkgs.writeText "t3-serve-restore" server.systemd.services.t3code-tailnet.script}
+        bash test.sh ${pkgs.writeText "t3-serve-restore" server.systemd.services.t3code-tailnet.script} 8445 http://127.0.0.1:3773
+        bash test.sh ${pkgs.writeText "drive-serve-restore" server.systemd.services.neko-drive-tailnet.script} 8446 http://127.0.0.1:18446
         touch "$out"
       '';
 
@@ -602,9 +603,11 @@
         passthru = (old.passthru or {}) // {
           publicationRoots = import ../../scripts/ci/cache-roots.nix {
             jay = primary.local.jay.package;
+            inherit (config.packages) agenttransfer;
             rom = config.packages.operator-rom;
             gates = {
               jay = focusedChecks.jay-package;
+              agenttransfer = focusedChecks.package-agenttransfer;
               operator-rom = focusedChecks.package-operator-rom;
             };
           };

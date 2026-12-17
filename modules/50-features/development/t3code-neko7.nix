@@ -23,30 +23,23 @@ in {
     lib,
     ...
   }: let
-    # This native Nix profile is updated independently of NixOS/HM. Keep
-    # the incumbent unit identity, HOME, port and provider discovery.
     profile = "${config.xdg.stateHome}/nix/profiles/t3-runtime";
   in {
     config = lib.mkIf config.local.features.t3code-neko7.enable {
       home.sessionPath = ["${profile}/bin"];
 
-      # A separate unit avoids overwriting T3's own t3code.service or the
-      # existing, manually managed OpenCode service on neko7.
       systemd.user.services.t3code-neko7 = {
         Unit = {
           Description = "T3 Code control plane (neko7)";
           After = ["network-online.target"];
         };
         Service = {
-          Type = "simple";
           WorkingDirectory = config.home.homeDirectory;
           ExecStart = "${profile}/bin/t3 serve";
           Environment = [
             "T3CODE_HOST=${endpoint.address}"
             "T3CODE_PORT=${toString endpoint.port}"
             "T3CODE_TELEMETRY_ENABLED=false"
-            # Provider discovery happens in the non-interactive systemd
-            # environment, not the user's interactive shell.
             "PATH=${profile}/bin:/run/current-system/sw/bin:/etc/profiles/per-user/${config.home.username}/bin"
           ];
           UMask = "0077";

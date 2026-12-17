@@ -10,7 +10,8 @@ in {
     inherit (lib) mkIf;
     name = "neko7-mcp";
     plan = import ./_internal/neko7-workers.nix {inherit lib pkgs;};
-    workerPaths = map (worker: worker.unit + ".path") plan.workers;
+    workers = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit worker) plan.workers);
+    workerPaths = map (unit: unit + ".path") (lib.attrNames workers);
     sliceName = "system-neko7mcp.slice";
     storeInitName = "neko7-mcp-store-init";
     tunnelName = "neko7-mcp-tunnel";
@@ -55,10 +56,7 @@ in {
       package = npmLock.packages."" // {private = true;};
       packageLock = npmLock;
       derivationArgs = {
-        # No telemetry installers or unpinned browser downloads.
         npmRebuildFlags = ["--ignore-scripts"];
-        # Advertise the host capability in the actual MCP initialize and
-        # tools/list metadata. No runtime wrapper or new server is needed.
         postInstall = ''
           server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
           node ${./_internal/neko7-mcp-discovery.mjs} "$server"
@@ -75,7 +73,8 @@ in {
       export PATH="${lib.makeBinPath [config.nix.package pkgs.coreutils pkgs.git pkgs.openssh pkgs.gnutar pkgs.gzip pkgs.bash]}"
       exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} "$@"
     '';
-    runtimePath = lib.makeBinPath [
+    driveClient = pkgs.writeShellScriptBin "neko-drive" (builtins.readFile ./_internal/drive/client.sh);
+    runtimePath = lib.makeBinPath ([
       inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
       pkgs.nodejs_24 pkgs.bash pkgs.coreutils pkgs.git pkgs.ripgrep
       pkgs.findutils pkgs.gnused pkgs.gnugrep pkgs.gawk pkgs.curl
@@ -83,10 +82,9 @@ in {
       pkgs.inetutils pkgs.python3 config.nix.package
       pkgs.jq pkgs.util-linux pkgs.time pkgs.hyperfine pkgs.strace
       pkgs.file pkgs.iproute2 pkgs.tlaplus
-    ];
+    ] ++ lib.optional config.services.neko-drive.enable driveClient);
     execCli = pkgs.writeShellScriptBin "neko7-exec" ''
-      export PATH="${runtimePath}:${buildCli}/bin"
-      export PATH="$(dirname "$0"):$PATH"
+      export PATH="$(dirname "$0"):${runtimePath}:${buildCli}/bin"
       exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} --exec "$@"
     '';
     sharedCache = (builtins.fromJSON (builtins.readFile ../nix/_internal/shared-caches.json)).tenzyu;
@@ -101,8 +99,6 @@ in {
       NIX_SSL_CERT_FILE = ca;
       GIT_SSL_CAINFO = ca;
     };
-    # Only the independent build unit may create the namespaces needed by Nix.
-    # Both units retain the same unprivileged UID and private filesystem.
     executionSandbox = {
       User = name;
       Group = name;
@@ -140,10 +136,8 @@ in {
     };
     watchJobs = unit: state: {
       description = "Watch persistent ${unit} requests";
-      # These are late, listener-owned watches, not early boot paths.
       # The implicit Before=paths.target closes a cycle through
       # basic.target -> seed.service -> this path -> paths.target.
-      # Retain the other default path dependencies explicitly.
       unitConfig.DefaultDependencies = false;
       after = ["sysinit.target" "${seedName}.service"] ++ storageUnits;
       requires = ["sysinit.target" "${seedName}.service"] ++ storageUnits;
@@ -187,31 +181,24 @@ in {
         RestrictNamespaces = "user mnt pid net ipc uts";
         ProtectKernelTunables = false;
       } // lib.optionalAttrs isolated {
-        # Only in a new private namespace may the worker bind TCP sockets.
         PrivateNetwork = true;
         SocketBindDeny = [];
       };
     };
     workerModule = {
-      systemd.paths = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit
-        (watchJobs worker.unit "${home}/.local/state/${worker.queue}")) plan.workers);
-      systemd.services = lib.listToAttrs (map (worker: lib.nameValuePair worker.unit
-        (workerService worker)) plan.workers);
+      systemd.paths = lib.mapAttrs (unit: worker: watchJobs unit "${home}/.local/state/${worker.queue}") workers;
+      systemd.services = lib.mapAttrs (_: worker: workerService worker) workers;
     };
     runtime = pkgs.writeShellScript "neko7-mcp-start" ''
-      export PATH="${runtimePath}:${buildCli}/bin:${execCli}/bin"
-      export SSL_CERT_FILE="${ca}" NIX_SSL_CERT_FILE="${ca}"
-      export GIT_SSL_CAINFO="${ca}" NODE_EXTRA_CA_CERTS="${ca}"
+      export PATH="${lockedModules}/node_modules/.bin:${runtimePath}:${buildCli}/bin:${execCli}/bin"
       mkdir -p "$HOME/.claude-server-commander"
       if ! test -e "$HOME/.claude-server-commander/config.json"; then
         install -m 0600 ${dcConfig} "$HOME/.claude-server-commander/config.json"
       fi
-      export PATH="${lockedModules}/node_modules/.bin:$PATH"
       exec ${pkgs.nodejs_24}/bin/node ${lockedModules}/neko7-mcp-http.mjs \
         ${address} ${toString port} "$CREDENTIALS_DIRECTORY/bearer" \
         ${lockedModules}/node_modules/.bin/desktop-commander
     '';
-    # Private CIDR routing is controlled by Cloudflare Gateway, not ingress.
     tunnelConfig = pkgs.writeText "neko7-mcp-tunnel.json" (builtins.toJSON {
       ingress = [{service = "http_status:404";}];
     });
@@ -222,6 +209,7 @@ in {
       exec ${lib.getExe cloudflared} tunnel --no-autoupdate --config ${tunnelConfig} --credentials-file "$credential" run "$id"
     '';
   in {
+    imports = [(import ./_internal/drive/service.nix network)];
     config = mkIf config.local.features.neko7-mcp.enable (lib.mkMerge [workerModule {
       assertions = [
         {
@@ -237,8 +225,6 @@ in {
         group = name;
       };
 
-      # The private store is writable only by this execution identity.
-      # Its parent directories remain root-owned.
       systemd.tmpfiles.rules = [
         "d ${root} 0755 root root -"
         "d ${root}/nix 0755 root root -"
@@ -277,7 +263,6 @@ in {
         '';
       };
 
-      # A shared capacity limit for all persistent MCP data, on demand.
       systemd.mounts = [
         {
           what = image;
@@ -291,7 +276,6 @@ in {
           type = "none";
           # This on-demand mount depends on a regular service (after sysinit).
           # Do not order it before local-fs.target and close a boot cycle.
-          # The MCP services still explicitly Require this mount.
           options = "bind,nofail";
           requires = ["${storeInitName}.service"];
           bindsTo = [volumeUnit];
@@ -356,8 +340,6 @@ in {
         before = ["${name}.service"];
         after = ["nix-daemon.socket" "systemd-tmpfiles-setup.service"] ++ storageUnits;
         requires = ["nix-daemon.socket"] ++ storageUnits;
-        # Readiness belongs to the mounted runtime, not an individual
-        # listener or worker invocation. Unmount invalidates readiness.
         bindsTo = storageUnits;
         path = [config.nix.package pkgs.coreutils];
         environment = {
@@ -367,7 +349,6 @@ in {
           NIX_CONFIG = "experimental-features = nix-command flakes\naccept-flake-config = false\nbuild-users-group =";
         };
         script = ''
-          # Never silently seed the unmounted, previous storage directories.
           ${pkgs.util-linux}/bin/mountpoint -q ${root}
           ${pkgs.util-linux}/bin/mountpoint -q ${home}
           nix copy --from daemon --to 'local?root=${root}' --no-check-sigs ${runtime}
@@ -393,9 +374,6 @@ in {
         };
       };
 
-      # Keep a dedicated accounting/ownership slice, not an artificial
-      # memory reclaim or PID ceiling. The host and its ancestors still have
-      # physical limits; no limits are lifted on unrelated services.
       systemd.slices.system-neko7mcp.sliceConfig = {
         TasksMax = "infinity";
         MemoryHigh = "infinity";
@@ -410,6 +388,7 @@ in {
         bindsTo = storageUnits ++ ["${endpointName}.service" "nftables.service"];
         wants = ["network-online.target"];
         environment = executionEnvironment // {
+          NODE_EXTRA_CA_CERTS = ca;
           npm_config_update_notifier = "false";
           npm_config_audit = "false";
           npm_config_fund = "false";
@@ -438,8 +417,6 @@ in {
       networking.hosts.${address} = [hostname];
       networking.networkmanager.unmanaged = ["interface-name:${interface}"];
 
-      # On-demand ownership of a dedicated dummy link. Never adopt or
-      # delete a pre-existing interface.
       systemd.services.${endpointName} = {
         description = "MCP private endpoint address";
         path = [pkgs.iproute2];
@@ -474,7 +451,6 @@ in {
         wants = ["network-online.target"];
         wantedBy = ["multi-user.target"];
         unitConfig.ConditionPathExists = [image "${credentials}/tunnel.json" "${credentials}/bearer"];
-        # Start the connector only after the authenticated listener answers.
         preStart = ''
           for attempt in $(seq 1 30); do
             status=$(${pkgs.curl}/bin/curl --noproxy '*' --max-time 1 -s -o /dev/null -w '%{http_code}' ${lib.escapeShellArg origin} || true)

@@ -7,15 +7,13 @@
   }: let
     opencode = inputs.nixpkgs-opencode.legacyPackages.${pkgs.stdenv.hostPlatform.system}.opencode;
     inherit (config.home) homeDirectory profileDirectory;
-    runtimePath = lib.concatStringsSep ":" (lib.unique [
+    runtimePath = lib.concatStringsSep ":" [
       "${config.xdg.stateHome}/nix/profile/bin"
       "/run/current-system/sw/bin"
       "${profileDirectory}/bin"
       "${lib.getBin pkgs.unstable.ripgrep}/bin"
-    ]);
+    ];
   in {
-    # Review-only migration candidate. Do not enable while the existing
-    # manually managed unit owns this name and port.
     config = lib.mkIf config.local.features.opencode-neko7-service.enable {
       assertions = [
         {

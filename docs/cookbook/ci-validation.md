@@ -44,7 +44,7 @@ The existing Numtide and SplitCast policies remain independent. No client needs
 a write token; native Nix and selector4nix keep their existing provider order
 and the private Harmonia remains Tailnet-only.
 
-The focused validation job publishes Jay and ROM on a push or dispatch of
+The focused validation job publishes Jay, ROM and AgentTransfer on a push or dispatch of
 the canonical main branch, after its build attempt (including an unsuccessful
 aggregate result, but not a cancelled run or failed setup). The GitHub Environment
 `nix-cache-production` must be restricted to main and contain the
@@ -67,9 +67,9 @@ embedded by a trusted build recipe; review such changes before merging.
 An output and its exact package verification gate must both belong to the
 focused validation derivation graph and be present in the same store. Each
 gate's own derivation requisites must contain every admitted custom member.
-Jay uses the selected executable's offline version command; ROM reuses its
-existing package-operator-rom smoke check. Their package builds retain their
-upstream checks. The common cache-publication policy check must also pass.
+Jay runs its offline version command. ROM and AgentTransfer use their
+respective `package-*` checks. AgentTransfer also runs the private drive tests
+during its build. The common cache-publication policy check must also pass.
 A successful gate is a valid output of the exact check derivation, not a
 generic job status or a package output standing in for a test.
 An unrelated failed check leaves aggregate validation red but does not
@@ -213,9 +213,10 @@ and generated config for each published revision.
 
 ### Corresponding source and redistribution
 
-The focused validation package families are Jay (GPL-3.0-only) and operator-rom
+The focused validation package families are Jay (GPL-3.0-only), [AgentTransfer](../../pkgs/agenttransfer/package.nix)
+(MIT, [local changes](../../patches/agenttransfer)) and operator-rom
 (EUPL-1.2, upstream ROM and its local symlink wrapper).
-The pinned Nixpkgs inputs, upstream source archives and vendored Cargo inputs
+The pinned Nixpkgs inputs, upstream source archives and vendored Cargo and Go inputs
 in the reviewed source revision identify the corresponding source, including
 dependency sources, license texts, build instructions and local modifications.
 See [Jay upstream](https://github.com/mahkoh/jay),

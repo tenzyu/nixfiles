@@ -1,5 +1,6 @@
 {...}: {
   configurations.nixos.neko7.module = {
+    services.neko-drive.enable = true;
     # Keep the T3 user service running after logout and across reboots.
     local.users.tenzyu.accountModule.linger = true;
 
