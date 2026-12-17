@@ -1,8 +1,10 @@
 set -euo pipefail
 kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 [[ $(uname -n) == neko7 ]] || { echo 'Run in the matching checkout on neko7' >&2; exit 1; }
+KERNEL_CORES=$(nix eval --json -f scripts/kernel/cache.nix cores)
+export KERNEL_CORES
 build=(nix build --no-link --no-update-lock-file --no-write-lock-file
-       --max-jobs 1 --cores 14 --builders '' --print-out-paths)
+       --max-jobs 1 --cores "$KERNEL_CORES" --builders '' --print-out-paths)
 if [[ $# == 0 ]]; then
     state="${XDG_CACHE_HOME:-$HOME/.cache}/nixfiles/kernel"
     mkdir -p "$state"

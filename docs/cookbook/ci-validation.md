@@ -102,9 +102,9 @@ means no proven delivery. The cold store is not a live host or a VM.
 main ref two minutes after boot and three minutes after each completed check.
 Its [producer](../../scripts/ci/produce-kernel.sh) uses a dynamic user, no
 GitHub credential and no checkout from a personal home directory. It requests
-one locked kernel derivation with 14 cores and keeps the image, modules and
-compiler cache rooted. An unchanged revision with all three links skips
-evaluation. Failed builds retry. A running build finishes before the next
+one locked kernel derivation with the [shared core count](../../scripts/kernel/cache.nix) and keeps the image, modules and
+compiler cache rooted. An unchanged revision skips evaluation when runtime roots exist,
+the admitted and result seeds match and the shared index is readable. Failed builds retry. A running build finishes before the next
 poll. Intermediate revisions can be superseded.
 
 The [GitHub workflow](../../.github/workflows/neko5-kernel.yml) builds Kconfig and
@@ -131,12 +131,26 @@ separate seed request always has zero build slots. A missing seed is
 retried on the next timer tick. A locally built seed can feed the existing
 CI admission path immediately via the result-kcache GC root.
 
-Before updating the shared backend, the producer runs
-`nix store verify --sigs-needed 1` on the **local** seed with the public
-tenzyu substituter and only its pinned key. This checks contents and
-requires a signature over the local NAR fingerprint, including on a local
-build. A failed verification leaves the previous public root and backend
-in use. The systemd state directory owns both. The pre-build hook exposes
+Inspect `journalctl -u neko5-kernel.service -b` for the admission result.
+A missing local output (`unavailable`) or unreachable public metadata
+(`pending`) leaves the runtime usable and retries on the next tick. Check
+the preceding Nix error for transport failures and the main workflow for
+publication progress. Seed probes request fresh narinfo because the default
+[negative TTL](https://nix.dev/manual/nix/stable/command-ref/conf-file.html#conf-narinfo-cache-negative-ttl)
+can outlast several timer intervals. The daemon can restrict client settings.
+
+For a new seed, the public metadata probe alone grants no trust.
+[`nix store verify`](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-store-verify.html)
+checks local contents and requires a signature over the local NAR fingerprint
+with the pinned tenzyu key. A verification failure (`rejected`) fails the
+unit and preserves the previous backend. Compare `nix path-info --json`
+for the logged path locally and with `--store https://tenzyu.cachix.org`.
+Check narHash, narSize, references and the public signature. Never make the
+service user trusted to suppress a daemon warning. A successful promotion
+logs `admitted`. A still-rooted identical seed with an index logs `unchanged`
+and skips decoding across unrelated main commits.
+
+The systemd state directory owns both. The pre-build hook exposes
 only the public-kcache root and decoded public data. A matching derivation
 name can request reads. It grants no producer privileges. The dynamic
 service user writes files, Nix build users can only read them. Never add

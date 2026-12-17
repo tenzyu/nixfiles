@@ -6,7 +6,7 @@ from unittest.mock import call, patch
 
 from inventory import missing_modules, read_snapshot
 from latency import hold
-from seed import encode, inherit, promote, transfer
+from seed import encode, export, inherit, promote, transfer
 
 
 class KernelTests(unittest.TestCase):
@@ -50,6 +50,28 @@ class KernelTests(unittest.TestCase):
                 empty = root / ("cold-" + source)
                 inherit(root / source, empty)
                 self.assertEqual(list(empty.iterdir()), [])
+
+    def test_wire_budget_prefers_missing_keys_over_newer_shared_hits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            local, shared = root / "local", root / "shared"
+            before, after = root / "before", root / "after"
+            old, new = [Path("ab") / (c * 38) for c in "ab"]
+            (before / "ab").mkdir(parents=True)
+            payload = bytes.fromhex("ccac00")
+            (before / old).write_bytes(encode(payload))
+            promote(before, shared)
+            for entry in (new, old):
+                key = "".join(entry.parts)
+                path = local / key[0] / key[1:]
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(payload)
+            export(local, after, shared, before, limit=len(encode(payload)))
+            self.assertEqual((after / new).read_bytes(), encode(payload))
+            self.assertFalse((after / old).exists())
+            promote(after, shared)
+            for entry in (old, new):
+                self.assertEqual((shared / "raw" / entry).read_bytes(), payload)
 
     def test_only_complete_seeds_refresh_the_bounded_backend(self):
         with tempfile.TemporaryDirectory() as directory:

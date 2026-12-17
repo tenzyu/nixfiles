@@ -595,7 +595,7 @@ Stop sysmand and close affected applications before disabling a feature; preserv
 On neko5 use `just switch`. The operator selects the direct Zen derivation
 from the registered system plan and requests its image and modules together
 on neko7 before the rest of the system. A store hit needs no compilation.
-On a cold build Kbuild uses 14 threads when at least 14 CPUs are available
+On a cold build Kbuild uses the [shared thread count](../../scripts/kernel/cache.nix) when enough CPUs are available
 and the caller has not requested the two-core CI profile. The dedicated
 request has one kernel root. Other prerequisites and unrelated builds still
 use the daemon's job limits. `just kernel` is optional on neko7.
@@ -629,7 +629,12 @@ On neko7 the [producer](ci-validation.md) keeps signed public entries
 across configurations. The daemon maps these read-only for baseline
 builds. A fresh local cache receives hits and misses. Only entries in
 that build's local cache are eligible for export. The 1 GiB transport
-limit applies after encoding. Inspect the [kernel profile](neko5-kernel-profile.md)
+limit applies after encoding. For the [read-only file backend](https://ccache.dev/manual/latest.html#_remote_storage_backends),
+export prioritizes keys absent from the shared index, then recent hits.
+This targets better coverage across successive promotions when the budget binds.
+A standalone seed can omit older hits. Compare `new_keys` in the export
+log with remote hits and cacheable misses in the next build.
+Inspect the [kernel profile](neko5-kernel-profile.md)
 for retention, diagnostics and rollback.
 
 On neko7, `just kernel-lab sched` builds the scheduler and

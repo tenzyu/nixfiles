@@ -5,16 +5,23 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 export fixture_rev=0123456789abcdef0123456789abcdef01234567
-export SEED_KEY=pinned SEED_URL=https://fixture.invalid SEED_CODEC=codec
+export KERNEL_CORES=9 SEED_KEY=pinned SEED_URL=https://fixture.invalid SEED_CODEC=codec
 timeout() { shift; "$@"; }
 git() {
     [[ $* == "ls-remote --exit-code --refs https://github.com/tenzyu/nixfiles.git refs/heads/main" ]] || return 1
     printf '%s\trefs/heads/main\n' "$fixture_rev"
 }
 nix() {
-    if [[ $1 == store ]]; then
-        [[ $* == "store verify --sigs-needed 1 --substituter $SEED_URL --option trusted-public-keys pinned $PWD/result-kcache" && -n ${SIGNED:-} ]]
+    local fresh="--option narinfo-cache-negative-ttl 0 --option narinfo-cache-positive-ttl 0"
+    if [[ $1 == path-info ]]; then
+        [[ $* == "path-info --store $SEED_URL $fresh $PWD/result-kcache" ]] || exit 3
+        [[ -n ${PUBLISHED:-} ]]
         return
+    fi
+    if [[ $1 == store ]]; then
+        [[ $* == "store verify --sigs-needed 1 --substituter $SEED_URL $fresh --option trusted-public-keys pinned $PWD/result-kcache" ]] || exit 3
+        [[ -n ${SIGNED:-} ]] || return 2
+        return 0
     fi
     [[ ${*: -1} == "git+https://github.com/tenzyu/nixfiles.git?ref=main&rev=$fixture_rev#nixosConfigurations.neko5.config.boot.kernelPackages.kernel^"* ]] || exit 2
     case ${*: -1} in
@@ -22,11 +29,11 @@ nix() {
             [[ $* == *"--max-jobs 0"* && -n ${CACHED:-} ]] || return 1
             touch result result-modules ;;
         *^out,modules,kcache)
-            [[ $* == *"--max-jobs 1"* && $* == *"--cores 14"* ]] || exit 2
+            [[ $* == *"--max-jobs 1"* && $* == *"--cores 9"* ]] || exit 2
             echo "$fixture_rev" >> builds
             [[ -z ${FAIL:-} ]] || return 1
             touch result result-modules result-kcache ;;
-        *^kcache) [[ $* == *"--max-jobs 0"* && -e result-kcache ]] ;;
+        *^kcache) [[ $* == *"--max-jobs 0 $fresh"* && -e result-kcache ]] ;;
         *) exit 2 ;;
     esac
 }
@@ -42,9 +49,16 @@ nix-store() {
 export -f timeout git nix python3 nix-store
 bash "$producer"
 [[ ! -e shared && ! -e public-kcache ]]
+export PUBLISHED=1
+status=0
+bash "$producer" || status=$?
+[[ $status == 2 && ! -e admitted && ! -e shared ]]
 export SIGNED=1
 bash "$producer"
 [[ -e public-kcache && -e shared/index && $(wc -l < builds) == 1 ]]
+rm admitted
+PUBLISHED= SIGNED= bash "$producer"
+[[ $(<admitted) == "$fixture_rev" ]]
 rm result-modules
 bash "$producer"
 [[ $(wc -l < builds) == 2 ]]
