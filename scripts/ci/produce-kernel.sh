@@ -7,7 +7,7 @@ rev=${head%%[[:space:]]*}
 
 kernel="git+$repo?ref=main&rev=$rev#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
 build=(nix build --no-update-lock-file --no-write-lock-file --no-accept-flake-config
-       --option allow-import-from-derivation false --cores 14
+       --option allow-import-from-derivation false --cores "$KERNEL_CORES"
        --builders "" --out-link result --print-out-paths)
 if [[ ! -f revision || $(<revision) != "$rev" || ! -e result || ! -e result-modules ]]; then
     # Never compile a complete kernel solely to recover a missing side output.
@@ -21,14 +21,31 @@ fi
 
 # Retry independently after CI publishes the seed. The local NAR must match
 # a signature from the public cache even when it was built locally.
-if [[ -f admitted && $(<admitted) == "$rev" && -e public-kcache && -e result-kcache && -r shared/index ]]; then
+if [[ -f admitted && $(<admitted) == "$rev" && public-kcache -ef result-kcache && -r shared/index ]]; then
     exit 0
 fi
-"${build[@]}" --max-jobs 0 "$kernel^kcache" || exit 0
+fresh=(--option narinfo-cache-negative-ttl 0 --option narinfo-cache-positive-ttl 0)
+if ! "${build[@]}" --max-jobs 0 "${fresh[@]}" "$kernel^kcache"; then
+    echo "Kernel seed unavailable: rev=$rev, retrying without compilation" >&2
+    exit 0
+fi
 seed=$(readlink -e result-kcache)
-nix store verify --sigs-needed 1 --substituter "$SEED_URL" \
-    --option trusted-public-keys "$SEED_KEY" "$seed" || exit 0
-python3 "$SEED_CODEC" promote "$seed" shared
-nix-store --realise "$seed" --add-root public-kcache --indirect >/dev/null
+if [[ $seed -ef public-kcache && -r shared/index ]]; then
+    echo "Kernel seed unchanged: $seed"
+else
+    if ! nix path-info --store "$SEED_URL" "${fresh[@]}" "$seed" >/dev/null; then
+        echo "Kernel seed pending: public metadata unavailable for $seed" >&2
+        exit 0
+    fi
+    nix store verify --sigs-needed 1 --substituter "$SEED_URL" "${fresh[@]}" \
+        --option trusted-public-keys "$SEED_KEY" "$seed" || {
+        status=$?
+        echo "Kernel seed rejected: verify=$status path=$seed, retaining previous backend" >&2
+        exit "$status"
+    }
+    python3 "$SEED_CODEC" promote "$seed" shared
+    nix-store --realise "$seed" --add-root public-kcache --indirect >/dev/null
+    echo "Kernel seed admitted: $seed"
+fi
 printf '%s\n' "$rev" > admitted.tmp
 mv -T admitted.tmp admitted

@@ -33,6 +33,7 @@
         NIX_REMOTE = "daemon";
         GIT_TERMINAL_PROMPT = "0";
         HOME = state;
+        KERNEL_CORES = toString mounts.cores;
         SEED_URL = public.url;
         SEED_KEY = public.key;
         SEED_CODEC = "${../../../scripts/kernel/seed.py}";

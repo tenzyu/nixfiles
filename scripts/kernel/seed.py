@@ -168,14 +168,21 @@ def retain(root, known, budget):
     return used
 
 
-def export(local, destination, shared, wire):
+def export(local, destination, shared, wire, limit=WIRE_LIMIT):
     start = time.monotonic()
     known = index(shared)
     size = eligible = reused = count = 0
-    entries = sorted(local_entries(local), key=lambda e: e[1].stat().st_mtime_ns, reverse=True)
+    # The shared backend already holds previous hits. Spend the wire budget
+    # on absent keys first, then refresh recent hits for standalone consumers.
+    entries = sorted(local_entries(local),
+                     key=lambda e: (e[0] in known, -e[1].stat().st_mtime_ns, e[0]))
+    new = 0
     for name, path in entries:
+        length = path.stat().st_size
+        eligible += length
+        if size + 4 * ((length + 2) // 3) > limit:
+            continue
         data = path.read_bytes()
-        eligible += len(data)
         encoded = None
         if name in known and digest(data) == known[name][1]:
             try:
@@ -187,7 +194,8 @@ def export(local, destination, shared, wire):
                 pass
         if encoded is None:
             encoded = encode(data)
-        if size + len(encoded) <= WIRE_LIMIT:
+        if size + len(encoded) <= limit:
+            new += name not in known
             target = destination / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(encoded)
@@ -196,7 +204,7 @@ def export(local, destination, shared, wire):
     if not count:
         raise ValueError("empty local cache")
     print(f"export entries={count}/{len(entries)} eligible_raw={eligible} bytes={size} "
-          f"reused={reused} seconds={time.monotonic()-start:.3f}")
+          f"new_keys={new} reused={reused} seconds={time.monotonic()-start:.3f}")
 
 
 if __name__ == "__main__":

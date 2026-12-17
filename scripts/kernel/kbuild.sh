@@ -11,7 +11,7 @@ if [[ $target != bench && -n ${seed:-} ]]; then
 fi
 install -m 600 "$config" "$work/obj/.config"
 make_kernel() {
-    make -s -C "$src" O="$work/obj" -j14 CC="ccache gcc" "$@"
+    make -s -C "$src" O="$work/obj" -j"$KERNEL_CORES" CC="ccache gcc" "$@"
 }
 make_kernel olddefconfig
 make_kernel prepare

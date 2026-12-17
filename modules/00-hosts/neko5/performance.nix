@@ -113,8 +113,8 @@
           preUnpack = ''
             # SSH-NG ignores client SetOptions. Limit only this Kbuild on
             # large builders. Keep the smaller CI allocation intact.
-            if (( NIX_BUILD_CORES != 2 && $(nproc) >= 14 )); then
-              export NIX_BUILD_CORES=14
+            if (( NIX_BUILD_CORES != 2 && $(nproc) >= ${toString mounts.cores} )); then
+              export NIX_BUILD_CORES=${toString mounts.cores}
             fi
             export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
           '' + (if recovery then ''
