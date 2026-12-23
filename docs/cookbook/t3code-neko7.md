@@ -86,9 +86,10 @@ After approved activation, start fresh T3 app-servers and threads and verify:
 - `codex app-server` `hooks/list` reports the RTK hook with `source: "system"`,
   `isManaged: true`, `trustStatus: "managed"` and `enabled: true`.
 - In a fresh `codex_tenzyu` or `codex_nexus` thread, request bare `git status`
-  and confirm one rewrite to `rtk git status`. Repeat in a native subagent and
-  in a managed shadow home. Confirm `bunx biome check .` and `pnpm lint` stay
-  native.
+  and confirm the Codex hook event or an RTK audit entry (`RTK_HOOK_AUDIT=1`)
+  records one rewrite to `rtk git status`, not only the visible command. Repeat
+  in a native subagent and in a managed shadow home. Confirm `bunx biome check .`
+  and `pnpm lint` stay native.
 - Confirm private authentication and unrelated hooks or instructions are
   unchanged.
 
