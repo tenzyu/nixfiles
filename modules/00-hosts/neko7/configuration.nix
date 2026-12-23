@@ -53,6 +53,7 @@
         nix-cache-server.enable = true;
         incus.enable = true;
         docker-rootless.enable = true;
+        codex-rtk.enable = true;
         codex-sandbox.enable = true;
         t3code-browser.enable = true;
         stub-ld.enable = true;
