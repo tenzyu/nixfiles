@@ -13,8 +13,7 @@
       system.preSwitchChecks.neko7-workload-profiles = ''
         ${lib.optionalString home.local.features.t3code-neko7.enable ''
           if ! test -L ${lib.escapeShellArg "${profiles}/t3-runtime"} ||
-             ! test -x ${lib.escapeShellArg "${profiles}/t3-runtime/bin/t3"} ||
-             ! test -x ${lib.escapeShellArg "${profiles}/t3-runtime/bin/codex"}; then
+             ! test -x ${lib.escapeShellArg "${profiles}/t3-runtime/bin/t3"}; then
             echo "Seed the T3 runtime profile as the service user before activation." >&2
             exit 1
           fi

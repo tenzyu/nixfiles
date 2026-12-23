@@ -159,7 +159,6 @@ jobs:
               ;;
             neko7-t3-runtime)
               test -x "$out/bin/t3"
-              test -x "$out/bin/codex"
               ;;
             neko7-splitcast-runtime)
               unit="$out/share/systemd/user/splitcast-production.service"

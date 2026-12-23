@@ -17,11 +17,10 @@ in {
           enableCodex = false;
           enableOpencode = false;
         };
-        codex = inputs.llm-agents.packages.${system}.codex;
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
-          paths = [t3code codex pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
+          paths = [t3code pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
         };
     };

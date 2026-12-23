@@ -5,7 +5,7 @@
 Deploy the native runtime profile using [workload releases](workload-releases.md).
 
 The neko7 Home Manager feature `t3code-neko7` enables a dedicated
-`t3code-neko7.service` user unit (loopback 127.0.0.1:3773) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixpkgs-unstable and Codex from llm-agents, pinned in flake.lock.
+`t3code-neko7.service` user unit (loopback 127.0.0.1:3773) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixpkgs-unstable, and Codex comes from the Home Manager `codex` feature (pkgs.llm-agents.codex, pinned in flake.lock), not from the runtime profile.
 
 The declarative systemd unit owns T3; do not install a second T3 service.
 
