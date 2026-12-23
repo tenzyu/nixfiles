@@ -25,7 +25,11 @@
 
       systemd.user.sessionVariables =
         builtins.intersectAttrs
-        (sharedEnvironment // {GOBIN = null; GOMODCACHE = null;})
+        (sharedEnvironment
+          // {
+            GOBIN = null;
+            GOMODCACHE = null;
+          })
         vars;
 
       home.sessionPath = ["${home}/.local/bin" "${vars.CARGO_HOME}/bin" goBin];

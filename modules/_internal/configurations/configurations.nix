@@ -8,7 +8,10 @@
 
   modulesLib = import ./lib/modules.nix {inherit lib;};
   featuresLib = import ../../../lib/features.nix {inherit lib;};
-  usersLib = import ../../../lib/users.nix {inherit lib; features = featuresLib;};
+  usersLib = import ../../../lib/users.nix {
+    inherit lib;
+    features = featuresLib;
+  };
 
   nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});
   homeModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.homeManager or {});

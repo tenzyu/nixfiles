@@ -1,4 +1,9 @@
-{lib, stdenvNoCC, fetchurl, inputs}:
+{
+  lib,
+  stdenvNoCC,
+  fetchurl,
+  inputs,
+}:
 stdenvNoCC.mkDerivation rec {
   pname = "selector4nix";
   version = (builtins.fromTOML (builtins.readFile "${inputs.selector4nix}/Cargo.toml")).workspace.package.version;

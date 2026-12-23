@@ -1,5 +1,10 @@
 {
-  flake.modules.homeManager.app2unit = {config, lib, pkgs, ...}: let
+  flake.modules.homeManager.app2unit = {
+    config,
+    lib,
+    pkgs,
+    ...
+  }: let
     slice = "app.slice";
     enabled = config.local.features.app2unit.enable;
   in {

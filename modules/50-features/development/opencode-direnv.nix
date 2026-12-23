@@ -1,7 +1,8 @@
 let
-  packagedPlugin = pkgs: pkgs.replaceVars ../../../assets/opencode/direnv.ts {
-    direnv = pkgs.lib.getExe pkgs.direnv;
-  };
+  packagedPlugin = pkgs:
+    pkgs.replaceVars ../../../assets/opencode/direnv.ts {
+      direnv = pkgs.lib.getExe pkgs.direnv;
+    };
 in {
   flake.modules.homeManager.opencode-direnv = {
     config,

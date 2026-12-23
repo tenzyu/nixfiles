@@ -1,4 +1,8 @@
-{withSystem, inputs, ...}: let
+{
+  withSystem,
+  inputs,
+  ...
+}: let
   localPackages = {
     inputs',
     system,
@@ -13,7 +17,8 @@
         callPackage = newScope {};
         directory = ../../pkgs;
       };
-    in scope.packages scope
+    in
+      scope.packages scope
     else {};
 in {
   flake.overlays.local-packages = _final: prev:

@@ -1,6 +1,13 @@
 {
-  flake.modules.nixos.neko5-hardware = {config, lib, pkgs, extendModules, ...}: let
-    basePatches = [{
+  flake.modules.nixos.neko5-hardware = {
+    config,
+    lib,
+    pkgs,
+    extendModules,
+    ...
+  }: let
+    basePatches = [
+      {
         name = "neko5-pds";
         patch = null;
         structuredExtraConfig = with lib.kernel; {
@@ -16,34 +23,61 @@
           X86_ACPI_CPUFREQ = lib.mkForce yes;
           CPU_FREQ_GOV_PERFORMANCE = yes;
         };
-      } {
+      }
+      {
         name = "neko5-reduced-drivers";
         patch = null;
-        structuredExtraConfig = lib.genAttrs [
-          "DRM_AMDGPU" "DRM_RADEON" "DRM_NOUVEAU" "INFINIBAND"
-        ] (_: lib.mkForce lib.kernel.no) // lib.genAttrs [
-          "DRM_AMDGPU_CIK" "DRM_AMDGPU_SI" "DRM_AMDGPU_USERPTR"
-          "DRM_AMD_ACP" "DRM_AMD_DC_FP" "DRM_AMD_DC_SI" "DRM_AMD_ISP"
-          "DRM_AMD_SECURE_DISPLAY" "DRM_NOUVEAU_SVM" "HSA_AMD" "HSA_AMD_P2P"
-          "INFINIBAND_IPOIB" "INFINIBAND_IPOIB_CM"
-        ] (_: lib.mkForce lib.kernel.unset);
-      }];
+        structuredExtraConfig =
+          lib.genAttrs [
+            "DRM_AMDGPU"
+            "DRM_RADEON"
+            "DRM_NOUVEAU"
+            "INFINIBAND"
+          ] (_: lib.mkForce lib.kernel.no)
+          // lib.genAttrs [
+            "DRM_AMDGPU_CIK"
+            "DRM_AMDGPU_SI"
+            "DRM_AMDGPU_USERPTR"
+            "DRM_AMD_ACP"
+            "DRM_AMD_DC_FP"
+            "DRM_AMD_DC_SI"
+            "DRM_AMD_ISP"
+            "DRM_AMD_SECURE_DISPLAY"
+            "DRM_NOUVEAU_SVM"
+            "HSA_AMD"
+            "HSA_AMD_P2P"
+            "INFINIBAND_IPOIB"
+            "INFINIBAND_IPOIB_CM"
+          ] (_: lib.mkForce lib.kernel.unset);
+      }
+    ];
     compact = {
       name = "neko5-inventory";
       patch = null;
-      structuredExtraConfig = with lib.kernel; lib.genAttrs [
-        "DRM_XE" "ATM" "CAN" "FIREWIRE" "MEDIA_DIGITAL_TV_SUPPORT"
-        "KVM_AMD" "SND_SOC_SOF_AMD_TOPLEVEL" "SOUNDWIRE_AMD"
-        "MEDIA_RADIO_SUPPORT" "MEDIA_SDR_SUPPORT" "MEDIA_ANALOG_TV_SUPPORT"
-        "DEBUG_INFO_BTF_MODULES" "MODULE_COMPRESS_XZ"
-      ] (_: lib.mkForce no) // {
-        MEDIA_ATTACH = lib.mkForce unset;
-        KVM_AMD_SEV = lib.mkForce unset;
-        MEDIA_SUPPORT_FILTER = lib.mkForce yes;
-        MEDIA_CAMERA_SUPPORT = lib.mkForce yes;
-        DEBUG_INFO_BTF = lib.mkForce yes;
-        MODULE_COMPRESS_ZSTD = lib.mkForce yes;
-      };
+      structuredExtraConfig = with lib.kernel;
+        lib.genAttrs [
+          "DRM_XE"
+          "ATM"
+          "CAN"
+          "FIREWIRE"
+          "MEDIA_DIGITAL_TV_SUPPORT"
+          "KVM_AMD"
+          "SND_SOC_SOF_AMD_TOPLEVEL"
+          "SOUNDWIRE_AMD"
+          "MEDIA_RADIO_SUPPORT"
+          "MEDIA_SDR_SUPPORT"
+          "MEDIA_ANALOG_TV_SUPPORT"
+          "DEBUG_INFO_BTF_MODULES"
+          "MODULE_COMPRESS_XZ"
+        ] (_: lib.mkForce no)
+        // {
+          MEDIA_ATTACH = lib.mkForce unset;
+          KVM_AMD_SEV = lib.mkForce unset;
+          MEDIA_SUPPORT_FILTER = lib.mkForce yes;
+          MEDIA_CAMERA_SUPPORT = lib.mkForce yes;
+          DEBUG_INFO_BTF = lib.mkForce yes;
+          MODULE_COMPRESS_ZSTD = lib.mkForce yes;
+        };
     };
     patches = basePatches ++ [compact];
     # Additional tuning patches can consume the signed baseline without
@@ -52,9 +86,10 @@
     tuned = !recovery && builtins.length config.boot.kernelPatches > builtins.length patches;
     mounts = import ../../../scripts/kernel/cache.nix;
     codec = "${pkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
-    baseline = (extendModules {
-      modules = [{boot.kernelPatches = lib.mkForce patches;}];
-    }).config.boot.kernelPackages.kernel;
+    baseline =
+      (extendModules {
+        modules = [{boot.kernelPatches = lib.mkForce patches;}];
+      }).config.boot.kernelPackages.kernel;
   in {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
       boot.kernelPackages = pkgs.linuxPackages_zen.extend (_: prev: {
@@ -103,57 +138,102 @@
               test "$failed" = 0
             '';
           });
-        in {
-          outputs = old.outputs ++ ["kcache"];
-          makeFlags = map (flag:
-            if lib.hasPrefix "CC=" flag
-            then "CC=${lib.getExe pkgs.ccache} ${lib.removePrefix "CC=" flag}"
-            else flag
-          ) old.makeFlags;
-          preUnpack = ''
-            # SSH-NG ignores client SetOptions. Limit only this Kbuild on
-            # large builders. Keep the smaller CI allocation intact.
-            if (( NIX_BUILD_CORES != 2 && $(nproc) >= ${toString mounts.cores} )); then
-              export NIX_BUILD_CORES=${toString mounts.cores}
-            fi
-            export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
-          '' + (if recovery then ''
-            mkdir -p "$kcache"
-            export CCACHE_REMOTE_STORAGE="file://$kcache"
-          '' else ''
-            kernelShared=${if tuned then "''" else mounts.shared}
-            kernelManual=${if tuned then "''" else mounts.manual}
-            source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
-              ${if tuned then baseline.kcache else mounts.wire} ${codec}
-          '') + ''
-            echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
-          '' + old.preUnpack + lib.optionalString (!recovery) ''
-            # Keep the changing dev output hash out of Kbuild's absolute include paths.
-            kernelDevDir=$PWD
-            cd "$NIX_BUILD_TOP"
-          '';
-          postBuild = (old.postBuild or "") + ''
-            ${lib.getExe pkgs.ccache} --show-stats
-          '' + (if recovery then ''
-            ${lib.getExe pkgs.ccache} --trim-dir "$kcache" --trim-max-size 1GiB --trim-method mtime
-          '' else ''
-            if [[ -n $kernelShared ]]; then
-              ${codec} export "$CCACHE_DIR" "$kcache" "$kernelShared" "$kernelSeed"
-            else
-              ${codec} pack "$TMPDIR/objects" "$kcache"
-            fi
-          '');
-        } // lib.optionalAttrs (!recovery) {
-          passthru = old.passthru // {configfile = filtered; unfiltered = original; requirements = required; inherit restoreSource profile; inherit (policy) probes keepWithout;};
-          configurePhase = let
-            phase = builtins.replaceStrings [(toString original)] [(toString filtered)] old.configurePhase;
-          in assert lib.assertMsg (phase != old.configurePhase) "Kernel builder no longer links the selected config"; phase;
-          postInstall = restoreSource + old.postInstall + ''
-            ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
-              --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
-          '';
-          outputChecks.kcache.allowedReferences = [];
-        });
+        in
+          {
+            outputs = old.outputs ++ ["kcache"];
+            makeFlags =
+              map (
+                flag:
+                  if lib.hasPrefix "CC=" flag
+                  then "CC=${lib.getExe pkgs.ccache} ${lib.removePrefix "CC=" flag}"
+                  else flag
+              )
+              old.makeFlags;
+            preUnpack =
+              ''
+                # SSH-NG ignores client SetOptions. Limit only this Kbuild on
+                # large builders. Keep the smaller CI allocation intact.
+                if (( NIX_BUILD_CORES != 2 && $(nproc) >= ${toString mounts.cores} )); then
+                  export NIX_BUILD_CORES=${toString mounts.cores}
+                fi
+                export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
+              ''
+              + (
+                if recovery
+                then ''
+                  mkdir -p "$kcache"
+                  export CCACHE_REMOTE_STORAGE="file://$kcache"
+                ''
+                else ''
+                  kernelShared=${
+                    if tuned
+                    then "''"
+                    else mounts.shared
+                  }
+                  kernelManual=${
+                    if tuned
+                    then "''"
+                    else mounts.manual
+                  }
+                  source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
+                    ${
+                    if tuned
+                    then baseline.kcache
+                    else mounts.wire
+                  } ${codec}
+                ''
+              )
+              + ''
+                echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
+              ''
+              + old.preUnpack
+              + lib.optionalString (!recovery) ''
+                # Keep the changing dev output hash out of Kbuild's absolute include paths.
+                kernelDevDir=$PWD
+                cd "$NIX_BUILD_TOP"
+              '';
+            postBuild =
+              (old.postBuild or "")
+              + ''
+                ${lib.getExe pkgs.ccache} --show-stats
+              ''
+              + (
+                if recovery
+                then ''
+                  ${lib.getExe pkgs.ccache} --trim-dir "$kcache" --trim-max-size 1GiB --trim-method mtime
+                ''
+                else ''
+                  if [[ -n $kernelShared ]]; then
+                    ${codec} export "$CCACHE_DIR" "$kcache" "$kernelShared" "$kernelSeed"
+                  else
+                    ${codec} pack "$TMPDIR/objects" "$kcache"
+                  fi
+                ''
+              );
+          }
+          // lib.optionalAttrs (!recovery) {
+            passthru =
+              old.passthru
+              // {
+                configfile = filtered;
+                unfiltered = original;
+                requirements = required;
+                inherit restoreSource profile;
+                inherit (policy) probes keepWithout;
+              };
+            configurePhase = let
+              phase = builtins.replaceStrings [(toString original)] [(toString filtered)] old.configurePhase;
+            in
+              assert lib.assertMsg (phase != old.configurePhase) "Kernel builder no longer links the selected config"; phase;
+            postInstall =
+              restoreSource
+              + old.postInstall
+              + ''
+                ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+                  --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
+              '';
+            outputChecks.kcache.allowedReferences = [];
+          });
       });
       boot.kernelPatches = patches;
       # Intel 8086:02ed uses xhci_pci. The compact kernel omits AMD Promontory 21.

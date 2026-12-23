@@ -45,16 +45,16 @@
       users.groups =
         lib.mapAttrs (_name: _user: {}) users;
 
-      users.users =
-        lib.mapAttrs (name: user: {...}: {
-          imports = [
-            user.accountModule
-            {
-              isNormalUser = lib.mkDefault true;
-              group = name;
-            }
-          ];
-        }) users;
+      users.users = lib.mapAttrs (name: user: {...}: {
+        imports = [
+          user.accountModule
+          {
+            isNormalUser = lib.mkDefault true;
+            group = name;
+          }
+        ];
+      })
+      users;
 
       assertions = lib.mapAttrsToList (name: _: {
         assertion = !(builtins.hasAttr name config.users.users) && !(builtins.hasAttr name config.home-manager.users);

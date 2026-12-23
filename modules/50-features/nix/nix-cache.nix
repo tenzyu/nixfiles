@@ -1,4 +1,8 @@
-{inputs, config, ...}: let
+{
+  inputs,
+  config,
+  ...
+}: let
   endpoint = config.networking.hosts.neko7.endpoints.nix-cache;
   serverUrl = "${endpoint.url}/";
   serverPriority = 90;
@@ -19,21 +23,26 @@ in {
     port = endpoint.port;
   in {
     config = lib.mkIf config.local.features.nix-cache-server.enable {
-      environment.systemPackages = [(pkgs.writeShellApplication {
-        name = "nixfiles-cache-key";
-        runtimeInputs = [pkgs.systemd pkgs.coreutils];
-        text = ''
-          sudo systemctl start ${signingUnit}.service
-          sudo cat ${keyDir}/public
-        '';
-      })];
-      assertions = [{
-        assertion = config.services.tailscale.enable && config.networking.firewall.enable && config.networking.nftables.enable;
-        message = "The private Nix cache requires Tailscale and the native nftables firewall.";
-      } {
-        assertion = endpoint.bind == "tailnet" && config.systemd.sockets.harmonia.socketConfig.ListenStream == "0.0.0.0:${toString port}";
-        message = "The cache listener must match the declared endpoint and ingress policy.";
-      }];
+      environment.systemPackages = [
+        (pkgs.writeShellApplication {
+          name = "nixfiles-cache-key";
+          runtimeInputs = [pkgs.systemd pkgs.coreutils];
+          text = ''
+            sudo systemctl start ${signingUnit}.service
+            sudo cat ${keyDir}/public
+          '';
+        })
+      ];
+      assertions = [
+        {
+          assertion = config.services.tailscale.enable && config.networking.firewall.enable && config.networking.nftables.enable;
+          message = "The private Nix cache requires Tailscale and the native nftables firewall.";
+        }
+        {
+          assertion = endpoint.bind == "tailnet" && config.systemd.sockets.harmonia.socketConfig.ListenStream == "0.0.0.0:${toString port}";
+          message = "The cache listener must match the declared endpoint and ingress policy.";
+        }
+      ];
       services.harmonia.cache = {
         enable = true;
         signKeyPaths = ["${keyDir}/secret"];
@@ -116,14 +125,18 @@ in {
     proxyUrl = "http://${selector.server.ip}:${toString selector.server.port}/";
     publicCaches = lib.unique (config.nix.settings.substituters ++ (config.nix.settings.extra-substituters or []));
   in {
-    imports = [(import "${inputs.selector4nix}/nix/modules/nixos.nix" {
-      withSystem = throw "Use the pinned static selector4nix release package";
-    })];
+    imports = [
+      (import "${inputs.selector4nix}/nix/modules/nixos.nix" {
+        withSystem = throw "Use the pinned static selector4nix release package";
+      })
+    ];
     config = lib.mkIf config.local.features.nix-cache-client.enable {
-      assertions = [{
-        assertion = selector.server.ip == "127.0.0.1";
-        message = "The cache resolver must listen only on IPv4 loopback.";
-      }];
+      assertions = [
+        {
+          assertion = selector.server.ip == "127.0.0.1";
+          message = "The cache resolver must listen only on IPv4 loopback.";
+        }
+      ];
       # Enrollment is explicit, so initial deployment has no new cache
       # dependency and no unauthenticated key discovery over HTTP.
       nix.extraOptions = ''
@@ -139,19 +152,23 @@ in {
       systemd.services.nix-daemon.restartTriggers = [
         config.environment.etc.${cacheConfigRelative}.source
       ];
-      environment.systemPackages = [(pkgs.writeShellApplication {
-        name = "nixfiles-cache-trust";
-        runtimeInputs = [pkgs.curl pkgs.coreutils pkgs.gnugrep pkgs.systemd];
-        text = ''
-          enrollment=${lib.escapeShellArg enrollment}
-          cache_config=${lib.escapeShellArg cacheConfig}
-          key_name=${lib.escapeShellArg keyName}
-          server_url=${lib.escapeShellArg serverUrl}
-          proxy_url=${lib.escapeShellArg proxyUrl}
-          root_bash=${pkgs.bash}/bin/bash
-          lock_command=${pkgs.util-linux}/bin/flock
-        '' + builtins.readFile ../../../tools/operator/cache-trust.sh;
-      })];
+      environment.systemPackages = [
+        (pkgs.writeShellApplication {
+          name = "nixfiles-cache-trust";
+          runtimeInputs = [pkgs.curl pkgs.coreutils pkgs.gnugrep pkgs.systemd];
+          text =
+            ''
+              enrollment=${lib.escapeShellArg enrollment}
+              cache_config=${lib.escapeShellArg cacheConfig}
+              key_name=${lib.escapeShellArg keyName}
+              server_url=${lib.escapeShellArg serverUrl}
+              proxy_url=${lib.escapeShellArg proxyUrl}
+              root_bash=${pkgs.bash}/bin/bash
+              lock_command=${pkgs.util-linux}/bin/flock
+            ''
+            + builtins.readFile ../../../tools/operator/cache-trust.sh;
+        })
+      ];
       services.selector4nix = {
         enable = true;
         package = pkgs.selector4nix;
@@ -159,7 +176,10 @@ in {
         enablePersistentCaching = false;
         logLevel = "warn";
         settings = {
-          server = {ip = "127.0.0.1"; port = 5496;};
+          server = {
+            ip = "127.0.0.1";
+            port = 5496;
+          };
           network = {
             nar_info_timeout_secs = 8;
             tolerance_msecs = 10;
@@ -176,8 +196,17 @@ in {
             nar_file_ttl_secs = 30;
           };
           substituters =
-            (map (url: {inherit url; priority = 40;}) publicCaches)
-            ++ [{url = serverUrl; priority = 50;}];
+            (map (url: {
+                inherit url;
+                priority = 40;
+              })
+              publicCaches)
+            ++ [
+              {
+                url = serverUrl;
+                priority = 50;
+              }
+            ];
         };
       };
       systemd.services.selector4nix.unitConfig.ConditionPathExists = enrollment;

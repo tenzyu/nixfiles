@@ -1,10 +1,16 @@
 {
-  flake.modules.nixos.iwd = {config, lib, ...}: {
+  flake.modules.nixos.iwd = {
+    config,
+    lib,
+    ...
+  }: {
     config = lib.mkIf config.local.features.iwd.enable {
-      assertions = [{
-        assertion = !config.networking.networkmanager.enable && !config.networking.wireless.enable;
-        message = "Standalone iwd must be the sole Wi-Fi configuration authority.";
-      }];
+      assertions = [
+        {
+          assertion = !config.networking.networkmanager.enable && !config.networking.wireless.enable;
+          message = "Standalone iwd must be the sole Wi-Fi configuration authority.";
+        }
+      ];
       networking = {
         useDHCP = true;
         wireless.iwd = {
@@ -24,7 +30,12 @@
     };
   };
 
-  flake.modules.homeManager.iwd = {config, lib, pkgs, ...}: {
+  flake.modules.homeManager.iwd = {
+    config,
+    lib,
+    pkgs,
+    ...
+  }: {
     config = lib.mkIf (config.local.features.iwd.enable && config.local.features.jay.enable && config.local.features.rofi.enable) {
       home.packages = [pkgs.iwmenu];
       local.jay.applicationShortcuts.logo-n = [(lib.getExe pkgs.iwmenu) "-l" "rofi"];

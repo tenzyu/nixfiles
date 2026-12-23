@@ -1,4 +1,5 @@
-{desktop, ...}: desktop "skwir" "org.skwir.skwir.desktop" null ''
+{desktop, ...}:
+desktop "skwir" "org.skwir.skwir.desktop" null ''
   test -x "$root/bin/skw"
   test ! -e "$root/share/applications/org.skwir.skwir.view.desktop"
   export HOME="$TMPDIR/skwir-home" XDG_RUNTIME_DIR="$TMPDIR/skwir-run"

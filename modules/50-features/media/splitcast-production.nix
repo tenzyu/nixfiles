@@ -23,10 +23,12 @@
     profile = "${config.xdg.stateHome}/nix/profiles/splitcast-production";
   in {
     config = lib.mkIf config.local.features.splitcast-production-profile.enable {
-      assertions = [{
-        assertion = !config.local.features.splitcast-production.enable;
-        message = "SplitCast production must have one user-unit owner (profile or embedded Home Manager).";
-      }];
+      assertions = [
+        {
+          assertion = !config.local.features.splitcast-production.enable;
+          message = "SplitCast production must have one user-unit owner (profile or embedded Home Manager).";
+        }
+      ];
       home.sessionPath = ["${profile}/bin"];
       xdg.configFile."splitcast/production.toml".source =
         config.lib.file.mkOutOfStoreSymlink "${profile}/share/splitcast/production.toml";

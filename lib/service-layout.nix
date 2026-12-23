@@ -25,8 +25,7 @@ in rec {
   in
     assert lib.assertMsg validPart "game layout key must match [a-z][a-z0-9-]*";
     assert lib.assertMsg (lib.all validAbsolute [home gameDir secretsDir stateDir])
-      "game layout paths must be normalized absolute paths outside /nix/store";
-    {
+    "game layout paths must be normalized absolute paths outside /nix/store"; {
       inherit home gameDir secretsDir stateDir;
       serverDir = "${gameDir}/server";
       backupsDir = "${gameDir}/backups";
@@ -38,21 +37,20 @@ in rec {
     contains = parent: path: path == parent || lib.hasPrefix "${parent}/" path;
     overlapsLock = dir: contains dir gameLockDirectory || contains gameLockDirectory dir;
   in
-  assert lib.assertMsg (!(lib.any overlapsLock [dirs.home dirs.gameDir dirs.secretsDir dirs.stateDir]))
+    assert lib.assertMsg (!(lib.any overlapsLock [dirs.home dirs.gameDir dirs.secretsDir dirs.stateDir]))
     "game service directories must be disjoint from ${gameLockDirectory}";
-  assert lib.assertMsg (builtins.match "[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*" spec.backupSource != null)
-    "game backup source must be a relative path below the game directory";
-  {
-    lockPath = "${gameLockDirectory}/${spec.key}.lock";
-    inherit (spec) containerName;
-    containerUnit = "container@${spec.containerName}.service";
-    guestUnit = "${spec.guestService}.service";
-    archiveUser = spec.user;
-    archiveUid = spec.uid;
-    archiveGid = spec.gid;
-    sourceDir = "${dirs.gameDir}/${spec.backupSource}";
-    inherit (dirs) backupsDir;
-  };
+    assert lib.assertMsg (builtins.match "[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*" spec.backupSource != null)
+    "game backup source must be a relative path below the game directory"; {
+      lockPath = "${gameLockDirectory}/${spec.key}.lock";
+      inherit (spec) containerName;
+      containerUnit = "container@${spec.containerName}.service";
+      guestUnit = "${spec.guestService}.service";
+      archiveUser = spec.user;
+      archiveUid = spec.uid;
+      archiveGid = spec.gid;
+      sourceDir = "${dirs.gameDir}/${spec.backupSource}";
+      inherit (dirs) backupsDir;
+    };
 
   # The same static service account is declared on the host and inside a
   # non-user-namespaced NixOS container. Separate paths from UID/GID ownership.

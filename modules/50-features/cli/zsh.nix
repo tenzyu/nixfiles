@@ -28,10 +28,15 @@
     hasGitUI = config.local.features.gitui.enable;
     hasGitTools = config.local.features.git-tools.enable;
     wifiCommand =
-      if osConfig == null then
-        if config.local.features.iwd.enable then "iwctl" else null
-      else if osConfig.networking.networkmanager.enable then "nmtui"
-      else if osConfig.networking.wireless.iwd.enable && !osConfig.networking.wireless.enable then "iwctl"
+      if osConfig == null
+      then
+        if config.local.features.iwd.enable
+        then "iwctl"
+        else null
+      else if osConfig.networking.networkmanager.enable
+      then "nmtui"
+      else if osConfig.networking.wireless.iwd.enable && !osConfig.networking.wireless.enable
+      then "iwctl"
       else null;
   in {
     config = lib.mkIf config.local.features.zsh.enable {
@@ -51,40 +56,44 @@
           size = 1000000;
         };
 
-        shellAliases = {
-          c = "clear";
-          q = "exit";
-          shutdown = "systemctl poweroff";
-          update-grub = "sudo grub-mkconfig -o /boot/grub/grub.cfg";
+        shellAliases =
+          {
+            c = "clear";
+            q = "exit";
+            shutdown = "systemctl poweroff";
+            update-grub = "sudo grub-mkconfig -o /boot/grub/grub.cfg";
 
-          ls = "eza --color=always --long --git --no-filesize --icons=always --no-time --no-user --no-permissions";
-          ll = "eza -al --icons=always";
-          lt = "eza -a --tree --level=3 --icons=always";
-          zed = "zeditor";
-          wget = "wget --hsts-file='${config.xdg.dataHome}/wget-hsts'";
-          grep = "rg";
-          moe = "moree";
-          fk = "thefuck";
-          tk = "thefuck";
-        }
-        // lib.optionalAttrs (wifiCommand != null) {wifi = wifiCommand;}
-        // lib.optionalAttrs (editor != null) {
-          v = editor;
-          vi = editor;
-          vim = editor;
-          n = editor;
-        }
-        // lib.optionalAttrs (hasGitUI || hasGitTools) {
-          lg = if hasGitUI then "gitui" else "lazygit";
-        }
-        // lib.optionalAttrs config.programs.fastfetch.enable {nf = "fastfetch";}
-        // lib.optionalAttrs config.programs.tmux.enable {
-          ta = "tmux attach -t main";
-          tn = "tmux new -As main";
-          tls = "tmux ls";
-        }
-        // lib.optionalAttrs (config.programs.zoxide.enable && config.programs.zoxide.enableZshIntegration) {cd = "z";}
-        // lib.optionalAttrs config.programs.yazi.enable {yy = "yazi";};
+            ls = "eza --color=always --long --git --no-filesize --icons=always --no-time --no-user --no-permissions";
+            ll = "eza -al --icons=always";
+            lt = "eza -a --tree --level=3 --icons=always";
+            zed = "zeditor";
+            wget = "wget --hsts-file='${config.xdg.dataHome}/wget-hsts'";
+            grep = "rg";
+            moe = "moree";
+            fk = "thefuck";
+            tk = "thefuck";
+          }
+          // lib.optionalAttrs (wifiCommand != null) {wifi = wifiCommand;}
+          // lib.optionalAttrs (editor != null) {
+            v = editor;
+            vi = editor;
+            vim = editor;
+            n = editor;
+          }
+          // lib.optionalAttrs (hasGitUI || hasGitTools) {
+            lg =
+              if hasGitUI
+              then "gitui"
+              else "lazygit";
+          }
+          // lib.optionalAttrs config.programs.fastfetch.enable {nf = "fastfetch";}
+          // lib.optionalAttrs config.programs.tmux.enable {
+            ta = "tmux attach -t main";
+            tn = "tmux new -As main";
+            tls = "tmux ls";
+          }
+          // lib.optionalAttrs (config.programs.zoxide.enable && config.programs.zoxide.enableZshIntegration) {cd = "z";}
+          // lib.optionalAttrs config.programs.yazi.enable {yy = "yazi";};
 
         initContent = ''
           for f in ${lib.escapeShellArg config.xdg.configHome}/zsh/zshrc.d/*(N); do

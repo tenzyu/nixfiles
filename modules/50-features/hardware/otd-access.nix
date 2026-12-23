@@ -19,7 +19,7 @@
         (pkgs.writeTextFile {
           name = "sayodevice-browser-udev-rules";
           destination = "/etc/udev/rules.d/70-sayodevice-browser.rules";
-          text= ''
+          text = ''
             # SayoDevice O3C (Normal HID + Bootloader)
             SUBSYSTEM=="hidraw", ATTRS{idVendor}=="8089", MODE="0660", TAG+="uaccess"
             SUBSYSTEM=="usb", ATTR{idVendor}=="8089", MODE="0660", TAG+="uaccess"

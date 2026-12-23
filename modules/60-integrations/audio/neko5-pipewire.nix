@@ -1,5 +1,9 @@
 {
-  flake.modules.nixos.neko5-hardware = {config, lib, ...}: {
+  flake.modules.nixos.neko5-hardware = {
+    config,
+    lib,
+    ...
+  }: {
     config = lib.mkIf (config.local.features.neko5-hardware.enable && config.local.features.pipewire.enable) {
       # Keep the established 48 kHz rate. The osu! playback quantum ceiling
       # lives in its Home Manager client config: AppImage's FHS namespace

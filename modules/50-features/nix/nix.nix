@@ -27,16 +27,20 @@ in {
 
           # Configure Catppuccin on the system daemon, not only in Home Manager.
           # HM-only nix.settings may not apply to privileged NixOS rebuilds.
-          extra-substituters = [
-            "https://catppuccin.cachix.org"
-            "https://nix-community.cachix.org"
-            "https://cache.nixos-cuda.org"
-          ] ++ map (cache: cache.url) shared;
-          extra-trusted-public-keys = [
-            "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
-            "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-            "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
-          ] ++ map (cache: cache.key) shared;
+          extra-substituters =
+            [
+              "https://catppuccin.cachix.org"
+              "https://nix-community.cachix.org"
+              "https://cache.nixos-cuda.org"
+            ]
+            ++ map (cache: cache.url) shared;
+          extra-trusted-public-keys =
+            [
+              "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
+              "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+              "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
+            ]
+            ++ map (cache: cache.key) shared;
         };
         gc = {
           automatic = true;

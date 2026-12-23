@@ -1,10 +1,21 @@
-{inputs, self, config, ...}: let
+{
+  inputs,
+  self,
+  config,
+  ...
+}: let
   links = config.networking.hosts.neko7.links;
-  spec = (import ./_internal/specs.nix links).minecraft // {
-    extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
-  };
+  spec =
+    (import ./_internal/specs.nix links).minecraft
+    // {
+      extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
+    };
 in {
-  perSystem = {system, lib, ...}: {
+  perSystem = {
+    system,
+    lib,
+    ...
+  }: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       # Build independently; never make the host generation a GC root for
       # the current application release.
@@ -59,7 +70,8 @@ in {
     game = mkGame spec mkMinecraftModule;
     profile = "/nix/var/nix/profiles/per-container/${spec.containerName}/system";
   in
-    game // {
+    game
+    // {
       config = lib.mkMerge [
         game.config
         (lib.mkIf config.local.features.game-minecraft.enable {

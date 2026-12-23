@@ -27,9 +27,11 @@
         templates = null;
       };
 
-      home.sessionVariables = sharedEnvironment // {
-        HISTFILE = "${config.xdg.stateHome}/bash/history";
-      };
+      home.sessionVariables =
+        sharedEnvironment
+        // {
+          HISTFILE = "${config.xdg.stateHome}/bash/history";
+        };
       home.sessionPath = ["${vars.BUN_INSTALL}/bin"];
 
       # GUI applications and user services inherit the same storage as shells.

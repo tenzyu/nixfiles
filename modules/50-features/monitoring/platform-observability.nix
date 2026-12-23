@@ -24,9 +24,18 @@ in {
       params.module = [module];
       static_configs = [{targets = [target];}];
       relabel_configs = [
-        {source_labels = ["__address__"]; target_label = "__param_target";}
-        {source_labels = ["__param_target"]; target_label = "instance";}
-        {target_label = "__address__"; replacement = loopback prometheus.exporters.blackbox.port;}
+        {
+          source_labels = ["__address__"];
+          target_label = "__param_target";
+        }
+        {
+          source_labels = ["__param_target"];
+          target_label = "instance";
+        }
+        {
+          target_label = "__address__";
+          replacement = loopback prometheus.exporters.blackbox.port;
+        }
       ];
     };
   in {
@@ -51,8 +60,15 @@ in {
             openFirewall = false;
             configFile = pkgs.writeText "blackbox.json" (builtins.toJSON {
               modules = {
-                http_ok = {prober = "http"; timeout = "5s"; http.preferred_ip_protocol = "ip4";};
-                tcp_connect = {prober = "tcp"; timeout = "5s";};
+                http_ok = {
+                  prober = "http";
+                  timeout = "5s";
+                  http.preferred_ip_protocol = "ip4";
+                };
+                tcp_connect = {
+                  prober = "tcp";
+                  timeout = "5s";
+                };
               };
             });
           };
@@ -107,7 +123,10 @@ in {
         enable = true;
         openFirewall = false;
         settings = {
-          server = {http_addr = "127.0.0.1"; http_port = 13000;};
+          server = {
+            http_addr = "127.0.0.1";
+            http_port = 13000;
+          };
           # Read-only local operator dashboard behind the existing SSH
           # boundary. No default admin password or externally trusted header.
           security = {
@@ -116,7 +135,10 @@ in {
             disable_gravatar = true;
             data_source_proxy_whitelist = [prometheusTarget];
           };
-          "auth.anonymous" = {enabled = true; org_role = "Viewer";};
+          "auth.anonymous" = {
+            enabled = true;
+            org_role = "Viewer";
+          };
           auth.disable_login_form = true;
           analytics.reporting_enabled = false;
           analytics.check_for_updates = false;
@@ -125,21 +147,25 @@ in {
         };
         provision = {
           enable = true;
-          datasources.settings.datasources = [{
-            name = "Platform";
-            uid = "platform-prometheus";
-            type = "prometheus";
-            access = "proxy";
-            url = "http://${prometheusTarget}";
-            isDefault = true;
-            editable = false;
-          }];
-          dashboards.settings.providers = [{
-            name = "platform";
-            disableDeletion = true;
-            allowUiUpdates = false;
-            options.path = dashboard;
-          }];
+          datasources.settings.datasources = [
+            {
+              name = "Platform";
+              uid = "platform-prometheus";
+              type = "prometheus";
+              access = "proxy";
+              url = "http://${prometheusTarget}";
+              isDefault = true;
+              editable = false;
+            }
+          ];
+          dashboards.settings.providers = [
+            {
+              name = "platform";
+              disableDeletion = true;
+              allowUiUpdates = false;
+              options.path = dashboard;
+            }
+          ];
         };
       };
     };

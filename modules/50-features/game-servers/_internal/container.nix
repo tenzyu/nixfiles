@@ -67,21 +67,20 @@
       hostAddress = spec.hostAddress;
       localAddress = spec.localAddress;
 
-      bindMounts =
-        {
-          "${d.home}" = {
-            hostPath = d.home;
-            isReadOnly = false;
-          };
-          "/var/lib/tailscale" = {
-            hostPath = d.tailscaleDir;
-            isReadOnly = false;
-          };
-          "${d.gameDir}" = {
-            hostPath = d.gameDir;
-            isReadOnly = false;
-          };
+      bindMounts = {
+        "${d.home}" = {
+          hostPath = d.home;
+          isReadOnly = false;
         };
+        "/var/lib/tailscale" = {
+          hostPath = d.tailscaleDir;
+          isReadOnly = false;
+        };
+        "${d.gameDir}" = {
+          hostPath = d.gameDir;
+          isReadOnly = false;
+        };
+      };
 
       config = containerArgs @ {
         lib,
@@ -102,25 +101,32 @@ in {
     hasOperations = enabled && config.local.features.game-server-tools.enable;
     policy = serviceLayout.mkGameOperation spec;
     archiveUser = config.users.users.${policy.archiveUser};
-    lockAccess = {user = "root"; group = "wheel";};
+    lockAccess = {
+      user = "root";
+      group = "wheel";
+    };
   in {
     options.local.gameOperations.${spec.key} = lib.mkOption {
       internal = true;
       readOnly = true;
-      default = if hasOperations then policy else null;
-      type = with lib.types; nullOr (submodule {
-        options = {
-          lockPath = lib.mkOption {type = str;};
-          containerName = lib.mkOption {type = str;};
-          containerUnit = lib.mkOption {type = str;};
-          guestUnit = lib.mkOption {type = str;};
-          archiveUser = lib.mkOption {type = str;};
-          archiveUid = lib.mkOption {type = ints.positive;};
-          archiveGid = lib.mkOption {type = ints.positive;};
-          sourceDir = lib.mkOption {type = str;};
-          backupsDir = lib.mkOption {type = str;};
-        };
-      });
+      default =
+        if hasOperations
+        then policy
+        else null;
+      type = with lib.types;
+        nullOr (submodule {
+          options = {
+            lockPath = lib.mkOption {type = str;};
+            containerName = lib.mkOption {type = str;};
+            containerUnit = lib.mkOption {type = str;};
+            guestUnit = lib.mkOption {type = str;};
+            archiveUser = lib.mkOption {type = str;};
+            archiveUid = lib.mkOption {type = ints.positive;};
+            archiveGid = lib.mkOption {type = ints.positive;};
+            sourceDir = lib.mkOption {type = str;};
+            backupsDir = lib.mkOption {type = str;};
+          };
+        });
       description = "Fixed host operation identities for the selected game and operator tools.";
     };
 
@@ -134,16 +140,19 @@ in {
         (mkContainer spec gameModule)
       ]))
       (mkIf hasOperations {
-        assertions = [{
-          assertion =
-            archiveUser.name == policy.archiveUser
-            && archiveUser.uid == policy.archiveUid
-            && config.users.groups.${archiveUser.group}.gid == policy.archiveGid
-            && archiveUser.group != "wheel"
-            && !(lib.elem "wheel" archiveUser.extraGroups)
-            && !(lib.elem policy.archiveUser config.users.groups.wheel.members);
-          message = "The ${spec.key} archive account must keep its fixed name and UID/GID and stay outside the wheel operator group.";
-        }];
+        assertions = [
+          {
+            assertion =
+              archiveUser.name
+              == policy.archiveUser
+              && archiveUser.uid == policy.archiveUid
+              && config.users.groups.${archiveUser.group}.gid == policy.archiveGid
+              && archiveUser.group != "wheel"
+              && !(lib.elem "wheel" archiveUser.extraGroups)
+              && !(lib.elem policy.archiveUser config.users.groups.wheel.members);
+            message = "The ${spec.key} archive account must keep its fixed name and UID/GID and stay outside the wheel operator group.";
+          }
+        ];
 
         # Shared host inode, independent of guest-unit and data lifetimes.
         systemd.tmpfiles.settings.nixfiles-game-locks = {

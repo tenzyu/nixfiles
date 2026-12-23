@@ -150,5 +150,6 @@ in {
         };
       };
     };
-  in mkGame spec mkArkModule;
+  in
+    mkGame spec mkArkModule;
 }

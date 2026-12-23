@@ -1,7 +1,15 @@
-{pkgs, module, nixPackage}:
+{
+  pkgs,
+  module,
+  nixPackage,
+}:
 pkgs.testers.runNixOSTest {
   name = "neko7-mcp-build";
-  nodes.machine = {config, lib, ...}: {
+  nodes.machine = {
+    config,
+    lib,
+    ...
+  }: {
     imports = [module];
     options.local.features.neko7-mcp.enable = lib.mkEnableOption "isolated MCP fixture";
     config = {

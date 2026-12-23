@@ -1,7 +1,15 @@
-{inputs, config, ...}: let
+{
+  inputs,
+  config,
+  ...
+}: let
   endpoint = config.networking.hosts.neko7.endpoints.t3code;
 in {
-  perSystem = {system, lib, ...}: {
+  perSystem = {
+    system,
+    lib,
+    ...
+  }: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
         pkgs = inputs.nixpkgs.legacyPackages.${system};
@@ -10,11 +18,12 @@ in {
           enableOpencode = false;
         };
         codex = inputs.llm-agents.packages.${system}.codex;
-      in pkgs.buildEnv {
-        name = "neko7-t3-runtime";
-        paths = [t3code codex pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
-        pathsToLink = ["/bin"];
-      };
+      in
+        pkgs.buildEnv {
+          name = "neko7-t3-runtime";
+          paths = [t3code codex pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
+          pathsToLink = ["/bin"];
+        };
     };
   };
 

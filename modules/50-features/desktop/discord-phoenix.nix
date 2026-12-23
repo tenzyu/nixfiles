@@ -16,23 +16,27 @@
     ...
   }: let
     gstLibraries = with pkgs.gst_all_1; [gstreamer gst-plugins-base];
-    gstPlugins = gstLibraries ++ (with pkgs.gst_all_1; [
-      gst-plugins-good
-      gst-plugins-bad
-      gst-libav
-    ]);
+    gstPlugins =
+      gstLibraries
+      ++ (with pkgs.gst_all_1; [
+        gst-plugins-good
+        gst-plugins-bad
+        gst-libav
+      ]);
     mediaLibraries = [pkgs.libva] ++ gstLibraries;
-    libraries = (with pkgs; [
-      alsa-lib
-      libxkbcommon
-      libxcb
-      wayland
-      vulkan-loader
-      fontconfig.lib
-      # The media engine loads these dynamically, so ldd misses them.
-      pipewire
-      libpulseaudio
-    ]) ++ mediaLibraries;
+    libraries =
+      (with pkgs; [
+        alsa-lib
+        libxkbcommon
+        libxcb
+        wayland
+        vulkan-loader
+        fontconfig.lib
+        # The media engine loads these dynamically, so ldd misses them.
+        pipewire
+        libpulseaudio
+      ])
+      ++ mediaLibraries;
     # Keep the system variable fonts; use static CJK faces only for Phoenix.
     fontConfig = pkgs.writeText "discord-phoenix-fonts.conf" ''
       <?xml version="1.0"?>

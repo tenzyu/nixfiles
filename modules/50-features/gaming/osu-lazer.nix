@@ -16,19 +16,26 @@
     ...
   }: let
     archiveTypes = {
-      "application/x-osu-beatmap" = {extension = "osz"; label = "osu! beatmap archive";};
-      "application/x-osu-skin" = {extension = "osk"; label = "osu! skin archive";};
+      "application/x-osu-beatmap" = {
+        extension = "osz";
+        label = "osu! beatmap archive";
+      };
+      "application/x-osu-skin" = {
+        extension = "osk";
+        label = "osu! skin archive";
+      };
     };
     mimePackage = pkgs.writeTextDir "share/mime/packages/osu-lazer.xml" ''
       <?xml version="1.0" encoding="UTF-8"?>
       <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
       ${lib.concatStringsSep "\n" (lib.mapAttrsToList (mime: format: ''
-        <mime-type type="${mime}">
-          <comment>${format.label}</comment>
-          <sub-class-of type="application/zip"/>
-          <glob pattern="*.${format.extension}" weight="80"/>
-        </mime-type>
-      '') archiveTypes)}
+          <mime-type type="${mime}">
+            <comment>${format.label}</comment>
+            <sub-class-of type="application/zip"/>
+            <glob pattern="*.${format.extension}" weight="80"/>
+          </mime-type>
+        '')
+        archiveTypes)}
       </mime-info>
     '';
     osuLauncher = pkgs.writeShellScriptBin "osu-lazer" ''
@@ -38,7 +45,7 @@
       # this process tree, not the desktop or other Mesa clients.
       ${lib.optionalString config.local.osuLazer.disableIntelCcs ''
         export INTEL_DEBUG="''${INTEL_DEBUG:+$INTEL_DEBUG,}noccs"
-      '' }
+      ''}
 
       for candidate in \
         "${pkgs.unstable.osu-lazer-bin}/bin/osu!" \
@@ -53,7 +60,6 @@
       echo "osu-lazer: executable not found in ${pkgs.unstable.osu-lazer-bin}/bin" >&2
       exit 127
     '';
-
   in {
     options.local.osuLazer.disableIntelCcs = lib.mkOption {
       type = lib.types.bool;

@@ -13,7 +13,9 @@
     else lib.replaceStrings ["-"] ["_"] m;
   selectors = collect "selectModules";
   validSymbol = name: builtins.match "[A-Za-z0-9_]+" name != null;
-  validProbe = pair: builtins.isList pair && builtins.length pair == 2
+  validProbe = pair:
+    builtins.isList pair
+    && builtins.length pair == 2
     && builtins.all (v: builtins.isString v && v != "") pair;
   # streamline_config interpolates each colon-separated entry into a Perl regex.
   validPrefix = path: builtins.match "[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*" path != null;

@@ -28,15 +28,18 @@ let
     jay = gate "jay" suffix;
     operator-rom = gate "rom" suffix;
   };
-  roots = j: m: suffix: registry {
-    jay = j;
-    rom = wrapper m suffix;
-    gates = gates suffix;
-  };
+  roots = j: m: suffix:
+    registry {
+      jay = j;
+      rom = wrapper m suffix;
+      gates = gates suffix;
+    };
   original = roots jay monitor "old";
-  newJay = (package "mahkoh" "jay" "v2" "GPL-3.0-only" "new") // {
-    patches = ["/nix/store/another-patch" "/nix/store/added-patch"];
-  };
+  newJay =
+    (package "mahkoh" "jay" "v2" "GPL-3.0-only" "new")
+    // {
+      patches = ["/nix/store/another-patch" "/nix/store/added-patch"];
+    };
   newMonitor = package "manic-systems" "rom" "v2" "EUPL-1.2" "new";
   updated = roots newJay newMonitor "new";
   denyJay = j: !(roots j monitor "old").jay.eligible;
@@ -47,11 +50,20 @@ in
   assert updated.jay.eligible && updated.operator-rom.eligible;
   assert updated.jay.root.path != original.jay.root.path;
   assert updated.operator-rom.root.path != original.operator-rom.root.path;
-  assert (builtins.elem {drv = newMonitor.drvPath; path = newMonitor.outPath;} updated.operator-rom.members);
+  assert (builtins.elem {
+      drv = newMonitor.drvPath;
+      path = newMonitor.outPath;
+    }
+    updated.operator-rom.members);
   assert updated.jay.source.rev == "v2";
   assert updated.jay.gate.path == (gates "new").jay.outPath;
   assert updated.operator-rom.gate.drv == (gates "new").operator-rom.drvPath;
-  assert (roots (jay // {patches = []; cargoDeps = "changed";}) monitor "old").jay.eligible;
+  assert (roots (jay
+    // {
+      patches = [];
+      cargoDeps = "changed";
+    })
+  monitor "old").jay.eligible;
   assert denyJay (package "other" "jay" "v2" "GPL-3.0" "new");
   assert denyJay (package "mahkoh" "jay" "v2" "unfree" "new");
   assert denyJay (jay // {src = "/private/source";});
@@ -61,5 +73,8 @@ in
   assert denyJay (jay // {src = jay.src // {urls = jay.src.urls ++ ["https://private.example/jay.tar.gz"];};});
   assert denyJay (jay // {meta.license = [{spdxId = "GPL-3.0";} {spdxId = "unfree";}];});
   assert denyRom (package "manic-systems" "rom" "v2" "unfree" "new");
-  assert !(registry {inherit jay; gates = gates "old"; rom = (wrapper monitor "old") // {meta.license.spdxId = "unfree";};}).operator-rom.eligible;
-  true
+  assert !(registry {
+    inherit jay;
+    gates = gates "old";
+    rom = (wrapper monitor "old") // {meta.license.spdxId = "unfree";};
+  }).operator-rom.eligible; true

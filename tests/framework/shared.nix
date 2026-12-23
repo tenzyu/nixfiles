@@ -5,8 +5,17 @@
   layout = import ../../lib/service-layout.nix {inherit lib;};
   cfg = {
     local.users = {
-      alice = {enable = true; features = {steam.enable = true; git.enable = false;};};
-      bob = {enable = false; features.steam.enable = true;};
+      alice = {
+        enable = true;
+        features = {
+          steam.enable = true;
+          git.enable = false;
+        };
+      };
+      bob = {
+        enable = false;
+        features.steam.enable = true;
+      };
       carol = {features.steam.enable = true;};
       dave = {features = {};};
     };
@@ -17,9 +26,18 @@ in {
       merged = composition.namedDisjoint {
         label = "project-user";
         layers = [
-          {name = "features"; attrs.features.steam.enable = true;}
-          {name = "context"; attrs.context.user = "alice";}
-          {name = "optional"; attrs = {};}
+          {
+            name = "features";
+            attrs.features.steam.enable = true;
+          }
+          {
+            name = "context";
+            attrs.context.user = "alice";
+          }
+          {
+            name = "optional";
+            attrs = {};
+          }
         ];
       };
     in {
@@ -29,73 +47,131 @@ in {
     };
     expected = {
       names = ["features" "context" "optional"];
-      owners = {features = "features"; context = "context";};
-      value = {features.steam.enable = true; context.user = "alice";};
+      owners = {
+        features = "features";
+        context = "context";
+      };
+      value = {
+        features.steam.enable = true;
+        context.user = "alice";
+      };
     };
   };
 
   testNamedDisjointRejectsCollisionEvenIfOverwrittenValueUnused = {
     expr = {
-      overlap = (builtins.tryEval ((composition.namedDisjoint {
-        label = "overlap";
-        layers = [
-          {name = "first"; attrs = {a = 1; b = throw "not forced";};}
-          {name = "second"; attrs = {a = 2;};}
-        ];
-      }).merged.a)).success;
-      duplicateLayerName = (builtins.tryEval ((composition.namedDisjoint {
-        label = "duplicate";
-        layers = [{name = "same"; attrs = {};} {name = "same"; attrs = {};}];
-      }).layerNames)).success;
-      nonAttrs = (builtins.tryEval ((composition.namedDisjoint {
-        label = "invalid";
-        layers = [{name = "x"; attrs = 42;}];
-      }).layerNames)).success;
+      overlap =
+        (builtins.tryEval ((composition.namedDisjoint {
+          label = "overlap";
+          layers = [
+            {
+              name = "first";
+              attrs = {
+                a = 1;
+                b = throw "not forced";
+              };
+            }
+            {
+              name = "second";
+              attrs = {a = 2;};
+            }
+          ];
+        }).merged.a)).success;
+      duplicateLayerName =
+        (builtins.tryEval ((composition.namedDisjoint {
+          label = "duplicate";
+          layers = [
+            {
+              name = "same";
+              attrs = {};
+            }
+            {
+              name = "same";
+              attrs = {};
+            }
+          ];
+        }).layerNames)).success;
+      nonAttrs =
+        (builtins.tryEval ((composition.namedDisjoint {
+          label = "invalid";
+          layers = [
+            {
+              name = "x";
+              attrs = 42;
+            }
+          ];
+        }).layerNames)).success;
     };
-    expected = {overlap = false; duplicateLayerName = false; nonAttrs = false;};
+    expected = {
+      overlap = false;
+      duplicateLayerName = false;
+      nonAttrs = false;
+    };
   };
 
   testNamedDisjointDoesNotForceValues = {
     expr = let
       result = composition.namedDisjoint {
         label = "lazy";
-        layers = [{name = "one"; attrs = {a = 1; b = throw "never forced";};}];
+        layers = [
+          {
+            name = "one";
+            attrs = {
+              a = 1;
+              b = throw "never forced";
+            };
+          }
+        ];
       };
     in {
       owns = result.owners.b;
       a = result.merged.a;
     };
-    expected = {owns = "one"; a = 1;};
+    expected = {
+      owns = "one";
+      a = 1;
+    };
   };
 
   testServiceLayoutAllowsIndependentDataRoot = {
-    expr = (layout.mkGameDirectories {
-      key = "minecraft";
-      home = "/var/lib/game-containers/minecraft";
-      gameDir = "/srv/minecraft";
-    }).gameDir;
+    expr =
+      (layout.mkGameDirectories {
+        key = "minecraft";
+        home = "/var/lib/game-containers/minecraft";
+        gameDir = "/srv/minecraft";
+      }).gameDir;
     expected = "/srv/minecraft";
   };
 
   testServiceLayoutRejectsTraversalAndStorePaths = {
     expr = {
-      badKey = (builtins.tryEval (layout.mkGameDirectories {
-        key = "../minecraft";
-        home = "/home/service";
-        gameDir = "/srv/minecraft";
-      }).gameDir).success;
-      badRoot = (builtins.tryEval (layout.mkGameDirectories {
-        key = "minecraft";
-        home = "/srv/../tmp";
-        gameDir = "/srv/minecraft";
-      }).gameDir).success;
-      storeRoot = (builtins.tryEval (layout.mkGameDirectories {
-        key = "minecraft";
-        home = "/nix/store/example";
-        gameDir = "/srv/minecraft";
-      }).gameDir).success;
+      badKey =
+        (builtins.tryEval
+          (layout.mkGameDirectories {
+            key = "../minecraft";
+            home = "/home/service";
+            gameDir = "/srv/minecraft";
+          }).gameDir).success;
+      badRoot =
+        (builtins.tryEval
+          (layout.mkGameDirectories {
+            key = "minecraft";
+            home = "/srv/../tmp";
+            gameDir = "/srv/minecraft";
+          }).gameDir).success;
+      storeRoot =
+        (builtins.tryEval
+          (layout.mkGameDirectories {
+            key = "minecraft";
+            home = "/nix/store/example";
+            gameDir = "/srv/minecraft";
+          }).gameDir).success;
     };
-    expected = {badKey = false; badRoot = false; storeRoot = false;};
+    expected = {
+      badKey = false;
+      badRoot = false;
+      storeRoot = false;
+    };
   };
 
   testServiceLayoutRejectsTheStoreRootInEveryPathRole = {
@@ -177,9 +253,21 @@ in {
       missing = features.featureEnabled "unknown" {alpha.enable = true;};
       disabled = features.featureEnabled "beta" {beta.enable = false;};
       enabled = features.featureEnabled "alpha" {alpha.enable = true;};
-      names = features.enabledFeatureNames {gamma.enable = true; alpha.enable = true; beta.enable = false; delta = {}; epsilon.enable = null;};
+      names = features.enabledFeatureNames {
+        gamma.enable = true;
+        alpha.enable = true;
+        beta.enable = false;
+        delta = {};
+        epsilon.enable = null;
+      };
     };
-    expected = {unspecified = false; missing = false; disabled = false; enabled = true; names = ["alpha" "gamma"];};
+    expected = {
+      unspecified = false;
+      missing = false;
+      disabled = false;
+      enabled = true;
+      names = ["alpha" "gamma"];
+    };
   };
 
   testUserSelectionSkipsDisabledUsers = {
@@ -190,7 +278,10 @@ in {
     };
     expected = {
       names = ["alice" "carol"];
-      mapped = {alice = "selected-alice"; carol = "selected-carol";};
+      mapped = {
+        alice = "selected-alice";
+        carol = "selected-carol";
+      };
       none = [];
     };
   };

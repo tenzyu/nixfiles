@@ -5,7 +5,11 @@
     ...
   }: let
     uplink = config.networking.nat.externalInterface;
-    iface = builtins.toJSON (if uplink == null then "" else uplink);
+    iface = builtins.toJSON (
+      if uplink == null
+      then ""
+      else uplink
+    );
     transport = config.services.tailscale.port;
   in {
     config = lib.mkIf config.local.features.tailnet-ingress.enable {
@@ -39,8 +43,8 @@
             iifname ${iface} udp sport 67 udp dport 68 accept comment "DHCPv4 client"
             iifname ${iface} udp sport 547 udp dport 546 accept comment "DHCPv6 client"
             ${lib.optionalString (config.services.tailscale.enable && transport != 0) ''
-              iifname ${iface} udp dport ${toString transport} accept comment "existing encrypted Tailscale transport; not an opening"
-            ''}
+            iifname ${iface} udp dport ${toString transport} accept comment "existing encrypted Tailscale transport; not an opening"
+          ''}
             iifname ${iface} meta l4proto { tcp, udp } counter name input_denied drop
           }
           chain forward {

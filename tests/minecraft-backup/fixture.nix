@@ -13,9 +13,10 @@
     sourceDir = "${root}/data/survival";
     backupsDir = "${root}/data/backups";
   };
-  mock = role: program: pkgs.writeShellScript "minecraft-fixture-${role}" ''
-    exec ${pkgs.python3}/bin/python3 -I ${./test-mocks.py} ${role} ${pkgs.lib.escapeShellArg root} ${pkgs.lib.escapeShellArg program} "$@"
-  '';
+  mock = role: program:
+    pkgs.writeShellScript "minecraft-fixture-${role}" ''
+      exec ${pkgs.python3}/bin/python3 -I ${./test-mocks.py} ${role} ${pkgs.lib.escapeShellArg root} ${pkgs.lib.escapeShellArg program} "$@"
+    '';
   native = mock "native" "${../../assets/safety/shell/native.py}";
   nativeScript = pkgs.writeText "minecraft-test-native.py" ''
     import os, sys
@@ -33,14 +34,21 @@
       container = mock "container" "";
       hostSystemctl = mock "host" "";
       producer = mock "producer" "${pkgs.gnutar}/bin/tar";
-      setpriv = if mockIdentity then mock "setpriv" "" else "${pkgs.util-linux}/bin/setpriv";
+      setpriv =
+        if mockIdentity
+        then mock "setpriv" ""
+        else "${pkgs.util-linux}/bin/setpriv";
       date = pkgs.writeShellScript "minecraft-fixture-date" "echo 20261119-113355";
     };
   };
   runner = pkgs.writeShellScript "minecraft-fixture-run" ''
     exec ${pkgs.python3}/bin/python3 -I -u ${./test-backup.py} \
       ${pkgs.lib.getExe operator} ${pkgs.lib.escapeShellArg root} \
-      ${if mockIdentity then "mock" else "real"} ${pkgs.gnutar}/bin/tar
+      ${
+      if mockIdentity
+      then "mock"
+      else "real"
+    } ${pkgs.gnutar}/bin/tar
   '';
 in {
   inherit operator runner;

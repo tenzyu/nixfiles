@@ -60,42 +60,46 @@ in {
         softDaemonRestart = true;
         preseed = {
           config."core.https_address" = network.endpoints.incus-api.authority;
-          storage_pools = [{
-            name = "default";
-            driver = "dir";
-          }];
+          storage_pools = [
+            {
+              name = "default";
+              driver = "dir";
+            }
+          ];
           networks = [
             (bridge production.interface production.gateway)
             (bridge lab.interface lab.gateway)
           ];
-          projects = [{
-            name = "lab";
-            description = "Restricted general-purpose execution environments";
-            config = {
-              "features.images" = "true";
-              "features.profiles" = "true";
-              "features.storage.volumes" = "true";
-              "features.storage.buckets" = "true";
-              "features.networks.zones" = "true";
-              # Bridge networks live in the operator project. The restricted
-              # client can only attach to the designated lab bridge.
-              "features.networks" = "false";
-              # Initial admission budget, not an adaptive resource governor.
-              # Counts allocated resources, including stopped instances.
-              "limits.instances" = "8";
-              "limits.virtual-machines" = "0"; # VM admission deferred pending lifecycle evidence
-              "limits.cpu" = "8";
-              "limits.memory" = "8GiB";
-              "restricted" = "true";
-              "restricted.networks.access" = lab.interface;
-              "restricted.devices.disk" = "managed";
-              "restricted.devices.nic" = "managed";
-              "restricted.devices.gpu" = "block";
-              "restricted.devices.proxy" = "block";
-              "restricted.containers.nesting" = "block";
-              "restricted.virtual-machines.lowlevel" = "block";
-            };
-          }];
+          projects = [
+            {
+              name = "lab";
+              description = "Restricted general-purpose execution environments";
+              config = {
+                "features.images" = "true";
+                "features.profiles" = "true";
+                "features.storage.volumes" = "true";
+                "features.storage.buckets" = "true";
+                "features.networks.zones" = "true";
+                # Bridge networks live in the operator project. The restricted
+                # client can only attach to the designated lab bridge.
+                "features.networks" = "false";
+                # Initial admission budget, not an adaptive resource governor.
+                # Counts allocated resources, including stopped instances.
+                "limits.instances" = "8";
+                "limits.virtual-machines" = "0"; # VM admission deferred pending lifecycle evidence
+                "limits.cpu" = "8";
+                "limits.memory" = "8GiB";
+                "restricted" = "true";
+                "restricted.networks.access" = lab.interface;
+                "restricted.devices.disk" = "managed";
+                "restricted.devices.nic" = "managed";
+                "restricted.devices.gpu" = "block";
+                "restricted.devices.proxy" = "block";
+                "restricted.containers.nesting" = "block";
+                "restricted.virtual-machines.lowlevel" = "block";
+              };
+            }
+          ];
           profiles = [
             (profile "default" production.interface)
             (profile "lab" lab.interface)
@@ -103,10 +107,12 @@ in {
         };
       };
 
-      assertions = [{
-        assertion = lib.versionAtLeast config.virtualisation.incus.package.version "7.6.0";
-        message = "Restricted Incus access requires the 7.6.0 authorization fix (GHSA-5c64-j5m6-8433) or newer.";
-      }];
+      assertions = [
+        {
+          assertion = lib.versionAtLeast config.virtualisation.incus.package.version "7.6.0";
+          message = "Restricted Incus access requires the 7.6.0 authorization fix (GHSA-5c64-j5m6-8433) or newer.";
+        }
+      ];
       # Deliberately do not grant incus-admin or incus group membership.
       # incus-user's automatic per-UID project allows host HOME bind mounts;
       # an operator enrolls a restricted TLS client instead.

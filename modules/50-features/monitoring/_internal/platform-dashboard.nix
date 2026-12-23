@@ -1,10 +1,27 @@
 {pkgs}: let
-  datasource = {type = "prometheus"; uid = "platform-prometheus";};
+  datasource = {
+    type = "prometheus";
+    uid = "platform-prometheus";
+  };
   panel = id: title: expr: unit: {
     inherit id title datasource;
     type = "timeseries";
-    gridPos = {h = 8; w = 12; x = if id - 2 * (builtins.div id 2) == 1 then 0 else 12; y = 8 * (builtins.div (id - 1) 2);};
-    targets = [{inherit expr datasource; refId = "A"; legendFormat = "{{name}} {{instance}} {{device}} {{mode}}";}];
+    gridPos = {
+      h = 8;
+      w = 12;
+      x =
+        if id - 2 * (builtins.div id 2) == 1
+        then 0
+        else 12;
+      y = 8 * (builtins.div (id - 1) 2);
+    };
+    targets = [
+      {
+        inherit expr datasource;
+        refId = "A";
+        legendFormat = "{{name}} {{instance}} {{device}} {{mode}}";
+      }
+    ];
     fieldConfig.defaults = {inherit unit;};
   };
   # The inventory comes from Incus's exporter labels and the native
@@ -15,12 +32,35 @@
     schemaVersion = 39;
     version = 1;
     refresh = "30s";
-    time = {from = "now-1h"; to = "now";};
+    time = {
+      from = "now-1h";
+      to = "now";
+    };
     links = [
-      {title = "Incus UI (SSH forwarded)"; type = "link"; url = "https://localhost:8443/ui/"; targetBlank = true;}
-      {title = "Prometheus targets (SSH forwarded)"; type = "link"; url = "http://localhost:9090/targets"; targetBlank = true;}
-      {title = "Preview gateway (SSH forwarded)"; type = "link"; url = "http://localhost:18080/"; targetBlank = true;}
-      {title = "T3 Code (SSH forwarded)"; type = "link"; url = "http://localhost:3773/"; targetBlank = true;}
+      {
+        title = "Incus UI (SSH forwarded)";
+        type = "link";
+        url = "https://localhost:8443/ui/";
+        targetBlank = true;
+      }
+      {
+        title = "Prometheus targets (SSH forwarded)";
+        type = "link";
+        url = "http://localhost:9090/targets";
+        targetBlank = true;
+      }
+      {
+        title = "Preview gateway (SSH forwarded)";
+        type = "link";
+        url = "http://localhost:18080/";
+        targetBlank = true;
+      }
+      {
+        title = "T3 Code (SSH forwarded)";
+        type = "link";
+        url = "http://localhost:3773/";
+        targetBlank = true;
+      }
     ];
     panels = [
       (panel 1 "Host CPU busy" "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))" "percent")
@@ -37,7 +77,8 @@
       (panel 12 "GPU utilization (when available)" "nvidia_smi_utilization_gpu_ratio" "percentunit")
     ];
   };
-in pkgs.runCommand "platform-dashboard" {} ''
-  mkdir -p "$out"
-  cp ${pkgs.writeText "platform.json" (builtins.toJSON dashboard)} "$out/platform.json"
-''
+in
+  pkgs.runCommand "platform-dashboard" {} ''
+    mkdir -p "$out"
+    cp ${pkgs.writeText "platform.json" (builtins.toJSON dashboard)} "$out/platform.json"
+  ''

@@ -23,13 +23,15 @@
         args = ["--rt"];
       };
 
-      environment.systemPackages = with pkgs; [
-        gamemode
-        intel-gpu-tools
-        libva-utils
-        powertop
-        vulkan-tools
-      ] ++ lib.optional config.programs.gamescope.enable config.programs.gamescope.package;
+      environment.systemPackages = with pkgs;
+        [
+          gamemode
+          intel-gpu-tools
+          libva-utils
+          powertop
+          vulkan-tools
+        ]
+        ++ lib.optional config.programs.gamescope.enable config.programs.gamescope.package;
 
       users.users =
         helpers.mapUsersWithFeature "gaming-core" config

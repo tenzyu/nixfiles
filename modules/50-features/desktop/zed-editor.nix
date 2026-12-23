@@ -216,20 +216,23 @@
               };
               settings = {
                 formatting = {command = ["alejandra"];};
-                options = {
-                  flake-parts = {expr = flakePartsOptionsExpr;};
-                } // lib.optionalAttrs (osConfig != null) {
-                  nixos-current = {expr = nixosOptionsExpr;};
-                  nixos-current-local-features = {expr = nixosLocalFeaturesOptionsExpr;};
-                  nixos-current-local-user = {expr = nixosLocalUserOptionsExpr;};
-                  nixos-current-local-user-features = {expr = nixosLocalUserFeaturesOptionsExpr;};
-                  embedded-home-current-user = {expr = embeddedHomeUserOptionsExpr;};
-                  embedded-home-current-user-local-features = {expr = embeddedHomeUserLocalFeaturesOptionsExpr;};
-                } // lib.optionalAttrs (osConfig == null) {
-                  standalone-home = {
-                    expr = "(${flakeExpr}).homeConfigurations.${configurationKey}.options";
+                options =
+                  {
+                    flake-parts = {expr = flakePartsOptionsExpr;};
+                  }
+                  // lib.optionalAttrs (osConfig != null) {
+                    nixos-current = {expr = nixosOptionsExpr;};
+                    nixos-current-local-features = {expr = nixosLocalFeaturesOptionsExpr;};
+                    nixos-current-local-user = {expr = nixosLocalUserOptionsExpr;};
+                    nixos-current-local-user-features = {expr = nixosLocalUserFeaturesOptionsExpr;};
+                    embedded-home-current-user = {expr = embeddedHomeUserOptionsExpr;};
+                    embedded-home-current-user-local-features = {expr = embeddedHomeUserLocalFeaturesOptionsExpr;};
+                  }
+                  // lib.optionalAttrs (osConfig == null) {
+                    standalone-home = {
+                      expr = "(${flakeExpr}).homeConfigurations.${configurationKey}.options";
+                    };
                   };
-                };
               };
             };
 

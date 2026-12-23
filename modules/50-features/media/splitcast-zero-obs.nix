@@ -1,10 +1,19 @@
 {inputs, ...}: {
-  flake.modules.nixos.splitcast-zero-obs = {config, lib, ...}: {
+  flake.modules.nixos.splitcast-zero-obs = {
+    config,
+    lib,
+    ...
+  }: {
     config = lib.mkIf config.local.features.splitcast-zero-obs.enable {
       nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
     };
   };
-  flake.modules.homeManager.splitcast-zero-obs = {config, lib, pkgs, ...}: {
+  flake.modules.homeManager.splitcast-zero-obs = {
+    config,
+    lib,
+    pkgs,
+    ...
+  }: {
     config = lib.mkIf config.local.features.splitcast-zero-obs.enable {
       programs.obs-studio.plugins = [
         (pkgs.obs-studio-plugins.splitcast-zero.override {

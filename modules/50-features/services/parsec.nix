@@ -16,7 +16,6 @@
         hash = "sha256-yKRAdxPXLcscWfCCl36B4bno/9Z50GZogs3kyKCCHdI=";
       };
     });
-
   in {
     config = lib.mkIf config.local.features.parsec.enable {
       home.packages = [

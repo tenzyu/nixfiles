@@ -1,10 +1,15 @@
-{flake, lib, ...}: let
+{
+  flake,
+  lib,
+  ...
+}: let
   neko5 = flake.nixosConfigurations.neko5;
   neko7 = flake.nixosConfigurations.neko7;
   enabled = neko7.config;
-  gameFixture = features: (neko7.extendModules {
-    modules = [{local.features = features;}];
-  }).config;
+  gameFixture = features:
+    (neko7.extendModules {
+      modules = [{local.features = features;}];
+    }).config;
   lockDir = "/run/nixfiles-game-locks";
   lockSettings = host: host.systemd.tmpfiles.settings.nixfiles-game-locks or {};
   isInstalled = name: packages: lib.any (pkg: lib.getName pkg == name) packages;
@@ -30,13 +35,16 @@
 in {
   testGamescopeLaunchersDelegateToNativeWrapper = {
     expr = let
-      host = (neko5.extendModules {
-        modules = [{
-          local.features.gamescope.enable = lib.mkForce true;
-          local.features.jay.enable = lib.mkForce false;
-          local.users.tenzyu.features.jay.enable = lib.mkForce false;
-        }];
-      }).config;
+      host =
+        (neko5.extendModules {
+          modules = [
+            {
+              local.features.gamescope.enable = lib.mkForce true;
+              local.features.jay.enable = lib.mkForce false;
+              local.users.tenzyu.features.jay.enable = lib.mkForce false;
+            }
+          ];
+        }).config;
       packages = host.home-manager.users.tenzyu.home.packages;
       launcher = name: lib.findFirst (p: lib.getName p == name) (throw "Missing launcher") packages;
       raw = builtins.unsafeDiscardStringContext "${host.programs.gamescope.package}/bin";
@@ -47,39 +55,55 @@ in {
       nativeRt = lib.elem "--rt" host.programs.gamescope.args;
       duplicateRt = lib.elem "--rt" host.programs.steam.gamescopeSession.args || lib.hasInfix " --rt " (launcher "steam-gaming").text;
     };
-    expected = {rawGameScope = false; rawSteamGaming = false; nativeCapability = "cap_sys_nice+pie"; nativeRt = true; duplicateRt = false;};
+    expected = {
+      rawGameScope = false;
+      rawSteamGaming = false;
+      nativeCapability = "cap_sys_nice+pie";
+      nativeRt = true;
+      duplicateRt = false;
+    };
   };
   testObservabilityFollowsNativeListenerPorts = {
     expr = let
-      changed = (neko7.extendModules {
-        modules = [{
-          services.prometheus = {
-            port = lib.mkForce 19090;
-            exporters = {
-              node.port = lib.mkForce 19100;
-              blackbox.port = lib.mkForce 19115;
-              nvidia-gpu.port = lib.mkForce 19835;
-            };
-          };
-          virtualisation.incus.preseed.config."core.metrics_address" = lib.mkForce "127.0.0.1:18444";
-        }];
-      }).config;
+      changed =
+        (neko7.extendModules {
+          modules = [
+            {
+              services.prometheus = {
+                port = lib.mkForce 19090;
+                exporters = {
+                  node.port = lib.mkForce 19100;
+                  blackbox.port = lib.mkForce 19115;
+                  nvidia-gpu.port = lib.mkForce 19835;
+                };
+              };
+              virtualisation.incus.preseed.config."core.metrics_address" = lib.mkForce "127.0.0.1:18444";
+            }
+          ];
+        }).config;
       observe = host: let
-        job = name: lib.findFirst (j: j.job_name == name)
-          (throw "Missing scrape job: ${name}") host.services.prometheus.scrapeConfigs;
+        job = name:
+          lib.findFirst (j: j.job_name == name)
+          (throw "Missing scrape job: ${name}")
+          host.services.prometheus.scrapeConfigs;
         targets = name: lib.concatMap (s: s.targets) (job name).static_configs;
       in {
         self = targets "prometheus";
         node = targets "host";
         gpu = targets "gpu";
         incus = targets "incus";
-        relay = (lib.findFirst (r: (r.target_label or "") == "__address__")
-          (throw "Missing blackbox relay") (job "preview-gateway").relabel_configs).replacement;
+        relay =
+          (lib.findFirst (r: (r.target_label or "") == "__address__")
+            (throw "Missing blackbox relay")
+            (job "preview-gateway").relabel_configs).replacement;
         datasource = (builtins.head host.services.grafana.provision.datasources.settings.datasources).url;
         whitelist = host.services.grafana.settings.security.data_source_proxy_whitelist;
         preview = targets "preview-gateway";
       };
-    in {baseline = observe enabled; mutated = observe changed;};
+    in {
+      baseline = observe enabled;
+      mutated = observe changed;
+    };
     expected = {
       baseline = {
         self = ["127.0.0.1:9090"];
@@ -106,12 +130,15 @@ in {
 
   testSshFirewallFollowsNativeOptions = {
     expr = let
-      changed = (neko7.extendModules {
-        modules = [{
-          services.openssh.ports = lib.mkForce [2222 2223];
-          services.tailscale.interfaceName = lib.mkForce "tailnet-fixture";
-        }];
-      }).config;
+      changed =
+        (neko7.extendModules {
+          modules = [
+            {
+              services.openssh.ports = lib.mkForce [2222 2223];
+              services.tailscale.interfaceName = lib.mkForce "tailnet-fixture";
+            }
+          ];
+        }).config;
       ports = host: iface: lib.attrByPath ["networking" "firewall" "interfaces" iface "allowedTCPPorts"] [] host;
     in {
       default = lib.elem 22 (ports enabled "tailscale0");
@@ -136,13 +163,16 @@ in {
   testWaybarHotplugFollowsEffectiveHomeFeature = {
     expr = let
       observe = hardware: seed: effective: let
-        host = (neko5.extendModules {
-          modules = [{
-            local.features.neko5-hardware.enable = lib.mkForce hardware;
-            local.users.tenzyu.features.waybar.enable = lib.mkForce seed;
-            home-manager.users.tenzyu.local.features.waybar.enable = lib.mkForce effective;
-          }];
-        }).config;
+        host =
+          (neko5.extendModules {
+            modules = [
+              {
+                local.features.neko5-hardware.enable = lib.mkForce hardware;
+                local.users.tenzyu.features.waybar.enable = lib.mkForce seed;
+                home-manager.users.tenzyu.local.features.waybar.enable = lib.mkForce effective;
+              }
+            ];
+          }).config;
         home = host.home-manager.users.tenzyu;
       in {
         inherit (home.programs.waybar) enable;
@@ -154,9 +184,18 @@ in {
       otherHardware = observe false true true;
     };
     expected = {
-      effectiveEnabled = {enable = true; unstable = true;};
-      effectiveDisabled = {enable = false; unstable = false;};
-      otherHardware = {enable = true; unstable = false;};
+      effectiveEnabled = {
+        enable = true;
+        unstable = true;
+      };
+      effectiveDisabled = {
+        enable = false;
+        unstable = false;
+      };
+      otherHardware = {
+        enable = true;
+        unstable = false;
+      };
     };
   };
 
@@ -193,7 +232,13 @@ in {
         };
       };
       rules = let
-        entry = type: mode: {inherit type mode; user = "root"; group = "wheel"; age = "-"; argument = "";};
+        entry = type: mode: {
+          inherit type mode;
+          user = "root";
+          group = "wheel";
+          age = "-";
+          argument = "";
+        };
       in {
         "${lockDir}".d = entry "d" "0750";
         "${lockDir}/minecraft.lock".f = entry "f" "0440";
@@ -228,10 +273,27 @@ in {
       containerOnly = gameState (gameFixture {game-server-tools.enable = lib.mkForce false;});
     };
     expected = let
-      disabled = {gameOperations = {ark = null; minecraft = null; rust = null;}; lockPaths = [];};
+      disabled = {
+        gameOperations = {
+          ark = null;
+          minecraft = null;
+          rust = null;
+        };
+        lockPaths = [];
+      };
     in {
-      toolsOnly = disabled // {gamePackage = true; containerUnit = false;};
-      containerOnly = disabled // {gamePackage = false; containerUnit = true;};
+      toolsOnly =
+        disabled
+        // {
+          gamePackage = true;
+          containerUnit = false;
+        };
+      containerOnly =
+        disabled
+        // {
+          gamePackage = false;
+          containerUnit = true;
+        };
     };
   };
 
@@ -239,7 +301,8 @@ in {
     expr = let
       extend = module: (neko7.extendModules {modules = [module];}).config;
       replaced = extend {local.gameOperations.minecraft.lockPath = lib.mkForce "/tmp/untrusted.lock";};
-      wheelMember = extra: lib.any
+      wheelMember = extra:
+        lib.any
         (entry: !entry.assertion && lib.hasPrefix "The minecraft archive account" entry.message)
         (extend extra).assertions;
     in {
@@ -247,22 +310,30 @@ in {
       explicitUserMembership = wheelMember {users.users.game-minecraft.extraGroups = ["wheel"];};
       wheelGroupMembership = wheelMember {users.groups.wheel.members = ["game-minecraft"];};
     };
-    expected = {override = false; explicitUserMembership = true; wheelGroupMembership = true;};
+    expected = {
+      override = false;
+      explicitUserMembership = true;
+      wheelGroupMembership = true;
+    };
   };
 
   # A home-only capability must not create a system feature that can
   # authorize its unfree package independently of the user's selection.
   testHomeOnlyPackageAdmission = {
     expr = let
-      disabled = (neko5.extendModules {
-        modules = [{local.users.tenzyu.features.discord.enable = lib.mkForce false;}];
-      }).config;
-      systemOnly = (neko5.extendModules {
-        modules = [{
-          local.users.tenzyu.features.discord.enable = lib.mkForce false;
-          local.features.discord.enable = true;
-        }];
-      }).config;
+      disabled =
+        (neko5.extendModules {
+          modules = [{local.users.tenzyu.features.discord.enable = lib.mkForce false;}];
+        }).config;
+      systemOnly =
+        (neko5.extendModules {
+          modules = [
+            {
+              local.users.tenzyu.features.discord.enable = lib.mkForce false;
+              local.features.discord.enable = true;
+            }
+          ];
+        }).config;
       observe = host: {
         enabled = host.home-manager.users.tenzyu.local.features.discord.enable;
         admitted = host.nixpkgs.config.allowUnfreePredicate {pname = "discord";};
@@ -276,23 +347,35 @@ in {
     };
     expected = {
       registeredSystem = false;
-      enabled = {enabled = true; admitted = true; installed = true;};
-      disabled = {enabled = false; admitted = false; installed = false;};
+      enabled = {
+        enabled = true;
+        admitted = true;
+        installed = true;
+      };
+      disabled = {
+        enabled = false;
+        admitted = false;
+        installed = false;
+      };
       systemOnlyAccepted = false;
     };
   };
 
   testParsecLauncherFollowsEmbeddedHomeManagerSelection = {
     expr = let
-      enabledHost = (neko5.extendModules {
-        modules = [{local.users.tenzyu.features.parsec.enable = lib.mkForce true;}];
-      }).config;
-      disabled = (neko5.extendModules {
-        modules = [{
-          local.users.tenzyu.features.parsec.enable = lib.mkForce false;
-          home-manager.users.tenzyu.local.features.parsec.enable = lib.mkDefault true;
-        }];
-      }).config;
+      enabledHost =
+        (neko5.extendModules {
+          modules = [{local.users.tenzyu.features.parsec.enable = lib.mkForce true;}];
+        }).config;
+      disabled =
+        (neko5.extendModules {
+          modules = [
+            {
+              local.users.tenzyu.features.parsec.enable = lib.mkForce false;
+              home-manager.users.tenzyu.local.features.parsec.enable = lib.mkDefault true;
+            }
+          ];
+        }).config;
     in {
       enabled = parsecState enabledHost;
       disabled = parsecState disabled;
@@ -305,20 +388,24 @@ in {
         userUnit = false;
       };
     in {
-      enabled = common // {
-        enabled = true;
-        configAfter = false;
-        mappingAfter = false;
-        launcher = true;
-        desktopEntry = true;
-      };
-      disabled = common // {
-        enabled = false;
-        configAfter = false;
-        mappingAfter = false;
-        launcher = false;
-        desktopEntry = false;
-      };
+      enabled =
+        common
+        // {
+          enabled = true;
+          configAfter = false;
+          mappingAfter = false;
+          launcher = true;
+          desktopEntry = true;
+        };
+      disabled =
+        common
+        // {
+          enabled = false;
+          configAfter = false;
+          mappingAfter = false;
+          launcher = false;
+          desktopEntry = false;
+        };
     };
   };
 }

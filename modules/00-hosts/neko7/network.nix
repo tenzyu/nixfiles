@@ -21,21 +21,45 @@
     };
 
     links = {
-      ark = {hostAddress = "10.77.10.1"; localAddress = "10.77.10.2";};
-      rust = {hostAddress = "10.77.20.1"; localAddress = "10.77.20.2";};
-      minecraft = {hostAddress = "10.77.30.1"; localAddress = "10.77.30.2";};
+      ark = {
+        hostAddress = "10.77.10.1";
+        localAddress = "10.77.10.2";
+      };
+      rust = {
+        hostAddress = "10.77.20.1";
+        localAddress = "10.77.20.2";
+      };
+      minecraft = {
+        hostAddress = "10.77.30.1";
+        localAddress = "10.77.30.2";
+      };
     };
 
     endpoints = {
       t3code.port = 3773;
       preview-gateway.port = 18080;
-      incus-api = {port = 8443; scheme = "https";};
-      mcp = {bind = "mcp"; port = 18788;};
-      kernel-notify = {bind = "tailnet"; port = (import ../../../scripts/kernel/cache.nix).notifyPort;};
-      nix-cache = {bind = "tailnet"; port = 5000;};
+      incus-api = {
+        port = 8443;
+        scheme = "https";
+      };
+      mcp = {
+        bind = "mcp";
+        port = 18788;
+      };
+      kernel-notify = {
+        bind = "tailnet";
+        port = (import ../../../scripts/kernel/cache.nix).notifyPort;
+      };
+      nix-cache = {
+        bind = "tailnet";
+        port = 5000;
+      };
     };
 
     # A declaration does not install or publish a Serve route.
-    tailnetHttpsRoutes.t3code = {endpoint = "t3code"; port = 8445;};
+    tailnetHttpsRoutes.t3code = {
+      endpoint = "t3code";
+      port = 8445;
+    };
   };
 }

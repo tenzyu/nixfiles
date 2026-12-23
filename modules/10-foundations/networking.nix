@@ -2,13 +2,18 @@
   inherit (lib) mkOption types;
   string = mkOption {type = types.str;};
   port = mkOption {type = types.ints.between 1 65535;};
-  entries = module: mkOption {
-    type = types.attrsOf (types.submodule module);
-    default = {};
-  };
+  entries = module:
+    mkOption {
+      type = types.attrsOf (types.submodule module);
+      default = {};
+    };
 in {
   # Evaluation-time topology only. Native services own listeners and routes.
-  options.networking.hosts = entries ({config, name, ...}: let
+  options.networking.hosts = entries ({
+    config,
+    name,
+    ...
+  }: let
     host = config;
     hostName = name;
   in {

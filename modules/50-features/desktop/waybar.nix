@@ -6,7 +6,8 @@
     ...
   }: let
     hyprland = config.wayland.windowManager.hyprland.enable;
-    lock = config.programs.hyprlock.enable
+    lock =
+      config.programs.hyprlock.enable
       || (osConfig != null && osConfig.programs.hyprlock.enable);
     power = config.programs.wlogout.enable;
     neko5 = osConfig != null && (osConfig.local.features.neko5-hardware.enable or false);
@@ -17,81 +18,87 @@
 
         settings = [
           ({
-            layer = "top";
-            position = "top";
-            height = 28;
-            spacing = 8;
-
-            modules-left = lib.optional hyprland "hyprland/workspaces";
-            modules-center = [];
-            modules-right = [
-              "pulseaudio"
-              "backlight"
-              "battery"
-              "clock"
-              "tray"
-            ] ++ lib.optional lock "custom/lock" ++ lib.optional power "custom/power";
-          } // lib.optionalAttrs hyprland {
-            "hyprland/workspaces" = {
-              on-scroll-up = "hyprctl dispatch workspace e-1";
-              on-scroll-down = "hyprctl dispatch workspace e+1";
-              on-click = "activate";
-              active-only = false;
-              all-outputs = true;
-              format = "{}";
-              persistent-workspaces = {
-                "*" = 5;
-              };
-            };
-          } // {
-            pulseaudio = {
-              format = "{icon} {volume}%";
-              format-muted = "";
-              format-icons.default = ["" "" ""];
-              on-click = "pavucontrol";
-            };
-
-            backlight = {
-              format = "{icon}";
-              format-icons = ["" "" "" "" "" "" "" "" ""];
-            } // lib.optionalAttrs neko5 {device = "intel_backlight";};
-
-            battery = {
-              states = {
-                warning = 30;
-                critical = 15;
-              };
-              format = "{icon} {capacity}%";
-              format-charging = " {capacity}%";
-              format-plugged = " {capacity}%";
-              format-alt = "{icon} {capacity}%";
-              format-icons = ["" "" "" "" "" "" "" "" "" "" "" ""];
-            };
-
-            clock = {
-              format = "{:%H:%M}";
-              tooltip-format = "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>";
-            };
-
-            tray = {
-              icon-size = 18;
+              layer = "top";
+              position = "top";
+              height = 28;
               spacing = 8;
-            };
 
-          } // lib.optionalAttrs lock {
-            "custom/lock" = {
-              tooltip = false;
-              on-click = "hyprlock &";
-              format = "";
-            };
+              modules-left = lib.optional hyprland "hyprland/workspaces";
+              modules-center = [];
+              modules-right =
+                [
+                  "pulseaudio"
+                  "backlight"
+                  "battery"
+                  "clock"
+                  "tray"
+                ]
+                ++ lib.optional lock "custom/lock" ++ lib.optional power "custom/power";
+            }
+            // lib.optionalAttrs hyprland {
+              "hyprland/workspaces" = {
+                on-scroll-up = "hyprctl dispatch workspace e-1";
+                on-scroll-down = "hyprctl dispatch workspace e+1";
+                on-click = "activate";
+                active-only = false;
+                all-outputs = true;
+                format = "{}";
+                persistent-workspaces = {
+                  "*" = 5;
+                };
+              };
+            }
+            // {
+              pulseaudio = {
+                format = "{icon} {volume}%";
+                format-muted = "";
+                format-icons.default = ["" "" ""];
+                on-click = "pavucontrol";
+              };
 
-          } // lib.optionalAttrs power {
-            "custom/power" = {
-              tooltip = false;
-              on-click = "wlogout &";
-              format = "";
-            };
-          })
+              backlight =
+                {
+                  format = "{icon}";
+                  format-icons = ["" "" "" "" "" "" "" "" ""];
+                }
+                // lib.optionalAttrs neko5 {device = "intel_backlight";};
+
+              battery = {
+                states = {
+                  warning = 30;
+                  critical = 15;
+                };
+                format = "{icon} {capacity}%";
+                format-charging = " {capacity}%";
+                format-plugged = " {capacity}%";
+                format-alt = "{icon} {capacity}%";
+                format-icons = ["" "" "" "" "" "" "" "" "" "" "" ""];
+              };
+
+              clock = {
+                format = "{:%H:%M}";
+                tooltip-format = "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>";
+              };
+
+              tray = {
+                icon-size = 18;
+                spacing = 8;
+              };
+            }
+            // lib.optionalAttrs lock {
+              "custom/lock" = {
+                tooltip = false;
+                on-click = "hyprlock &";
+                format = "";
+              };
+            }
+            // lib.optionalAttrs power {
+              "custom/power" = {
+                tooltip = false;
+                on-click = "wlogout &";
+                format = "";
+              };
+            })
         ];
 
         style = ''

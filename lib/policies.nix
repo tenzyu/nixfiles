@@ -1,4 +1,7 @@
-{lib, features}: {
+{
+  lib,
+  features,
+}: {
   # A package exception is a set member, not one entry per requesting scope.
   policyForFeatureSets = registry: featureSets: let
     enabled = lib.unique (lib.concatMap features.enabledFeatureNames featureSets);

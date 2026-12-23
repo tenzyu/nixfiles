@@ -1,6 +1,11 @@
 {
   # Host-local reliability policy; no VID/PID or physical port allowlist.
-  flake.modules.nixos.neko5-hardware = {config, lib, pkgs, ...}: let
+  flake.modules.nixos.neko5-hardware = {
+    config,
+    lib,
+    pkgs,
+    ...
+  }: let
     policy = pkgs.writeShellApplication {
       name = "neko5-usb-policy";
       runtimeInputs = [pkgs.coreutils];

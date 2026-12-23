@@ -20,11 +20,13 @@ in {
         routes = [
           {
             "@id" = "preview-default";
-            handle = [{
-              handler = "static_response";
-              status_code = 404;
-              body = "No approved preview at this path";
-            }];
+            handle = [
+              {
+                handler = "static_response";
+                status_code = 404;
+                body = "No approved preview at this path";
+              }
+            ];
           }
         ];
       };

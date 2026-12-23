@@ -1,4 +1,8 @@
-{jay, rom, gates}: let
+{
+  jay,
+  rom,
+  gates,
+}: let
   identity = p: {
     drv = p.drvPath;
     path = p.outPath;
@@ -18,10 +22,23 @@
       else null)
     entries;
 
-  candidate = {root, members, gate, package, repository, allowedLicenses}: let
+  candidate = {
+    root,
+    members,
+    gate,
+    package,
+    repository,
+    allowedLicenses,
+  }: let
     src = package.src or {};
-    rev = if builtins.isAttrs src then src.rev or null else null;
-    urls = if builtins.isAttrs src then src.urls or [] else [];
+    rev =
+      if builtins.isAttrs src
+      then src.rev or null
+      else null;
+    urls =
+      if builtins.isAttrs src
+      then src.urls or []
+      else [];
     # fetchFromGitHub's public archive source, tied to the selected revision.
     # Do not admit an opaque local source or an arbitrary mirror.
     archive = "https://github.com/${repository}/archive/${rev}.tar.gz";
@@ -45,7 +62,10 @@
     # Evidence, not an additional lockfile or an authorization fingerprint.
     source =
       if eligible
-      then {inherit repository rev license; url = archive;}
+      then {
+        inherit repository rev license;
+        url = archive;
+      }
       else null;
   };
 in {

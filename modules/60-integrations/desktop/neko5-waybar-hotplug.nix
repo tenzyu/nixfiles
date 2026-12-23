@@ -8,12 +8,13 @@
     osConfig ? null,
     ...
   }: {
-    config = lib.mkIf (
-      config.local.features.waybar.enable
-      && osConfig != null
-      && (osConfig.local.features.neko5-hardware.enable or false)
-    ) {
-      programs.waybar.package = pkgs.unstable.waybar;
-    };
+    config =
+      lib.mkIf (
+        config.local.features.waybar.enable
+        && osConfig != null
+        && (osConfig.local.features.neko5-hardware.enable or false)
+      ) {
+        programs.waybar.package = pkgs.unstable.waybar;
+      };
   };
 }

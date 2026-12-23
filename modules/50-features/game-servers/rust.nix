@@ -365,5 +365,6 @@ in {
         };
       };
     };
-  in mkGame spec mkRustModule;
+  in
+    mkGame spec mkRustModule;
 }

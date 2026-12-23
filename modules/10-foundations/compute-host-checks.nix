@@ -1,5 +1,13 @@
-{inputs, self, ...}: {
-  perSystem = {system, lib, ...}: {
+{
+  inputs,
+  self,
+  ...
+}: {
+  perSystem = {
+    system,
+    lib,
+    ...
+  }: {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       multi-machine-lab = import ./_internal/multi-machine-lab-test.nix {
         inherit inputs system;

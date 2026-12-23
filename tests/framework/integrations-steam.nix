@@ -40,8 +40,14 @@ in {
   testIntegrationBothEnabled = {
     expr = evaluate true true;
     expected = [
-      {match.class = "^(steam_app_.*)$"; immediate = true;}
-      {match.class = "^(steam_app_.*)$"; fullscreen = true;}
+      {
+        match.class = "^(steam_app_.*)$";
+        immediate = true;
+      }
+      {
+        match.class = "^(steam_app_.*)$";
+        fullscreen = true;
+      }
     ];
   };
 }

@@ -30,41 +30,47 @@
     };
   };
 in {
-  perSystem = {system, lib, ...}: let
+  perSystem = {
+    system,
+    lib,
+    ...
+  }: let
     releases = import ./_internal/incus-image.nix {
       inherit nixpkgs system module;
       name = "immich";
     };
-  in lib.mkIf (system == "x86_64-linux") {
-    packages = releases;
-    checks.personal-workload-immich = let
-      pkgs = nixpkgs.legacyPackages.${system};
-    in pkgs.testers.runNixOSTest {
-      name = "personal-workload-immich";
-      nodes = {
-        workload = {
-          imports = [module];
-          system.stateVersion = "26.11";
-          virtualisation.memorySize = 4096;
-          virtualisation.cores = 2;
-          environment.systemPackages = [pkgs.curl pkgs.jq];
+  in
+    lib.mkIf (system == "x86_64-linux") {
+      packages = releases;
+      checks.personal-workload-immich = let
+        pkgs = nixpkgs.legacyPackages.${system};
+      in
+        pkgs.testers.runNixOSTest {
+          name = "personal-workload-immich";
+          nodes = {
+            workload = {
+              imports = [module];
+              system.stateVersion = "26.11";
+              virtualisation.memorySize = 4096;
+              virtualisation.cores = 2;
+              environment.systemPackages = [pkgs.curl pkgs.jq];
+            };
+            peer.environment.systemPackages = [pkgs.curl pkgs.netcat-openbsd];
+          };
+          testScript = ''
+            start_all()
+            workload.wait_for_unit("immich-server.service")
+            workload.wait_until_succeeds("curl -fsS --max-time 5 http://127.0.0.1:2283/api/server/ping >/tmp/response", timeout=180)
+            peer.fail("curl -fsS --connect-timeout 2 --max-time 4 http://workload:2283/api/server/ping")
+            workload.wait_for_unit("postgresql.service")
+            workload.succeed("test -f /var/lib/postgresql/17/PG_VERSION && grep -Fx 17 /var/lib/postgresql/17/PG_VERSION")
+            workload.wait_for_unit("redis-immich.service")
+            workload.succeed("jq -e '.res == \"pong\"' /tmp/response")
+            workload.succeed("test -d /var/lib/immich")
+            workload.succeed("env -i PATH=/nonexistent /etc/neko7/readiness")
+            peer.fail("nc -z -w 2 workload 5432")
+            peer.fail("nc -z -w 2 workload 6379")
+          '';
         };
-        peer.environment.systemPackages = [pkgs.curl pkgs.netcat-openbsd];
-      };
-      testScript = ''
-        start_all()
-        workload.wait_for_unit("immich-server.service")
-        workload.wait_until_succeeds("curl -fsS --max-time 5 http://127.0.0.1:2283/api/server/ping >/tmp/response", timeout=180)
-        peer.fail("curl -fsS --connect-timeout 2 --max-time 4 http://workload:2283/api/server/ping")
-        workload.wait_for_unit("postgresql.service")
-        workload.succeed("test -f /var/lib/postgresql/17/PG_VERSION && grep -Fx 17 /var/lib/postgresql/17/PG_VERSION")
-        workload.wait_for_unit("redis-immich.service")
-        workload.succeed("jq -e '.res == \"pong\"' /tmp/response")
-        workload.succeed("test -d /var/lib/immich")
-        workload.succeed("env -i PATH=/nonexistent /etc/neko7/readiness")
-        peer.fail("nc -z -w 2 workload 5432")
-        peer.fail("nc -z -w 2 workload 6379")
-      '';
     };
-  };
 }

@@ -31,20 +31,27 @@
       test -x "$root/bin/${bin}"
       desktopFile="$root/share/applications/${desktopId}"
       desktop-file-validate "$desktopFile"
-      ${if mimeLine == null then ''
-        if grep -q '^MimeType=' "$desktopFile"; then
-          echo "Unexpected MIME registration: $desktopFile" >&2
-          exit 1
-        fi
-      '' else ''
-        grep -Fx '${mimeLine}' "$desktopFile"
-      ''}
+      ${
+        if mimeLine == null
+        then ''
+          if grep -q '^MimeType=' "$desktopFile"; then
+            echo "Unexpected MIME registration: $desktopFile" >&2
+            exit 1
+          fi
+        ''
+        else ''
+          grep -Fx '${mimeLine}' "$desktopFile"
+        ''
+      }
       for path in share/xdg-desktop-portal share/dbus-1 share/autostart lib/systemd; do
         test ! -e "$root/$path"
       done
       ${extra}
     '';
   };
-in pkgs.lib.mapAttrs' (name: package:
-  pkgs.lib.nameValuePair ("package-" + name) (check name package)
-) packages
+in
+  pkgs.lib.mapAttrs' (
+    name: package:
+      pkgs.lib.nameValuePair ("package-" + name) (check name package)
+  )
+  packages

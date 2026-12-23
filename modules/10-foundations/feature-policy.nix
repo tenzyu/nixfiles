@@ -1,4 +1,8 @@
-{config, lib, ...}: let
+{
+  config,
+  lib,
+  ...
+}: let
   modulesLib = import ../_internal/configurations/lib/modules.nix {inherit lib;};
   registered = lib.unique (
     lib.attrNames (modulesLib.publicModuleAttrs (config.flake.modules.nixos or {}))
@@ -20,10 +24,11 @@ in {
   options.flake.local.featurePolicies = lib.mkOption {
     default = {};
     type = lib.types.submodule {
-      options = lib.genAttrs registered (_: lib.mkOption {
-        type = policy;
-        default = {};
-      });
+      options = lib.genAttrs registered (_:
+        lib.mkOption {
+          type = policy;
+          default = {};
+        });
     };
     description = ''
       Package admissibility policies for registered public features. The native
