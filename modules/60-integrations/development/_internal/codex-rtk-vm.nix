@@ -315,6 +315,34 @@ in
           "chown tenzyu:users /home/tenzyu/.codex/config.toml"
       )
 
+      machine.succeed(textwrap.dedent("""
+        install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex-shadow
+        ln -s /home/tenzyu/.codex/config.toml /home/tenzyu/.codex-shadow/config.toml
+        ln -s /home/tenzyu/.codex/hooks.json /home/tenzyu/.codex-shadow/hooks.json
+        ln -s /home/tenzyu/.codex/AGENTS.md /home/tenzyu/.codex-shadow/AGENTS.md
+        ln -s /home/tenzyu/.codex/RTK.md /home/tenzyu/.codex-shadow/RTK.md
+      """))
+
+      shadow_server = json.loads(machine.succeed(
+          "timeout 90 runuser -u tenzyu -- env "
+          "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex-shadow "
+          "PATH=/run/current-system/sw/bin "
+          "${python}/bin/python3 /etc/codex-rtk-test/app_server_probe.py ${codex}/bin/codex /home/tenzyu/work"
+      ))
+      shadow_entries = shadow_server["result"]["data"]
+      assert len(shadow_entries) == 1, shadow_entries
+      shadow_hooks = shadow_entries[0]["hooks"]
+      shadow_system = [hook for hook in shadow_hooks if hook["source"] == "system"]
+      assert len(shadow_system) == 1, shadow_hooks
+      assert shadow_system[0]["command"] == guard, shadow_system
+      assert shadow_system[0]["enabled"] is True, shadow_system
+      assert shadow_system[0]["isManaged"] is True, shadow_system
+      assert shadow_system[0]["trustStatus"] == "managed", shadow_system
+      shadow_user = [hook for hook in shadow_hooks if hook["source"] == "user"]
+      assert len(shadow_user) == 1, shadow_hooks
+      assert shadow_user[0]["isManaged"] is False, shadow_user
+      assert shadow_user[0]["trustStatus"] == "untrusted", shadow_user
+
       exec_output = machine.succeed(
           "timeout 120 runuser -u tenzyu -- env "
           "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex "
