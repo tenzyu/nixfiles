@@ -21,5 +21,6 @@
 - Preserve Jay Direct Scanout and scoped osu! audio policy. Compositor counters do not prove physical latency. See [desktop](../cookbook/neko5-desktop.md).
 - Parsec owns existing saved settings and controller mappings. Never seed or rewrite them during activation. See [Parsec settings](../cookbook/parsec.md).
 - Keep safety operations and tests with actual consumers. Use native lifecycle owners; do not add speculative cross-language APIs or automatic HOME relocation.
+- Keep the Codex RTK integration on the system-managed hook. Do not use per-home trust enrollment or hook-trust bypass. See [T3 Codex](../cookbook/t3code-neko7.md#codex-rtk-hook).
 
 [Roadmap](../../ROADMAP.md) tracks outstanding acceptance.

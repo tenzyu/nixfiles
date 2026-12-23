@@ -9,6 +9,91 @@ The neko7 Home Manager feature `t3code-neko7` enables a dedicated
 
 The declarative systemd unit owns T3; do not install a second T3 service.
 
+## Codex RTK hook
+
+The neko7 NixOS feature `codex-rtk` owns `/etc/codex/config.toml` with one
+system-managed `PreToolUse` Bash hook. The hook runs an absolute guard script
+that checks the effective account with `id -un` and only then execs the pinned
+RTK handler. Codex reports it as `source: "system"`, `isManaged: true` and
+`trustStatus: "managed"`, so every T3 Codex provider, shadow home and native
+subagent inherits the same rewrite without per-home trust state.
+
+The existing Home Manager `codex` feature receives two generated links when the
+host enables `codex-rtk` and the user selects both `codex` and `rtk`:
+`~/.codex/AGENTS.md` imports `~/.codex/RTK.md` by absolute path, and `RTK.md`
+contains the pinned RTK command-output contract and `rtk bypass` recovery. The
+`rtk` feature owns `~/.config/rtk/config.toml`, including the current Biome and
+project lint exclusions and the explicit telemetry refusal.
+
+Codex and T3 retain user `~/.codex/config.toml`, unrelated hooks, trust
+records, authentication and provider state. NixOS does not write into shadow
+homes or enroll user hooks. Never enable `--dangerously-bypass-hook-trust` or
+per-home trust enrollment for RTK.
+
+Scope: the system hook applies to eligible managed users that select both
+`codex` and `rtk` (on neko7, `tenzyu`). Other accounts exit successfully with
+empty stdout, including a spoofed `USER`. Disabling `codex-rtk` removes the
+system hook and both instruction links while preserving independently selected
+`codex` and `rtk` packages and settings. Disabling T3 alone leaves the Codex CLI
+integration intact.
+
+## Preflight before approval
+
+Do not activate or change live files without explicit approval.
+
+- Inspect `/etc/codex/config.toml`. Stop if an unmanaged file or a different
+  system hook owner exists; consolidate any reviewed system settings into the
+  typed TOML input first.
+- Inspect `~/.codex/hooks.json`, `~/.codex/AGENTS.md`, `~/.codex/RTK.md` and
+  `~/.config/rtk/config.toml`, plus any existing `.hm-backup` destinations.
+  Back up affected files privately with no overwrite and verify restoration.
+- Retire only the user RTK registration before activation:
+  - If `~/.codex/hooks.json` contains only the RTK hook, move the file intact to
+    a private backup outside every discovery path.
+  - If it contains other hooks, remove only the Bash `rtk hook codex` command
+    with a reviewed JSON edit, preserve other groups and metadata, validate, and
+    replace atomically.
+  - Recheck trust for any reindexed hooks without granting new trust. Leave an
+    absent entry alone.
+- Check existing T3 provider shadows for stale private RTK copies or dangling
+  links and let T3 rematerialize them through its normal lifecycle.
+- Do not run live `rtk init` or `rtk init --uninstall` during cutover, and do not
+  write through a shadow symlink.
+
+## Verification
+
+Build the focused checks before approval:
+
+```sh
+nix build --no-link .#checks.x86_64-linux.rtk-rewrites
+nix build --no-link .#checks.x86_64-linux.codex-rtk-artifacts
+nix build --no-link .#checks.x86_64-linux.framework.suites.codex-rtk
+nix build --no-link .#checks.x86_64-linux.codex-rtk
+```
+
+`rtk-rewrites` covers the exclusions, telemetry refusal, read-only global init
+and the prompt control. `codex-rtk-artifacts` validates the generated TOML and
+Markdown. The VM check proves system trust in `codex app-server` `hooks/list`,
+account selection in the guard, and one rewrite in a scripted `codex exec` turn.
+
+After approved activation, start fresh T3 app-servers and threads and verify:
+
+- `/etc/codex/config.toml` contains the `PreToolUse` Bash hook and
+  `~/.codex/AGENTS.md` contains the absolute `@/home/tenzyu/.codex/RTK.md`
+  import; `~/.codex/RTK.md` contains `rtk-owned`, `# Command output` and
+  `rtk bypass`.
+- `codex app-server` `hooks/list` reports the RTK hook with `source: "system"`,
+  `isManaged: true`, `trustStatus: "managed"` and `enabled: true`.
+- In a fresh `codex_tenzyu` or `codex_nexus` thread, request bare `git status`
+  and confirm one rewrite to `rtk git status`. Repeat in a native subagent and
+  in a managed shadow home. Confirm `bunx biome check .` and `pnpm lint` stay
+  native.
+- Confirm private authentication and unrelated hooks or instructions are
+  unchanged.
+
+Report any unavailable provider mode or child run as unverified. Keep
+credentials and real command logs out of receipts.
+
 ## Preconditions for activation
 
 - If you install T3 for the first time, check that port 3773 is free. Otherwise, identify the process that owns the port:
@@ -70,6 +155,19 @@ despite valid credentials, official T3 documentation describes
 `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` as a targeted diagnostic setting.
 
 ## Rollback
+
+### Codex RTK recovery
+
+On failure keep writers stopped. Remove the system grant first by disabling
+`codex-rtk` in `modules/00-hosts/neko7/configuration.nix`, rebuild, and activate
+only after approval. Verify the system hook and both managed links are gone,
+then restore only the displaced originals from private backups after checking
+for intervening edits. A generation rollback cannot restore moved files.
+
+Repeating adoption should find zero user RTK registrations and the same two
+managed targets.
+
+### T3 and remote access
 
 Revert the configuration and activate it only after approval to remove the restore unit. Tailscale owns the route independently.
 Preserve the incumbent 8445 route. If a later

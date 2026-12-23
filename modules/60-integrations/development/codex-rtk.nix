@@ -98,6 +98,20 @@ in {
     ...
   }: {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
+      codex-rtk = let
+        host = self.nixosConfigurations.neko7;
+        home = host.config.home-manager.users.tenzyu;
+      in
+        import ./_internal/codex-rtk-vm.nix {
+          inherit pkgs;
+          systemConfig = host.config.environment.etc."codex/config.toml".source;
+          rtkConfig = home.xdg.configFile."rtk/config.toml".source;
+          rtkMd = home.home.file.".codex/RTK.md".source;
+          agentsText = home.home.file.".codex/AGENTS.md".text;
+          codex = host.pkgs.llm-agents.codex;
+          rtk = host.pkgs.llm-agents.rtk;
+        };
+
       codex-rtk-artifacts = let
         host = self.nixosConfigurations.neko7.config;
         home = host.home-manager.users.tenzyu;

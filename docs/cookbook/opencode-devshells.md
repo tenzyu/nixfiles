@@ -43,7 +43,7 @@ nix build .#checks.x86_64-linux.rtk-rewrites
 
 The direnv tests use real subprocesses and isolated temporary homes. They cover concurrent repositories, unset values, subdirectories, edited scripts, denied scripts, and failed scripts. To verify the actual child environment, test the installed plugin through OpenCode's shell API.
 
-RTK is enabled separately. Its 1.2.0 rewrite registry maps `biome` to the ESLint-only `rtk lint` command. The `rtk` feature excludes Biome invocation forms and project lint scripts from rewriting. Its check proves that these commands remain native while `git status` still uses RTK. See [the upstream correctness report](https://github.com/rtk-ai/rtk/issues/3117).
+RTK is enabled separately. The `rtk` feature generates `~/.config/rtk/config.toml` with the current Biome and project lint exclusions and an explicit telemetry refusal. `rtk-rewrites` proves those commands remain native while `git status` still uses RTK, and covers read-only global initialization and the Codex PreToolUse hook. See [the Codex RTK hook](t3code-neko7.md#codex-rtk-hook) and [the upstream correctness report](https://github.com/rtk-ai/rtk/issues/3117).
 
 To disable the integration, set `local.users.tenzyu.features.opencode-direnv.enable = false` and switch the NixOS configuration. Project `.envrc` files and nix-direnv caches remain on disk.
 

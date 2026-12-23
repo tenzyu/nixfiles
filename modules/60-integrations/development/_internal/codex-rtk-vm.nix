@@ -1,0 +1,349 @@
+{
+  pkgs,
+  systemConfig,
+  rtkConfig,
+  rtkMd,
+  agentsText,
+  codex,
+  rtk,
+}: let
+  python = pkgs.python3;
+  appServerProbe = pkgs.writeText "codex-rtk-app-server-probe.py" ''
+    import json
+    import queue
+    import subprocess
+    import sys
+    import threading
+    import time
+
+    codex = sys.argv[1]
+    cwd = sys.argv[2]
+    proc = subprocess.Popen(
+        [codex, "app-server", "--stdio"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=sys.stderr,
+        text=True,
+    )
+    lines = queue.Queue()
+
+    def reader():
+        for line in proc.stdout:
+            lines.put(line)
+        lines.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    def send(message):
+        proc.stdin.write(json.dumps(message) + "\n")
+        proc.stdin.flush()
+
+    def wait_for(request_id, timeout):
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("timed out waiting for request " + str(request_id))
+            try:
+                line = lines.get(timeout=remaining)
+            except queue.Empty:
+                raise RuntimeError("timed out waiting for request " + str(request_id))
+            if line is None:
+                raise RuntimeError("app-server exited before request " + str(request_id))
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if message.get("id") == request_id:
+                return message
+
+    try:
+        send({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "clientInfo": {
+                    "name": "codex-rtk-fixture",
+                    "title": "codex-rtk-fixture",
+                    "version": "0.1.0",
+                }
+            },
+        })
+        wait_for(1, 60)
+        send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        send({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "hooks/list",
+            "params": {"cwds": [cwd]},
+        })
+        print(json.dumps(wait_for(2, 60)))
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+  '';
+  mockResponses = pkgs.writeText "codex-rtk-mock-responses.py" ''
+    import json
+    import os
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    output_dir = "/run/codex-rtk-mock"
+    os.makedirs(output_dir, exist_ok=True)
+    lock = threading.Lock()
+    requests = []
+
+    def record(body):
+        with lock:
+            index = len(requests)
+            requests.append(body)
+            with open(os.path.join(output_dir, "request-" + str(index) + ".json"), "w", encoding="utf-8") as handle:
+                handle.write(body)
+            with open(os.path.join(output_dir, "count"), "w", encoding="utf-8") as handle:
+                handle.write(str(len(requests)))
+            return index
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length).decode("utf-8", errors="replace")
+            index = record(body)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if index == 0:
+                item = {
+                    "id": "fc_1",
+                    "type": "function_call",
+                    "name": "exec_command",
+                    "arguments": json.dumps({"cmd": "git status"}),
+                    "call_id": "call_1",
+                    "status": "completed",
+                }
+            else:
+                item = {
+                    "id": "msg_1",
+                    "type": "message",
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [
+                        {"type": "output_text", "text": "Done.", "annotations": []}
+                    ],
+                }
+            events = [
+                (
+                    "response.output_item.done",
+                    {"type": "response.output_item.done", "output_index": 0, "item": item},
+                ),
+                (
+                    "response.completed",
+                    {
+                        "type": "response.completed",
+                        "response": {
+                            "id": "resp_" + str(index + 1),
+                            "status": "completed",
+                            "output": [item],
+                            "usage": {
+                                "input_tokens": 1,
+                                "output_tokens": 1,
+                                "total_tokens": 2,
+                            },
+                        },
+                    },
+                ),
+            ]
+            for event, payload in events:
+                self.wfile.write(
+                    ("event: " + event + "\ndata: " + json.dumps(payload) + "\n\n").encode()
+                )
+                self.wfile.flush()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    with open(os.path.join(output_dir, "port"), "w", encoding="utf-8") as handle:
+        handle.write(str(server.server_address[1]))
+    server.serve_forever()
+  '';
+in
+  pkgs.testers.runNixOSTest {
+    name = "codex-rtk";
+    nodes.machine = {
+      config,
+      lib,
+      pkgs,
+      ...
+    }: {
+      system.stateVersion = "26.11";
+      environment.systemPackages = [codex rtk python pkgs.git pkgs.coreutils];
+      environment.etc."codex/config.toml".source = systemConfig;
+      environment.etc."codex-rtk/rtk-config.toml".source = rtkConfig;
+      environment.etc."codex-rtk/AGENTS.md".text = agentsText;
+      environment.etc."codex-rtk-test/app_server_probe.py".source = appServerProbe;
+      environment.etc."codex-rtk-test/mock_responses.py".source = mockResponses;
+      users.users.tenzyu = {
+        isNormalUser = true;
+        home = "/home/tenzyu";
+      };
+      users.users.outsider = {
+        isNormalUser = true;
+        home = "/home/outsider";
+      };
+      virtualisation = {
+        memorySize = 2048;
+        cores = 2;
+      };
+    };
+    testScript = ''
+      import json
+      import shlex
+      import textwrap
+      import tomllib
+
+      machine.wait_for_unit("multi-user.target")
+
+      system_toml = tomllib.loads(machine.succeed("cat /etc/codex/config.toml"))
+      groups = system_toml["hooks"]["PreToolUse"]
+      assert len(groups) == 1, groups
+      assert groups[0]["matcher"] == "Bash", groups
+      guard = groups[0]["hooks"][0]["command"]
+      assert guard.startswith("/nix/store/"), guard
+      assert machine.succeed("readlink -f /etc/codex/config.toml").strip() == "${systemConfig}"
+
+      machine.succeed(textwrap.dedent("""
+        install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex /home/tenzyu/.config /home/tenzyu/.config/rtk /home/tenzyu/.local /home/tenzyu/.local/share /home/tenzyu/work
+        install -m 0644 -o tenzyu -g users /etc/codex-rtk/AGENTS.md /home/tenzyu/.codex/AGENTS.md
+        install -m 0644 -o tenzyu -g users /etc/codex-rtk/rtk-config.toml /home/tenzyu/.config/rtk/config.toml
+        ln -s ${rtkMd} /home/tenzyu/.codex/RTK.md
+        cat > /home/tenzyu/.codex/hooks.json <<'EOF'
+        {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo user-hook"}]}]}}
+        EOF
+        chown tenzyu:users /home/tenzyu/.codex/hooks.json
+        runuser -u tenzyu -- git -C /home/tenzyu/work init -q
+      """))
+
+      agents = machine.succeed("cat /home/tenzyu/.codex/AGENTS.md").strip()
+      assert agents == "@/home/tenzyu/.codex/RTK.md", repr(agents)
+      assert machine.succeed("readlink -f /home/tenzyu/.codex/RTK.md").strip() == "${rtkMd}"
+      rtk_md = machine.succeed("cat /home/tenzyu/.codex/RTK.md")
+      for needle in ("rtk-owned", "# Command output", "rtk bypass"):
+          assert needle in rtk_md, (needle, rtk_md)
+
+      app_server = json.loads(machine.succeed(
+          "timeout 90 runuser -u tenzyu -- env "
+          "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex "
+          "PATH=/run/current-system/sw/bin "
+          "${python}/bin/python3 /etc/codex-rtk-test/app_server_probe.py ${codex}/bin/codex /home/tenzyu/work"
+      ))
+      entries = app_server["result"]["data"]
+      assert len(entries) == 1, entries
+      hooks = entries[0]["hooks"]
+      system_hooks = [hook for hook in hooks if hook["source"] == "system"]
+      assert len(system_hooks) == 1, hooks
+      system_hook = system_hooks[0]
+      assert system_hook["eventName"] == "preToolUse", system_hook
+      assert system_hook["matcher"] == "Bash", system_hook
+      assert system_hook["command"] == guard, system_hook
+      assert system_hook["enabled"] is True, system_hook
+      assert system_hook["isManaged"] is True, system_hook
+      assert system_hook["trustStatus"] == "managed", system_hook
+      user_hooks = [hook for hook in hooks if hook["source"] == "user"]
+      assert len(user_hooks) == 1, hooks
+      user_hook = user_hooks[0]
+      assert user_hook["command"] == "echo user-hook", user_hook
+      assert user_hook["enabled"] is True, user_hook
+      assert user_hook["isManaged"] is False, user_hook
+      assert user_hook["trustStatus"] == "untrusted", user_hook
+
+      payload = json.dumps({
+          "session_id": "fixture-session",
+          "transcript_path": "/fixture/transcript.jsonl",
+          "cwd": "/home/tenzyu/work",
+          "hook_event_name": "PreToolUse",
+          "model": "fixture-model",
+          "permission_mode": "default",
+          "tool_name": "Bash",
+          "tool_input": {"command": "git status"},
+          "tool_use_id": "fixture-tool-use",
+      })
+      guarded = json.loads(machine.succeed(
+          "printf '%s' " + shlex.quote(payload) + " | timeout 30 runuser -u tenzyu -- env "
+          "HOME=/home/tenzyu XDG_CONFIG_HOME=/home/tenzyu/.config CODEX_HOME=/home/tenzyu/.codex "
+          "PATH=/run/current-system/sw/bin " + shlex.quote(guard)
+      ))
+      specific = guarded["hookSpecificOutput"]
+      assert specific["permissionDecision"] == "allow", guarded
+      assert specific["updatedInput"]["command"] == "rtk git status", guarded
+
+      outsider = machine.succeed(
+          "printf '%s' " + shlex.quote(payload) + " | timeout 30 runuser -u outsider -- env "
+          "USER=tenzyu HOME=/home/outsider XDG_CONFIG_HOME=/home/outsider/.config "
+          "PATH=/run/current-system/sw/bin " + shlex.quote(guard)
+      )
+      assert outsider.strip() == "", repr(outsider)
+
+      machine.succeed(
+          "systemd-run --unit=codex-rtk-mock --collect ${python}/bin/python3 /etc/codex-rtk-test/mock_responses.py"
+      )
+      machine.wait_until_succeeds("test -s /run/codex-rtk-mock/port", timeout=30)
+      port = machine.succeed("cat /run/codex-rtk-mock/port").strip()
+      machine.succeed(
+          "cat > /home/tenzyu/.codex/config.toml <<'EOF'\n"
+          "model = \"mock-model\"\n"
+          "model_provider = \"mock\"\n"
+          "approval_policy = \"never\"\n"
+          "sandbox_mode = \"danger-full-access\"\n"
+          "\n"
+          "[model_providers.mock]\n"
+          "name = \"Mock\"\n"
+          "base_url = \"http://127.0.0.1:" + port + "/v1\"\n"
+          "wire_api = \"responses\"\n"
+          "requires_openai_auth = false\n"
+          "request_max_retries = 0\n"
+          "stream_max_retries = 0\n"
+          "EOF\n"
+          "chown tenzyu:users /home/tenzyu/.codex/config.toml"
+      )
+
+      exec_output = machine.succeed(
+          "timeout 120 runuser -u tenzyu -- env "
+          "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex "
+          "XDG_CONFIG_HOME=/home/tenzyu/.config XDG_DATA_HOME=/home/tenzyu/.local/share "
+          "RTK_HOOK_AUDIT=1 PATH=/run/current-system/sw/bin "
+          "${codex}/bin/codex exec --skip-git-repo-check -C /home/tenzyu/work "
+          + shlex.quote("run git status")
+          + " < /dev/null"
+      )
+      assert "Done." in exec_output, exec_output
+
+      machine.wait_until_succeeds("test \"$(cat /run/codex-rtk-mock/count)\" = 2", timeout=30)
+      count = machine.succeed("cat /run/codex-rtk-mock/count").strip()
+      assert count == "2", count
+      first_request = machine.succeed("cat /run/codex-rtk-mock/request-0.json")
+      assert "@/home/tenzyu/.codex/RTK.md" in first_request, first_request[:500]
+      second_request = json.loads(machine.succeed("cat /run/codex-rtk-mock/request-1.json"))
+      outputs = [
+          item["output"]
+          for item in second_request["input"]
+          if item.get("type") == "function_call_output"
+      ]
+      assert any("clean \u2014 nothing to commit" in output for output in outputs), outputs
+
+      audit = machine.succeed("cat /home/tenzyu/.local/share/rtk/hook-audit.log")
+      rewrites = [
+          line for line in audit.splitlines()
+          if "rewrite | git status | rtk git status" in line
+      ]
+      assert len(rewrites) == 1, audit
+    '';
+  }
