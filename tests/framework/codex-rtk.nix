@@ -71,6 +71,29 @@
       ];
     }).config.flake.nixosConfigurations.codex-rtk-priority.config;
 
+  standaloneFixture =
+    (flake.debug.extendModules {
+      modules = [
+        {
+          configurations.homeManager.codex-rtk-standalone.module = {
+            home = {
+              username = "alice";
+              homeDirectory = "/home/alice";
+              stateVersion = "26.11";
+            };
+            local.features = {
+              codex.enable = true;
+              rtk.enable = true;
+            };
+          };
+        }
+      ];
+    }).config.flake.homeConfigurations.codex-rtk-standalone.config;
+
+  conflictFixture = extend [
+    {environment.etc."codex/config.toml".text = "fixture";}
+  ];
+
   summaryOf = cfg: {
     enabled = cfg.local.features.codex-rtk.enable;
     systemFile = cfg.environment.etc ? "codex/config.toml";
@@ -264,5 +287,27 @@ in {
       agents = true;
       rtkFile = true;
     };
+  };
+
+  testStandaloneHomeManagerHasNoSystemGrant = {
+    expr = {
+      codex = standaloneFixture.local.features.codex.enable;
+      rtk = standaloneFixture.local.features.rtk.enable;
+      agents = standaloneFixture.home.file ? ".codex/AGENTS.md";
+      rtkFile = standaloneFixture.home.file ? ".codex/RTK.md";
+      rtkConfig = standaloneFixture.xdg.configFile."rtk/config.toml".source.name;
+    };
+    expected = {
+      codex = true;
+      rtk = true;
+      agents = false;
+      rtkFile = false;
+      rtkConfig = "rtk.toml";
+    };
+  };
+
+  testCompetingSystemConfigSurfacesConflict = {
+    expr = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
+    expected = false;
   };
 }
