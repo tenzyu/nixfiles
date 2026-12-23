@@ -57,8 +57,9 @@ Do not activate or change live files without explicit approval.
     absent entry alone.
 - Check existing T3 provider shadows for stale private RTK copies or dangling
   links and let T3 rematerialize them through its normal lifecycle.
-- Do not run live `rtk init` or `rtk init --uninstall` during cutover, and do not
-  write through a shadow symlink.
+- Do not run live `rtk init` or `rtk init --uninstall` during cutover or after
+  adoption, and do not write through a shadow symlink. Change the pinned RTK
+  package or exclusions in Nix instead.
 
 ## Verification
 
