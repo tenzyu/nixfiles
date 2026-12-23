@@ -1,15 +1,24 @@
 {inputs, ...}: let
-  settings.hooks.exclude_commands = [
-    "biome"
-    "bunx biome"
-    "bun x biome"
-    "npm run lint"
-    "pnpm lint"
-    "pnpm run lint"
-    "yarn lint"
-    "bun lint"
-    "bun run lint"
-  ];
+  settings = {
+    hooks.exclude_commands = [
+      "biome"
+      "bunx biome"
+      "bun x biome"
+      "npm run lint"
+      "pnpm lint"
+      "pnpm run lint"
+      "yarn lint"
+      "bun lint"
+      "bun run lint"
+    ];
+    # Record an explicit refusal so `rtk init` never prompts through a
+    # read-only Home Manager link.
+    telemetry = {
+      enabled = false;
+      consent_given = false;
+      consent_version = 2;
+    };
+  };
 in {
   flake.modules.homeManager.rtk = {
     config,
@@ -28,11 +37,7 @@ in {
       pkgs.runCommand "check-rtk-rewrites" {
         nativeBuildInputs = [pkgs.python3 inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.rtk];
       } ''
-        export XDG_CONFIG_HOME="$TMPDIR/config"
-        export CLAUDE_CONFIG_DIR="$TMPDIR/claude"
-        mkdir -p "$XDG_CONFIG_HOME/rtk"
-        cp ${(pkgs.formats.toml {}).generate "rtk.toml" settings} "$XDG_CONFIG_HOME/rtk/config.toml"
-        python3 ${../../../assets/rtk/test_rewrites.py}
+        python3 ${../../../assets/rtk/test_rewrites.py} ${(pkgs.formats.toml {}).generate "rtk.toml" settings}
         touch "$out"
       '';
   };
