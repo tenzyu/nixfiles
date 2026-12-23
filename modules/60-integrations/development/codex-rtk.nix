@@ -72,7 +72,7 @@ in {
   flake.modules.homeManager.codex = {
     config,
     lib,
-    osConfig,
+    osConfig ? null,
     pkgs,
     ...
   }: let
