@@ -19,7 +19,8 @@
     ...
   }: {
     config = lib.mkIf config.local.features.codex.enable {
-      home.packages = [pkgs.llm-agents.codex];
+      programs.codex.package = lib.mkDefault pkgs.llm-agents.codex;
+      home.packages = [config.programs.codex.package];
     };
   };
 }

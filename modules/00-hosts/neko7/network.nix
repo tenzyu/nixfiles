@@ -37,6 +37,8 @@
 
     endpoints = {
       t3code.port = 3773;
+      headroom.port = 8787;
+      codex-lb.port = 2455;
       preview-gateway.port = 18080;
       incus-api = {
         port = 8443;

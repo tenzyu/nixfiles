@@ -108,7 +108,7 @@ in {
           rtkConfig = home.xdg.configFile."rtk/config.toml".source;
           rtkMd = home.home.file.".codex/RTK.md".source;
           agentsText = home.home.file.".codex/AGENTS.md".text;
-          codex = host.pkgs.llm-agents.codex;
+          codex = home.programs.codex.package;
           rtk = host.pkgs.llm-agents.rtk;
         };
 

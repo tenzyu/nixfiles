@@ -9,6 +9,46 @@ The neko7 Home Manager feature `t3code-neko7` enables a dedicated
 
 The declarative systemd unit owns T3; do not install a second T3 service.
 
+## Automatic Headroom compression
+
+On neko7, [codex-headroom](../../modules/60-integrations/development/codex-headroom.nix)
+starts a loopback-only user service before T3. Use the usual Home Manager
+`codex` executable for the CLI and T3 app-server. Leave the private
+`model_providers.tenzyu.base_url` pointing at the existing codex-lb
+`/backend-api/codex` endpoint. Both addresses come from the
+[host network declaration](../../modules/00-hosts/neko7/network.nix).
+Do not run `headroom wrap` or edit a T3 shadow home.
+
+The launcher checks readiness and redirects only the tenzyu provider with
+the existing local URL, an opaque bearer token, OpenAI login disabled and
+no extra provider headers. The stock proxy forwards Responses to codex-lb
+via `/v1/responses`. ChatGPT account headers and JWTs can select a different
+upstream, so those configurations keep their original route. An existing
+`mcp_servers.headroom` entry also leaves the setup untouched. Do not add
+account headers or change authentication through command-line overrides
+while using the proxy.
+
+Headroom can compress large tool results after RTK. The recovery tool
+`headroom_retrieve` is shared across providers in the same Codex process
+so a provider switch can still resolve earlier markers. Other provider
+URLs stay unchanged. The proxy skips model downloads and keeps recovery
+data in memory until restart. Other local users can reach the loopback
+listener. Do not publish it.
+
+Run `nix build -L --no-link .#checks.x86_64-linux.codex-headroom` for the
+isolated WebSocket test. After approved activation, check
+`systemctl --user status headroom` and `codex mcp get headroom`. In a fresh
+T3 thread and a child using the tenzyu provider, compare the proxy's `/stats`
+counters before and after a large, non-sensitive tool result.
+Verify the upstream still answers and a compression marker can be retrieved.
+A ready service alone proves neither routing nor savings.
+
+If the proxy is unavailable at launch, Codex keeps its original route.
+An already running app-server retains its launch settings. For recovery,
+stop the user service with approval and start a fresh app-server. To remove
+the integration, disable `codex-headroom` and apply the reviewed change.
+This leaves the RTK hook and private provider settings intact.
+
 ## Codex RTK hook
 
 The neko7 NixOS feature `codex-rtk` owns `/etc/codex/config.toml` with one
