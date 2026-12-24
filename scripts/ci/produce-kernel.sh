@@ -16,9 +16,7 @@ status=0
 "${build[@]}" --max-jobs 1 --out-link rom "$flake#operator-rom" || status=1
 "${build[@]}" --max-jobs 1 --out-link jay "$host.local.jay.package" || status=1
 
-if ! "${build[@]}" --max-jobs 0 --out-link result "$kernel^out,modules"; then
-    "${build[@]}" --max-jobs 1 --out-link result "$kernel^out,modules,kcache" || status=1
-fi
+"${build[@]}" --max-jobs 1 --out-link result "$kernel^out,modules" || status=1
 
 if "${build[@]}" --max-jobs 0 --out-link result "$kernel^kcache"; then
     seed=$(readlink -e result-kcache)

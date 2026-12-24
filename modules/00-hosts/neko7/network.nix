@@ -48,7 +48,7 @@
       };
       kernel-notify = {
         bind = "tailnet";
-        port = (import ../../../scripts/kernel/cache.nix).notifyPort;
+        port = 5001;
       };
       nix-cache = {
         bind = "tailnet";

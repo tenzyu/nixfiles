@@ -29,13 +29,13 @@ nix() {
             touch jay ;;
         "$ref#operator-rom") touch rom ;;
         "$kernel^out,modules")
-            [[ $* == *"--max-jobs 0"* && -n ${CACHED:-} ]] || return 1
-            touch result result-modules ;;
-        "$kernel^out,modules,kcache")
             [[ $* == *"--max-jobs 1"* ]] || exit 2
-            echo "$fixture_rev" >> builds
-            [[ -z ${FAIL:-} ]] || return 1
-            touch result result-modules "seed-$fixture_rev" ;;
+            if [[ -z ${CACHED:-} ]]; then
+                echo "$fixture_rev" >> builds
+                [[ -z ${FAIL:-} ]] || return 1
+                touch "seed-$fixture_rev"
+            fi
+            touch result result-modules ;;
         "$kernel^kcache")
             [[ $* == *"--max-jobs 0"* && -e seed-$fixture_rev ]] || return 1
             ln -sfn "seed-$fixture_rev" result-kcache ;;

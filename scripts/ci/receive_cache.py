@@ -1,3 +1,4 @@
+from http.client import HTTPConnection, HTTPException
 import ipaddress
 import json
 import os
@@ -17,13 +18,9 @@ READ_OPTIONS = [
 ]
 
 
-class Rejected(ValueError):
-    pass
-
-
 def require(condition, message):
     if not condition:
-        raise Rejected(message)
+        raise ValueError(message)
 
 
 def run(*args, timeout=300):
@@ -44,13 +41,6 @@ def path_info(paths, *, store=None):
     require(isinstance(result, dict) and set(paths) <= result.keys(),
             "Incomplete path-info response")
     return result
-
-
-def verify_signatures(store, key, paths):
-    if paths:
-        run("nix", "store", "verify", "--store", store, "--no-contents",
-            "--sigs-needed", "1", "--option", "trusted-public-keys", key,
-            *READ_OPTIONS, *paths)
 
 
 def identity(info):
@@ -75,25 +65,26 @@ def check_context(env, commit):
             "Private cache access requires exact trusted main run")
 
 
-def verify_kernel(kernel):
-    require(kernel["isZen"] and kernel["license"] == "GPL-2.0-only",
-            "Unreviewed kernel family or license")
-    config = Path(kernel["config"]).read_text().splitlines()
-    for symbol in ("SCHED_ALT", "SCHED_PDS", "SCHED_PDS_SLEEP_CREDIT"):
-        require(f"CONFIG_{symbol}=y" in config, f"Missing CONFIG_{symbol}=y")
-    roots = [store_path(kernel[name]) for name in ("out", "modules")]
-    require(len(set(roots)) == 2 and all(Path(root).is_dir() for root in roots),
-            "Expected distinct realised kernel and module outputs")
-
-
-def selected_kernel():
+def load_plan():
     return json.loads(run(
         "nix", "eval", "--json", "--no-update-lock-file", "--no-write-lock-file",
         "--option", "allow-import-from-derivation", "false",
-        ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel",
-        "--apply", """k: { inherit (k) isZen; license = k.meta.license.spdxId;
-                           config = k.configfile.outPath; out = k.out.outPath;
-                           modules = k.modules.outPath; }""", timeout=600))
+        ".#checks.x86_64-linux.cache-producer.plan", timeout=600))
+
+
+def notify(address, port):
+    connection = HTTPConnection(address, port, timeout=10)
+    try:
+        connection.request("POST", "/main", body=b"")
+        status = connection.getresponse().status
+        if status == 202:
+            return
+        reason = f"HTTP {status}"
+    except (OSError, HTTPException) as error:
+        reason = str(error)
+    finally:
+        connection.close()
+    print(f"::warning::neko7 notification failed ({reason}). Run just kernel-notify on neko7.")
 
 
 def producer_key():
@@ -103,9 +94,20 @@ def producer_key():
     return key
 
 
-def receive_outputs(paths, store, key, *, destination=None):
-    remote = path_info(paths, store=store)
-    verify_signatures(store, key, paths)
+def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        try:
+            remote = path_info(paths, store=store)
+            break
+        except subprocess.CalledProcessError:
+            if time.monotonic() >= deadline:
+                raise
+            print(f"Awaiting {paths} on neko7", flush=True)
+            time.sleep(60)
+    run("nix", "store", "verify", "--store", store, "--no-contents",
+        "--sigs-needed", "1", "--option", "trusted-public-keys", key,
+        *READ_OPTIONS, *paths)
     total = sum(info["narSize"] for info in remote.values())
     require(total <= MAX_NAR_BYTES, f"Selected outputs exceed byte budget: {total}")
     options = ["--to", destination] if destination else []
@@ -114,36 +116,20 @@ def receive_outputs(paths, store, key, *, destination=None):
     verify_same(path_info(paths, store=destination), remote, key)
 
 
-def selected_packages():
-    options = ["--json", "--no-update-lock-file", "--no-write-lock-file",
-               "--option", "allow-import-from-derivation", "false"]
-    jay = json.loads(run("nix", "eval", *options,
-                         ".#nixosConfigurations.neko5.config.local.jay.package.outPath"))
-    rom = json.loads(run("nix", "eval", *options, ".#operator-rom",
-                         "--apply", "r: [ r.outPath r.monitor.outPath ]"))
-    return [store_path(path) for path in [jay, *rom]]
-
-
 def main():
     check_context(os.environ, run("git", "rev-parse", "HEAD"))
     key = producer_key()
     address = run("tailscale", "ip", "-4", "neko7")
     require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
             "Expected neko7 tailnet IPv4 address")
-    store = f"http://{address}:5000"
-    kernel = selected_kernel()
-    paths = [store_path(kernel[name]) for name in ("out", "modules")] + selected_packages()
-    deadline = time.monotonic() + 4 * 3600
-    while True:
-        try:
-            path_info(paths, store=store)
-            break
-        except subprocess.CalledProcessError:
-            require(time.monotonic() < deadline, f"Timed out waiting for {paths}")
-            print(f"Awaiting {paths} on neko7", flush=True)
-            time.sleep(60)
-    receive_outputs(paths, store, key)
-    verify_kernel(kernel)
+    plan = load_plan()
+    notify(address, plan["notifyPort"])
+    config = Path(plan["config"]).read_text().splitlines()
+    for symbol in ("SCHED_ALT", "SCHED_PDS", "SCHED_PDS_SLEEP_CREDIT"):
+        require(f"CONFIG_{symbol}=y" in config, f"Missing CONFIG_{symbol}=y")
+    paths = [store_path(path) for path in plan["outputs"].values()]
+    require(paths and len(set(paths)) == len(paths), "Expected distinct runtime outputs")
+    receive_outputs(paths, f"http://{address}:{plan['cachePort']}", key, wait_seconds=4 * 3600)
 
 
 if __name__ == "__main__":

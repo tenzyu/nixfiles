@@ -39,14 +39,12 @@ jobs:
           oauth-client-id: ${{ vars.TS_CLIENT_ID }}
           audience: ${{ vars.TS_AUDIENCE }}
           tags: tag:nix-kernel-ci
-      - name: Notify neko7 of main
-        run: bash scripts/ci/notify-kernel.sh
       - name: Build the selected kernel configuration
         run: |
           nix build --no-link --no-update-lock-file --no-write-lock-file \
             --option allow-import-from-derivation false --cores 2 --max-jobs 1 \
             .#nixosConfigurations.neko5.config.boot.kernelPackages.kernel.configfile
-      - name: Verify and copy the exact signed runtime outputs
+      - name: Notify neko7 and import the signed runtime outputs
         run: python3 scripts/ci/receive_cache.py
       - name: Assemble the selected initrd
         run: |

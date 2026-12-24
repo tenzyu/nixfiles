@@ -60,7 +60,8 @@ The isolated MCP worker has its own store. A successful worker build alone
 does not populate Harmonia.
 
 The [receiver](../../scripts/ci/receive_cache.py) evaluates its own main
-checkout and waits up to four hours for the daily kernel, modules, Jay,
+checkout with `nix eval --json .#checks.x86_64-linux.cache-producer.plan`.
+It waits up to four hours for the daily kernel, modules, Jay,
 ROM wrapper and monitor. It checks the pinned signature, copies the closure
 without compiling and compares NAR hashes, sizes and references. The runner
 checks the scheduler configuration and assembles the initrd. It runs focused
@@ -72,8 +73,8 @@ without this Tailnet identity. The stateful and compute jobs stay separate.
 ### neko5 kernel
 
 The [neko7 service](../../modules/00-hosts/neko7/kernel-producer.nix) requests
-the daily image and modules with compilation disabled first. On a miss it
-builds the kernel with its compiler cache. The recovery specialisation uses the
+the daily image and modules. Nix reuses existing outputs and builds missing ones.
+The recovery specialisation uses the
 unmodified nixpkgs Zen kernel. Nix can substitute its image and modules
 from the official cache. The producer does not request them.
 Compare their exact paths with the failed request.
@@ -126,7 +127,7 @@ GitHub identity, notification, import and runner validation together.
    Check `systemctl is-active neko5-kernel.path neko5-kernel-hook.socket`.
    Exercise the relay with
    `gh workflow run neko5-kernel.yml -R tenzyu/nixfiles --ref main`.
-   Check the notification step for warnings and the host journal for HTTP 202.
+   Check the import step for warnings and the host journal for HTTP 202.
 
 To suspend automatic production until reboot, run
 `sudo systemctl stop neko5-kernel.path neko5-kernel-hook.socket` and let

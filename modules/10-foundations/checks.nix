@@ -1,4 +1,4 @@
-{
+top @ {
   inputs,
   self,
   ...
@@ -739,7 +739,26 @@
       '';
 
       cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
-        pkgs.runCommandCC "ci-cache-producer" {nativeBuildInputs = [pkgs.python3 pkgs.ccache pkgs.jq];} ''
+        pkgs.runCommandCC "ci-cache-producer" {
+          nativeBuildInputs = [pkgs.python3 pkgs.ccache pkgs.jq];
+          passthru.plan = let
+            kernel = primary.boot.kernelPackages.kernel;
+            rom = config.packages.operator-rom;
+            endpoints = top.config.networking.hosts.neko7.endpoints;
+          in
+            assert kernel.isZen && kernel.meta.license.spdxId == "GPL-2.0-only"; {
+              cachePort = endpoints.nix-cache.port;
+              notifyPort = endpoints.kernel-notify.port;
+              config = kernel.configfile.outPath;
+              outputs = {
+                kernel = kernel.out.outPath;
+                modules = kernel.modules.outPath;
+                jay = primary.local.jay.package.outPath;
+                rom = rom.outPath;
+                monitor = rom.monitor.outPath;
+              };
+            };
+        } ''
           python3 -B ${../../scripts/kernel}/test.py
           python3 -B ${../../scripts/kernel}/test_proposal.py
           bash ${../../scripts/kernel}/test-generation.sh
