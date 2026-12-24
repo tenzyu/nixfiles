@@ -1,7 +1,5 @@
-{...}: {
+{package, ...}: {
   script = ''
-    test -L "$root/bin/nixfiles-rom"
-    test -x "$root/bin/nixfiles-rom"
-    "$root/bin/nixfiles-rom" --help >/dev/null
+    "$root/bin/nixfiles-rom" --version | grep -Fx "rom ${package.version}"
   '';
 }

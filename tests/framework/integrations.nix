@@ -25,64 +25,61 @@
       ];
     }).config.wayland.windowManager.hyprland.settings.window_rule;
 in {
-  testIntegrationNeitherEnabled = {
-    expr = builtins.length (evaluate false false);
-    expected = 0;
-  };
-  testIntegrationOnlyParsec = {
-    expr = builtins.length (evaluate true false);
-    expected = 0;
-  };
-  testIntegrationOnlyHyprland = {
-    expr = builtins.length (evaluate false true);
-    expected = 0;
-  };
-  testIntegrationBothEnabled = {
-    # Assert rule values and order, not just the number of rules.
-    expr = evaluate true true;
-    expected = [
-      {
-        match = {
-          title = "^(Parsec)$";
-          xwayland = true;
-        };
-        immediate = true;
-      }
-      {
-        match = {
-          title = "^(Parsec)$";
-          xwayland = true;
-        };
-        fullscreen = true;
-      }
-      {
-        match = {
-          title = "^(Parsec)$";
-          xwayland = true;
-        };
-        stay_focused = true;
-      }
-      {
-        match = {
-          title = "^(Parsec)$";
-          xwayland = true;
-        };
-        no_initial_focus = true;
-      }
-      {
-        match = {
-          title = "^(Parsec)$";
-          xwayland = true;
-        };
-        allows_input = true;
-      }
-      {
-        match = {
-          title = "^(Parsec)$";
-          xwayland = true;
-        };
-        focus_on_activate = true;
-      }
-    ];
+  testRulesRequireBothFeatures = {
+    expr = {
+      neither = evaluate false false;
+      application = evaluate true false;
+      compositor = evaluate false true;
+      both = evaluate true true;
+    };
+    expected = {
+      neither = [];
+      application = [];
+      compositor = [];
+      both = [
+        {
+          match = {
+            title = "^(Parsec)$";
+            xwayland = true;
+          };
+          immediate = true;
+        }
+        {
+          match = {
+            title = "^(Parsec)$";
+            xwayland = true;
+          };
+          fullscreen = true;
+        }
+        {
+          match = {
+            title = "^(Parsec)$";
+            xwayland = true;
+          };
+          stay_focused = true;
+        }
+        {
+          match = {
+            title = "^(Parsec)$";
+            xwayland = true;
+          };
+          no_initial_focus = true;
+        }
+        {
+          match = {
+            title = "^(Parsec)$";
+            xwayland = true;
+          };
+          allows_input = true;
+        }
+        {
+          match = {
+            title = "^(Parsec)$";
+            xwayland = true;
+          };
+          focus_on_activate = true;
+        }
+      ];
+    };
   };
 }

@@ -108,7 +108,9 @@ def test_footer_attachment_lifecycle():
             view.event("telemetry", "remote", "fixture@neko7 /root/.ssh/key")
             assert view.monitor is first and not view.monitor_failed
             view.native(b'@nix {"action":"result","id":1,"type":105,"fields":[1,2,0,0]}\n')
-            first.offer.assert_called_once()
+            first.offer.assert_called_once_with(
+                b'@nix {"action":"result","id":1,"type":105,"fields":[1,2,0,0]}\n', 1
+            )
             assert view.telemetry is None
             view.event("done", "remote", "verified")
             view.event("start", "import", "import")

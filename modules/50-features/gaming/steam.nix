@@ -1,4 +1,8 @@
-{inputs, ...}: let
+{
+  inputs,
+  self,
+  ...
+}: let
   steamPackage = pkgs:
     pkgs.unstable.steam.override {
       extraEnv = {
@@ -100,12 +104,31 @@ in {
       };
     };
   };
-  perSystem = {pkgs, ...}: {
+  perSystem = {
+    pkgs,
+    lib,
+    ...
+  }: let
+    host =
+      (self.nixosConfigurations.neko5.extendModules {
+        modules = [
+          {
+            local.features.gamescope.enable = lib.mkForce true;
+            local.features.jay.enable = lib.mkForce false;
+            local.users.tenzyu.features.jay.enable = lib.mkForce false;
+          }
+        ];
+      }).config;
+    launcher = name: let
+      app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") host.home-manager.users.tenzyu.home.packages;
+    in
+      pkgs.writeText name app.text;
+  in {
     checks.steam-gaming =
       pkgs.runCommand "steam-gaming-launch-tests" {
         nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.diffutils];
       } ''
-        ${pkgs.bash}/bin/bash ${../../../assets/steam-gaming/test-launch.sh} ${../../../assets/steam-gaming/launch.sh}
+        ${pkgs.bash}/bin/bash ${../../../assets/steam-gaming/test-launch.sh} ${launcher "steam-gaming"} ${launcher "game-scope"}
         touch "$out"
       '';
   };

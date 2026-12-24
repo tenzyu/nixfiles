@@ -133,48 +133,7 @@ in {
     };
   };
 
-  testServiceLayoutAllowsIndependentDataRoot = {
-    expr =
-      (layout.mkGameDirectories {
-        key = "minecraft";
-        home = "/var/lib/game-containers/minecraft";
-        gameDir = "/srv/minecraft";
-      }).gameDir;
-    expected = "/srv/minecraft";
-  };
-
   testServiceLayoutRejectsTraversalAndStorePaths = {
-    expr = {
-      badKey =
-        (builtins.tryEval
-          (layout.mkGameDirectories {
-            key = "../minecraft";
-            home = "/home/service";
-            gameDir = "/srv/minecraft";
-          }).gameDir).success;
-      badRoot =
-        (builtins.tryEval
-          (layout.mkGameDirectories {
-            key = "minecraft";
-            home = "/srv/../tmp";
-            gameDir = "/srv/minecraft";
-          }).gameDir).success;
-      storeRoot =
-        (builtins.tryEval
-          (layout.mkGameDirectories {
-            key = "minecraft";
-            home = "/nix/store/example";
-            gameDir = "/srv/minecraft";
-          }).gameDir).success;
-    };
-    expected = {
-      badKey = false;
-      badRoot = false;
-      storeRoot = false;
-    };
-  };
-
-  testServiceLayoutRejectsTheStoreRootInEveryPathRole = {
     expr = let
       spec = {
         key = "minecraft";
@@ -184,6 +143,10 @@ in {
       accepts = overrides:
         (builtins.tryEval (layout.mkGameDirectories (spec // overrides)).gameDir).success;
     in {
+      valid = (layout.mkGameDirectories spec).gameDir;
+      traversal = accepts {home = "/srv/../tmp";};
+      key = accepts {key = "../minecraft";};
+      storeChild = accepts {home = "/nix/store/example";};
       home = accepts {home = "/nix/store";};
       gameDir = accepts {gameDir = "/nix/store";};
       secretsDir = accepts {secretsDir = "/nix/store";};
@@ -191,6 +154,10 @@ in {
       sibling = accepts {gameDir = "/nix/store-data";};
     };
     expected = {
+      valid = "/srv/minecraft";
+      traversal = false;
+      key = false;
+      storeChild = false;
       home = false;
       gameDir = false;
       secretsDir = false;
@@ -210,12 +177,14 @@ in {
       accepts = overrides:
         (builtins.tryEval (layout.mkGameOperation (spec // overrides)).lockPath).success;
     in {
+      valid = (layout.mkGameOperation spec).lockPath;
       runAsHome = accepts {home = "/run";};
       lockDirAsData = accepts {gameDir = layout.gameLockDirectory;};
       stateInsideLockDir = accepts {stateDir = "${layout.gameLockDirectory}/state";};
       escapingSource = accepts {backupSource = "../other-game";};
     };
     expected = {
+      valid = "/run/nixfiles-game-locks/minecraft.lock";
       runAsHome = false;
       lockDirAsData = false;
       stateInsideLockDir = false;

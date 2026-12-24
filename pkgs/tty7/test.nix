@@ -1,6 +1,9 @@
-{desktop, ...}:
+{
+  desktop,
+  package,
+  ...
+}:
 desktop "tty7-app" "tty7.desktop" null ''
-  test -x "$root/bin/tty7"
-  "$root/bin/tty7" --version
+  "$root/bin/tty7" --version | grep -Fx "tty7 ${package.version}"
   test -d "$root/bin/completions"
 ''

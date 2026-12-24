@@ -23,7 +23,7 @@ lib: let
 in
   assert empty.modules == ["seen" "autofs4" "usb_storage" "early" "late"];
   assert empty.symbols == [] && empty.probes == [];
-  assert added.modules == empty.modules ++ ["extra"];
+  assert added.modules == ["seen" "autofs4" "usb_storage" "early" "late" "extra"];
   assert added.selectors == ["SELECTOR"] && added.symbols == ["SELECTOR" "REQUIRED"];
   assert added.keepWithout ["device"] == "" && added.keepWithout [] == "drivers/device" && added.probes == [["hash" "test"]];
   assert rejects {moduls = ["lost"];};

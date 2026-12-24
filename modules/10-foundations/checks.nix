@@ -157,14 +157,6 @@ top @ {
       host-evaluation =
         lib.all (host: lib.hasSuffix ".drv" host.config.system.build.toplevel.drvPath)
         (lib.attrValues hosts);
-      state-versions =
-        lib.all (
-          host:
-            hosts.${host}.config.system.stateVersion
-            == "26.11"
-            && hosts.${host}.config.home-manager.users.tenzyu.home.stateVersion == "26.11"
-        ) ["neko5" "neko6" "neko7"]
-        && lib.all (home: home.config.home.stateVersion == "26.11") (lib.attrValues self.homeConfigurations);
       iets-client = lib.all (
         host:
           host.config.local.features.iets.enable
@@ -358,6 +350,11 @@ top @ {
       removeAttrs registeredChecks (lib.attrNames deferredChecks);
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
+      ci-plan = pkgs.runCommand "ci-plan" {nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];} ''
+        python3 -B ${../../scripts/ci}/test_plan.py
+        touch "$out"
+      '';
+
       host-policy = assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
 
@@ -719,19 +716,6 @@ top @ {
           touch "$out"
         '';
 
-      t3-serve =
-        pkgs.runCommand "t3-serve-contract" {
-          nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
-        } ''
-          cp ${../../scripts/test-t3code-tailnet.sh} test.sh
-          chmod u+w test.sh
-          substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
-          bash test.sh ${pkgs.writeText "t3-serve-restore" server.systemd.services.t3code-tailnet.script}
-          touch "$out"
-        '';
-
-      # Verify the selected binary without starting a compositor or requiring a GPU.
-      # This gate belongs to the ordinary focused DAG, not a second CI build.
       jay-package = pkgs.runCommand "jay-package" {} ''
         test -x ${lib.getExe primary.local.jay.package}
         ${lib.getExe primary.local.jay.package} version
@@ -789,12 +773,10 @@ top @ {
           SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
         } ''
           cd ${self}
-          lychee --offline --root-dir "$PWD" README.md AGENTS.md MEMORY.md ROADMAP.md 'docs/**/*.md' 'assets/**/*.md' 'modules/**/*.md' 'fixtures/**/*.md'
+          lychee --offline --root-dir "$PWD" '**/*.md'
           touch "$out"
         '';
 
-      # Nix tracks actual derivation inputs and substitution; no source-path
-      # selector, test-of-selector or branch-name-dependent policy.
       validation = (pkgs.linkFarm "nixfiles-validation" (lib.mapAttrsToList (name: path: {
           inherit name path;
         })

@@ -1,13 +1,6 @@
 # iets: alternative Nix evaluation client
 
-The opt-in `iets` feature installs the pinned upstream client on neko5,
-neko6 and neko7. Its upstream nixpkgs and Crane inputs remain independent
-for the existing signed Numtide binary cache. The MCP runtime exposes
-the same binary in its isolated store.
-
-The client does not replace `nix.package`, the daemon, direnv, nh,
-remote-builder scheduling or CI validation. The reference evaluator is
-Nix 2.36.0, so check actual derivation identity before relying on parity.
+Compare derivation identities before switching evaluators. The `iets` client uses its own pinned inputs.
 See [upstream divergences](https://github.com/numtide/iets/blob/v0.4.1/docs/reference/divergences.md).
 
 ## Usage

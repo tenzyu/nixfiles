@@ -1,10 +1,6 @@
 # Splitcast Zero — stable R10 capture
 
-The independent `splitcast-zero` flake input tracks
-[splitcast-zero-stable](https://github.com/tenzyu/splitcast/tree/splitcast-zero-stable).
-It is pinned by flake.lock to an exact source revision and NAR hash.
-The upstream stable branch advances only to verified, published releases
-(not arbitrary development commits). The Splitcast product input is independent.
+[Capture branch](https://github.com/tenzyu/splitcast/tree/splitcast-zero-stable) · [Locked inputs](../../flake.lock) · [Separate product update](splitcast-consumer.md)
 
 Update with `just update`, or update only capture with
 `just update splitcast-zero`. No version edits are necessary.

@@ -2,13 +2,9 @@
 
 ## Contract
 
-NixOS configures the host. Incus manages dynamic instances. T3 Code manages agent sessions and projects. The Incus `lab` project is a shared execution permission boundary, not a T3 project or knowledge partition. No repository name is embedded in it. Do not add a custom scheduler, registry, governor or execution API. Use native systemd/Nix for finite jobs and NixOS tests for reproducible multi-machine evidence; use Incus for interactive or persistent environments.
-
-Incus uses a directory pool on the existing filesystem. It does not require repartitioning, migration, or a new filesystem. Only the operator can access the default project. The restricted `lab` project has a separate NAT bridge and managed volumes. It prohibits arbitrary host disk, GPU, proxy, privileged container, and raw VM attachment. This does not provide network egress isolation from the rest of the host/LAN, per-agent identity, or a security sandbox for an agent already running as an administrator. Both projects share physical CPU, memory, and I/O. The `lab` project limits aggregate CPU, memory, and instance count. VM admission remains disabled until lifecycle tests pass. The configuration sets neither a storage quota nor automatic VM memory overcommit. Before a large experiment, inspect pressure stall information (PSI), available memory, disk space, and OOM logs.
+The Incus `lab` project shares credentials and hardware across sessions. It gives no per-agent isolation or outbound network isolation. Keep the default project operator-only. Review [the container tests](../../modules/10-foundations/_internal/compute-host-test.nix) before changing privileges.
 
 The native preseed declares the pool, bridges, project and default profile. Incus merges these definitions at daemon initialization or restart and does not reconcile them continuously. Do not edit these definitions independently or use the default profile as a per-application configuration. Runtime-created instances and custom profiles remain Incus-owned. A soft Incus daemon restart is intended to preserve running guests. A host reboot stops all guests.
-
-Minecraft, T3 Code and SplitCast have independent release profiles. Minecraft deliberately keeps its existing nspawn machine, data, Tailnet identity and backup protocol; converting an already independent machine to Incus would introduce an unnecessary data/identity and backup migration. T3 remains a single user control plane so it can operate Incus without exposing the management API outside loopback. SplitCast retains its pinned upstream manual parity gate and host GPU/audio prerequisites; production remains manually gated. The Nix daemon/remote builder, Tailscale, SSH, drivers and rootless Docker are host capabilities, not application releases. See [workload releases](workload-releases.md) for the concrete activation and rollback gates.
 
 ## Tailnet-only ingress (host invariant)
 
@@ -44,6 +40,6 @@ Do not manage an object through two authorities. An authenticated overlay is a t
 
 Preserve existing service identities and endpoints. The host owns stable prerequisites; application releases advance through Nix profiles. T3 stays on the host and operates the restricted Incus lab. Do not move Minecraft into Incus solely to standardize the runtime. llama-cpp is a CLI, not a daemon. Disabled ARK, Rust and OpenCode candidates remain disabled.
 
-CI evaluates host and artifact derivations, checks release independence, builds artifacts, and exercises a native nspawn profile upgrade and rollback with persistent data and an unrelated service unchanged. It does not prove live database rollback, physical media performance or deployment acceptance.
+The [lifecycle test](../../modules/10-foundations/_internal/workload-lifecycle-test.nix) exercises a disposable guest. Verify live database recovery and physical media performance independently.
 
 See [compute operations](compute-host.md), [workload releases](workload-releases.md) and [dashboard and preview](compute-platform-operations.md).

@@ -4,14 +4,6 @@
 
 The `opencode-direnv` Home Manager feature loads an approved direnv environment into each OpenCode shell invocation. It does not start the shared server inside a project's devShell or change `process.env`.
 
-## Execution path
-
-See the [OpenCode direnv execution path](opencode-direnv-design.md#execution-path).
-
-## Cache and garbage collection
-
-See the [cache and garbage collection behavior](opencode-direnv-design.md#cache-and-garbage-collection).
-
 ## Enable a repository
 
 If the flake defines `devShells.<system>.default`, create `.envrc`:
@@ -41,9 +33,7 @@ nix build .#checks.x86_64-linux.opencode-direnv
 nix build .#checks.x86_64-linux.rtk-rewrites
 ```
 
-The direnv tests use real subprocesses and isolated temporary homes. They cover concurrent repositories, unset values, subdirectories, edited scripts, denied scripts, and failed scripts. To verify the actual child environment, test the installed plugin through OpenCode's shell API.
-
-RTK is enabled separately. The `rtk` feature generates `~/.config/rtk/config.toml` with the current Biome and project lint exclusions and an explicit telemetry refusal. `rtk-rewrites` proves those commands remain native while `git status` still uses RTK, and covers read-only global initialization and the Codex PreToolUse hook. See [the Codex RTK hook](t3code-neko7.md#codex-rtk-hook) and [the upstream correctness report](https://github.com/rtk-ai/rtk/issues/3117).
+Verify the installed plugin with a shell invocation through OpenCode’s API. Check the working directory and a nonsecret variable from the project. [RTK hook verification](t3code-neko7.md#codex-rtk-hook)
 
 To disable the integration, set `local.users.tenzyu.features.opencode-direnv.enable = false` and switch the NixOS configuration. Project `.envrc` files and nix-direnv caches remain on disk.
 

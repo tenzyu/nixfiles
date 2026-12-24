@@ -1,6 +1,6 @@
 # nixfiles
 
-Personal NixOS and Home Manager configuration. The develop branch defines the current supported configuration; operate from that checkout. Prior versions are available through Git history, not parallel configuration or migration guides.
+Personal NixOS and Home Manager configuration.
 
 | Host | Purpose | Configuration |
 | --- | --- | --- |
@@ -10,23 +10,7 @@ Personal NixOS and Home Manager configuration. The develop branch defines the cu
 
 Host declarations select features. NixOS and Home Manager own option evaluation. Source does not establish which generation is running.
 
-## Inspect and verify
-
-```sh
-nix flake show
-nix eval --raw .#nixosConfigurations.neko7.config.system.build.toplevel.drvPath
-nix build -L --no-link .#checks.x86_64-linux.validation
-```
-
-| Path | Responsibility |
-| --- | --- |
-| `modules/00-hosts/` | Host and user selections |
-| `modules/10-foundations/` | Shared policy and check derivations |
-| `modules/40-workloads/` | Independent workload releases |
-| `modules/50-features/` | Native feature implementations |
-| `modules/60-integrations/` | Conditional cross-feature effects |
-| `modules/_internal/`, `lib/` | Native deferred modules, managed-user selection and pure values |
-| `tests/` | Framework and workload regression fixtures |
+[Inspect the evaluated configuration](docs/cookbook/inspect.md) or [run checks](docs/cookbook/ci-validation.md).
 
 ## Documentation
 

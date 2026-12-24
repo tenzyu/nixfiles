@@ -125,7 +125,9 @@ in {
           inherit systemConfig rtkMd expectedAgents homeDir;
         } ''
           python3 - <<'PY'
+          import json
           import os
+          import subprocess
           import tomllib
 
           with open(os.environ["systemConfig"], "rb") as handle:
@@ -138,19 +140,16 @@ in {
           handler = group["hooks"][0]
           assert handler["type"] == "command", handler
           command = handler["command"]
-          assert os.path.isabs(command), command
-          assert os.path.basename(command).endswith("-codex-rtk-hook"), command
-          assert os.access(command, os.X_OK), command
-          with open(command, encoding="utf-8") as handle:
-              script = handle.read()
-          assert "id -un" in script and "rtk hook codex" in script, script
-          assert "$USER" not in script, script
-
-          with open(os.environ["rtkMd"], encoding="utf-8") as handle:
-              instructions = handle.read()
-          for needle in ("rtk-owned", "# Command output", "rtk bypass"):
-              assert needle in instructions, (needle, instructions)
-
+          payload = json.dumps({
+              "hook_event_name": "PreToolUse", "tool_name": "Bash",
+              "tool_input": {"command": "git status"},
+          })
+          outsider = subprocess.run(
+              [command], input=payload, text=True, capture_output=True,
+              env=dict(os.environ, USER="tenzyu", LOGNAME="tenzyu"),
+          )
+          assert (outsider.returncode, outsider.stdout) == (0, ""), outsider
+          assert os.path.getsize(os.environ["rtkMd"]) > 0
           expected = "@" + os.environ["homeDir"] + "/.codex/RTK.md\n"
           assert os.environ["expectedAgents"] == expected, os.environ["expectedAgents"]
           PY

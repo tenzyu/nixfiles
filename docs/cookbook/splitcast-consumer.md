@@ -7,7 +7,7 @@ nixfiles consumes two independent inputs. [flake.lock](../../flake.lock) is the 
 | `splitcast` | [Capture feature](../../modules/50-features/media/splitcast-capture.nix), [production feature](../../modules/50-features/media/splitcast-production.nix) |
 | `splitcast-zero` | [neko5 OBS capture](splitcast-zero-obs.md) |
 
-The splitcast-capture feature is disabled on neko5. neko7 production uses an independent runtime profile. The embedded production role is disabled; the Rust candidate gate remains false and the upstream unit has no autostart target. See [workload releases](workload-releases.md).
+Deploy the neko7 production profile through [workload releases](workload-releases.md).
 
 ## Update and check the product input
 

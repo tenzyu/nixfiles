@@ -1,7 +1,6 @@
 name: Compute host integration
 on:
-  pull_request:
-    branches: [main, develop]
+  workflow_call:
   push:
     branches: [develop, main]
   workflow_dispatch:

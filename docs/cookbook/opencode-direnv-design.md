@@ -2,15 +2,7 @@
 
 ## Execution path
 
-```text
-shell tool: command + workdir
-  -> OpenCode Shell.create: session environment or server environment
-  -> shell.create.before: direnv status --json, then direnv export json
-  -> invocation.env receives the exported delta
-  -> child shell executes the original command
-```
-
-OpenCode 2.2.1 exposes `cwd` and a mutable `env` in the shell hook. Its implementation constructs a fresh environment for each invocation. The plugin consumes that environment, including any session-specific values, without adding variables from the server's environment. Concurrent repositories therefore do not share exported variables.
+[Shell integration tests](../../assets/opencode/direnv.test.ts) exercise the environment of individual commands.
 
 Direnv finds the nearest `.envrc` from the invocation's working directory. The plugin requires its status to be `Allowed`. An explicitly denied file also blocks the invocation because direnv's export command treats `Denied` as a successful no-op. JSON `null` values become unset variables. If the environment fails to load, the plugin rejects the shell invocation instead of running the command with missing tools.
 

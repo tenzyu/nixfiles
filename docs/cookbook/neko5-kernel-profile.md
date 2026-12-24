@@ -1,8 +1,6 @@
 # neko5 kernel profile
 
-Keep the current bootable generation until the candidate passes the same
-workloads. Keep the neko5-recovery specialisation available.
-Do not garbage-collect either fallback during testing.
+Retain the current bootable generation and `neko5-recovery` until the candidate passes the same workloads. Exclude both from garbage collection during testing.
 
 ## Observe and review
 

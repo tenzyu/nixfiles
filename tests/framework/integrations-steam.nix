@@ -25,29 +25,27 @@
       ];
     }).config.wayland.windowManager.hyprland.settings.window_rule;
 in {
-  testIntegrationNeitherEnabled = {
-    expr = builtins.length (evaluate false false);
-    expected = 0;
-  };
-  testIntegrationOnlySteam = {
-    expr = builtins.length (evaluate true false);
-    expected = 0;
-  };
-  testIntegrationOnlyHyprland = {
-    expr = builtins.length (evaluate false true);
-    expected = 0;
-  };
-  testIntegrationBothEnabled = {
-    expr = evaluate true true;
-    expected = [
-      {
-        match.class = "^(steam_app_.*)$";
-        immediate = true;
-      }
-      {
-        match.class = "^(steam_app_.*)$";
-        fullscreen = true;
-      }
-    ];
+  testRulesRequireBothFeatures = {
+    expr = {
+      neither = evaluate false false;
+      application = evaluate true false;
+      compositor = evaluate false true;
+      both = evaluate true true;
+    };
+    expected = {
+      neither = [];
+      application = [];
+      compositor = [];
+      both = [
+        {
+          match.class = "^(steam_app_.*)$";
+          immediate = true;
+        }
+        {
+          match.class = "^(steam_app_.*)$";
+          fullscreen = true;
+        }
+      ];
+    };
   };
 }

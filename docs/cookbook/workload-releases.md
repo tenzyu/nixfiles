@@ -1,6 +1,6 @@
 # Independent workload releases
 
-The host owns the stable unit, credentials, network and device prerequisites. Native Nix profiles own application release pointers. Review [workload ownership](compute-host-design.md#independent-workload-releases). Build the current develop artifact before changing its profile.
+The host owns the stable unit, credentials, network and device prerequisites. Native Nix profiles own application release pointers. Review [workload ownership](compute-host-design.md#independent-workload-releases).
 
 | Workload | Artifact | Profile |
 | --- | --- | --- |
@@ -18,7 +18,11 @@ Minecraft: coordinate the exclusive existing lifecycle lock and job guard throug
 
 ```sh
 candidate=$(nix build --no-link --print-out-paths .#neko7-minecraft-system)
-# Only after a verified backup and a clean game diagnose result.
+```
+
+Continue in the approved session only after verifying the backup and a clean `game diagnose` result.
+
+```sh
 sudo bash -euo pipefail -s -- "$candidate" <<'SH'
 candidate=$1
 profile=/nix/var/nix/profiles/per-container/neko7-mc/system

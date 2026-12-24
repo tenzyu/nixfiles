@@ -55,16 +55,19 @@ in {
     };
   };
 
-  testEmptyScopeIsNeutral = {
-    expr = resolve [{} {alpha.enable = false;}];
-    expected = {
-      unfree = {};
-      permittedInsecure = [];
+  testPolicyAdmission = {
+    expr = {
+      accepted = (resolve [{alpha.enable = true;}]).permittedInsecure;
+      neutral = resolve [{} {alpha.enable = false;}];
+      unknown = (builtins.tryEval (builtins.deepSeq (resolve [{typo.enable = true;}]) true)).success;
     };
-  };
-
-  testUnknownEnabledFeatureRejected = {
-    expr = (builtins.tryEval (builtins.deepSeq (resolve [{typo.enable = true;}]) true)).success;
-    expected = false;
+    expected = {
+      accepted = ["legacy"];
+      neutral = {
+        unfree = {};
+        permittedInsecure = [];
+      };
+      unknown = false;
+    };
   };
 }

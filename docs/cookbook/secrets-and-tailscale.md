@@ -2,9 +2,7 @@
 
 ## Ownership
 
-- Keep feature selection in the host list and declare each secret in the
-  consuming module using native `sops.secrets` and
-  `config.sops.secrets.<name>.path`.
+- Declare secrets in the consuming module with `sops.secrets`. Pass `config.sops.secrets.<name>.path` to the service.
 - For operator-provisioned neko7 MCP credentials, use root-only host files and native `LoadCredential`; see [remote MCP](neko7-mcp.md). Do not place these credentials in SOPS or the Nix store.
 - Start with a manifest per host. If recipients, rotation schedules, or maintainers differ, split the files. Give each file only the recipients that need it.
   Keep plaintext values and decryption identities outside Git and the Nix store.

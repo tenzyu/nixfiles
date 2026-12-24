@@ -1,9 +1,6 @@
 # Whole-DAG remote realisation
 
-Optimize time to an identical locally usable output and minimize WAN bytes.
-A slow client makes per-derivation scheduling and intermediate transfer
-expensive. Whole-DAG realisation delegates build scheduling to the existing
-remote store, then imports only the runtime closure.
+The remote store schedules the build. The client imports only the runtime closure.
 
 ## System operations
 
@@ -12,6 +9,11 @@ From the checkout on a configured host:
 ~~~sh
 just plan
 just build
+~~~
+
+After activation approval, choose one of these commands.
+
+~~~sh
 just switch
 just boot
 just switch nix

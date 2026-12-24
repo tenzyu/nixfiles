@@ -8,17 +8,6 @@
     inherit lib usersLib;
     nixosModules = {steam = {};};
   };
-  projectionResult = disabled:
-    projection.userSeededNixosFeaturesModule {
-      inherit lib;
-      config.local = {
-        users.alice = {
-          enable = true;
-          features.steam.enable = true;
-        };
-        features.steam.enable = !disabled;
-      };
-    };
   projectionConfig = disabled:
     (lib.evalModules {
       modules = [
@@ -35,16 +24,17 @@
             type = lib.types.listOf lib.types.anything;
             default = [];
           };
-          config =
+          config = lib.mkMerge [
             {
               local.users.alice = {
                 enable = true;
                 features.steam.enable = true;
               };
             }
-            // lib.optionalAttrs disabled {
+            (lib.mkIf disabled {
               local.features.steam.enable = false;
-            };
+            })
+          ];
         })
         projection.userSeededNixosFeaturesModule
       ];
@@ -71,18 +61,27 @@ in {
     };
   };
 
-  testUserFeatureAutomaticallyProjectsToNixos = {
-    expr = (projectionConfig false).local.features.steam.enable;
-    expected = true;
-  };
-
-  testUserFeatureSystemDisableIsRejectedByAssertion = {
-    expr = (builtins.head (projectionResult true).config.assertions).assertion;
-    expected = false;
-  };
-
-  testProjectedUserFeatureAssertionPasses = {
-    expr = (builtins.head (projectionResult false).config.assertions).assertion;
-    expected = true;
+  testProjectionRespectsExplicitSystemDisable = let
+    evaluate = disabled: let
+      cfg = projectionConfig disabled;
+    in {
+      enabled = cfg.local.features.steam.enable;
+      admitted = (builtins.tryEval (lib.asserts.checkAssertWarn cfg.assertions [] true)).success;
+    };
+  in {
+    expr = {
+      automatic = evaluate false;
+      blocked = evaluate true;
+    };
+    expected = {
+      automatic = {
+        enabled = true;
+        admitted = true;
+      };
+      blocked = {
+        enabled = false;
+        admitted = false;
+      };
+    };
   };
 }

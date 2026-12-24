@@ -1,14 +1,6 @@
 # Individual game server features on neko7
 
-The host selects `game-ark = false`, `game-rust = false`, `game-minecraft = true`, and `game-server-tools = true` independently under `local.features`. The neko7 configuration declares only the Minecraft container. Its data root is `/srv/minecraft`. Selections use `configurations.nixos.neko7.module` and `local.features.<name>.enable`.
-
-- The selected game module owns the storage layout (world data at `/srv/minecraft`, service HOME under `/var/lib/game-containers/minecraft`).
-- `game-server-tools` only installs the `game` CLI, independent of server deployment. The CLI reports disabled games without querying systemd. Operations on a disabled game fail with exit code 64, even if a stale container remains on disk.
-- The host defines `networking.nat.externalInterface = "ens18"`; each selected game module contributes its own veth entry to `networking.nat.internalInterfaces`.
-- ARK and Rust remain available as optional feature modules but are not instantiated for neko7; no `neko7-ark` or `neko7-rust` container, game service, or associated veth NAT interface should appear in the evaluated configuration.
-- Per-container user IDs, IPs, file paths, port lists, `autoStart`, Tailscale identity and the Minecraft `services.minecraft-servers` integration are preserved for each feature when selected. Disabling ARK/Rust does **not** remove any existing host data directories or old container state from disk.
-- `game-ark` and `game-rust` each declare their Steam unfree policy instead of relying on the shared bundle flag. 
-- Source-only evaluation does not prove that an existing container restarts safely or that backups and game updates are transactional. Those operations still require separate validation.
+Check [host selections](../../modules/00-hosts/neko7/configuration.nix) and [evaluated effects](../../tests/framework/native-policy.nix). Installing the game CLI does not start a server. Disabling a game leaves its data on disk.
 
 The Minecraft workload is built as `.#neko7-minecraft-system` and deployed via the native per-container Nix profile. See [workload releases](workload-releases.md).
 
@@ -20,4 +12,4 @@ ARK and Rust remain disabled on neko7. Their guest units use `SIGINT` for shutdo
 
 ## Review
 
-Run `nix build -L --no-link .#checks.x86_64-linux.framework` and evaluate `nixosConfigurations.neko7.config.system.build.toplevel.drvPath`. Confirm that the game-server feature tests report only `neko7-mc`, its veth interface, and `system.stateVersion = "26.11"`; verify ARK/Rust and their veth entries are absent. Before a host switch, independently diff the evaluated container names, UID/GID, bind mounts, network identity, persistent roots, and systemd service names against the active generation. Do not wipe or re-create game-state directories. A rollback is the prior NixOS generation; it does not reverse any out-of-band SteamCMD game update.
+Run [framework checks](ci-validation.md). Before a host switch, independently diff the evaluated container names, UID/GID, bind mounts, network identity, persistent roots, and systemd service names against the active generation. Do not wipe or re-create game-state directories. A rollback is the prior NixOS generation; it does not reverse any out-of-band SteamCMD game update.

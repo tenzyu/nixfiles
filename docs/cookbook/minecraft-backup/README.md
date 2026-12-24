@@ -1,8 +1,6 @@
 # Back up Minecraft and recover failed operations
 
-Use the installed `game backup minecraft` command. It uses the existing
-NixOS operator authorization and fixed `local.gameOperations.minecraft`
-policy. Before you run a backup, confirm that the container is running and the guest unit is readable. If the
+Use `game backup minecraft`. Before you run a backup, confirm that the container is running and the guest unit is readable. If the
 unit is cleanly inactive, it stays inactive. If the unit is running, the
 operator preflights the archive as the game UID and then stops the guest
 unit. The operator verifies the stopped unit's job, status, cgroup and exit

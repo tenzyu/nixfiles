@@ -1,6 +1,6 @@
 # Nix store maintenance
 
-Nix owns store reachability and garbage collection. The `nix` feature enables native automatic GC with `--delete-older-than 7d`. This retires generations older than the configured age under Nix's own retention rules before collecting unreachable store paths. The operator's manual GC command does not prune generations.
+Automatic GC can retire old generations. Manual operator GC leaves generations intact. Inspect the [Nix policy](../../modules/50-features/nix/nix.nix) before relying on a rollback window.
 
 On neko5, immediate store deduplication is disabled in favor of the native
 scheduled optimiser (idle CPU and I/O priority). The GC and optimiser timers

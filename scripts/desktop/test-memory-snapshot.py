@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -65,11 +66,13 @@ class ProcessAccounting(unittest.TestCase):
         before = sample(1_000_000_000, {(1, 1): task("/a", 4, 1, 1),
                          (2, 1): task("/a", 10, 4, 2), (3, 1): task("/a", 1, 1, 1)},
                          20, [0]*8, {"cpu0": 5},
-                         {"/a": {"inode": 1, "counters": {"usage_usec": 10}}})
+                         {"/a": {"inode": 1, "counters": {"usage_usec": 10}},
+                          "/b": {"inode": 2, "counters": {"usage_usec": 40}}})
         after = sample(3_000_000_000, {(1, 1): task("/a", 14, 7, 3),
                         (2, 2): task("/a", 2, 1, 1), (3, 1): task("/b", 2, 2, 2)},
                         40, [1]*8, {"cpu0": 9},
-                        {"/a": {"inode": 1, "counters": {"usage_usec": 20}}})
+                        {"/a": {"inode": 1, "counters": {"usage_usec": 20}},
+                         "/b": {"inode": 2, "counters": {"usage_usec": 70}}})
         delta = group_activity(before, after, 100)
         self.assertEqual(delta["matched_threads"], 1)
         self.assertEqual(delta["new_threads"], 1)
@@ -80,9 +83,10 @@ class ProcessAccounting(unittest.TestCase):
         self.assertEqual(delta["matched_thread_context_switches"], 8)
         self.assertEqual(delta["system_context_switches"], 20)
         self.assertEqual(delta["system_cpu_tick_hz"], 100)
-        self.assertEqual(delta["nonroot_cgroup_cpu_stat_delta"]["/a"]["usage_usec"], 10)
-        self.assertNotIn("cgroups", delta)
-        self.assertNotIn("cgroup_cpu_stat_delta", delta)
+        self.assertEqual(set(delta["matched_thread_cgroups"]), {"/a"})
+        self.assertEqual(delta["nonroot_cgroup_cpu_stat_delta"], {
+            "/a": {"usage_usec": 10}, "/b": {"usage_usec": 30},
+        })
         self.assertEqual(delta["schedstat_try_to_wake_up_delta"], 4)
 
     def test_root_cpu_accounting_never_enters_nonroot_deltas(self):
@@ -97,18 +101,18 @@ class ProcessAccounting(unittest.TestCase):
 
     def test_requested_wakeup_measurement_requires_complete_tracepoint_counts(self):
         valid = "0,,sched:sched_wakeup,1000000,100.00,\n42,,sched:sched_wakeup_new,1000000,100.00,\n"
-        calls = []
-        def run(args, timeout):
-            calls.append((args, timeout))
-            return {"exit_code": 0, "stdout": valid, "stderr": ""}
-        with patch.dict(collect_wakeups.__globals__, {"command_output": run}):
-            self.assertEqual(collect_wakeups("/fixture/perf", 2)["counts"],
-                             {"sched:sched_wakeup": 0, "sched:sched_wakeup_new": 42})
-            self.assertEqual(calls[0][0][0], "/fixture/perf")
-            self.assertIn("--no-scale", calls[0][0])
-            self.assertEqual(calls[0][1], 17)
-            with self.assertRaisesRegex(ValueError, "absolute path"):
-                collect_wakeups("perf", 2)
+        with tempfile.TemporaryDirectory() as root:
+            perf = Path(root, "perf")
+            perf.write_text(f"#!{sys.executable}\nimport sys\n"
+                            "if not {'-a', '--no-scale'}.issubset(sys.argv): sys.exit(1)\n"
+                            f"print({valid!r})\n")
+            perf.chmod(0o700)
+            measured = collect_wakeups(str(perf), 2)
+            self.assertEqual(measured["counts"], {"sched:sched_wakeup": 0, "sched:sched_wakeup_new": 42})
+            self.assertEqual(measured["requested_seconds"], 2)
+            self.assertEqual(measured["scope"], "system-wide")
+        with self.assertRaisesRegex(ValueError, "absolute path"):
+            collect_wakeups("perf", 2)
         for output in (valid.splitlines()[0], valid.replace("42", "<not counted>"),
                        valid.replace("100.00", "50.00"), valid + valid):
             with patch.dict(collect_wakeups.__globals__, {"command_output":
@@ -164,7 +168,9 @@ class ProcessAccounting(unittest.TestCase):
         with patch.dict(jay_inventory.__globals__, {"command_output": run}), patch("os.geteuid", return_value=1000):
             result = jay_inventory("/nix/store/test/bin/jay", "wayland-1")
             self.assertEqual(result["queries"]["graphics"]["records"], [{"test": 1}, {"test": 2}])
-            self.assertEqual(len(calls), 7)
+            self.assertEqual(set(result["queries"]), {
+                "version", "pid", "graphics", "input", "idle", "xwayland", "color_management",
+            })
             self.assertTrue(all("WAYLAND_DISPLAY=wayland-1" in cmd and "--json" in cmd for cmd in calls))
             self.assertFalse(any("trace" in cmd or "clients" in cmd or "tree" in cmd for cmd in calls))
             self.assertIn("unavailable", jay_inventory("/bin/jay", "../other"))

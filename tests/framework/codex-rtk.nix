@@ -8,16 +8,12 @@
 
   summarize = cfg: let
     home = cfg.home-manager.users.tenzyu;
-    etc = cfg.environment.etc."codex/config.toml" or null;
   in {
     enabled = cfg.local.features.codex-rtk.enable;
     systemFile = cfg.environment.etc ? "codex/config.toml";
-    systemSource = etc.source or null;
-    systemText = etc.text or null;
     agents = home.home.file.".codex/AGENTS.md".text or null;
     rtkFile = home.home.file ? ".codex/RTK.md";
-    rtkName = home.home.file.".codex/RTK.md".source.name or null;
-    rtkConfig = home.xdg.configFile."rtk/config.toml".source.name or null;
+    rtkConfig = home.xdg.configFile ? "rtk/config.toml";
     managedHook = home.home.file ? ".codex/hooks.json";
     managedConfig = home.home.file ? ".codex/config.toml";
     codexPackage = lib.any (p: lib.getName p == "codex") home.home.packages;
@@ -106,21 +102,16 @@ in {
     expr = let
       observed = summarize neko7.config;
     in {
-      inherit (observed) enabled systemFile agents rtkFile rtkName rtkConfig codexPackage rtkPackage;
-      systemHasSource = observed.systemSource != null && observed.systemText == null;
-      systemName = neko7.config.environment.etc."codex/config.toml".source.name or null;
+      inherit (observed) enabled systemFile agents rtkFile rtkConfig codexPackage rtkPackage;
       noManagedHook = !observed.managedHook;
       noManagedConfig = !observed.managedConfig;
     };
     expected = {
       enabled = true;
       systemFile = true;
-      systemHasSource = true;
-      systemName = "codex-system.toml";
       agents = "@/home/tenzyu/.codex/RTK.md\n";
       rtkFile = true;
-      rtkName = "rtk-codex-instructions";
-      rtkConfig = "rtk.toml";
+      rtkConfig = true;
       codexPackage = true;
       rtkPackage = true;
       noManagedHook = true;
@@ -137,12 +128,9 @@ in {
       neko5 = {
         enabled = false;
         systemFile = false;
-        systemSource = null;
-        systemText = null;
         agents = null;
         rtkFile = false;
-        rtkName = null;
-        rtkConfig = null;
+        rtkConfig = false;
         managedHook = false;
         managedConfig = false;
         codexPackage = false;
@@ -151,12 +139,9 @@ in {
       neko6 = {
         enabled = false;
         systemFile = false;
-        systemSource = null;
-        systemText = null;
         agents = null;
         rtkFile = false;
-        rtkName = null;
-        rtkConfig = null;
+        rtkConfig = false;
         managedHook = false;
         managedConfig = false;
         codexPackage = false;
@@ -170,12 +155,9 @@ in {
     expected = {
       enabled = false;
       systemFile = false;
-      systemSource = null;
-      systemText = null;
       agents = null;
       rtkFile = false;
-      rtkName = null;
-      rtkConfig = "rtk.toml";
+      rtkConfig = true;
       managedHook = false;
       managedConfig = false;
       codexPackage = true;
@@ -193,12 +175,9 @@ in {
     expected = {
       enabled = true;
       systemFile = false;
-      systemSource = null;
-      systemText = null;
       agents = null;
       rtkFile = false;
-      rtkName = null;
-      rtkConfig = null;
+      rtkConfig = false;
       managedHook = false;
       managedConfig = false;
       codexPackage = false;
@@ -295,19 +274,25 @@ in {
       rtk = standaloneFixture.local.features.rtk.enable;
       agents = standaloneFixture.home.file ? ".codex/AGENTS.md";
       rtkFile = standaloneFixture.home.file ? ".codex/RTK.md";
-      rtkConfig = standaloneFixture.xdg.configFile."rtk/config.toml".source.name;
+      rtkConfig = standaloneFixture.xdg.configFile ? "rtk/config.toml";
     };
     expected = {
       codex = true;
       rtk = true;
       agents = false;
       rtkFile = false;
-      rtkConfig = "rtk.toml";
+      rtkConfig = true;
     };
   };
 
   testCompetingSystemConfigSurfacesConflict = {
-    expr = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
-    expected = false;
+    expr = {
+      linked = priorityFixture.home-manager.users.alice.home.file.".codex/AGENTS.md".text;
+      conflict = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
+    };
+    expected = {
+      linked = "@/home/alice/.codex/RTK.md\n";
+      conflict = false;
+    };
   };
 }

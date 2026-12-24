@@ -10,7 +10,6 @@
   }: let
     inherit (inputs.nixpkgs) lib;
     suitesRoot = ../../tests/framework;
-    # Every direct .nix entry is a suite. Fixtures live below fixtures/.
     suites = lib.mapAttrs' (file: _:
       lib.nameValuePair (lib.removeSuffix ".nix" file)
       (import (suitesRoot + "/${file}") {
@@ -28,30 +27,40 @@
       ("Nix configuration regressions: " + builtins.toJSON (map (failure: name + "." + failure.name) failures));
         pkgs.runCommand ("framework-" + name) {} "touch $out")
     suites;
-    types = let
-      inherit (self.debug.options.configurations) nixos homeManager;
-      localOptions = kind: name: (((kind.type.getSubOptions [name]).module.type.getSubOptions []).local);
-      os = localOptions nixos "neko7";
-      user = os.users.type.getSubOptions ["tenzyu"];
-      hm = localOptions homeManager "standalone";
-    in [
-      nixos.type.name
-      homeManager.type.name
-      os.features.ssh.enable.type.name
-      user.features.steam.enable.type.name
-      hm.features.steam.enable.type.name
-    ];
-    failures =
-      lib.optional
-      (types != ["attrsOf" "attrsOf" "bool" "nullOr" "bool"])
-      "typed host and user feature options";
+    homeCollisions = lib.mapAttrs (name: host: let
+      environment = host.config.systemd.services.home-manager-tenzyu.environment;
+      probe = host.config.home-manager.users.tenzyu.home.activation.checkLinkTargets.data;
+    in
+      pkgs.runCommand "home-collisions-${name}"
+      (lib.filterAttrs (key: _: lib.hasPrefix "HOME_MANAGER_BACKUP_" key) environment)
+      ''
+        export HOME="$TMPDIR/home"
+        newGenPath="$TMPDIR/generation"
+        mkdir -p "$HOME" "$newGenPath/home-files"
+        echo managed > "$newGenPath/home-files/example"
+        echo local > "$HOME/example"
+        (
+          ${probe}
+        )
+        backup="$HOME/example.$HOME_MANAGER_BACKUP_EXT"
+        echo original > "$backup"
+        if (
+          ${probe}
+        ); then
+          exit 1
+        fi
+        test "$(cat "$HOME/example")" = local
+        test "$(cat "$backup")" = original
+        touch "$out"
+      '')
+    self.nixosConfigurations;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      framework = assert lib.assertMsg (failures == []) ("Nix configuration regressions: " + builtins.toJSON failures);
-        (pkgs.linkFarm "framework-check" (lib.mapAttrsToList (name: path: {
-            inherit name path;
-          })
-          suiteChecks)).overrideAttrs (old: {
+      framework =
+        (pkgs.linkFarm "framework-check" {
+          suites = pkgs.linkFarm "framework-suites" suiteChecks;
+          home-collisions = pkgs.linkFarm "home-collisions" homeCollisions;
+        }).overrideAttrs (old: {
           passthru = (old.passthru or {}) // {suites = suiteChecks;};
         });
       composition-diagnostics =

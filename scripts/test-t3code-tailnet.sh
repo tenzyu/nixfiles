@@ -27,9 +27,10 @@ check() {
   echo "$name: PASS"
 }
 other='{"TCP":{"443":{"HTTPS":true}}}'
-present=$(jq '.TCP["8445"] = {HTTPS:true} | .Web["fixture.invalid:8445"].Handlers["/"].Proxy = "http://127.0.0.1:3773"' <<< "$other")
+target=$2
+present=$(jq --arg target "$target" '.TCP["8445"] = {HTTPS:true} | .Web["fixture.invalid:8445"].Handlers["/"].Proxy = $target' <<< "$other")
 check present 0 '' "$present"
-check absent 0 'serve --bg --https=8445 http://127.0.0.1:3773' "$other"
+check absent 0 "serve --bg --https=8445 $target" "$other"
 check occupied 1 '' "$(jq '.Web["fixture.invalid:8445"].Handlers["/"].Proxy = "http://127.0.0.1:4096"' <<< "$present")"
 check funnel 1 '' "$(jq '.AllowFunnel["fixture.invalid:8445"] = true' <<< "$present")"
 check foreground 1 '' "$(jq -n --argjson route "$present" '{Foreground:{session:$route}}')"

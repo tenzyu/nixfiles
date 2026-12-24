@@ -40,8 +40,6 @@
   in
     lib.elem "T3CODE_HOST=127.0.0.1" (t3Env host)
     && lib.elem "T3CODE_PORT=${number}" (t3Env host)
-    && lib.hasInfix url (route host)
-    && lib.hasInfix "--https=8445" (route host)
     && map (group: group.targets) (probe host) == [["${url}/"]];
   mcpService = host: host.systemd.services.neko7-mcp.serviceConfig;
   mcpFirewall = host: host.networking.nftables.tables.neko7_mcp.content;
@@ -64,6 +62,18 @@ in {
     ...
   }: {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
+      t3-serve =
+        pkgs.runCommand "t3-serve-contract" {
+          nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
+        } ''
+          cp ${../../scripts/test-t3code-tailnet.sh} test.sh
+          chmod u+w test.sh
+          substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
+          bash test.sh ${pkgs.writeText "t3-serve-restore" (route baseline)} http://127.0.0.1:3773
+          bash test.sh ${pkgs.writeText "t3-serve-changed" (route changed)} http://127.0.0.1:4373
+          touch "$out"
+        '';
+
       network-authority = let
         contracts = {
           ssh-tailnet-native-ports = lib.all (name: let
@@ -74,7 +84,6 @@ in {
           tailnet-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noTailnet))) baseline.services.openssh.ports;
           baseline-listener-route-probe = matches baseline 3773;
           changed-listener-route-probe = matches changed 4373;
-          old-route-removed = !(lib.hasInfix "http://127.0.0.1:3773" (route changed));
           old-listener-removed = !(lib.elem "T3CODE_PORT=3773" (t3Env changed));
           incus-unchanged = baseline.virtualisation.incus.preseed == changed.virtualisation.incus.preseed;
           preview-unchanged = baseline.systemd.services.preview-gateway.serviceConfig.ExecStart == changed.systemd.services.preview-gateway.serviceConfig.ExecStart;

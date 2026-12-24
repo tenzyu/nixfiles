@@ -38,15 +38,16 @@ neko5/neko7, the restricted authorized key on neko7, and the continued
 `ssh-ng` client configuration on neko5. CI evaluation does not test
 the running SSH daemon or distributed builds.
 
-After the operator approves the switch, run the relevant checks on each affected host:
+After an approved switch, inspect SSH on neko7.
 
 ```sh
-# On neko7: verify the generated key restriction and SSH configuration
 sudo grep -F 'nix-daemon --stdio' /etc/ssh/authorized_keys.d/nixbuilder
 sudo sshd -T -C user=nixbuilder,host=neko7,addr=127.0.0.1 | grep -i authorizedkeysfile
+```
 
-# On neko5: force an uncached small remote build using the existing ssh-ng
-# builder and verify a remote build really occurred (do not merely evaluate).
+Check the client policy on neko5.
+
+```sh
 nix config show --json | jq '."accept-flake-config".value'
 ```
 

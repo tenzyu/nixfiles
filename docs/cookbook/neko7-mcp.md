@@ -48,7 +48,6 @@ Managed OAuth を設定する。
 
 初回・構成変更時は承認を得て、配信とジョブを終了してから適用する。別の SSH セッションを確保する。
 
-    # Stop the loaded worker topology, not a hardcoded profile list.
     (
       set -euo pipefail
       requires=$(systemctl show neko7-mcp.service -p Requires --value)
@@ -64,13 +63,11 @@ Managed OAuth を設定する。
       (("${#paths[@]}")) || exit 1
       sudo systemctl stop "${paths[@]}"
       sudo systemctl stop "${services[@]}"
+      sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
+      sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
+      sudo nixos-rebuild switch --flake .#neko7
+      sudo systemctl start neko7-mcp-tunnel
     )
-    # Continue only after the worker shutdown above succeeds.
-    sudo systemctl stop neko7-mcp-tunnel neko7-mcp neko7-mcp-private-interface
-    # Stop only the MCP root bind mount, not the workspace or its volume.
-    sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
-    sudo nixos-rebuild switch --flake .#neko7
-    sudo systemctl start neko7-mcp-tunnel
 
 systemd が mount、private interface、nftables、MCP を順に準備する。資格情報または image がなければ自動起動をスキップする。Tunnel は origin の HTTP 401 を確認してから接続する。構成変更で自動再起動しない。
 
@@ -86,9 +83,9 @@ private endpoint の listen、Tunnel Healthy、Portal Capability Sync を確認�
 
 MCP HTTP は stateless / JSON response。各 request は SDK の独立した protocol/transport で処理し、単一 principal 専用の Desktop Commander stdio backend へ中継する。Initialize は子プロセスを生成せず、GET SSE / DELETE は 405、旧 session ID は 404。HTTP 再接続で backend の process/search registry が消えない。backend が停止した場合は listener も失敗終了し systemd が cgroup 全体を再起動する。自動再送はしない。進捗通知・server initiated requests・SSE resumability は提供しない。非対話の長時間処理には永続 Job ID を使用する。
 
-Listener と Worker（[worker plan](../../modules/50-features/development/_internal/neko7-workers.nix) 参照）は同じ accounting slice と既存100 GiB volumeを共有する。旧 session 数制限、idle timeout、SSE lease、独自 CPUQuota、MemoryHigh/Max、TasksMax を削除した。物理資源や親 cgroup の制約は残る。Volume はデータ保持のため今回は移行しない。Worker は各 profile で1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。
+Listener と Worker（[worker plan](../../modules/50-features/development/_internal/neko7-workers.nix) 参照）は同じ accounting slice と 100 GiB の volume を共有する。物理資源と親 cgroup の制約を受ける。Worker は各 profile で1件ずつ処理する。Benchmark は他の永続 Worker の実行および cleanup と排他になる。
 
-専用 UID、chroot、Nix sandbox、nftables、private endpoint、root-only credential の境界は従来通り。単一 bearer / 単一信頼 principal を前提とする。異なる principal 間で process registry を共有する設計ではない。新規クライアントは同一 backend lifetime 内で既存 handle を使用できるが、サービス restart 後の PID は無効。HTTP Timeout は実行失敗とは限らない。旧 backend の PID を推測して kill しない。
+専用 UID、chroot、Nix sandbox、nftables、private endpoint、root-only credential で隔離する。Bearer と process registry は単一の信頼 principal 専用。新規クライアントは同一 backend lifetime 内で既存 handle を使用できるが、サービス restart 後の PID は無効。HTTP Timeout は実行失敗とは限らない。旧 backend の PID を推測して kill しない。
 
 Seed は storage mount の寿命に従う oneshot であり、正常終了後は active (exited) を保持する。Listener/Worker の起動ごとには再実行しない。Mount の消失は readiness を失効させる。Seed の変更を伴う構成の適用は独立した運用変更として扱い、実行中ジョブがないことを確認する。
 
@@ -96,7 +93,7 @@ Seed は storage mount の寿命に従う oneshot であり、正常終了後は
     systemctl show neko7-mcp.service -p MainPID,ControlGroup,NRestarts
     sudo cat /sys/fs/cgroup/system.slice/system-neko7mcp.slice/neko7-mcp.service/{memory.events,pids.events,cpu.stat,io.pressure,memory.pressure}
 
-障害時は host 側で cgroup counters とプロセス数を採取する。Sampler は backend lifecycle、実際の listener closure と宣言 closure、systemd の再起動回数を観測する。旧 Session Timeout や SSE lease は測定対象ではない。実行中の永続 Job を不用意に停止・削除しない。Portal 経由の stateless 互換性は本番適用前に別途検証する。
+障害時は host 側で cgroup counters とプロセス数を採取する。Sampler は backend lifecycle、実際の listener closure と宣言 closure、systemd の再起動回数を観測する。`closure_matches` が null の場合は比較不能。Journal が取得できない場合は `available=false` となる。実行中の永続 Job を不用意に停止・削除しない。Portal 経由の stateless 互換性は本番適用前に別途検証する。
 
 ## コマンドの選択
 
@@ -174,7 +171,7 @@ worker の cleanup が完了しない場合は管理者が unit の状態を確�
 `neko7-exec capabilities` は profile、利用可能な PATH と batch contract を返す。
 `iets` is available as an explicit evaluation client. The isolated store is
 local and has no daemon socket; use `iets eval --readonly-mode` for locked
-local flakes, and keep `neko7-build` for all builds. See [iets](iets.md).
+local flakes. Use `neko7-build` inside MCP. A local neko7 shell can run Nix directly. See [iets](iets.md).
 基底 PATH には jq、taskset、time、hyperfine、strace、file、ip、および
 固定 nixpkgs の tlc/tlasany/pcal を追加する。perf、FFmpeg、Rust toolchain 等は
 必要に応じてプロジェクトの DevShell で用意する。capabilities は PATH 検出であり、

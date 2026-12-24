@@ -33,7 +33,7 @@
     userUnit = home.systemd.user.services ? parsec;
   };
 in {
-  testGamescopeLaunchersDelegateToNativeWrapper = {
+  testGamescopeNativeRealtimePolicy = {
     expr = let
       host =
         (neko5.extendModules {
@@ -45,19 +45,12 @@ in {
             }
           ];
         }).config;
-      packages = host.home-manager.users.tenzyu.home.packages;
-      launcher = name: lib.findFirst (p: lib.getName p == name) (throw "Missing launcher") packages;
-      raw = builtins.unsafeDiscardStringContext "${host.programs.gamescope.package}/bin";
     in {
-      rawGameScope = lib.hasInfix raw (launcher "game-scope").text;
-      rawSteamGaming = lib.hasInfix raw (launcher "steam-gaming").text;
       nativeCapability = host.security.wrappers.gamescope.capabilities;
       nativeRt = lib.elem "--rt" host.programs.gamescope.args;
-      duplicateRt = lib.elem "--rt" host.programs.steam.gamescopeSession.args || lib.hasInfix " --rt " (launcher "steam-gaming").text;
+      duplicateRt = lib.elem "--rt" host.programs.steam.gamescopeSession.args;
     };
     expected = {
-      rawGameScope = false;
-      rawSteamGaming = false;
       nativeCapability = "cap_sys_nice+pie";
       nativeRt = true;
       duplicateRt = false;

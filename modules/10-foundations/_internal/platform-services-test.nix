@@ -37,6 +37,10 @@ in
           execution-discovery.enable = true;
         };
         virtualisation.memorySize = 2048;
+        systemd.services.grafana.serviceConfig = {
+          RuntimeDirectoryPreserve = "restart";
+        };
+        services.grafana.settings.database.path = "/run/grafana/grafana.db";
         environment.systemPackages = [pkgs.curl pkgs.jq pkgs.iproute2];
         users.users.observer = {isNormalUser = true;};
       };
@@ -46,7 +50,7 @@ in
       machine.wait_for_unit("preview-gateway.service")
       machine.wait_for_unit("prometheus.service")
       machine.wait_for_unit("grafana.service")
-      machine.succeed("grep -F 'incus launch' /etc/neko7/execution.md")
+      machine.succeed("""su - observer -c 'cmp "$NEKO7_EXECUTION_GUIDE" ${../../50-features/development/_internal/execution.md}'""")
       machine.succeed("ip addr add 10.77.41.2/32 dev lo")
       machine.succeed("mkdir -p /tmp/fixture; echo fixture-preview > /tmp/fixture/index.html")
       machine.succeed("systemd-run --unit=preview-fixture ${pkgs.python3}/bin/python3 -m http.server 8080 --bind 10.77.41.2 --directory /tmp/fixture")
@@ -61,6 +65,11 @@ in
       machine.fail("curl -fsS http://127.0.0.1:18080/p/fixture/")
       machine.wait_until_succeeds("curl -fsS http://127.0.0.1:9090/api/v1/query?query=up | jq -e '.data.result | any(.metric.job == \"host\" and .value[1] == \"1\")'")
       machine.wait_until_succeeds("curl -fsS http://127.0.0.1:13000/api/dashboards/uid/neko7-platform | jq -e '.dashboard.uid == \"neko7-platform\"'")
+      machine.succeed("cp /var/lib/grafana/.platform-secret-key /root/original-key")
+      machine.fail("su - observer -c 'test -r /var/lib/grafana/.platform-secret-key'")
+      machine.succeed("systemctl restart grafana")
+      machine.wait_until_succeeds("curl -fsS http://127.0.0.1:13000/api/health | jq -e '.database == \"ok\"'")
+      machine.succeed("cmp /root/original-key /var/lib/grafana/.platform-secret-key")
       machine.succeed("ss -ltn | grep -F '127.0.0.1:13000'")
       machine.succeed("ss -ltn | grep -F '127.0.0.1:18080'")
     '';

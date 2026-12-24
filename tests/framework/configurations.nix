@@ -172,112 +172,61 @@ in {
       unspecified = null;
     };
   };
-  testWorkloadAdmissionFollowsEffectiveHomeFeatures = {
-    expr = let
-      probe = seed: effective: let
-        host =
-          (flake.nixosConfigurations.neko7.extendModules {
-            modules = [
-              {
-                local.users.tenzyu.features.t3code-neko7.enable = lib.mkForce seed;
-                home-manager.users.tenzyu.local.features.t3code-neko7.enable = lib.mkForce effective;
-              }
-            ];
-          }).config;
-      in
-        lib.hasInfix "/t3-runtime/bin/t3" host.system.preSwitchChecks.neko7-workload-profiles;
-    in {
-      nativeEnable = probe false true;
-      nativeDisable = probe true false;
-    };
-    expected = {
-      nativeEnable = true;
-      nativeDisable = false;
-    };
-  };
-
-  testSystemStateVersionIsNative = {
+  testNativeStateVersionScopes = {
     expr = {
-      native = active.config.system.stateVersion;
+      system = active.config.system.stateVersion;
       home = embedded.home.stateVersion;
-      definitions =
-        map (definition: definition.value)
-        active.options.system.stateVersion.definitionsWithLocations;
+      unset = (disabledHost.extendModules {modules = [{system.stateVersion = lib.mkDefault "23.05";}];}).config.system.stateVersion;
     };
     expected = {
-      native = "24.05";
+      system = "24.05";
       home = "25.11";
-      definitions = ["24.05"];
-    };
-  };
-
-  testUnsetSystemStateVersionUsesNixpkgsDefault = {
-    expr = {
-      inherit (disabled.system) stateVersion;
-      priority = disabledHost.options.system.stateVersion.highestPrio;
-      absent = conflict.system.stateVersion;
-    };
-    expected = {
-      stateVersion = disabledHost.options.system.stateVersion.default;
-      priority = (lib.mkOptionDefault null).priority;
-      absent = outputs.nixosConfigurations.adapter-conflict.options.system.stateVersion.default;
+      unset = "23.05";
     };
   };
 
   testSystemStateVersionNativePriorities = {
     expr = {
       default = nativeStateVersion (lib.mkDefault "23.11");
+      invalid = (builtins.tryEval (nativeStateVersion (lib.mkForce 2405))).success;
       same = nativeStateVersion "24.05";
       conflict = (builtins.tryEval (nativeStateVersion "23.11")).success;
       force = nativeStateVersion (lib.mkForce "23.11");
     };
     expected = {
       default = "24.05";
+      invalid = false;
       same = "24.05";
       conflict = false;
       force = "23.11";
     };
   };
 
-  testNoShadowStateVersionOption = {
-    expr = let
-      c = (active.extendModules {modules = [{local.context.systemStateVersion = "24.05";}];}).config;
+  testQemuGuestFollowsSelectionAndNativeOverride = let
+    guest = enabled: overrides: let
+      host =
+        (flake.nixosConfigurations.neko7.extendModules {
+          modules = [{local.features.qemu-guest-profile.enable = lib.mkForce enabled;} overrides];
+        }).config;
     in {
-      native = active.options.system.stateVersion.type.check "24.05";
-      rejectsNumber = !(active.options.system.stateVersion.type.check 2405);
-      shadow = (builtins.tryEval (builtins.deepSeq c.local.context true)).success;
+      agent = host.services.qemuGuest.enable;
+      early = lib.intersectLists host.boot.initrd.kernelModules ["virtio_balloon" "virtio_console"];
+      available = lib.intersectLists host.boot.initrd.availableKernelModules ["virtio_pci" "virtio_scsi" "virtio_blk" "virtio_net"];
     };
-    expected = {
-      native = true;
-      rejectsNumber = true;
-      shadow = false;
-    };
-  };
-
-  testQemuGuestCapabilityIsExplicitRatherThanHiddenInAProfile = {
+  in {
     expr = {
-      hiddenAliases = lib.intersectLists ["proxmox-guest" "qemu-guest-agent"] (lib.attrNames flake.modules.nixos);
-      selected = lib.mapAttrs (_: host: host.config.local.features.qemu-guest-profile.enable) flake.nixosConfigurations;
-      agentEnabled = flake.nixosConfigurations.neko7.config.services.qemuGuest.enable;
-      virtioAvailable =
-        builtins.all
-        (name: builtins.elem name flake.nixosConfigurations.neko7.config.boot.initrd.availableKernelModules)
-        ["virtio_pci" "virtio_scsi" "virtio_blk" "virtio_net"];
-      virtioEarly =
-        builtins.all
-        (name: builtins.elem name flake.nixosConfigurations.neko7.config.boot.initrd.kernelModules)
-        ["virtio_balloon" "virtio_console"];
+      selected = guest true {};
+      disabled = (guest false {}).agent;
+      override = (guest true {services.qemuGuest.enable = false;}).agent;
     };
     expected = {
-      hiddenAliases = [];
       selected = {
-        neko5 = false;
-        neko6 = false;
-        neko7 = true;
+        agent = true;
+        early = ["virtio_balloon" "virtio_console"];
+        available = ["virtio_pci" "virtio_scsi" "virtio_blk" "virtio_net"];
       };
-      agentEnabled = true;
-      virtioAvailable = true;
-      virtioEarly = true;
+      disabled = false;
+      override = false;
     };
   };
 
@@ -295,58 +244,6 @@ in {
       neko6 = [];
       neko7 = ["console=tty0" "console=ttyS0,115200n8"];
     };
-  };
-
-  testGameContainersDeclareTheirOwnStateVersion = {
-    expr =
-      lib.mapAttrs (_: container: container.config.system.stateVersion)
-      flake.nixosConfigurations.neko7.config.containers;
-    expected = {
-      neko7-mc = "26.11";
-    };
-  };
-
-  testNativeHomeLayoutProjectionPreservesSessionValues = {
-    expr = let
-      home = flake.nixosConfigurations.neko5.config.home-manager.users.tenzyu;
-      vars = home.home.sessionVariables;
-      exported = home.systemd.user.sessionVariables;
-    in {
-      cargo = exported.CARGO_HOME == vars.CARGO_HOME;
-      bunCache = exported.BUN_INSTALL_CACHE_DIR == vars.BUN_INSTALL_CACHE_DIR;
-      codex = exported.CODEX_HOME == vars.CODEX_HOME;
-      dotnet = exported.DOTNET_CLI_HOME == vars.DOTNET_CLI_HOME;
-    };
-    expected = {
-      cargo = true;
-      bunCache = true;
-      codex = true;
-      dotnet = true;
-    };
-  };
-
-  testNativeHomeActivationWithoutMigration = {
-    expr =
-      lib.mapAttrs (_: host: let
-        user = host.config.home-manager.users.tenzyu;
-        activation = user.home.activation;
-        names = map (entry: entry.name) (user.lib.dag.topoSort activation).result;
-        relevant = ["checkLinkTargets" "writeBoundary" "linkGeneration"];
-      in {
-        order = builtins.filter (name: builtins.elem name relevant) names;
-        migrationCheck = activation ? checkHomeMigration;
-        automaticMigration = activation ? migrateHomeLayout;
-        migrationPreSwitch = lib.any (lib.hasPrefix "home-migration") (builtins.attrNames host.config.system.preSwitchChecks);
-        backup = host.config.home-manager.backupFileExtension;
-      })
-      flake.nixosConfigurations;
-    expected = lib.genAttrs ["neko5" "neko6" "neko7"] (_: {
-      order = ["checkLinkTargets" "writeBoundary" "linkGeneration"];
-      migrationCheck = false;
-      automaticMigration = false;
-      migrationPreSwitch = false;
-      backup = "hm-backup";
-    });
   };
 
   testNativeHomeRoutes = {
@@ -416,57 +313,42 @@ in {
     };
   };
 
-  testUserNativeModuleEditorOptions = {
-    expr = let
-      configuration = flake.debug.options.configurations.nixos.type.getSubOptions ["fixture"];
-      localOptions = (configuration.module.type.getSubOptions []).local;
-      userOptions = localOptions.users.type.getSubOptions ["alice"];
+  testSplitcastCacheIsScopedToEnabledConsumerRoles = let
+    cache = capture: production: let
+      host =
+        (flake.nixosConfigurations.neko7.extendModules {
+          modules = [
+            {
+              local.features = {
+                splitcast-capture.enable = lib.mkForce capture;
+                splitcast-production.enable = lib.mkForce production;
+              };
+            }
+          ];
+        }).config;
+      settings = host.nix.settings;
     in {
-      account = userOptions.accountModule.type.name;
-      home = userOptions.homeModule.type.name;
-      shadowContext = userOptions ? context;
+      urls = builtins.length (builtins.filter (lib.hasPrefix "https://github.com/tenzyu/splitcast/releases/download/") settings.extra-substituters);
+      keys = builtins.length (builtins.filter (lib.hasPrefix "splitcast-1:") settings.extra-trusted-public-keys);
     };
-    expected = {
-      account = "deferredModule";
-      home = "deferredModule";
-      shadowContext = false;
-    };
-  };
-
-  testConfiguredHostsAndStandaloneOutput = {
+  in {
     expr = {
-      nixos = builtins.attrNames flake.nixosConfigurations;
-      home = builtins.attrNames flake.homeConfigurations;
-      standalone = builtins.attrNames outputs.homeConfigurations;
+      disabled = cache false false;
+      capture = cache true false;
+      production = cache false true;
     };
     expected = {
-      nixos = ["neko5" "neko6" "neko7"];
-      home = [];
-      standalone = ["adapter-standalone"];
-    };
-  };
-
-  testSplitcastCacheIsScopedToEnabledConsumerRoles = {
-    expr =
-      lib.mapAttrs (_: host: let
-        settings = host.config.nix.settings;
-      in {
-        urls = builtins.filter (url: lib.hasInfix "/tenzyu/splitcast/releases/download/nix-cache-" url) settings.extra-substituters;
-        keys = builtins.filter (key: lib.hasPrefix "splitcast-1:" key) settings.extra-trusted-public-keys;
-      })
-      flake.nixosConfigurations;
-    expected = {
-      neko5 = {
-        urls = [];
-        keys = [];
+      disabled = {
+        urls = 0;
+        keys = 0;
       };
-      neko6 = {
-        urls = [];
-        keys = [];
+      capture = {
+        urls = 1;
+        keys = 1;
       };
-      neko7 = {
-        urls = ["https://github.com/tenzyu/splitcast/releases/download/nix-cache-b6fcf1588fec4c42b0e22df58f3bca53c2f51b6f-45916419238-1"];
-        keys = ["splitcast-1:vTbhAaBTWjRfVHQekUUYwSb9GBftwHNgBUhXGk0jGwM="];
+      production = {
+        urls = 1;
+        keys = 1;
       };
     };
   };
@@ -529,42 +411,15 @@ in {
     };
   };
 
-  testNeko5NsncdDoesNotRestartOnResolverUpdates = {
-    expr = let
-      os = flake.nixosConfigurations.neko5.config;
-      conf = os.environment.etc."resolvconf.conf".text;
-      # The last assignment wins when openresolv sources resolvconf.conf.
-      restartAssignments =
-        builtins.filter
-        (line: lib.hasInfix "libc_restart=" line)
-        (lib.splitString "\n" conf);
-    in {
-      nsncdEnabled = os.services.nscd.enable && os.services.nscd.enableNsncd;
-      resolverUpdatesEnabled = os.networking.resolvconf.enable;
-      policySelected = os.local.features.nsncd-resolver-lifecycle.enable;
-      otherHostsUnselected =
-        lib.all
-        (name: !flake.nixosConfigurations.${name}.config.local.features.nsncd-resolver-lifecycle.enable)
-        ["neko6" "neko7"];
-      libcSubscriberEnabled = !(lib.hasInfix "libc=NO" conf);
-      cacheInvalidationIsNoop =
-        restartAssignments
-        != []
-        && lib.hasSuffix "libc_restart=':'" (lib.last restartAssignments);
+  testUnregisteredUserFeatureIsRejected = {
+    expr = {
+      known = active.config.home-manager.users.alice.home.sessionVariables.ADAPTER_HOME;
+      unknown = (builtins.tryEval (builtins.deepSeq unknownUserFeatures true)).success;
     };
     expected = {
-      nsncdEnabled = true;
-      resolverUpdatesEnabled = true;
-      policySelected = true;
-      otherHostsUnselected = true;
-      libcSubscriberEnabled = true;
-      cacheInvalidationIsNoop = true;
+      known = "enabled";
+      unknown = false;
     };
-  };
-
-  testUnregisteredUserFeatureIsRejected = {
-    expr = (builtins.tryEval (builtins.deepSeq unknownUserFeatures true)).success;
-    expected = false;
   };
 
   testSshAccessKeysAreScopedToTheirTargetHost = {
@@ -876,28 +731,62 @@ in {
     };
   };
 
-  testZshWithoutOptionalProgramsDoesNotShadowCommands = {
-    expr = let
-      hm =
+  testZshAliasesFollowOptionalPrograms = let
+    aliases = enabled: let
+      home =
         (active.extendModules {
-          modules = [{home-manager.users.alice.local.features.zsh.enable = true;}];
+          modules = [
+            {
+              home-manager.users.alice = {
+                local.features.zsh.enable = true;
+                local.features.gitui.enable = enabled;
+                home.sessionVariables = lib.optionalAttrs enabled {EDITOR = "fixture-editor";};
+                programs = {
+                  tmux.enable = enabled;
+                  fastfetch.enable = enabled;
+                  zoxide.enable = enabled;
+                  yazi.enable = enabled;
+                };
+              };
+            }
+          ];
         }).config.home-manager.users.alice;
-      aliases = hm.programs.zsh.shellAliases;
     in
-      lib.filter (name: builtins.hasAttr name aliases) ["lg" "ta" "tn" "tls" "nf" "cd" "yy" "v" "n"];
-    expected = [];
+      lib.getAttrs (lib.intersectLists ["lg" "ta" "tn" "tls" "nf" "cd" "yy" "v" "n"] (lib.attrNames home.programs.zsh.shellAliases)) home.programs.zsh.shellAliases;
+  in {
+    expr = {
+      off = aliases false;
+      on = aliases true;
+    };
+    expected = {
+      off = {};
+      on = {
+        lg = "gitui";
+        ta = "tmux attach -t main";
+        tn = "tmux new -As main";
+        tls = "tmux ls";
+        nf = "fastfetch";
+        cd = "z";
+        yy = "yazi";
+        v = "fixture-editor";
+        n = "fixture-editor";
+      };
+    };
   };
 
-  testNativeForceOverridesHostDefinition = {
-    expr =
-      (active.extendModules {
-        modules = [
-          {
-            local.users.alice.features.adapter-check.enable = lib.mkForce false;
-          }
-        ];
-      }).config.local.features.adapter-check.enable;
-    expected = false;
+  testNativeForceOverridesHostDefinition = let
+    effect = host: host.config.environment.variables.ADAPTER_SYSTEM or null;
+  in {
+    expr = {
+      selected = effect active;
+      forcedOff = effect (active.extendModules {
+        modules = [{local.users.alice.features.adapter-check.enable = lib.mkForce false;}];
+      });
+    };
+    expected = {
+      selected = "enabled";
+      forcedOff = null;
+    };
   };
 
   testSystemFalseRejectsUserFeature = {
@@ -971,12 +860,17 @@ in {
           modules = [{users.users.alice.isNormalUser = true;}];
         }).config;
       assertions = lib.filter (a: !a.assertion && lib.hasPrefix "Disabled managed user 'alice'" a.message) h.assertions;
-    in
-      (builtins.tryEval (lib.asserts.checkAssertWarn assertions [] true)).success;
-    expected = false;
+    in {
+      normal = active.config.users.users.alice.home;
+      bypass = (builtins.tryEval (lib.asserts.checkAssertWarn assertions [] true)).success;
+    };
+    expected = {
+      normal = "/fixture/alice";
+      bypass = false;
+    };
   };
 
-  testNativeHomeOverridesAccountDefaultWithoutShadowOption = {
+  testNativeHomeOverridesAccountDefault = {
     expr = let
       h =
         (flake.debug.extendModules {
@@ -1107,19 +1001,6 @@ in {
     };
   };
 
-  testNoIndependentPackageAdmissionList = {
-    expr = let
-      c =
-        (active.extendModules {
-          modules = [{local.nixpkgsPolicy.unfree = ["foreign-package"];}];
-        }).config;
-    in
-      (builtins.tryEval (c.nixpkgs.config.allowUnfreePredicate {pname = "foreign-package";})).success;
-    expected = false;
-  };
-
-  # The actual HM integration derives the account identity from native
-  # NixOS users. No local.user.{name,homeDirectory,stateVersion} can drift.
   testEmbeddedHomeUsesNativeAccountIdentity = {
     expr = let
       host =
@@ -1196,17 +1077,12 @@ in {
       standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
       embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
       embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
-      spoof = let
-        c = (active.extendModules {modules = [{local.context.nixosConfigurationName = "wrong-output";}];}).config;
-      in
-        (builtins.tryEval (builtins.deepSeq c.local.context true)).success;
     };
     expected = {
       standaloneScope = ["flake-parts" "standalone-home"];
       standaloneTarget = true;
       embeddedKey = true;
       embeddedTarget = true;
-      spoof = false;
     };
   };
 

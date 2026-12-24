@@ -2,51 +2,9 @@
 
 Read [The Jay Book](https://mahkoh.github.io/jay/book/) and the source version selected by [flake.lock](../../flake.lock). The pinned runtime schema, not the rolling book, defines supported TOML. See [Jay feature](../../modules/50-features/desktop/jay.nix).
 
-## Compatibility minimization — architectural objective
+## Compatibility
 
-The goal is not the number of Jay actions, new shortcuts, native implementations
-or removed processes. It is the smallest justified end-to-end capability path
-compatible with the user's real workloads. Jay's reactive action runtime is a
-means, not the objective.
-
-For each candidate, identify the consumer, actual protocol/API, owning
-component, intermediate translation or adaptation, and observable semantic
-contract. Distinguish legacy compatibility, protocol bridging, independently
-required services, redundant state ownership and mere implementation detail.
-Remove a layer when a direct supported path preserves the contract. Keep
-standard interoperability/security boundaries where clients require them.
-For an unresolved layer, record a concrete consumer and missing capability
-or test, rather than retaining it indefinitely "for compatibility."
-
-Do not replace a small, working adaptation with a larger proprietary shim
-merely to call the result native. Do not add resident helpers to eliminate
-transient ones. Do not count package closure size, daemon count, or RSS
-as a proxy for performance; measure actual PSS/USS, anonymous memory,
-CPU time, wakeups, startup cost, and relevant latency.
-
-Current normal neko5: iwd standalone, no GVFS daemon, native Jay controls,
-existing IME and Tailscale. The independent Gamescope output inherits the
-same non-compositor configuration; `specialisations.nix` is reserved
-exclusively for that comparison. No compatibility experiment boot outputs
-or aggregate "native" feature switch. Ordinary feature ownership and the
-previous NixOS generation are the configuration and rollback boundaries.
-
-| Remaining path | Why it is not removed yet |
-| --- | --- |
-| xdg-desktop-portal frontend and document/permission infrastructure | Portal consumers need the standardized D-Bus contract and authorization semantics; inspect actual consumers before removal. |
-| GTK portal and dconf | Existing FileChooser and preference persistence; replace only if another backend covers the required interfaces and UX. |
-| Jay portal | Native ScreenCast/RemoteDesktop backend, not an unnecessary compatibility service. Eager creation is a separate lifetime issue. |
-| still/slurp/grim | Existing frozen, interactive region selection and a known full-capture fallback; native capture alone is not full semantic parity. |
-| wl-copy, cclip | Clipboard ownership and durable history are separate from compositor capture; retain the verified semantics. |
-| Fcitx5/Mozc, PipeWire/WirePlumber, Tailscale | Independent required capabilities, not compositor compatibility layers. |
-
-The [capability-path audit](neko5-capability-paths.md) records the actual
-consumer paths, legacy protocol migration and remaining evidence gates.
-Further removal requires per-capability evidence and a regression test.
-Do not expand the control menu merely because Jay exposes another action.
-Preserve osu! presentation, input and audio policy; retain I/O PSI as
-telemetry only. No reduction in live resource footprint is claimed without
-matched physical measurements.
+Use the [capability audit](neko5-capability-paths.md) to identify clients and protocols before removing a bridge. Verify capture, clipboard ownership, input, audio and osu! presentation on the hardware. Compare matched measurements of memory, wakeups and latency. A smaller closure alone provides no performance evidence.
 
 ## Native runtime and configuration boundary
 

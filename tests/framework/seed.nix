@@ -13,6 +13,7 @@
               homeDirectory = "/fixture/alice";
               stateVersion = "25.11";
               sessionVariables = {
+                CODEX_HOME = lib.mkForce "/fixture/agent";
                 CARGO_HOME = lib.mkForce "/fixture/native-cargo";
                 ANDROID_USER_HOME = lib.mkForce "/fixture/native-android";
                 GOBIN = "/fixture/go-bin";
@@ -26,6 +27,7 @@
               home-layout.enable = true;
               android-mic.enable = true;
             };
+            xdg.cacheHome = "/fixture/cache";
             xdg.dataHome = "/fixture/data";
           };
           configurations.nixos.native-priority.module = {
@@ -64,13 +66,16 @@ in {
   };
   testNativeSessionOverridesAndExportBoundary = {
     expr = {
-      inherit (home.systemd.user.sessionVariables) CARGO_HOME ANDROID_USER_HOME GOBIN GOMODCACHE;
+      inherit (home.systemd.user.sessionVariables) CODEX_HOME BUN_INSTALL_CACHE_DIR DOTNET_CLI_HOME CARGO_HOME ANDROID_USER_HOME GOBIN GOMODCACHE;
       shellHistory = home.systemd.user.sessionVariables ? HISTFILE;
       unrelated = home.systemd.user.sessionVariables ? UNRELATED_SHELL_VAR;
       cargoPath = builtins.elem "/fixture/native-cargo/bin" home.home.sessionPath;
       goPath = builtins.elem "/fixture/go-bin" home.home.sessionPath;
     };
     expected = {
+      CODEX_HOME = "/fixture/agent";
+      BUN_INSTALL_CACHE_DIR = "/fixture/cache/bun/install";
+      DOTNET_CLI_HOME = "/fixture/data/dotnet";
       CARGO_HOME = "/fixture/native-cargo";
       ANDROID_USER_HOME = "/fixture/native-android";
       GOBIN = "/fixture/go-bin";
@@ -83,20 +88,25 @@ in {
   };
   testNativeSamePriorityConflictIsRejected = {
     expr = let
-      bad =
+      resolve = other:
         (flake.debug.extendModules {
           modules = [
             {configurations.nixos.conflict.module.environment.variables.PROBE = "a";}
-            {configurations.nixos.conflict.module.environment.variables.PROBE = "b";}
+            {configurations.nixos.conflict.module.environment.variables.PROBE = other;}
           ];
         }).config.flake.nixosConfigurations.conflict.config;
-    in
-      (builtins.tryEval bad.environment.variables.PROBE).success;
-    expected = false;
+    in {
+      same = (resolve "a").environment.variables.PROBE;
+      different = (builtins.tryEval (resolve "b").environment.variables.PROBE).success;
+    };
+    expected = {
+      same = "a";
+      different = false;
+    };
   };
   testUnknownLocalFieldRejectedByActualTarget = {
     expr = let
-      bad =
+      resolve = field:
         (flake.debug.extendModules {
           modules = [
             {
@@ -105,13 +115,18 @@ in {
                   username = "alice";
                   homeDirectory = "/fixture/alice";
                 };
-                local.user.unknown = "not silently dropped";
+                local.user.${field} = "alice@example.invalid";
               };
             }
           ];
         }).config.flake.homeConfigurations.invalid-local.config;
-    in
-      (builtins.tryEval (builtins.deepSeq bad.local true)).success;
-    expected = false;
+    in {
+      email = (resolve "email").local.user.email;
+      unknown = (builtins.tryEval (builtins.deepSeq (resolve "unknown").local true)).success;
+    };
+    expected = {
+      email = "alice@example.invalid";
+      unknown = false;
+    };
   };
 }

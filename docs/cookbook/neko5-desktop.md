@@ -130,7 +130,11 @@ override, blacklist, or kernel patch is installed.
 
 ```sh
 neko5-ucsi-recover --check
-# Disconnect USB-C data, power and display cables first.
+```
+
+Disconnect USB-C data, power and display cables before recovery.
+
+```sh
 sudo neko5-ucsi-recover --usb-c-disconnected
 ```
 
@@ -154,7 +158,7 @@ hub failure is outside this recovery's scope.
 
 ## Build, enter and recover
 
-Build without activation from develop on neko5:
+Build without activation on neko5:
 
 ```sh
 just plan
@@ -270,7 +274,7 @@ Equivalent CLI operations:
 
 ```sh
 systemctl --user list-units --type=scope --state=active 'app-*.scope'
-# Set UNIT to an exact application scope from the list.
+read -r -p "Application scope from the list: " UNIT
 systemctl --user show "$UNIT" -p Slice -p ControlGroup -p CPUWeight
 systemctl --user set-property --runtime "$UNIT" CPUWeight=25
 systemctl --user set-property --runtime "$UNIT" CPUWeight=100
@@ -479,7 +483,11 @@ From the desktop user's reviewed nixfiles checkout:
 ```sh
 just desktop-paths > paths-idle.json
 just desktop-audit > before.json
-# Optional real scheduler tracepoint counts (perf resolved from locked nixpkgs):
+```
+
+For optional scheduler tracepoint counts, run
+
+```sh
 just desktop-audit-wakeups > before-wakeups.json
 ```
 

@@ -1,6 +1,11 @@
-{desktop, ...}:
+{
+  desktop,
+  pkgs,
+  ...
+}:
 desktop "sysman" "sysman.desktop" null ''
-  test -x "$root/bin/sysmand"
-  "$root/bin/sysmand" --help >/dev/null
+  export HOME="$TMPDIR"
+  "$root/bin/sysmand" --once > records
+  ${pkgs.jq}/bin/jq -se 'map(.type) == ["meta", "sample"]' records
   test ! -e "$root/bin/sysman-helper"
 ''

@@ -1,7 +1,17 @@
 name: Focused Nix validation
-description: Build the same validation derivation for every trust context.
+description: Build the selected checks with import from derivation disabled.
+inputs:
+  checks:
+    description: Space-separated Nix check names
+    default: validation
 runs:
   using: composite
   steps:
     - shell: bash
-      run: nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false .#checks.x86_64-linux.validation
+      env:
+        CHECKS: ${{ inputs.checks }}
+      run: |
+        read -r -a checks <<< "$CHECKS"
+        (( ${#checks[@]} > 0 )) || exit 1
+        targets=("${checks[@]/#/.#checks.x86_64-linux.}")
+        nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false "${targets[@]}"

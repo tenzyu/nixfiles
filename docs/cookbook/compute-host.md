@@ -1,12 +1,6 @@
 # Operate the personal compute platform
 
-## Contract
-
-Review the [compute host design](compute-host-design.md#contract) before activation. Before a large experiment, inspect pressure stall information (PSI), available memory, disk space, and OOM logs.
-
-## Tailnet-only ingress (host invariant)
-
-Follow the [Tailnet-only ingress policy](compute-host-design.md#tailnet-only-ingress-host-invariant). Never use Funnel or an Internet-facing reverse tunnel. Obtain operator approval before publishing an endpoint.
+Review [the shared lab and ingress boundaries](compute-host-design.md#contract). Before a large experiment, inspect memory, disk space, pressure stall information and OOM logs.
 
 ## Before approved activation
 

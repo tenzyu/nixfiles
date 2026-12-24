@@ -51,31 +51,12 @@ This leaves the RTK hook and private provider settings intact.
 
 ## Codex RTK hook
 
-The neko7 NixOS feature `codex-rtk` owns `/etc/codex/config.toml` with one
-system-managed `PreToolUse` Bash hook. The hook runs an absolute guard script
-that checks the effective account with `id -un` and only then execs the pinned
-RTK handler. Codex reports it as `source: "system"`, `isManaged: true` and
-`trustStatus: "managed"`, so every T3 Codex provider, shadow home and native
-subagent inherits the same rewrite without per-home trust state.
-
-The existing Home Manager `codex` feature receives two generated links when the
-host enables `codex-rtk` and the user selects both `codex` and `rtk`:
-`~/.codex/AGENTS.md` imports `~/.codex/RTK.md` by absolute path, and `RTK.md`
-contains the pinned RTK command-output contract and `rtk bypass` recovery. The
-`rtk` feature owns `~/.config/rtk/config.toml`, including the current Biome and
-project lint exclusions and the explicit telemetry refusal.
+The [system hook](../../modules/60-integrations/development/codex-rtk.nix) runs for managed accounts with both Codex and RTK enabled. Verify a rewrite in the hook audit log. A hook listed by Codex proves registration only. Use `rtk bypass` to recover the original command output.
 
 Codex and T3 retain user `~/.codex/config.toml`, unrelated hooks, trust
 records, authentication and provider state. NixOS does not write into shadow
 homes or enroll user hooks. Never enable `--dangerously-bypass-hook-trust` or
 per-home trust enrollment for RTK.
-
-Scope: the system hook applies to eligible managed users that select both
-`codex` and `rtk` (on neko7, `tenzyu`). Other accounts exit successfully with
-empty stdout, including a spoofed `USER`. Disabling `codex-rtk` removes the
-system hook and both instruction links while preserving independently selected
-`codex` and `rtk` packages and settings. Disabling T3 alone leaves the Codex CLI
-integration intact.
 
 ## Preflight before approval
 
@@ -182,8 +163,7 @@ ACLs, certificate, target and other route owners. Save a private copy of the Ser
 `sudo systemctl start t3code-tailnet.service` **only with route-change approval**.
 Matching state exits successfully. A conflicting or Funnel-enabled endpoint
 fails for inspection. Review the before/after snapshots and repeat the client GET.
-For a daemon-free rehearsal run `bash scripts/test-t3code-tailnet.sh` from the
-nixfiles root.
+Rehearse both the selected and an alternate port with `nix build -L --no-link .#checks.x86_64-linux.t3-serve`.
 
 ## Run a development request
 

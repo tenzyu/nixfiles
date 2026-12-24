@@ -19,7 +19,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.select.outputs.checks }}
+      mcp: ${{ steps.select.outputs.mcp }}
+      compute: ${{ steps.select.outputs.compute }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: python3 -B scripts/ci/test_plan.py
+      - id: select
+        run: python3 scripts/ci/plan.py "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+
   validate:
+    needs: plan
     name: Nix evaluation and focused regression tests
     if: github.repository != 'tenzyu/nixfiles' || github.ref != 'refs/heads/main' || github.event_name != 'push'
     runs-on: ubuntu-latest
@@ -33,10 +49,18 @@ jobs:
           github-token: ${{ github.token }}
           numtide: 'true'
       - uses: ./.github/actions/nix-validation
+        with:
+          checks: ${{ needs.plan.outputs.checks }}
+
+  compute:
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.compute == 'true'
+    uses: ./.github/workflows/compute-host.yml
 
   stateful:
     name: MCP lifecycle VM
-    # MCP lifecycle changes require the VM gate before merging to develop.
+    needs: plan
+    if: needs.plan.outputs.mcp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

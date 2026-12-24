@@ -1,9 +1,5 @@
 # Operate the compute platform dashboard and preview gateway
 
-## Resource ownership
-
-See [compute platform resource ownership](compute-host-design.md#resource-ownership). Do not manage the same live resource with two tools.
-
 ## Dashboard and observability
 
 Use an existing authenticated SSH connection over the Tailnet. Do not use Funnel. Run:

@@ -1,10 +1,10 @@
 # Desktop service lifecycle
 
-The [capability ownership audit](neko5-capability-paths.md) defines the desktop boundary. The pinned implementation takes precedence over the rolling [Jay Book](https://mahkoh.github.io/jay/book/). The source references below explain lifecycle constraints; they are not assertions about the running generation.
+Compare these source references with the [locked inputs](../../flake.lock) and [measure the active session](neko5-capability-paths.md#reproducible-evidence).
 
 ## GCR: the eager edge is a distribution default
 
-Locked nixpkgs
+The nixpkgs reference implementation at
 [ff8c1669 gcr-ssh-agent.nix](https://github.com/NixOS/nixpkgs/blob/ff8c1669a92f2e940794464130164ea73ed8c9a6/nixos/modules/services/desktops/gnome/gcr-ssh-agent.nix)
 defaults GCR enablement to GNOME Keyring enablement, installs gcr_4, and
 adds both default.target -> gcr-ssh-agent.service and

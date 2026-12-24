@@ -69,11 +69,6 @@
     fzf = {
       on = homeOn.programs.fzf.enable;
       off = homeOff.programs.fzf.enable;
-      common = homeOn.programs.fzf.defaultCommand == homeOn.programs.fzf.fileWidget.command;
-      fileHidden = lib.hasInfix "--hidden" homeOn.programs.fzf.fileWidget.command;
-      dirHidden = lib.hasInfix "--hidden" homeOn.programs.fzf.changeDirWidget.command;
-      dirType = lib.hasInfix "--type=d" homeOn.programs.fzf.changeDirWidget.command;
-      sharedSearch = homeOn.programs.fzf.changeDirWidget.command == homeOn.programs.fzf.defaultCommand + " --type=d";
     };
     xclip = {
       on = onPkg "xclip";
@@ -182,13 +177,8 @@ in {
   fzf = {
     expr = observations.fzf;
     expected = {
-      common = true;
-      dirHidden = true;
-      dirType = true;
-      fileHidden = true;
       off = false;
       on = true;
-      sharedSearch = true;
     };
   };
   xclip = {

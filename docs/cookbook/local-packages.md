@@ -65,9 +65,6 @@ Review and test the change before activation. For example:
     nix build --no-link .#checks.x86_64-linux.package-zex
     nix build --no-link .#checks.x86_64-linux.host-policy
 
-The normal validation workflow runs the package and host checks.
-There is no scheduled updater, version registry or update bot.
-
 If nixpkgs later contains the intended application, verify runtime
 behavior and integration before replacing the local package. Revert
 the relevant Git commit and use the previous NixOS generation to
