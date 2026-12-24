@@ -80,10 +80,8 @@
         };
     };
     patches = basePatches ++ [compact];
-    # Additional tuning patches can consume the signed baseline without
-    # making its object cache a dependency of the booted system.
-    recovery = !builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
-    tuned = !recovery && builtins.length config.boot.kernelPatches > builtins.length patches;
+    hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
+    tuned = builtins.any (p: !builtins.elem (p.name or "") (map (patch: patch.name) patches)) config.boot.kernelPatches;
     mounts = import ../../../scripts/kernel/cache.nix;
     codec = "${pkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
     baseline =
@@ -138,108 +136,87 @@
               test "$failed" = 0
             '';
           });
-        in
-          {
-            outputs = old.outputs ++ ["kcache"];
-            makeFlags =
-              map (
-                flag:
-                  if lib.hasPrefix "CC=" flag
-                  then "CC=${lib.getExe pkgs.ccache} ${lib.removePrefix "CC=" flag}"
-                  else flag
-              )
-              old.makeFlags;
-            preUnpack =
-              ''
-                # SSH-NG ignores client SetOptions. Limit only this Kbuild on
-                # large builders. Keep the smaller CI allocation intact.
-                if (( NIX_BUILD_CORES != 2 && $(nproc) >= ${toString mounts.cores} )); then
-                  export NIX_BUILD_CORES=${toString mounts.cores}
-                fi
-                export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
-              ''
-              + (
-                if recovery
-                then ''
-                  mkdir -p "$kcache"
-                  export CCACHE_REMOTE_STORAGE="file://$kcache"
-                ''
-                else ''
-                  kernelShared=${
-                    if tuned
-                    then "''"
-                    else mounts.shared
-                  }
-                  kernelManual=${
-                    if tuned
-                    then "''"
-                    else mounts.manual
-                  }
-                  source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
-                    ${
-                    if tuned
-                    then baseline.kcache
-                    else mounts.wire
-                  } ${codec}
-                ''
-              )
-              + ''
-                echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
-              ''
-              + old.preUnpack
-              + lib.optionalString (!recovery) ''
-                # Keep the changing dev output hash out of Kbuild's absolute include paths.
-                kernelDevDir=$PWD
-                cd "$NIX_BUILD_TOP"
-              '';
-            postBuild =
-              (old.postBuild or "")
-              + ''
-                ${lib.getExe pkgs.ccache} --show-stats
-              ''
-              + (
-                if recovery
-                then ''
-                  ${lib.getExe pkgs.ccache} --trim-dir "$kcache" --trim-max-size 1GiB --trim-method mtime
-                ''
-                else ''
-                  if [[ -n $kernelShared ]]; then
-                    ${codec} export "$CCACHE_DIR" "$kcache" "$kernelShared" "$kernelSeed"
-                  else
-                    ${codec} pack "$TMPDIR/objects" "$kcache"
-                  fi
-                ''
-              );
-          }
-          // lib.optionalAttrs (!recovery) {
-            passthru =
-              old.passthru
-              // {
-                configfile = filtered;
-                unfiltered = original;
-                requirements = required;
-                inherit restoreSource profile;
-                inherit (policy) probes keepWithout;
-              };
-            configurePhase = let
-              phase = builtins.replaceStrings [(toString original)] [(toString filtered)] old.configurePhase;
-            in
-              assert lib.assertMsg (phase != old.configurePhase) "Kernel builder no longer links the selected config"; phase;
-            postInstall =
-              restoreSource
-              + old.postInstall
-              + ''
-                ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
-                  --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
-              '';
-            outputChecks.kcache.allowedReferences = [];
-          });
+        in {
+          outputs = old.outputs ++ ["kcache"];
+          makeFlags =
+            map (
+              flag:
+                if lib.hasPrefix "CC=" flag
+                then "CC=${lib.getExe pkgs.ccache} ${lib.removePrefix "CC=" flag}"
+                else flag
+            )
+            old.makeFlags;
+          preUnpack =
+            ''
+              # SSH-NG ignores client SetOptions. Limit only this Kbuild on
+              # large builders. Keep the smaller CI allocation intact.
+              if (( NIX_BUILD_CORES != 2 && $(nproc) >= ${toString mounts.cores} )); then
+                export NIX_BUILD_CORES=${toString mounts.cores}
+              fi
+              export CCACHE_DIR="$TMPDIR/ccache" CCACHE_MAXSIZE=2G
+              kernelShared=${
+                if tuned
+                then "''"
+                else mounts.shared
+              }
+              kernelManual=${
+                if tuned
+                then "''"
+                else mounts.manual
+              }
+              source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
+                ${
+                if tuned
+                then baseline.kcache
+                else mounts.wire
+              } ${codec}
+              echo "Kernel build: NIX_BUILD_CORES=$NIX_BUILD_CORES CCACHE_DIR=$CCACHE_DIR"
+            ''
+            + old.preUnpack
+            + ''
+              # Keep the changing dev output hash out of Kbuild's absolute include paths.
+              kernelDevDir=$PWD
+              cd "$NIX_BUILD_TOP"
+            '';
+          postBuild =
+            (old.postBuild or "")
+            + ''
+              ${lib.getExe pkgs.ccache} --show-stats
+              if [[ -n $kernelShared ]]; then
+                ${codec} export "$CCACHE_DIR" "$kcache" "$kernelShared" "$kernelSeed"
+              else
+                ${codec} pack "$TMPDIR/objects" "$kcache"
+              fi
+            '';
+          passthru =
+            old.passthru
+            // {
+              configfile = filtered;
+              unfiltered = original;
+              requirements = required;
+              inherit restoreSource profile;
+              inherit (policy) probes keepWithout;
+            };
+          configurePhase = let
+            phase = builtins.replaceStrings [(toString original)] [(toString filtered)] old.configurePhase;
+          in
+            assert lib.assertMsg (phase != old.configurePhase) "Kernel builder no longer links the selected config"; phase;
+          postInstall =
+            restoreSource
+            + old.postInstall
+            + ''
+              ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+                --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
+            '';
+          outputChecks.kcache.allowedReferences = [];
+        });
       });
       boot.kernelPatches = patches;
       # Intel 8086:02ed uses xhci_pci. The compact kernel omits AMD Promontory 21.
-      boot.initrd.availableKernelModules.xhci_pci_prom21 = lib.mkIf (!recovery) (lib.mkForce false);
+      boot.initrd.availableKernelModules.xhci_pci_prom21 = lib.mkIf hasInventory (lib.mkForce false);
       specialisation.neko5-recovery.configuration = {
-        boot.kernelPatches = lib.mkForce basePatches;
+        boot.kernelPackages = lib.mkForce pkgs.linuxPackages_zen;
+        boot.kernelPatches = lib.mkForce [];
       };
 
       # Comet Lake VDEnc needs HuC for VBR. Leave GuC submission disabled.

@@ -1,7 +1,7 @@
 # neko5 kernel profile
 
 Keep the current bootable generation until the candidate passes the same
-workloads. Keep the original neko5-recovery specialisation available.
+workloads. Keep the neko5-recovery specialisation available.
 Do not garbage-collect either fallback during testing.
 
 ## Observe and review
@@ -78,9 +78,9 @@ needs investigation before the full build.
 ## Build and boot
 
 Use one checkout on neko7 and run `just kernel` once, or let the main
-producer build and the publication job validate the initrd. The installed
+producer build and the trusted main job validate the initrd. The installed
 tree must contain all required names as modules or built-ins. CI assembles
-the initrd before publishing runtime outputs. Never bypass missing modules.
+the initrd after signed import. Never bypass missing modules.
 Use the same revision on neko5. Check `just switch`, reboot, repeat the
 workloads and run `just kernel-scan` then `just kernel-verify BEFORE.json AFTER.json`.
 Verification checks the selected kernel store path, USB/PCI bindings and
@@ -96,25 +96,32 @@ Build inside the normal Nix sandbox on neko7. The compact profile compiles
 from $NIX_BUILD_TOP/source so the changing dev output path cannot enter
 Kbuild's include paths. After installation the source goes back under dev
 and Kbuild rewrites its Makefile and source link for external modules.
-The recovery profile keeps the original nixpkgs layout.
+The recovery specialisation uses the pinned nixpkgs `linuxPackages_zen`
+without local kernel patches, module filtering or compiler-cache outputs.
+The host policy checks its derivation against nixpkgs. Before activation,
+build the recovery initrd and keep a working boot entry.
+
+~~~sh
+nix build --no-link .#nixosConfigurations.neko5.config.specialisation.neko5-recovery.configuration.system.build.initialRamdisk
+~~~
 
 The daemon's Linux sandbox gives independent builds the same visible
 `/build/source` and `/build/build` paths. Keep the SDK restoration step.
 Changing the top directory can change DWARF and the preprocessor key.
 The MCP local store does not inherit this daemon hook.
 
-The main producer retains up to 2 GiB of decoded public entries under
+The main producer retains up to 2 GiB of decoded local entries under
 `/var/lib/neko5-kernel/shared/raw`. The [binary transport](ci-validation.md#neko5-kernel)
 allows up to 1 GiB per generation including framing. Budget separately for the
 index, filesystem overhead, one staged import, store roots and build
 scratch. New promotions refresh entry mtimes and evict oldest entries
 first. A reader racing eviction may compile a miss. No build writes
-through the shared file backend. The publisher validates the entire
+through the shared file backend. The producer validates the entire
 incoming layout before replacing individual files atomically.
 Unchanged entries skip decoding. During export, matching SHA-256 hashes
 of both raw and encoded bytes allow copying the existing encoding.
 
-Use `journalctl -u neko5-kernel` to check signature errors, decoded counts
+Use `journalctl -u neko5-kernel` to check integrity errors, decoded counts
 and retained bytes. A missing index uses the private fallback. To disable
 the shared path, remove the hook in the host configuration and redeploy
 through the normal reviewed workflow. To restore the previous producer
@@ -126,7 +133,7 @@ For each build, check the selected seed and the hit/miss breakdown with
 An imported entry count alone does not establish reuse. The packed seed
 is capped at 1 GiB. Header changes may legitimately invalidate results.
 For diagnosis, compare CCACHE_DEBUG input text for the same object in two
-independent derivations. Keep debug output local and out of public seeds.
+independent derivations. Keep debug output local and out of shared seeds.
 
 Run `python3 scripts/kernel/seed-report.py BEFORE AFTER` with ccache 4.14
 on PATH and two verified kcache directories. The report uses

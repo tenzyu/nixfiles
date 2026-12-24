@@ -111,15 +111,13 @@ transport and connection settings.
 
 ### Remote cache discovery and GitHub release recovery
 
-For a cold target the adapter checks Jay, ROM and Zen kernel runtime output paths from the
-registered derivation graph against the SSH-NG store. For missing outputs
-it checks the [shared cache pin](../../modules/50-features/nix/_internal/shared-caches.json),
-requests local substitution with builds disabled, then copies to the peer
-with destination substitution enabled. This can transfer runtime dependencies
-through the client when the peer lacks them. On a miss, the direct Zen kernel input gets a separate
-SSH-NG request before the ordinary system realisation. Kernel make parallelism
-is set inside the derivation because SSH-NG does not forward client SetOptions. Activate the shared cache configuration on both hosts for normal
-daemon substitution. A client setting alone cannot update a running peer.
+For a cold system target, the adapter requests the direct Zen kernel
+image and modules from the SSH-NG store before realising the system.
+Nix resolves the remaining dependencies on the builder. The
+[main producer](ci-validation.md#private-ci-binary-cache) retains the daily
+kernel. The recovery specialisation selects stock nixpkgs Zen and uses
+ordinary Nix substitution. Kernel make parallelism is set inside the derivation because SSH-NG
+does not forward client SetOptions.
 
 After a failed remote build, [recovery](../../tools/operator/recovery.py)
 matches curl 403 diagnostics to graph members with a single flat SHA-256

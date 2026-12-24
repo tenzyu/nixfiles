@@ -13,7 +13,7 @@ The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardwar
 
 Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
 
-neko5 builds the pinned Zen kernel with PDS sleep credit and dynamic full preemption.
+The daily neko5 profile builds the pinned Zen kernel with PDS sleep credit and dynamic full preemption.
 On Zen 7.3.8, ZEN_INTERACTIVE selects the Liquorix PDS base slice of
 2,097,152 ns. Sleep credit is enabled by default. After a kernel update,
 verify that the interval below still reads 2097152. The alternative scheduler
@@ -26,7 +26,7 @@ The 5 µs CPU latency request applies system-wide, including on battery. It can
 increase idle power. Stop `neko5-cpu-latency.service` to release it until the
 next start. Boot the previous generation to roll back the whole policy.
 
-After reboot, verify the running kernel, every policy and the effective global
+After booting the daily profile, verify the running kernel, every policy and the effective global
 latency in microseconds. Other clients can request a tighter bound.
 
 ```sh
@@ -618,19 +618,20 @@ resolves dependencies with olddefconfig. The builder never samples its
 own devices. [The host module](../../modules/00-hosts/neko5/performance.nix)
 keeps Kconfig families for hotplug, recovery and development, checks required
 symbols before compilation, and checks all observed names against installed
-modules and built-ins before publication. Keep the manifest sorted and
+modules and built-ins before activation. Keep the manifest sorted and
 review additions after testing new peripherals. A module name alone cannot
 enable a driver missing from the starting config.
 
 Choose the neko5-recovery specialisation from the boot menu to use the
-previous broad driver profile with XZ and module BTF. Keep the known-good
+stock nixpkgs Zen kernel with its broader driver selection. The daily PDS
+settings, inventory filter and compiler cache apply only to the daily kernel. Keep the known-good
 generation until boot, suspend, USB and recovery media are tested. The
 specialisation follows future nixpkgs updates, so it does not pin a binary.
 
 The target compiler uses ccache with a private local cache and a file
 backend. Additional boot.kernelPatches start from a private decoded copy
 of the compact baseline seed. Nix may build that baseline on a cache miss.
-On neko7 the [producer](ci-validation.md) keeps signed public entries
+On neko7 the [producer](ci-validation.md) keeps verified local entries
 across configurations. The daemon maps these read-only for baseline
 builds. A fresh local cache receives hits and misses. Only entries in
 that build's local cache are eligible for export. The 1 GiB transport
