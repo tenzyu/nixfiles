@@ -20,10 +20,9 @@ stub() {
 export JAY=/nix/store/33333333333333333333333333333333-jay-1.15.1
 export K=/nix/store/55555555555555555555555555555555-linux-zen-7.3.8
 export ASSET=/nix/store/44444444444444444444444444444444-asset
-mkdir -p tools/operator modules/50-features/nix/_internal
+mkdir -p tools/operator
 cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,recovery.py,progress.py,telemetry.py,switch_profile.py} tools/operator/
 script=$PWD/tools/operator/remote-realise.sh
-echo '{"tenzyu":{"url":"https://fixture.invalid","key":"fixture:pin"}}' > modules/50-features/nix/_internal/shared-caches.json
 stub grep '
 [[ $* == "-vE ^[[:space:]]*(#|$) /etc/nix/machines" ]] || exit 60
 echo "ssh-ng://nixbuilder@neko7 x86_64-linux /root/.ssh/neko7-nixbuilder 4 1 big-parallel - -"
@@ -45,19 +44,11 @@ case "$1 $2" in
     else
       printf "{\"derivations\":{\"%s\":{\"outputs\":{\"out\":{\"path\":\"%s\"}}}}}\n" "${DRV##*/}" "${OUT##*/}"
     fi ;;
-  "store verify")
-    echo verify >> "$FIXTURE/events"
-    [[ $* == *"--store https://fixture.invalid --sigs-needed 1 --no-contents --option trusted-public-keys fixture:pin "* && ${*: -1} == "$JAY" && $CACHE == hit ]] ;;
   "store prefetch-file")
     echo fetch >> "$FIXTURE/events"
     [[ $* == *"--name asset --expected-hash sha256-"* ]] || exit 82
     printf "{\"storePath\":\"%s\"}\n" "${FETCHED:-$ASSET}" ;;
   "build --store")
-    if [[ ${*: -1} == "$JAY" ]]; then
-      [[ $* == *"--max-jobs 0 --builders  --no-link"* ]] || exit 83
-      echo substitute >> "$FIXTURE/events"
-      exit 0
-    fi
     echo root >> "$FIXTURE/events"
     [[ $* == *"--store daemon --offline --out-link"* && $* == *"$OUT"* && -f "$FIXTURE/valid" ]] || exit 62
     ln -sfn "$OUT" result ;;
@@ -80,11 +71,9 @@ case "$1 $2" in
 esac'
 stub nix-store '
 if [[ $1 == -qR ]]; then
-  if [[ -n ${CACHE:-} ]]; then echo "$JAY.drv"; fi
   if [[ ${DENIED:-0} == 1 ]]; then echo "$ASSET.drv"; fi
   exit 0
 fi
-if [[ $1 == -q && $2 == --outputs && $3 == "$JAY.drv" ]]; then echo "$JAY"; exit 0; fi
 if [[ $1 == -q && $2 == --outputs && $3 == "$ASSET.drv" ]]; then echo "$ASSET"; exit 0; fi
 if [[ $1 == --check-validity ]]; then exit 1; fi
 [[ $1 == --store && $2 == daemon && $3 == --check-validity ]] || exit 66
@@ -139,12 +128,8 @@ format=bar-with-logs
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
 peer="ssh-ng://nixbuilder@neko7?ssh-key=/root/.ssh/neko7-nixbuilder&compress=true&max-connections=4"
 case "$1" in
-  path-info)
-    [[ $* == "path-info --store $peer $JAY" && $CACHE == present ]] ;;
   copy)
-    if [[ $* == "copy --substitute-on-destination --to $peer $JAY" ]]; then
-      echo warm >> "$FIXTURE/events"
-    elif [[ $* == "copy --to $peer $ASSET" ]]; then
+    if [[ $* == "copy --to $peer $ASSET" ]]; then
       echo seed >> "$FIXTURE/events"
       touch "$FIXTURE/seeded"
     else exit 84; fi ;;
@@ -219,18 +204,6 @@ expect plan auth-check remote auth-check import root
 reset
 KERNEL=missing bash "$script" .#fixture > out
 expect plan auth-check kernel remote auth-check import root
-reset
-CACHE=hit bash "$script" .#fixture > out
-expect plan auth-check verify substitute warm remote auth-check import root
-reset
-JAY=/nix/store/33333333333333333333333333333333-linux-zen-7.3.8 CACHE=hit bash "$script" .#fixture > out
-expect plan auth-check verify substitute warm remote auth-check import root
-reset
-CACHE=miss bash "$script" .#fixture > out
-expect plan auth-check verify remote auth-check import root
-reset
-CACHE=present bash "$script" .#fixture > out
-expect plan auth-check remote auth-check import root
 reset
 DENIED=1 bash "$script" .#fixture > out
 expect plan auth-check remote fetch auth-check seed remote auth-check import root

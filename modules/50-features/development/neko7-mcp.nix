@@ -113,8 +113,7 @@ in {
       export PATH="$(dirname "$0"):$PATH"
       exec ${pkgs.python3}/bin/python3 ${./_internal/neko7-build.py} ${plan.file} --exec "$@"
     '';
-    sharedCache = (builtins.fromJSON (builtins.readFile ../nix/_internal/shared-caches.json)).tenzyu;
-    nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4\nrequire-sigs = true\nfallback = true\nnarinfo-cache-negative-ttl = 30\nextra-substituters = ${sharedCache.url}\nextra-trusted-public-keys = ${sharedCache.key}";
+    nixConfig = "experimental-features = nix-command flakes\naccept-flake-config = false\nsandbox = true\nsandbox-fallback = false\nbuild-users-group =\nmax-jobs = 2\ncores = 4\nrequire-sigs = true\nfallback = true\nnarinfo-cache-negative-ttl = 30";
     executionEnvironment = {
       HOME = home;
       SHELL = "/bin/bash";

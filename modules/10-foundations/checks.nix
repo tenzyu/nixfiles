@@ -1,4 +1,4 @@
-{
+top @ {
   inputs,
   self,
   ...
@@ -233,6 +233,15 @@
         && !lib.any (p: toString p == toString primary.system.path) primary.services.dbus.packages
         && !(lib.elem "/share/dbus-1" primary.environment.pathsToLink)
         && !(lib.elem "/etc/dbus-1" primary.environment.pathsToLink);
+      neko5-recovery-kernel = let
+        recovery = primary.specialisation.neko5-recovery.configuration.boot;
+        stock = hosts.neko5.pkgs.linuxPackages_zen.kernel;
+      in
+        recovery.kernelPackages.kernel.drvPath
+        == stock.drvPath
+        && recovery.kernelPatches == []
+        && primary.boot.kernelPackages.kernel ? kcache
+        && primary.boot.kernelPackages.kernel.drvPath != stock.drvPath;
       neko5-usb-policy =
         lib.all (host: let
           c = hosts.${host}.config;
@@ -729,16 +738,32 @@
         touch "$out"
       '';
 
-      # Publication policy and offline argument boundary; remote verification is on demand.
-      cache-publication = assert import ../../scripts/kernel/test-profile.nix lib;
-      assert import ../../scripts/ci/test-cache-roots.nix;
-        pkgs.runCommandCC "ci-cache-publication" {nativeBuildInputs = [pkgs.python3 pkgs.ccache];} ''
+      cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
+        pkgs.runCommandCC "ci-cache-producer" {
+          nativeBuildInputs = [pkgs.python3 pkgs.ccache pkgs.jq];
+          passthru.plan = let
+            kernel = primary.boot.kernelPackages.kernel;
+            rom = config.packages.operator-rom;
+            endpoints = top.config.networking.hosts.neko7.endpoints;
+          in
+            assert kernel.isZen && kernel.meta.license.spdxId == "GPL-2.0-only"; {
+              cachePort = endpoints.nix-cache.port;
+              notifyPort = endpoints.kernel-notify.port;
+              config = kernel.configfile.outPath;
+              outputs = {
+                kernel = kernel.out.outPath;
+                modules = kernel.modules.outPath;
+                jay = primary.local.jay.package.outPath;
+                rom = rom.outPath;
+                monitor = rom.monitor.outPath;
+              };
+            };
+        } ''
           python3 -B ${../../scripts/kernel}/test.py
           python3 -B ${../../scripts/kernel}/test_proposal.py
           bash ${../../scripts/kernel}/test-generation.sh
           python3 -B ${../../scripts/ci}/test_kernel_hook.py
           bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
-          python3 ${../../scripts/ci/test-cache-publication.py} ${../../scripts/ci/cache-publication.py}
           touch "$out"
         '';
 
@@ -777,18 +802,6 @@
         passthru =
           (old.passthru or {})
           // {
-            publicationRoots = import ../../scripts/ci/cache-roots.nix {
-              jay = primary.local.jay.package;
-              rom = config.packages.operator-rom;
-              gates = {
-                jay = focusedChecks.jay-package;
-                operator-rom = focusedChecks.package-operator-rom;
-              };
-            };
-            publicationPolicyGate = {
-              drv = focusedChecks.cache-publication.drvPath;
-              path = focusedChecks.cache-publication.outPath;
-            };
             plan = {
               focused = lib.attrNames focusedChecks;
               deferred = deferredChecks;

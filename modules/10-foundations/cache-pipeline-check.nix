@@ -8,7 +8,7 @@
     host = name: self.nixosConfigurations.${name};
     client = (host "neko5").config;
     server = (host "neko7").config;
-    shared = (builtins.fromJSON (builtins.readFile ../50-features/nix/_internal/shared-caches.json)).tenzyu;
+    shared = (builtins.fromJSON (builtins.readFile ../50-features/nix/_internal/shared-caches.json)).numtide;
     workerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
     harmonia = server.services.harmonia.cache;
@@ -66,8 +66,6 @@
         "sandbox-fallback = false"
         "fallback = true"
         "narinfo-cache-negative-ttl = 30"
-        "extra-substituters = ${shared.url}"
-        "extra-trusted-public-keys = ${shared.key}"
       ]
       && selector.enable
       && selector.configureSubstituter == "keep"

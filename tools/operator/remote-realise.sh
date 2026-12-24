@@ -110,33 +110,7 @@ remote_realise() (
     phase_event start remote "Awaiting native build activity"
     authenticate remote
     phase_event telemetry remote "$destination $key"
-    # Query exact outputs in the registered DAG, including when neko7 still
-    # runs a generation without the shared cache. Never evaluate as root.
     operator_dir=$(dirname -- "${BASH_SOURCE[0]}")
-    warm_cache() {
-      local policy cache pin candidates path
-      local -a packages
-      policy=$operator_dir/../../modules/50-features/nix/_internal/shared-caches.json
-      cache=$(jq -er .tenzyu.url "$policy") || return
-      pin=$(jq -er .tenzyu.key "$policy") || return
-      candidates=$(nix-store -qR "$drv" | awk '/^\/nix\/store\/[a-z0-9]+-(jay|rom|nixfiles-rom|linux-zen)-[0-9.]+\.drv$/') || return
-      [[ -n $candidates ]] || return 0
-      mapfile -t packages <<< "$candidates"
-      while read -r path; do
-        [[ $path =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._=-]+$ ]] || continue
-        [[ $path != *-linux-zen-*-dev && $path != *-linux-zen-*-kcache ]] || continue
-        if remote_nix path-info --store "$peer" "$path" >/dev/null 2>&1; then continue; fi
-        if nix store verify --store "$cache" --sigs-needed 1 --no-contents \
-          --option trusted-public-keys "$pin" --option narinfo-cache-negative-ttl 0 \
-          --option connect-timeout 4 --option download-attempts 1 "$path" &&
-          nix build --store daemon --max-jobs 0 --builders "" --no-link \
-            --option narinfo-cache-negative-ttl 0 --option extra-substituters "$cache" \
-            --option extra-trusted-public-keys "$pin" "$path"; then
-          remote_nix copy --substitute-on-destination --to "$peer" "$path" || return
-        fi
-      done < <(nix-store -q --outputs "${packages[@]}")
-    }
-    warm_cache >&2 || echo 'Shared cache unavailable; continuing with native realisation.' >&2
 
     kernel=$(jq -r '.kernel // empty' <<< "$plan")
     build_remote() {
