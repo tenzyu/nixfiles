@@ -7,6 +7,16 @@ official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
 
+## Update osu! lazer
+
+Run `nix flake update osu-lazer` to update the official lazer AppImage
+independently of the system's nixpkgs pins. Review the `flake.lock` diff.
+The new version takes effect after the updated neko5 configuration is activated.
+
+The [launcher](../../modules/50-features/gaming/osu-lazer.nix) uses only the
+[repinek package](https://github.com/repinek/osu-lazer-flake). Jay, Gamescope
+and SplitCast capture all call `osu-lazer`. Game settings stay writable.
+
 ## Source ownership and performance policy
 
 The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `nix run .#operator -- inspect` or `nix eval`; verify runtime values separately.

@@ -1,20 +1,11 @@
-{
-  flake.local.featurePolicies.osu-lazer.unfree = [
-    "osu-lazer-bin"
-  ];
-
-  flake.local.featurePolicies.osu-lazer.permittedInsecure = [
-    "dotnet-sdk-6.0.428"
-    "dotnet-sdk-wrapped-6.0.428"
-    "dotnet-runtime-6.0.36"
-  ];
-
+{inputs, ...}: {
   flake.modules.homeManager.osu-lazer = {
     config,
     lib,
     pkgs,
     ...
   }: let
+    osu = inputs.osu-lazer.packages.${pkgs.stdenv.hostPlatform.system}.osu-lazer-bin;
     archiveTypes = {
       "application/x-osu-beatmap" = {
         extension = "osz";
@@ -47,18 +38,7 @@
         export INTEL_DEBUG="''${INTEL_DEBUG:+$INTEL_DEBUG,}noccs"
       ''}
 
-      for candidate in \
-        "${pkgs.unstable.osu-lazer-bin}/bin/osu!" \
-        "${pkgs.unstable.osu-lazer-bin}/bin/osu-lazer" \
-        "${pkgs.unstable.osu-lazer-bin}/bin/osu"
-      do
-        if [ -x "$candidate" ]; then
-          exec "$candidate" "$@"
-        fi
-      done
-
-      echo "osu-lazer: executable not found in ${pkgs.unstable.osu-lazer-bin}/bin" >&2
-      exit 127
+      exec "${lib.getExe osu}" "$@"
     '';
   in {
     options.local.osuLazer.disableIntelCcs = lib.mkOption {

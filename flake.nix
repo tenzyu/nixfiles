@@ -102,6 +102,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-utils.follows = "flake-utils";
     };
+    osu-lazer = {
+      url = "github:repinek/osu-lazer-flake";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     onair = {
       url = "github:hiraginoyuki/onair";
       inputs.nixpkgs.follows = "nixpkgs-unstable";

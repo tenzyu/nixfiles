@@ -433,6 +433,26 @@
         "type": "github"
       }
     },
+    "osu-lazer": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798085848,
+        "narHash": "sha256-dVNDIIqerK6qeZghGZTSpuAwsDm+MMtgc4N+gGSEshw=",
+        "owner": "repinek",
+        "repo": "osu-lazer-flake",
+        "rev": "f31f411eb0c20efbca8eb28e0dd7243b5f4aec57",
+        "type": "github"
+      },
+      "original": {
+        "owner": "repinek",
+        "repo": "osu-lazer-flake",
+        "type": "github"
+      }
+    },
     "proton-rtsp-wayland-ge": {
       "inputs": {
         "nixpkgs": [
@@ -472,6 +492,7 @@
         "nixpkgs-opencode": "nixpkgs-opencode",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "onair": "onair",
+        "osu-lazer": "osu-lazer",
         "proton-rtsp-wayland-ge": "proton-rtsp-wayland-ge",
         "selector4nix": "selector4nix",
         "skwir": "skwir",
