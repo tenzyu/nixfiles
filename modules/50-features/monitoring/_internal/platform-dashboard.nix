@@ -1,4 +1,9 @@
-{pkgs}: let
+{
+  pkgs,
+  endpoints,
+  prometheusPort,
+}: let
+  forwarded = endpoint: "${endpoint.scheme}://localhost:${toString endpoint.port}";
   datasource = {
     type = "prometheus";
     uid = "platform-prometheus";
@@ -40,25 +45,25 @@
       {
         title = "Incus UI (SSH forwarded)";
         type = "link";
-        url = "https://localhost:8443/ui/";
+        url = "${forwarded endpoints.incus-api}/ui/";
         targetBlank = true;
       }
       {
         title = "Prometheus targets (SSH forwarded)";
         type = "link";
-        url = "http://localhost:9090/targets";
+        url = "http://localhost:${toString prometheusPort}/targets";
         targetBlank = true;
       }
       {
         title = "Preview gateway (SSH forwarded)";
         type = "link";
-        url = "http://localhost:18080/";
+        url = "${forwarded endpoints.preview-gateway}/";
         targetBlank = true;
       }
       {
         title = "T3 Code (SSH forwarded)";
         type = "link";
-        url = "http://localhost:3773/";
+        url = "${forwarded endpoints.t3code}/";
         targetBlank = true;
       }
     ];

@@ -1,5 +1,5 @@
 {config, ...}: let
-  previewEndpoint = config.networking.hosts.neko7.endpoints.preview-gateway;
+  endpoints = config.networking.hosts.neko7.endpoints;
 in {
   flake.modules.nixos.platform-observability = {
     config,
@@ -10,7 +10,10 @@ in {
     incus = config.local.features.incus.enable or false;
     gpu = config.local.features.nvidia-graphics.enable or false;
     preview = config.local.features.preview-gateway.enable or false;
-    dashboard = import ./_internal/platform-dashboard.nix {inherit pkgs;};
+    dashboard = import ./_internal/platform-dashboard.nix {
+      inherit pkgs endpoints;
+      prometheusPort = prometheus.port;
+    };
     prometheus = config.services.prometheus;
     loopback = port: "127.0.0.1:${toString port}";
     prometheusTarget = loopback prometheus.port;
@@ -18,26 +21,7 @@ in {
       job_name = name;
       static_configs = [{targets = [address];}];
     };
-    probe = name: module: target: {
-      job_name = name;
-      metrics_path = "/probe";
-      params.module = [module];
-      static_configs = [{targets = [target];}];
-      relabel_configs = [
-        {
-          source_labels = ["__address__"];
-          target_label = "__param_target";
-        }
-        {
-          source_labels = ["__param_target"];
-          target_label = "instance";
-        }
-        {
-          target_label = "__address__";
-          replacement = loopback prometheus.exporters.blackbox.port;
-        }
-      ];
-    };
+    probe = import ./_internal/probe.nix prometheus.exporters.blackbox;
   in {
     config = lib.mkIf config.local.features.platform-observability.enable {
       services.prometheus = {
@@ -84,7 +68,7 @@ in {
             (scrape "prometheus" prometheusTarget)
           ]
           ++ lib.optional gpu (scrape "gpu" (loopback prometheus.exporters.nvidia-gpu.port))
-          ++ lib.optional preview (probe "preview-gateway" "tcp_connect" previewEndpoint.authority)
+          ++ lib.optional preview (probe "preview-gateway" "tcp_connect" endpoints.preview-gateway.authority)
           ++ lib.optional incus {
             job_name = "incus";
             scheme = "https";
