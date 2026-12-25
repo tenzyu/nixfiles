@@ -3,7 +3,7 @@ description: Build the selected checks with import from derivation disabled.
 inputs:
   checks:
     description: Space-separated Nix check names
-    default: validation
+    required: true
 runs:
   using: composite
   steps:

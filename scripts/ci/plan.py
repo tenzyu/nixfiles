@@ -1,10 +1,11 @@
 """Select checks from the merge result, including both sides of renames."""
+import os
 import subprocess
 import sys
 
 
 def plan(paths):
-    code = [p for p in paths if not (p in {"README.md", "AGENTS.md", "ROADMAP.md"}
+    code = [p for p in paths if not (p in {"README.md", "AGENTS.md"}
                                      or (p.startswith("docs/") and p.endswith(".md")))]
     if paths and not code:
         return "docs", False, False
@@ -37,6 +38,9 @@ if __name__ == "__main__":
         diff = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"])
         paths = diff.decode(errors="surrogateescape").split("\0")[:-1]
     checks, mcp, compute = plan(paths)
+    if (sys.argv[1] == "push" and os.getenv("GITHUB_REF") == "refs/heads/main"
+            and os.getenv("GITHUB_REPOSITORY") == "tenzyu/nixfiles"):
+        checks = "validation.standard"
     print(f"checks={checks}")
     print(f"mcp={str(mcp).lower()}")
     print(f"compute={str(compute).lower()}")

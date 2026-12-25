@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -23,10 +24,11 @@ class Admission(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "--allow-empty", "-qm", message)
 
-    def selected(self, event="pull_request", cwd=None):
+    def selected(self, event="pull_request", cwd=None, *, repo="tenzyu/nixfiles", branch="topic"):
         output = subprocess.check_output(
             [sys.executable, Path(__file__).with_name("plan.py").resolve(), event],
-            cwd=cwd or self.root, text=True)
+            cwd=cwd or self.root, text=True,
+            env={**os.environ, "GITHUB_REPOSITORY": repo, "GITHUB_REF": "refs/heads/" + branch})
         fields = dict(line.split("=", 1) for line in output.splitlines())
         return set(fields["checks"].split()), fields["mcp"], fields["compute"]
 
@@ -54,6 +56,16 @@ class Admission(unittest.TestCase):
                     path.write_text(str(files))
                 self.commit("change")
                 self.assertEqual(self.selected(), expected)
+
+    def test_only_production_main_push_has_a_separate_patched_job(self):
+        self.assertEqual(self.selected("push", branch="main"), ({"validation.standard"}, "true", "true"))
+        for event, repo, branch in [
+            ("push", "fork/nixfiles", "main"),
+            ("push", "tenzyu/nixfiles", "develop"),
+            ("workflow_dispatch", "tenzyu/nixfiles", "main"),
+        ]:
+            with self.subTest(event=event, repo=repo, branch=branch):
+                self.assertEqual(self.selected(event, repo=repo, branch=branch), ({"validation"}, "true", "true"))
 
     def test_move_into_docs_keeps_source_checks(self):
         self.git("mv", "flake.nix", "README.md")

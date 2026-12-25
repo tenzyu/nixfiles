@@ -344,6 +344,13 @@ top @ {
       splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
       neko5-dbus-activation-contract = "Full neko5 profile activation coverage (also required by the system build)";
     };
+    patched = [
+      "application-scope-artifacts"
+      "clipboard-artifacts"
+      "jay-package"
+      "operator-interface"
+      "package-operator-rom"
+    ];
     registeredChecks = removeAttrs config.checks ["validation"];
     unknownDeferred = lib.subtractLists (lib.attrNames registeredChecks) (lib.attrNames deferredChecks);
     focusedChecks = assert lib.assertMsg (unknownDeferred == []) ("Unknown deferred checks: " + builtins.toJSON unknownDeferred);
@@ -784,6 +791,8 @@ top @ {
         passthru =
           (old.passthru or {})
           // {
+            standard = pkgs.linkFarm "validation-standard" (removeAttrs focusedChecks patched);
+            patched = pkgs.linkFarm "validation-patched" (lib.genAttrs patched (name: focusedChecks.${name}));
             plan = {
               focused = lib.attrNames focusedChecks;
               deferred = deferredChecks;

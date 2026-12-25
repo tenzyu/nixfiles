@@ -23,7 +23,7 @@ When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed
 
 On a push to main, the [trusted workflow](../../.github/workflows/neko5-kernel.yml)
 joins the Tailnet with a short-lived identity. It sends an empty `POST /main`
-to neko7 on TCP 5001. The [hook](../../scripts/ci/kernel_hook.py) checks the
+to the [kernel-notify endpoint](../../modules/00-hosts/neko7/network.nix) on neko7. The [hook](../../scripts/ci/kernel_hook.py) checks the
 source tag through Tailscale WhoIs. HTTP 202 acknowledges the queue request.
 The sender cannot choose a revision or a build command.
 
@@ -49,9 +49,10 @@ checkout with `nix eval --json .#checks.x86_64-linux.cache-producer.plan`.
 It waits up to four hours for the daily kernel, modules, Jay,
 ROM wrapper and monitor. It checks the pinned signature, copies the closure
 without compiling and compares NAR hashes, sizes and references. The runner
-checks the scheduler configuration and assembles the initrd. It runs focused
-validation in the same store even if import failed. A failed import leaves
-the workflow red. A later push can supersede the waiting run.
+checks the scheduler configuration and assembles the initrd. On main pushes,
+`validation.patched` uses the import store while `validation.standard` runs
+independently on a public runner. A manual cache run checks the full aggregate.
+A failed import leaves the workflow red. A later push can supersede the waiting run.
 Pull requests, develop and ordinary validation dispatches use public upstreams
 without this Tailnet identity. The stateful and compute jobs stay separate.
 
@@ -89,7 +90,8 @@ GitHub identity, notification, import and runner validation together.
 
 1. Keep the GitHub Environment `nix-cache-production` restricted to main.
    In the Tailscale policy, create
-   `tag:nix-kernel-ci` with an admin owner. Grant that source only TCP 5000 and 5001
+   `tag:nix-kernel-ci` with an admin owner. Grant that source only the TCP ports for `nix-cache` and `kernel-notify`
+   from `nix eval --json .#checks.x86_64-linux.cache-producer.plan | jq "{cachePort,notifyPort}"`
    to the exact tailnet IP of neko7. Check existing broad grants too. The
    endpoint can serve other store paths known to a client, so protect this
    identity. Do not grant SSH, subnet routes or general tailnet access.

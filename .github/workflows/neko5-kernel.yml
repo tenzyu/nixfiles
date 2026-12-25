@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   kernel:
-    name: Verify neko7 outputs and validate main
+    name: Verify neko7 outputs and patched packages
     permissions:
       contents: read
       id-token: write
@@ -51,6 +51,8 @@ jobs:
           nix build --no-link --no-update-lock-file --no-write-lock-file \
             --option allow-import-from-derivation false --cores 2 --max-jobs 1 \
             .#nixosConfigurations.neko5.config.system.build.initialRamdisk
-      - name: Run focused validation even when the private cache is unavailable
+      - name: Check Jay and operator-rom in the import store
         if: ${{ !cancelled() }}
         uses: ./.github/actions/nix-validation
+        with:
+          checks: ${{ github.event_name == 'push' && 'validation.patched' || 'validation' }}

@@ -37,7 +37,6 @@ jobs:
   validate:
     needs: plan
     name: Nix evaluation and focused regression tests
-    if: github.repository != 'tenzyu/nixfiles' || github.ref != 'refs/heads/main' || github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
