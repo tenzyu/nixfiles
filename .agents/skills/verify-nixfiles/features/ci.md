@@ -9,7 +9,7 @@ Test pull request selection and build the local validation aggregate.
 
 ## How to get to it (user POV)
 
-Run `python3 -B scripts/ci/test_plan.py` or the [validation build](../../../../docs/cookbook/ci-validation.md).
+Run `just check-ci` or the [validation build](../../../../docs/cookbook/ci-validation.md).
 
 ## Driving it with verify
 

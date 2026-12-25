@@ -11,12 +11,9 @@ checks = {
     "just": "just",
     "kernel": "just --list kernel",
     "images": "just images",
-    "ci": "python3 -B scripts/ci/test_plan.py",
-    "fixture": "nix build -L --no-link --print-out-paths .#checks.x86_64-linux.instance-recipes",
-    "validation": (
-        "nix build -L --keep-going --no-link --print-out-paths "
-        "--option allow-import-from-derivation false .#checks.x86_64-linux.validation"
-    ),
+    "ci": "just check-ci",
+    "fixture": "just check instance-recipes",
+    "validation": "just check",
 }
 parser = argparse.ArgumentParser()
 parser.add_argument("feature", choices=checks)

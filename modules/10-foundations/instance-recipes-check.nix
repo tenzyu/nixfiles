@@ -12,6 +12,9 @@
         cp ${../../justfile} justfile
         mkdir -p scripts/kernel
         cp ${../../scripts/kernel}/{justfile,proposal.py,build.sh,warm.sh} scripts/kernel/
+        just > default-help
+        just --list > all-recipes
+        diff -u all-recipes default-help
         just kernel > help
         just --list kernel > recipes
         diff -u recipes help
@@ -27,9 +30,18 @@
           outputs = _: {
             checks.x86_64-linux.instance-recipes.workloads = [{name = "family-photos";}];
             packages.x86_64-linux.neko7-unrelated-image = {};
+            nixosConfigurations.fixture = {
+              config.services.test.enable = true;
+              options.services.test.enable.definitionsWithLocations = [{file = "fixture.nix";}];
+            };
+            featureInventory.features = ["test"];
           };
         }
         EOF
+        test "$(just hosts)" = fixture
+        test "$(just value fixture services.test.enable)" = true
+        test "$(just origins fixture services.test.enable)" = fixture.nix
+        test "$(just feature-data | jq -r '.[]')" = test
         just images > names
         diff -u <(echo family-photos) names
         for mode in lab warm; do

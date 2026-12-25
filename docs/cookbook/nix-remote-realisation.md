@@ -31,7 +31,7 @@ NH own their respective prompts; known successful activation housekeeping
 is filtered without suppressing failure transcripts. Use
 `NIXFILES_VERBOSE=1 just switch` for native output. Explicit NH confirmation
 or elevation settings retain native presentation. See the
-[operator interface](operator-interface.md) and [adapter](../../tools/operator/os.sh).
+[just commands](operator-interface.md) and [adapter](../../tools/operator/os.sh).
 
 ### Remote host telemetry
 
@@ -91,8 +91,8 @@ For an explicit non-activating package or system realisation:
 
 ~~~sh
 target=.#nixosConfigurations.neko5.config.system.build.toplevel
-bash tools/operator/remote-realise.sh --plan "$target"
-nix run .#operator -- remote-realise "$target"
+just remote-plan "$target"
+just remote-realise "$target"
 ~~~
 
 The generic remote-realise entrypoint defaults to native Nix; pass

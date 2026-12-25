@@ -21,10 +21,15 @@ lab target="sched":
 warm mode="full":
     @bash scripts/kernel/warm.sh "$1"
 
+# Compare ccache use between two builds.
+[group('Diagnostics')]
+seed-report before after:
+    @python3 scripts/kernel/seed-report.py "$1" "$2"
+
 # Capture the running hardware and module set locally.
 [group('Diagnostics')]
-inventory:
-    @python3 scripts/kernel/inventory.py
+inventory *args:
+    @python3 scripts/kernel/inventory.py "$@"
 
 # Compare cold and inherited Kbuild objects in separate derivations on neko7.
 [group('Build')]

@@ -100,7 +100,7 @@ The host policy checks its derivation against nixpkgs. Before activation,
 build the recovery initrd and keep a working boot entry.
 
 ~~~sh
-nix build --no-link .#nixosConfigurations.neko5.config.specialisation.neko5-recovery.configuration.system.build.initialRamdisk
+just realise nixosConfigurations.neko5.config.specialisation.neko5-recovery.configuration.system.build.initialRamdisk
 ~~~
 
 The daemon's Linux sandbox gives independent builds the same visible
@@ -133,7 +133,7 @@ is capped at 1 GiB. Header changes may legitimately invalidate results.
 For diagnosis, compare CCACHE_DEBUG input text for the same object in two
 independent derivations. Keep debug output local and out of shared seeds.
 
-Run `python3 scripts/kernel/seed-report.py BEFORE AFTER` with ccache 4.14
+Run `just kernel seed-report BEFORE AFTER` with ccache 4.14
 on PATH and two verified kcache directories. The report uses
 [`ccache --inspect`](https://ccache.dev/manual/4.14.html) to compare the
 last result recorded for each manifest. Results present in both samples

@@ -9,7 +9,7 @@ Discover workload names available for image builds.
 
 ## How to get to it (user POV)
 
-Run `just images` or build `.#checks.x86_64-linux.instance-recipes` with `nix build --no-link`.
+Run `just images` or `just check instance-recipes`.
 
 ## Driving it with verify
 

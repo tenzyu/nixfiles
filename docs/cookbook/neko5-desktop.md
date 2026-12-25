@@ -19,7 +19,7 @@ and SplitCast capture all call `osu-lazer`. Game settings stay writable.
 
 ## Source ownership and performance policy
 
-The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `nix run .#operator -- inspect` or `nix eval`; verify runtime values separately.
+The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
 
 Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
 
@@ -109,7 +109,7 @@ must declare the provider through `services.dbus.packages` at its owning
 module; do not restore implicit profile discovery to silence a failure.
 
 ```sh
-nix build --no-link .#checks.x86_64-linux.neko5-dbus-activation-contract
+just check neko5-dbus-activation-contract
 ```
 
 The full check uses actual package outputs and is also a required system
@@ -167,7 +167,7 @@ just build
 
 Verify the build, required checks and unchanged application paths. Obtain operator approval.
 Use `just boot` to stage the normal profile.
-For the research profile, explicitly build `nix build .#neko5-gamescope`.
+For the research profile, explicitly build `just realise neko5-gamescope`.
 After inspection, an operator can stage that result with
 `sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f result)"`
 and `sudo /nix/var/nix/profiles/system/bin/switch-to-configuration boot`.
@@ -190,7 +190,7 @@ Do not rely on locking until local PAM, lock/unlock and recovery are verified.
 The active mode's help is generated from its action entries in the Jay feature. Inspect the selected base and mode bindings directly from the rendered configuration:
 
 ~~~sh
-nix eval --json '.#nixosConfigurations.neko5.config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
+just jay-bindings
 ~~~
 
 The native workspace cycle tracks numbered keyboard selections only; the pinned TOML action set has no relative current-workspace action.
@@ -206,8 +206,8 @@ Custom and desktop action menus use fixed allowlists.
 Build the normal system and its schema check without activation:
 
 ```sh
-nix build --no-link .#nixosConfigurations.neko5.config.system.build.toplevel
-nix build --no-link .#checks.x86_64-linux.jay-config-schema
+just realise nixosConfigurations.neko5.config.system.build.toplevel
+just check jay-config-schema
 ```
 
 After operator approval and a fresh local login into the new generation,
@@ -243,7 +243,7 @@ Normal neko5 has no Xwayland server selection, Parsec XWayland launcher, xclip o
 
 ```sh
 just closure-audit > closure.json
-nix run .#operator -- closure-why
+just closure-why
 ```
 
 Compare unique store paths and NAR sizes between realized generations; shared paths are counted once. NAR size is neither resident memory nor physical disk blocks freed by GC. The evaluated direct-package policy is checked in host-policy; actual transitive runtime references require the realized closure.
@@ -610,7 +610,7 @@ Application acceptance:
 - Count associated server processes and GPU allocations, not GUI RSS alone.
 
 Build the focused package/desktop checks:
-`nix build --no-link .#checks.x86_64-linux.validation`.
+`just check`.
 Stop sysmand and close affected applications before disabling a feature; preserve user data, databases and keyring entries.
 
 ## Kernel experiments
@@ -772,7 +772,7 @@ Review only the names with `jq -r '.loaded[]' ~/neko5-*.json | LC_ALL=C sort -u`
 To compare the union against an unpacked module output, run
 
 ```bash
-python3 scripts/kernel/inventory.py --compare "$modules"/lib/modules/* ~/neko5-*.json
+just kernel inventory --compare "$modules"/lib/modules/* ~/neko5-*.json
 ```
 
 Missing modules fail the comparison. A clean result only covers observed

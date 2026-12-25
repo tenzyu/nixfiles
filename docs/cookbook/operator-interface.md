@@ -1,12 +1,12 @@
-# Native operator interface
+# Nixfiles commands
 
-To open the operator menu or run a recipe, use these commands in the nixfiles checkout:
+Run `just` in the checkout to list commands. Use `just --choose` to select a recipe with fzf. Run recipes with required arguments directly.
 
 ~~~sh
-nix run .#operator
-nix run .#operator -- --list
-nix run .#operator -- features
-nix run .#operator -- store-summary
+just features
+just store-summary
+just plan
+just build
 ~~~
 
 ## Live build observation
@@ -73,9 +73,9 @@ users and standalone configurations. Rows show effective state, not live
 activation. To read the evaluated feature data as JSON, run:
 
 ~~~sh
-nix eval --json .#operator.features
-nix eval --json .#operator.origins.nixos.neko5.system.jay
-nix eval --json .#operator.origins.nixos.neko5.home.tenzyu.jay
+just feature-data
+just feature-data origins.nixos.neko5.system.jay
+just feature-data origins.nixos.neko5.home.tenzyu.jay
 ~~~
 
 The selection menu distinguishes:
@@ -108,7 +108,7 @@ a reclaimed-space estimate. Nix rechecks actual liveness. Opening the menu or ru
 
 ## Discover available operations
 
-Use `nix run .#operator -- --list` for the current native operation catalog. Recipe names, descriptions and argument defaults come from the actual [operator justfile](../../tools/operator/justfile), not an independent table. The `validation-plan` recipe exposes the actual focused/deferred Nix check membership.
+The [justfile](../../justfile) lists argument defaults. Run `just validation-plan` to see which checks run by default and which require an explicit request.
 
 The `remote-realise` recipe uses the existing restricted SSH-NG builder
 to realise a derivation DAG remotely and import its runtime closure.
@@ -128,7 +128,7 @@ does not delegate generation deletion to it.
 
 Validation:
 ~~~sh
-nix build -L --no-link .#checks.x86_64-linux.operator-interface
+just check operator-interface
 ~~~
 The check evaluates real feature source metadata and both NixOS/HM scopes,
 builds the shell entry points, verifies just recipes, tests exclusive result ownership across both realization entrypoints and tests GC admission without performing GC. Interactive editor/TUI and actual daemon behavior

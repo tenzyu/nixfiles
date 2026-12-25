@@ -11,7 +11,7 @@ From a local checkout with a complete lock:
 iets version
 iets eval --readonly-mode --raw --workers 4 .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
 iets eval --readonly-mode --json --timings .#nixosConfigurations.neko5.config.system.stateVersion
-nix eval --raw .#nixosConfigurations.neko5.config.system.build.toplevel.drvPath
+just value neko5 system.build.toplevel.drvPath
 ```
 
 The first evaluation may fetch or hash inputs. A locked flake and matching
@@ -21,9 +21,8 @@ derivation parity.
 
 On a normal NixOS host, `iets build --builder daemon .#checks.x86_64-linux.host-policy`
 uses the existing daemon. On neko7 MCP, there is no daemon in the
-hermetic root: use `neko7-exec submit -- iets eval --readonly-mode ...`
-for evaluation, and `neko7-build submit` for actual builds.
+hermetic root. Use `iets eval --readonly-mode` for evaluation. Run builds on the host.
 Never disable the existing sandbox or connect the host daemon to MCP
-for this client. Use `just update` for flake updates and the [operator interface](operator-interface.md) for system activation.
+for this client. Use `just update` for flake updates and the [just commands](operator-interface.md) for system activation.
 
-The native smoke check is `nix build --no-link .#checks.x86_64-linux.iets-smoke`.
+The native smoke check is `just check iets-smoke`.

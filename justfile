@@ -15,7 +15,7 @@ update *inputs:
 build evaluator="iets":
     @bash tools/operator/os.sh build "$1"
 
-# Build and switch to the exact realised system.
+# Switch to the built system. Add --profile to record timings.
 [group('System')]
 switch *args:
     @bash tools/operator/os.sh switch "$@"
@@ -90,6 +90,25 @@ jay-audit:
 desktop-paths:
     @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --paths-only
 
+# Show the pinned T3 version and configured listener.
+[group('Inspection')]
+t3-info:
+    @nix eval --json .#neko7-t3-runtime.info
+
+# Check the running T3 service, local HTTP response and Codex CLI on neko7.
+[group('Diagnostics')]
+t3-status:
+    @systemctl --user status t3code-neko7.service --no-pager
+    @journalctl --user -u t3code-neko7.service -n 60 --no-pager
+    @info=$(just t3-info); ss -lntp "sport = :$(jq -r .port <<< "$info")"; curl -fsS "$(jq -r .url <<< "$info")/" >/dev/null
+    @command -v codex
+    @codex --version
+
+# Read the selected Jay shortcuts, modes and actions.
+[group('Diagnostics')]
+jay-bindings:
+    @nix eval --json '.#nixosConfigurations.neko5.config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
+
 # Optional session-bus portal method headers only; no payload or root access.
 [group('Diagnostics')]
 portal-audit seconds="30":
@@ -100,6 +119,139 @@ portal-audit seconds="30":
 closure-audit root="/run/current-system":
     @nix path-info --store daemon --recursive --json --json-format 2 "$1"
 
+# Build a flake output without activation or a result link. Print its store path.
+[group('System')]
+realise output:
+    @nix build --no-link --print-out-paths ".#$1"
+
+# Test signed imports in disposable stores after building operator-rom.
+[group('Checks')]
+check-cache:
+    @python3 -B scripts/ci/test-receive-cache.py
+
+# Show the private cache endpoints and expected outputs.
+[group('Cache')]
+cache-plan:
+    @nix eval --json .#checks.x86_64-linux.cache-producer.plan
+
+# Run validation or a named check, including a framework suite.
+[group('Checks')]
+check name="validation":
+    @nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false ".#checks.x86_64-linux.$1"
+
+# Run all flake checks, including integration tests.
+[group('Checks')]
+check-all:
+    @nix flake check -L --keep-going
+
+# Test CI selection against disposable merge commits.
+[group('Checks')]
+check-ci:
+    @python3 -B scripts/ci/test_plan.py
+
+# Show the revision under review and any local edits.
+[group('Inspection')]
+revision:
+    @git rev-parse HEAD
+    @git status --short
+
+# List configured hosts.
+[group('Inspection')]
+hosts:
+    @nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]'
+
+# Read an evaluated NixOS value. Strings print without JSON quotes.
+[group('Inspection')]
+value host option:
+    @nix eval --json ".#nixosConfigurations.$1.config.$2" | jq -r .
+
+# Find the active definitions of a NixOS option.
+[group('Inspection')]
+origins host option:
+    @nix eval --json ".#nixosConfigurations.$1.options.$2.definitionsWithLocations" --apply 'map (d: d.file)' | jq -r '.[]'
+
+# Read evaluated feature data or the origins of a selection.
+[group('Inspection')]
+feature-data path="features":
+    @nix eval --no-update-lock-file --json ".#featureInventory.$1"
+
+# Resolve one installable without building or importing it.
+[group('System')]
+remote-plan installable output="out":
+    @bash tools/operator/remote-realise.sh --plan "$1" "$2"
+
 # Build, measure and verify the neko5 kernel. Run `just kernel` for help.
 [group('System')]
 mod kernel 'scripts/kernel/justfile'
+
+# Search across host, user, scope, feature; jump to local definitions.
+[group('Inspection')]
+features:
+    @nix run --no-update-lock-file .#feature-browser
+
+# Inspect the actual flake with the upstream Nix TUI (no activation).
+[group('Inspection')]
+inspect:
+    nix shell --inputs-from . nixpkgs#nix-inspect --command nix-inspect -p "$PWD"
+
+# Inspect focused/deferred check membership from the actual Nix check graph.
+[group('Checks')]
+validation-plan:
+    nix eval --json .#checks.x86_64-linux.validation.plan | jq .
+
+# Whole-DAG remote realisation with cache-first runtime import (no activation).
+[group('System')]
+remote-realise installable output="out":
+    bash tools/operator/remote-realise.sh "$1" "$2"
+
+# Read current/booted/next-boot generation identities and filesystem usage.
+[group('Store')]
+store-summary:
+    readlink -e /run/current-system /run/booted-system /nix/var/nix/profiles/system
+    df -h /nix/store
+    nix path-info --store daemon -Sh /run/current-system
+
+# Browse native GC roots. No removal.
+[group('Store')]
+store-roots:
+    nix-store --store daemon --gc --print-roots | less
+
+# Browse the daemon's dead-path snapshot. No removal.
+[group('Store')]
+store-dead:
+    nix-store --store daemon --gc --print-dead | less
+
+# Explicit interactive native GC, all existing roots and generations retained.
+[group('Store')]
+store-clean:
+    @nix run --no-update-lock-file .#store-gc
+
+# Inspect native system generations (never remove them here).
+[group('Store')]
+generations:
+    nix-env --list-generations -p /nix/var/nix/profiles/system
+
+# Compare the booted and active closure using upstream nvd.
+[group('Store')]
+generation-diff:
+    nix shell --inputs-from . nixpkgs#nvd --command nvd diff /run/booted-system /run/current-system
+
+# Choose a requisited store path and ask Nix why the running closure needs it.
+[group('Store')]
+closure-why:
+    @nix shell --inputs-from . nixpkgs#fzf --command bash -euo pipefail -c 'target=$(nix-store --store daemon -qR /run/current-system | fzf --no-multi); nix why-depends --store daemon /run/current-system "$target"'
+
+# Local system service failures; native pager and permissions.
+[group('Diagnostics')]
+failed-services:
+    systemctl --failed
+
+# Local user service failures.
+[group('Diagnostics')]
+failed-user-services:
+    systemctl --user --failed
+
+# Current boot warnings, using native journal pagination.
+[group('Diagnostics')]
+journal:
+    journalctl -b -p warning

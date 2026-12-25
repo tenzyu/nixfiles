@@ -22,6 +22,10 @@ in {
           name = "neko7-t3-runtime";
           paths = [t3code pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
+          passthru.info = {
+            inherit (t3code) version;
+            inherit (endpoint) port url;
+          };
         };
     };
   };

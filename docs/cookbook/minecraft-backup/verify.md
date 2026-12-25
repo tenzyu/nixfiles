@@ -1,6 +1,6 @@
 # Verify Minecraft backups
 
-`nix build -L --no-link .#checks.x86_64-linux.game-backup-minecraft` runs [the backup fixtures](../../../tests/minecraft-backup/) with inert managers and an isolated restore directory.
+`just check game-backup-minecraft` runs [the backup fixtures](../../../tests/minecraft-backup/) with inert managers and an isolated restore directory.
 The same packaged fixture can use the real `setpriv` by
 building `(import ./tests/minecraft-backup/fixture.nix { inherit pkgs; root = fixturePath;
 mockIdentity = false; }).runner` and running it in a private user and

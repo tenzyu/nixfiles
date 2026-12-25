@@ -49,7 +49,7 @@
     != []
     && domain.origins.nixos.neko5.home.tenzyu.jay.locations != [];
 in {
-  flake.operator = domain;
+  flake.featureInventory = domain;
   perSystem = {
     pkgs,
     config,
@@ -72,46 +72,16 @@ in {
       executable = true;
       text = "#!${pkgs.runtimeShell}\nexit 99\n";
     };
-    operator = pkgs.writeShellApplication {
-      name = "nixfiles-operator";
-      runtimeInputs = [browser gc pkgs.just pkgs.fzf pkgs.bash pkgs.gitMinimal pkgs.coreutils pkgs.less pkgs.jq pkgs.python3 pkgs.util-linux config.packages.operator-rom];
-      text = ''
-        root=$(git rev-parse --show-toplevel)
-        [[ -f "$root/flake.nix" && -f "$root/tools/operator/justfile" ]] || {
-          echo 'Run from the nixfiles Git checkout.' >&2; exit 1;
-        }
-        cd "$root"
-        if (( $# == 0 )); then
-          exec just --working-directory "$root" --justfile "$root/tools/operator/justfile" --chooser 'fzf --no-multi --prompt="Nixfiles> "' --choose
-        fi
-        exec just --working-directory "$root" --justfile "$root/tools/operator/justfile" "$@"
-      '';
-    };
   in
     lib.mkIf (system == "x86_64-linux") {
-      packages.operator = operator;
-      apps = {
-        operator = {
-          type = "app";
-          program = "${operator}/bin/nixfiles-operator";
-        };
-        operator-inspect = {
-          type = "app";
-          program = "${pkgs.nix-inspect}/bin/nix-inspect";
-        };
-        operator-diff = {
-          type = "app";
-          program = "${pkgs.nvd}/bin/nvd";
-        };
+      packages = {
+        feature-browser = browser;
+        store-gc = gc;
       };
       checks.operator-interface = assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent && managedUserSourcePresent)
       "Feature inventory lost the real Jay selection, registration or native origins";
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"
-          just --justfile ${../../tools/operator/justfile} --list
-          just --justfile ${../../tools/operator/justfile} --dry-run store-clean
-          just --justfile ${../../tools/operator/justfile} --dry-run validation-plan
-          test -x ${operator}/bin/nixfiles-operator
           test -x ${browser}/bin/nixfiles-feature-browser
           status=0
           ${gc}/bin/nixfiles-store-gc </dev/null || status=$?

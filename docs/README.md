@@ -7,7 +7,7 @@
 | Locate features, native options and generations | [Inspect](cookbook/inspect.md) |
 | Change configuration | [Change a host](cookbook/change-host.md) |
 | Verify locally and in CI | [Validation](cookbook/ci-validation.md) |
-| Nix profiles and GC | [Operator interface](cookbook/operator-interface.md), [store cleanup](cookbook/nix-store-clean.md) |
+| Nix profiles and GC | [Just commands](cookbook/operator-interface.md), [store cleanup](cookbook/nix-store-clean.md) |
 | Local packages and updates | [Local package lifecycle](cookbook/local-packages.md) |
 | Builders and credentials | [Nix trust](cookbook/nix-trust-boundary.md), [secrets and Tailscale](cookbook/secrets-and-tailscale.md) |
 

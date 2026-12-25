@@ -3,12 +3,12 @@
 Run these commands from the checkout in the active direnv shell:
 
 ```sh
-git rev-parse HEAD
-nix flake show
-nix eval .#nixosConfigurations --apply builtins.attrNames --json
-nix eval --raw .#nixosConfigurations.neko7.config.system.build.toplevel.drvPath
-nix eval --json .#nixosConfigurations.neko5.options.services.openssh.enable.definitionsWithLocations --apply 'map (d: d.file)'
-rg -n 'flake.modules.(nixos|homeManager).ssh' modules
+just revision
+just inspect
+just hosts
+just value neko7 system.build.toplevel.drvPath
+just origins neko5 services.openssh.enable
+just features
 ```
 
 Read effective values from `config`. Find the locations of surviving definitions in `options.<path>.definitionsWithLocations`. Native priority merging does not expose discarded definitions as current provenance. `nix repl` and nixd provide interactive exploration.

@@ -5,7 +5,7 @@
 Deploy the native runtime profile using [workload releases](workload-releases.md).
 
 The neko7 Home Manager feature `t3code-neko7` enables a dedicated
-`t3code-neko7.service` user unit (loopback 127.0.0.1:3773) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixpkgs-unstable, and Codex comes from the Home Manager `codex` feature (pkgs.llm-agents.codex, pinned in flake.lock), not from the runtime profile.
+`t3code-neko7.service` user unit (loopback address from `just t3-info`) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixpkgs-unstable, and Codex comes from the Home Manager `codex` feature (pkgs.llm-agents.codex, pinned in flake.lock), not from the runtime profile.
 
 The declarative systemd unit owns T3; do not install a second T3 service.
 
@@ -35,7 +35,7 @@ URLs stay unchanged. The proxy skips model downloads and keeps recovery
 data in memory until restart. Other local users can reach the loopback
 listener. Do not publish it.
 
-Run `nix build -L --no-link .#checks.x86_64-linux.codex-headroom` for the
+Run `just check codex-headroom` for the
 isolated WebSocket test. After approved activation, check
 `systemctl --user status headroom` and `codex mcp get headroom`. In a fresh
 T3 thread and a child using the tenzyu provider, compare the proxy's `/stats`
@@ -87,10 +87,10 @@ Do not activate or change live files without explicit approval.
 Build the focused checks before approval:
 
 ```sh
-nix build --no-link .#checks.x86_64-linux.rtk-rewrites
-nix build --no-link .#checks.x86_64-linux.codex-rtk-artifacts
-nix build --no-link .#checks.x86_64-linux.framework.suites.codex-rtk
-nix build --no-link .#checks.x86_64-linux.codex-rtk
+just check rtk-rewrites
+just check codex-rtk-artifacts
+just check framework.suites.codex-rtk
+just check codex-rtk
 ```
 
 `rtk-rewrites` covers the exclusions, telemetry refusal, read-only global init
@@ -119,24 +119,16 @@ credentials and real command logs out of receipts.
 
 ## Preconditions for activation
 
-- If you install T3 for the first time, check that port 3773 is free. Otherwise, identify the process that owns the port:
-  `ss -lntp | grep ':3773' || true`
-- Confirm Codex and T3 are available from the pinned lock:
-  `nix eval --raw .#nixosConfigurations.neko7.pkgs.unstable.t3code.version`
+- Run `just t3-info` to check the pinned version and listener. Before first installation, check that the port is free with `ss -lntp "sport = :$(just t3-info | jq -r .port)"`.
 - Inspect pending NixOS changes with `just build` (or
-  `nix build .#nixosConfigurations.neko7.config.system.build.toplevel`).
+  `just realise nixosConfigurations.neko7.config.system.build.toplevel`).
 - **Do not automatically switch or reboot.** The user must approve OS
   activation separately. If there is a build error, keep the existing system.
 
 ## After explicitly approved activation on neko7
 
 ```sh
-systemctl --user status t3code-neko7.service
-journalctl --user -u t3code-neko7.service -n 60 --no-pager
-ss -lntp | grep ':3773'
-curl --fail --silent --show-error http://127.0.0.1:3773/ >/dev/null
-command -v codex
-codex --version
+just t3-status
 ```
 
 A valid `codex --version` only verifies the binary. To authenticate, use
@@ -147,7 +139,7 @@ Do not copy credentials into Nix sources or journal logs.
 
 ## Remote access
 
-The Home Manager service binds to `127.0.0.1:3773`. The neko7 system feature
+The Home Manager service binds to the loopback address shown by `just t3-info`. The neko7 system feature
 `t3code-tailnet` declares the existing tailnet-only HTTPS route on port 8445.
 Tailscale persists node routes. The NixOS oneshot has no boot target. Restoring
 one missing route uses the native CLI and preserves the other Serve ports.
@@ -163,7 +155,7 @@ ACLs, certificate, target and other route owners. Save a private copy of the Ser
 `sudo systemctl start t3code-tailnet.service` **only with route-change approval**.
 Matching state exits successfully. A conflicting or Funnel-enabled endpoint
 fails for inspection. Review the before/after snapshots and repeat the client GET.
-Rehearse both the selected and an alternate port with `nix build -L --no-link .#checks.x86_64-linux.t3-serve`.
+Rehearse both the selected and an alternate port with `just check t3-serve`.
 
 ## Run a development request
 

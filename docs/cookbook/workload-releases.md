@@ -17,7 +17,7 @@ Build the artifact from a reviewed revision before changing its profile. Native 
 Minecraft: coordinate the exclusive existing lifecycle lock and job guard throughout the stop/profile/start transaction. Take and verify a backup first; do not overlap with any game operator or raw container operation. Use the root-owned lock directory and do not clear an unconfirmed native job guard. Stop the entire container, confirm inactive, set the profile, start it and inspect the guest version, Tailscale connectivity and player login. Example commands below build before acquiring the existing lifecycle lock. Run the mutation block in a separate, approved operator session; a lock conflict, unresolved guard, failed stop or non-inactive machine aborts it. If interrupted during a native job, reconcile the manager state before retrying. Do not bypass the existing game operator's backup procedure:
 
 ```sh
-candidate=$(nix build --no-link --print-out-paths .#neko7-minecraft-system)
+candidate=$(just realise neko7-minecraft-system)
 ```
 
 Continue in the approved session only after verifying the backup and a clean `game diagnose` result.
@@ -46,7 +46,7 @@ On failed acceptance, reacquire the same exclusive lifecycle lock (including gua
 T3: use an independent SSH session, stop the same user unit, advance its profile, then start that same unit. Roll back the profile and restart if the new server fails acceptance. A newer T3 database schema may require its own application backup/recovery; no automatic state downgrade.
 
 ```sh
-candidate=$(nix build --no-link --print-out-paths .#neko7-t3-runtime)
+candidate=$(just realise neko7-t3-runtime)
 profile="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/t3-runtime"
 systemctl --user stop t3code-neko7.service
 nix-env --profile "$profile" --set "$candidate"

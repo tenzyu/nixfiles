@@ -29,8 +29,8 @@ Read the [direnv integration limits](opencode-direnv-design.md#limits).
 ## Verify
 
 ```sh
-nix build .#checks.x86_64-linux.opencode-direnv
-nix build .#checks.x86_64-linux.rtk-rewrites
+just check opencode-direnv
+just check rtk-rewrites
 ```
 
 Verify the installed plugin with a shell invocation through OpenCode’s API. Check the working directory and a nonsecret variable from the project. [RTK hook verification](t3code-neko7.md#codex-rtk-hook)

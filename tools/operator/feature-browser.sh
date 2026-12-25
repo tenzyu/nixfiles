@@ -53,11 +53,11 @@ main() {
   local root rows selection row selector native source file feature class line editor
   root=$(realpath -e -- "$(git rev-parse --show-toplevel)") || return
   cd "$root"
-  rows=$(nix eval --no-update-lock-file --json .#operator.features) || return
+  rows=$(nix eval --no-update-lock-file --json .#featureInventory.features) || return
   selection=$(choose_feature <<< "$rows") || return
   row=$(jq -ce --argjson index "${selection%%$'\t'*}" '.[$index]' <<< "$rows") || return
   selector=$(origin_selector <<< "$row") || return
-  native=$(nix eval --no-update-lock-file --json ".#operator.origins.$selector") || return
+  native=$(nix eval --no-update-lock-file --json ".#featureInventory.origins.$selector") || return
   printf 'Native surviving definition locations (including synthetic/default origins):\n' >&2
   jq -r '.locations[]' <<< "$native" >&2
   source=$(choose_source "$root" "$row" "$native") || return

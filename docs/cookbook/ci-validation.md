@@ -1,21 +1,21 @@
 # Validation
 
-On neko7, run Nix directly in an isolated checkout. Inside the [MCP sandbox](neko7-mcp.md), use its private build queue.
+Run checks in an isolated checkout on neko7. The [MCP sandbox](neko7-mcp.md) cannot verify host builds.
 
 ~~~sh
-git rev-parse HEAD
-nix run .#operator -- validation-plan
-nix build -L --no-link .#checks.x86_64-linux.framework.suites.features
-nix build -L --keep-going --no-link --option allow-import-from-derivation false .#checks.x86_64-linux.validation
+just revision
+just validation-plan
+just check framework.suites.features
+just check
 ~~~
 
 [Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. The [aggregate](../../modules/10-foundations/checks.nix) includes new checks by default. The plan lists exclusions and their reasons.
 
 ## GitHub Actions
 
-Run `python3 -B scripts/ci/test_plan.py` for the [PR check matrix](../../scripts/ci/test_plan.py). The [planner](../../scripts/ci/plan.py) uses both sides of a rename. Pushes to main and develop run the aggregate and both integration workflows.
+Run `just check-ci` for the [PR check matrix](../../scripts/ci/test_plan.py). The [planner](../../scripts/ci/plan.py) uses both sides of a rename. Pushes to main and develop run the aggregate and both integration workflows.
 
-Dispatch [Nix validation](../../.github/workflows/nix-validation.yml) for the aggregate and MCP VM or [compute integration](../../.github/workflows/compute-host.yml) for workloads and platform VMs. Dispatch tests the selected ref. A PR tests the merge result. Before merging changes to privileges, migrations or service lifecycles, obtain the relevant integration evidence on the candidate. Record skipped checks separately. Use `nix flake check` for all declared checks.
+Dispatch [Nix validation](../../.github/workflows/nix-validation.yml) for the aggregate and MCP VM or [compute integration](../../.github/workflows/compute-host.yml) for workloads and platform VMs. Dispatch tests the selected ref. A PR tests the merge result. Before merging changes to privileges, migrations or service lifecycles, obtain the relevant integration evidence on the candidate. Record skipped checks separately. Use `just check-all` for all declared checks.
 
 When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed SplitCast cache copy audit. The audit verifies the pinned outputs and closure in an isolated store. It does not test the live neko7 daemon. The source-owned substituter and signing key are scoped to the enabled consumer role. No external cache availability probe is an ordinary PR gate; `checks.x86_64-linux.splitcast-cache-cli` checks syntax, help and rejection of invalid arguments offline.
 
@@ -41,11 +41,10 @@ Harmonia serves the daemon store directly. GC roots control retention.
 Anyone with access to the endpoint can request other known store paths.
 Keep the listener and hook inside the Tailnet and restrict both ports.
 Enroll neko5 using the [verified public key](nix-remote-realisation.md#signed-http-cache).
-The isolated MCP worker has its own store. A successful worker build alone
-does not populate Harmonia.
+Harmonia does not serve the isolated MCP store.
 
 The [receiver](../../scripts/ci/receive_cache.py) evaluates its own main
-checkout with `nix eval --json .#checks.x86_64-linux.cache-producer.plan`.
+checkout with `just cache-plan`.
 It waits up to four hours for the daily kernel, modules, Jay,
 ROM wrapper and monitor. It checks the pinned signature, copies the closure
 without compiling and compares NAR hashes, sizes and references. The runner
@@ -66,9 +65,8 @@ from the official cache. The producer does not request them.
 Compare their exact paths with the failed request.
 
 ~~~sh
-host=.#nixosConfigurations.neko5.config
-nix eval --raw "$host.boot.kernelPackages.kernel.outPath"
-nix eval --raw "$host.specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath"
+just value neko5 boot.kernelPackages.kernel.outPath
+just value neko5 specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath
 ~~~
 
 The optional daily `kcache` request has zero build slots. A missing seed leaves
@@ -80,9 +78,9 @@ or place private debug data in the shared cache. Build users can read it.
 See [kernel reuse](neko5-kernel-profile.md#reuse-across-kernel-generations)
 for retention, recovery and measurement.
 
-Run `nix build -L --no-link .#checks.x86_64-linux.cache-producer` for queue and
+Run `just check cache-producer` for queue and
 producer tests. With operator-rom already built in the daemon store, run
-`python3 -B scripts/ci/test-receive-cache.py` for a disposable signed cache
+`just check-cache` for a disposable signed cache
 and empty destination stores. Only a main workflow run exercises the actual
 GitHub identity, notification, import and runner validation together.
 
@@ -91,7 +89,7 @@ GitHub identity, notification, import and runner validation together.
 1. Keep the GitHub Environment `nix-cache-production` restricted to main.
    In the Tailscale policy, create
    `tag:nix-kernel-ci` with an admin owner. Grant that source only the TCP ports for `nix-cache` and `kernel-notify`
-   from `nix eval --json .#checks.x86_64-linux.cache-producer.plan | jq "{cachePort,notifyPort}"`
+   from `just cache-plan | jq "{cachePort,notifyPort}"`
    to the exact tailnet IP of neko7. Check existing broad grants too. The
    endpoint can serve other store paths known to a client, so protect this
    identity. Do not grant SSH, subnet routes or general tailnet access.

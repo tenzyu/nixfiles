@@ -62,8 +62,8 @@ its new tag; no Rust or Zig compilation is required.
 Review and test the change before activation. For example:
 
     git diff
-    nix build --no-link .#checks.x86_64-linux.package-zex
-    nix build --no-link .#checks.x86_64-linux.host-policy
+    just check package-zex
+    just check host-policy
 
 If nixpkgs later contains the intended application, verify runtime
 behavior and integration before replacing the local package. Revert
