@@ -11,7 +11,7 @@
     ...
   }: {
     config = lib.mkIf config.local.features.discord.enable {
-      home.packages = [pkgs.unstable.discord];
+      home.packages = [(pkgs.discord.override {inherit (pkgs.unstable.discord) source;})];
     };
   };
 }

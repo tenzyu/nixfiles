@@ -104,7 +104,7 @@
     };
     osu-lazer = {
       url = "github:repinek/osu-lazer-flake";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     onair = {
       url = "github:hiraginoyuki/onair";
@@ -112,7 +112,7 @@
     };
     proton-rtsp-wayland-ge = {
       url = "github:Go08er/Proton-RTSP-Wayland-GE/v11.1.0-beta.2";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 }

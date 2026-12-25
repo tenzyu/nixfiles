@@ -28,7 +28,6 @@
 
       programs.firefox = {
         enable = true;
-        package = pkgs.unstable.firefox;
         configPath = "${config.xdg.configHome}/mozilla/firefox";
         profiles.default = {
           extensions.force = true;

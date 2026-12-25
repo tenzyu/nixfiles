@@ -34,7 +34,7 @@
   in {
     options.local.jay.package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.unstable.jay.overrideAttrs (old: {
+      default = pkgs.jay.overrideAttrs (old: {
         # CQ event waits are not necessarily storage I/O.
         patches = (old.patches or []) ++ [../../../patches/jay/no-iowait.patch];
       });

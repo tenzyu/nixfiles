@@ -11,7 +11,7 @@
   }: {
     config = lib.mkIf config.local.features.prismlauncher.enable {
       home.packages = [
-        (pkgs.prismlauncher.override {jdks = [pkgs.unstable.jdk21 pkgs.unstable.jdk25];})
+        (pkgs.prismlauncher.override {jdks = [pkgs.jdk21 pkgs.jdk25];})
       ];
     };
   };

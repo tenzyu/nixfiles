@@ -4,7 +4,7 @@
   ...
 }: let
   steamPackage = pkgs:
-    pkgs.unstable.steam.override {
+    pkgs.steam.override {
       extraEnv = {
         SDL_VIDEO_DRIVER = "wayland,x11";
         SDL_VIDEODRIVER = "wayland,x11";
@@ -47,10 +47,7 @@ in {
       programs.steam = {
         enable = true;
         package = steamPackage pkgs;
-        protontricks = {
-          enable = true;
-          package = pkgs.protontricks.override {steam = pkgs.unstable.steam;};
-        };
+        protontricks.enable = true;
 
         extraCompatPackages = with pkgs; [
           proton-ge-bin
