@@ -62,9 +62,7 @@
           auto_update = false;
           vim_mode = true;
 
-          telemetry = {
-            metrics = false;
-          };
+          telemetry.metrics = false;
 
           load_direnv = "shell_hook";
 
@@ -81,132 +79,39 @@
             show_background = false;
           };
 
-          languages = {
-            "TypeScript" = {
-              language_servers = [
-                "vtsls"
-                "tailwindcss-language-server"
-                "..."
-              ];
-
-              formatter = {
-                external = {
-                  command = "prettier";
-                  arguments = [
-                    "--stdin-filepath"
-                    "{buffer_path}"
-                  ];
-                };
+          languages = let
+            web = {
+              language_servers = ["vtsls" "tailwindcss-language-server" "..."];
+              formatter.external = {
+                command = "prettier";
+                arguments = ["--stdin-filepath" "{buffer_path}"];
               };
-
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
             };
-
-            "TSX" = {
-              language_servers = [
-                "vtsls"
-                "tailwindcss-language-server"
-                "..."
-              ];
-
-              formatter = {
-                external = {
-                  command = "prettier";
-                  arguments = [
-                    "--stdin-filepath"
-                    "{buffer_path}"
-                  ];
-                };
+          in
+            lib.mapAttrs (_: language:
+              {
+                format_on_save = "on";
+                show_completions_on_input = true;
+                show_completion_documentation = true;
+              }
+              // language) {
+              TypeScript = web;
+              TSX = web;
+              JavaScript = web;
+              JSX = web;
+              Rust = {
+                language_servers = ["rust-analyzer" "..."];
+                formatter = "language_server";
               };
-
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
-            };
-
-            "JavaScript" = {
-              language_servers = [
-                "vtsls"
-                "tailwindcss-language-server"
-                "..."
-              ];
-
-              formatter = {
-                external = {
-                  command = "prettier";
-                  arguments = [
-                    "--stdin-filepath"
-                    "{buffer_path}"
-                  ];
-                };
-              };
-
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
-            };
-
-            "JSX" = {
-              language_servers = [
-                "vtsls"
-                "tailwindcss-language-server"
-                "..."
-              ];
-
-              formatter = {
-                external = {
-                  command = "prettier";
-                  arguments = [
-                    "--stdin-filepath"
-                    "{buffer_path}"
-                  ];
-                };
-              };
-
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
-            };
-
-            "Rust" = {
-              language_servers = [
-                "rust-analyzer"
-                "..."
-              ];
-
-              formatter = "language_server";
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
-            };
-
-            "Nix" = {
-              language_servers = [
-                "nixd"
-                "!nil"
-              ];
-
-              formatter = {
-                external = {
+              Nix = {
+                language_servers = ["nixd" "!nil"];
+                formatter.external = {
                   command = "alejandra";
                   arguments = [];
                 };
               };
-
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
+              TOML.language_servers = ["..."];
             };
-
-            "TOML" = {
-              language_servers = ["..."];
-              format_on_save = "on";
-              show_completions_on_input = true;
-              show_completion_documentation = true;
-            };
-          };
 
           lsp = {
             nixd = {
@@ -242,89 +147,25 @@
                 arguments = [];
               };
 
-              settings = {
-                typescript = {
-                  tsserver = {
-                    maxTsServerMemory = 4096;
-                  };
-
-                  preferences = {
-                    includePackageJsonAutoImports = "on";
-                    includeCompletionsForModuleExports = true;
-                    includeCompletionsForImportStatements = true;
-                    includeCompletionsWithSnippetText = true;
-                    includeAutomaticOptionalChainCompletions = true;
-                    includeCompletionsWithInsertText = true;
-                  };
-
-                  inlayHints = {
-                    parameterNames = {
-                      enabled = "literals";
-                    };
-
-                    parameterTypes = {
-                      enabled = true;
-                    };
-
-                    variableTypes = {
-                      enabled = true;
-                    };
-
-                    propertyDeclarationTypes = {
-                      enabled = true;
-                    };
-
-                    functionLikeReturnTypes = {
-                      enabled = true;
-                    };
-
-                    enumMemberValues = {
-                      enabled = true;
-                    };
-                  };
+              settings = lib.genAttrs ["typescript" "javascript"] (_: {
+                tsserver.maxTsServerMemory = 4096;
+                preferences = {
+                  includePackageJsonAutoImports = "on";
+                  includeCompletionsForModuleExports = true;
+                  includeCompletionsForImportStatements = true;
+                  includeCompletionsWithSnippetText = true;
+                  includeAutomaticOptionalChainCompletions = true;
+                  includeCompletionsWithInsertText = true;
                 };
-
-                javascript = {
-                  tsserver = {
-                    maxTsServerMemory = 4096;
-                  };
-
-                  preferences = {
-                    includePackageJsonAutoImports = "on";
-                    includeCompletionsForModuleExports = true;
-                    includeCompletionsForImportStatements = true;
-                    includeCompletionsWithSnippetText = true;
-                    includeAutomaticOptionalChainCompletions = true;
-                    includeCompletionsWithInsertText = true;
-                  };
-
-                  inlayHints = {
-                    parameterNames = {
-                      enabled = "literals";
-                    };
-
-                    parameterTypes = {
-                      enabled = true;
-                    };
-
-                    variableTypes = {
-                      enabled = true;
-                    };
-
-                    propertyDeclarationTypes = {
-                      enabled = true;
-                    };
-
-                    functionLikeReturnTypes = {
-                      enabled = true;
-                    };
-
-                    enumMemberValues = {
-                      enabled = true;
-                    };
-                  };
+                inlayHints = {
+                  parameterNames.enabled = "literals";
+                  parameterTypes.enabled = true;
+                  variableTypes.enabled = true;
+                  propertyDeclarationTypes.enabled = true;
+                  functionLikeReturnTypes.enabled = true;
+                  enumMemberValues.enabled = true;
                 };
-              };
+              });
             };
 
             "tailwindcss-language-server" = {
@@ -386,53 +227,33 @@
                   workspace = false;
                 };
 
-                procMacro = {
-                  enable = true;
-                };
+                procMacro.enable = true;
 
                 completion = {
-                  callable = {
-                    snippets = "add_parentheses";
-                  };
+                  callable.snippets = "add_parentheses";
 
-                  postfix = {
-                    enable = true;
-                  };
+                  postfix.enable = true;
 
-                  fullFunctionSignatures = {
-                    enable = true;
-                  };
+                  fullFunctionSignatures.enable = true;
                 };
 
                 inlayHints = {
-                  bindingModeHints = {
-                    enable = true;
-                  };
+                  bindingModeHints.enable = true;
 
-                  chainingHints = {
-                    enable = true;
-                  };
+                  chainingHints.enable = true;
 
-                  closingBraceHints = {
-                    enable = true;
-                  };
+                  closingBraceHints.enable = true;
 
-                  closureReturnTypeHints = {
-                    enable = "always";
-                  };
+                  closureReturnTypeHints.enable = "always";
 
                   lifetimeElisionHints = {
                     enable = "skip_trivial";
                     useParameterNames = true;
                   };
 
-                  parameterHints = {
-                    enable = true;
-                  };
+                  parameterHints.enable = true;
 
-                  typeHints = {
-                    enable = true;
-                  };
+                  typeHints.enable = true;
                 };
               };
             };
