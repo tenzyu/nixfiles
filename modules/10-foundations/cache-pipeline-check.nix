@@ -13,7 +13,7 @@
     client = (host "neko5").config;
     server = (host "neko7").config;
     shared = (builtins.fromJSON (builtins.readFile ../50-features/nix/_internal/shared-caches.json)).numtide;
-    workerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
+    listenerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
     cache = config.networking.hosts.neko7.endpoints.nix-cache;
     proxy = selector.settings.server;
@@ -66,7 +66,7 @@
           && cfg.nix.settings.narinfo-cache-negative-ttl == 30
       ) [client server]
       && lib.any (s: s.url == shared.url) selector.settings.substituters
-      && lib.all (line: lib.elem line (lib.splitString "\n" workerNixConfig)) [
+      && lib.all (line: lib.elem line (lib.splitString "\n" listenerNixConfig)) [
         "require-sigs = true"
         "sandbox = true"
         "sandbox-fallback = false"

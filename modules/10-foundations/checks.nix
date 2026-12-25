@@ -339,7 +339,7 @@ top @ {
         workload-lifecycle = "Compute workload lifecycle VM";
         tailnet-ingress = "Compute network integration VM";
         compute-host-container = "Compute host container integration VM";
-        neko7-mcp-build-vm = "MCP backend continuity and worker lifecycle VM";
+        neko7-mcp-vm = "MCP backend and storage lifecycle VM";
         codex-rtk = "Codex system hook VM integration";
         splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
         neko5-dbus-activation-contract = "Full neko5 profile activation coverage (also required by the system build)";
@@ -416,86 +416,12 @@ top @ {
           touch "$out"
         '';
 
-      neko7-mcp-ordering = let
-        plan = import ../50-features/development/_internal/neko7-workers.nix {inherit lib pkgs;};
-        listener = server.systemd.services.neko7-mcp;
-        names = lib.filter (name: lib.hasPrefix "neko7-mcp-" name && lib.hasSuffix ".path" name) listener.requires;
-        units = lib.genAttrs names (name: server.systemd.units.${name}.text);
-        fixture = pkgs.writeText "neko7-mcp-watchers.json" (builtins.toJSON units);
-        contract =
-          lib.sort builtins.lessThan names
-          == lib.sort builtins.lessThan (map (w: w.unit + ".path") plan.workers)
-          && lib.all (
-            w: let
-              watcher = server.systemd.paths.${w.unit};
-              svc = server.systemd.services.${w.unit}.serviceConfig;
-              state = "/var/lib/neko7-mcp/.local/state/${w.queue}";
-            in
-              lib.elem (w.unit + ".path") listener.after
-              && watcher.pathConfig.Unit == w.unit + ".service"
-              && watcher.pathConfig.PathExists == state + "/active"
-              && lib.hasPrefix (state + "/pending/") watcher.pathConfig.PathExistsGlob
-              && (svc.PrivateNetwork or false) == w.privateNetwork
-              && svc.SocketBindDeny
-              == (
-                if w.privateNetwork
-                then []
-                else ["ipv4:tcp" "ipv6:tcp"]
-              )
-              && svc.NoNewPrivileges
-              && svc.PrivateDevices
-              && svc.CapabilityBoundingSet == ""
-              && lib.hasSuffix (
-                if w.profile == null
-                then "/bin/neko7-build worker"
-                else if w.profile == "default"
-                then "/bin/neko7-exec worker"
-                else "/bin/neko7-exec --profile ${w.profile} worker"
-              )
-              svc.ExecStart
-              && svc.ExecStopPost == lib.removeSuffix " worker" svc.ExecStart + " recover"
-          )
-          plan.workers;
-      in
-        assert lib.assertMsg contract "MCP worker plan and generated units disagree";
-          pkgs.runCommand "neko7-mcp-ordering" {nativeBuildInputs = [pkgs.python3];} ''
-            python3 ${../50-features/development/_internal/test-neko7-ordering.py} ${fixture} --static
-            python3 ${../../scripts/test-measure-neko7-mcp.py} ${../../scripts/measure-neko7-mcp.py}
-            touch "$out"
-          '';
-
-      neko7-mcp-build = let
-        plan = import ../50-features/development/_internal/neko7-workers.nix {inherit lib pkgs;};
-      in
-        pkgs.runCommand "neko7-mcp-build-tests" {nativeBuildInputs = [pkgs.python3];} ''
-          python3 ${../50-features/development/_internal/test-neko7-build.py} ${../50-features/development/_internal/neko7-build.py} ${plan.file}
-          touch "$out"
-        '';
-
-      neko7-mcp-discovery = pkgs.runCommand "neko7-mcp-discovery-syntax" {nativeBuildInputs = [pkgs.nodejs_24];} ''
-        node --check ${../50-features/development/_internal/neko7-mcp-discovery.mjs}
+      neko7-mcp-measurement = pkgs.runCommand "neko7-mcp-measurement" {nativeBuildInputs = [pkgs.python3];} ''
+        python3 ${../../scripts/test-measure-neko7-mcp.py} ${../../scripts/measure-neko7-mcp.py}
         touch "$out"
       '';
 
-      neko7-mcp-admission-syntax =
-        pkgs.runCommand "neko7-mcp-admission-syntax" {
-          nativeBuildInputs = [pkgs.tlaplus];
-        } ''
-          cp ${../50-features/development/_internal/Admission.tla} Admission.tla
-          cp ${../50-features/development/_internal/Admission.cfg} Admission.cfg
-          # TLC 1.7.4 exports a local RMI object even for one worker. The
-          # hermetic build unit forbids TCP bind; check SANY here and run
-          # actual TLC in the private-network NixOS VM fixture instead.
-          tlasany Admission.tla > sany.log 2>&1 || { cat sany.log; exit 1; }
-          cat sany.log
-          grep -F "Semantic processing of module Admission" sany.log
-          if grep -Eq "Parse Error|Semantic errors|Fatal errors" sany.log; then
-            exit 1
-          fi
-          cp sany.log "$out"
-        '';
-
-      neko7-mcp-build-vm = import ../50-features/development/_internal/neko7-build-vm.nix {
+      neko7-mcp-vm = import ../50-features/development/_internal/neko7-mcp-vm.nix {
         inherit pkgs;
         module = self.modules.nixos.neko7-mcp;
         nixPackage = server.nix.package;

@@ -49,22 +49,10 @@ def show(unit, properties=PROPERTIES):
 
 
 def discover_units():
-    # Measure the loaded systemd graph, not a second copy of the Nix worker plan.
-    listener = show(LISTENER, ("Requires", "Slice"))
-    paths = sorted(p for p in listener.get("Requires", "").split()
-                   if p.startswith("neko7-mcp-") and p.endswith(".path"))
-    slice_unit = listener.get("Slice", "")
-    if not paths or not slice_unit.endswith(".slice"):
-        raise SystemExit("MCP worker topology unavailable; run on the host")
-    workers = []
-    for path in paths:
-        targets = show(path, ("Triggers",)).get("Triggers", "").split()
-        if len(targets) != 1 or not targets[0].endswith(".service"):
-            raise SystemExit(f"Invalid worker trigger: {path}")
-        workers.append(targets[0])
-    if LISTENER in workers or len(set(workers)) != len(workers):
-        raise SystemExit("MCP worker topology has ambiguous service ownership")
-    return (LISTENER, *workers, slice_unit)
+    slice_unit = show(LISTENER, ("Slice",)).get("Slice", "")
+    if not slice_unit.endswith(".slice"):
+        raise SystemExit("MCP slice unavailable; run on the host")
+    return LISTENER, slice_unit
 
 
 def closure(value):

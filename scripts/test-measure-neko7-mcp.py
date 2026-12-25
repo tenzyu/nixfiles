@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent fixture for loaded systemd worker topology."""
+"""Independent fixture for MCP measurements."""
 import importlib.util
 import json
 import subprocess
@@ -13,30 +13,13 @@ spec.loader.exec_module(sampler)
 
 
 class TopologyTest(unittest.TestCase):
-    def test_new_profile_is_observed_and_summarized(self):
-        fixture = {
-            sampler.LISTENER: {"Requires": "sysinit.target neko7-mcp-build.path neko7-mcp-exec-fixture.path",
-                               "Slice": "custom-mcp.slice"},
-            "neko7-mcp-build.path": {"Triggers": "build.service"},
-            "neko7-mcp-exec-fixture.path": {"Triggers": "fixture.service"},
-        }
-        with patch.object(sampler, "show", side_effect=lambda unit, props: fixture[unit]):
+    def test_listener_and_its_slice_are_observed(self):
+        with patch.object(sampler, "show", return_value={"Slice": "custom.slice"}):
             units = sampler.discover_units()
-        self.assertEqual(units, (sampler.LISTENER, "build.service", "fixture.service", "custom-mcp.slice"))
+        self.assertEqual(units, (sampler.LISTENER, "custom.slice"))
         sample = {"units": dict.fromkeys(units)}
-        sample["units"]["fixture.service"] = {"pids.current": 3, "pids.events": {}, "memory.events": {}}
-        self.assertEqual(sampler.summarize([sample], units)["fixture.service"]["pids.current"]["max"], 3)
-
-    def test_missing_or_ambiguous_trigger_rejected(self):
-        for trigger in ("", "a.service b.service", "a.path", sampler.LISTENER):
-            with self.subTest(trigger=trigger), patch.object(
-                sampler, "show", side_effect=[
-                    {"Requires": "neko7-mcp-exec-fixture.path", "Slice": "custom.slice"},
-                    {"Triggers": trigger},
-                ]
-            ):
-                with self.assertRaises(SystemExit):
-                    sampler.discover_units()
+        sample["units"][sampler.LISTENER] = {"pids.current": 3, "pids.events": {}, "memory.events": {}}
+        self.assertEqual(sampler.summarize([sample], units)[sampler.LISTENER]["pids.current"]["max"], 3)
 
     def test_stateless_listener_identity_and_restart_evidence(self):
         script = '/nix/store/new-runtime/neko7-mcp-http.mjs'

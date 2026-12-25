@@ -14,7 +14,6 @@ def plan(paths):
     mcp = compute = not code
     for path in code:
         if path.startswith(("modules/50-features/development/_internal/neko7-",
-                            "modules/50-features/development/_internal/test-neko7-",
                             "modules/50-features/development/neko7-mcp.",
                             "scripts/test-neko7-mcp", "scripts/measure-neko7-mcp",
                             "scripts/test-measure-neko7-mcp")):
