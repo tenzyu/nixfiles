@@ -6,6 +6,13 @@
     extendModules,
     ...
   }: let
+    kernelPkgs = pkgs.stable;
+    profile = import ./_internal/kernel-profile.nix;
+    policy = import ../../../scripts/kernel/profile.nix {
+      inherit lib profile;
+      inherit (config) boot;
+      observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./neko5.modules));
+    };
     basePatches = [
       {
         name = "neko5-pds";
@@ -83,14 +90,14 @@
     hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     tuned = builtins.any (p: !builtins.elem (p.name or "") (map (patch: patch.name) patches)) config.boot.kernelPatches;
     mounts = import ../../../scripts/kernel/cache.nix;
-    codec = "${pkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
+    codec = "${kernelPkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
     baseline =
       (extendModules {
         modules = [{boot.kernelPatches = lib.mkForce patches;}];
       }).config.boot.kernelPackages.kernel;
   in {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
-      boot.kernelPackages = pkgs.linuxPackages_zen.extend (_: prev: {
+      boot.kernelPackages = kernelPkgs.linuxPackages_zen.extend (_: prev: {
         kernel = prev.kernel.overrideAttrs (old: let
           restoreSource = ''
             # Return the patched sources before nixpkgs cleans and exports the SDK.
@@ -100,13 +107,7 @@
             make "''${makeFlags[@]}" outputmakefile
           '';
           original = old.passthru.configfile;
-          profile = import ./_internal/kernel-profile.nix;
-          policy = import ../../../scripts/kernel/profile.nix {
-            inherit lib profile;
-            inherit (config) boot;
-            observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./neko5.modules));
-          };
-          required = pkgs.writeText "neko5.modules" (lib.concatLines policy.modules);
+          required = kernelPkgs.writeText "neko5.modules" (lib.concatLines policy.modules);
           # Filter nixpkgs' validated config in the same patched Kbuild tree.
           filtered = original.overrideAttrs (_: {
             LSMOD = required;
@@ -142,7 +143,7 @@
             map (
               flag:
                 if lib.hasPrefix "CC=" flag
-                then "CC=${lib.getExe pkgs.ccache} ${lib.removePrefix "CC=" flag}"
+                then "CC=${lib.getExe kernelPkgs.ccache} ${lib.removePrefix "CC=" flag}"
                 else flag
             )
             old.makeFlags;
@@ -181,7 +182,7 @@
           postBuild =
             (old.postBuild or "")
             + ''
-              ${lib.getExe pkgs.ccache} --show-stats
+              ${lib.getExe kernelPkgs.ccache} --show-stats
               if [[ -n $kernelShared ]]; then
                 ${codec} export "$CCACHE_DIR" "$kcache" "$kernelShared" "$kernelSeed"
               else
@@ -205,17 +206,28 @@
             restoreSource
             + old.postInstall
             + ''
-              ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+              ${kernelPkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
                 --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
             '';
           outputChecks.kcache.allowedReferences = [];
         });
       });
+      # Service module requests validate the built kernel without changing Kconfig.
+      system.checks = lib.optionals hasInventory (let
+        kernel = config.boot.kernelPackages.kernel;
+        requested = pkgs.writeText "runtime.modules" (lib.concatLines policy.runtimeModules);
+      in [
+        (pkgs.runCommand "neko5-runtime-modules" {} ''
+          ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+            --compare "${kernel.modules}/lib/modules/${kernel.modDirVersion}" ${requested}
+          touch "$out"
+        '')
+      ]);
       boot.kernelPatches = patches;
       # Intel 8086:02ed uses xhci_pci. The compact kernel omits AMD Promontory 21.
       boot.initrd.availableKernelModules.xhci_pci_prom21 = lib.mkIf hasInventory (lib.mkForce false);
       specialisation.neko5-recovery.configuration = {
-        boot.kernelPackages = lib.mkForce pkgs.linuxPackages_zen;
+        boot.kernelPackages = lib.mkForce kernelPkgs.linuxPackages_zen;
         boot.kernelPatches = lib.mkForce [];
       };
 

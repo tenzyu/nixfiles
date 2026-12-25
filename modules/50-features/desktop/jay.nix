@@ -121,23 +121,23 @@
     workspaceRef = name: named (workspaceAction name);
     initialWorkspace = builtins.head workspaces;
     workspaceActions = lib.listToAttrs (map (entry:
-      lib.nameValuePair (workspaceAction entry.name) [
-        {
-          type = "show-workspace";
-          inherit (entry) name;
-        }
-        {
-          type = "define-action";
-          name = "next-workspace";
-          action = workspaceRef entry.next;
-        }
-        {
-          type = "define-action";
-          name = "previous-workspace";
-          action = workspaceRef entry.previous;
-        }
-      ])
-    workspaces);
+        lib.nameValuePair (workspaceAction entry.name) [
+          {
+            type = "show-workspace";
+            inherit (entry) name;
+          }
+          {
+            type = "define-action";
+            name = "next-workspace";
+            action = workspaceRef entry.next;
+          }
+          {
+            type = "define-action";
+            name = "previous-workspace";
+            action = workspaceRef entry.previous;
+          }
+        ])
+      workspaces);
     workspaceBindings = lib.listToAttrs (lib.concatMap (entry: [
         (lib.nameValuePair "logo-${entry.key}" (workspaceRef entry.name))
         (lib.nameValuePair "logo-shift-${entry.key}" [

@@ -11,7 +11,7 @@
       "${config.xdg.stateHome}/nix/profile/bin"
       "/run/current-system/sw/bin"
       "${profileDirectory}/bin"
-      "${lib.getBin pkgs.unstable.ripgrep}/bin"
+      "${lib.getBin pkgs.ripgrep}/bin"
     ]);
   in {
     # Review-only migration candidate. Do not enable while the existing

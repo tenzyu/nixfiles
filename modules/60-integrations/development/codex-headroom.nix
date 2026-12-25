@@ -12,7 +12,9 @@ in {
     pkgs,
     ...
   }: let
-    cli = lib.getExe pkgs.headroom;
+    # 0.46.0 in nixos-unstable fails pythonMetadataCheck (headroom-ai).
+    package = pkgs.stable.headroom;
+    cli = lib.getExe package;
     codex = pkgs.llm-agents.codex;
     probe = "${lib.getExe pkgs.curl} -q -fs --noproxy '*' --max-time 2";
     recovery = lib.concatStringsSep "," [
@@ -45,7 +47,7 @@ in {
         paths = [codex];
         postBuild = "ln -sfn ${launcher} $out/bin/codex";
       };
-      home.packages = [pkgs.headroom];
+      home.packages = [package];
       systemd.user.services.headroom = {
         Unit = {
           Description = "Headroom proxy for the tenzyu Codex provider";

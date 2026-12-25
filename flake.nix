@@ -18,14 +18,13 @@
       flake = false;
     };
     # -- nixpkgs
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
-    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+    nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.11";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     nixpkgs-opencode.url = "github:NixOS/nixpkgs/1c89083e451e891152365b799595cf7790a43325";
 
     # -- Theme
-    # NOTE: omit follows, for cache hit.
-    # catppuccin using "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.xz" btw
-    catppuccin.url = "github:catppuccin/nix/release-26.11";
+    # Keep the theme snapshot independent of host nixpkgs updates.
+    catppuccin.url = "github:catppuccin/nix/main";
 
     # -- Nix ecosystems
     # Preserve the upstream build identity for the signed Numtide cache.
@@ -37,7 +36,7 @@
       flake = false;
     };
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.11";
+      url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     sops-nix = {
@@ -49,7 +48,7 @@
     # -- follows
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     systems.url = "github:nix-systems/default";
     flake-utils = {
@@ -108,7 +107,7 @@
     };
     onair = {
       url = "github:hiraginoyuki/onair";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     proton-rtsp-wayland-ge = {
       url = "github:Go08er/Proton-RTSP-Wayland-GE/v11.1.0-beta.2";

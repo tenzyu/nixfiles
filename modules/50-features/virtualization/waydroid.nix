@@ -20,7 +20,7 @@
       };
 
       environment.systemPackages = [
-        pkgs.unstable.waydroid-helper
+        pkgs.waydroid-helper
         waydroidScript
       ];
     };

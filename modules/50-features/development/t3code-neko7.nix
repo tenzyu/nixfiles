@@ -13,7 +13,7 @@ in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
         pkgs = inputs.nixpkgs.legacyPackages.${system};
-        t3code = inputs.nixpkgs-unstable.legacyPackages.${system}.t3code.override {
+        t3code = pkgs.t3code.override {
           enableCodex = false;
           enableOpencode = false;
         };

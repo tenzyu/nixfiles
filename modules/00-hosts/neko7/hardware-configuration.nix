@@ -2,9 +2,11 @@
   flake.modules.nixos.neko7-hardware = {
     config,
     lib,
+    pkgs,
     ...
   }: {
     config = lib.mkIf config.local.features.neko7-hardware.enable {
+      boot.kernelPackages = lib.mkDefault pkgs.stable.linuxPackages;
       boot.initrd.availableKernelModules = ["nvme" "ata_piix" "uhci_hcd" "virtio_pci" "virtio_scsi" "sd_mod" "sr_mod"];
       boot.initrd.kernelModules = [];
       boot.kernelModules = ["kvm-amd"];

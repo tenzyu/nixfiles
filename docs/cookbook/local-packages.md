@@ -3,7 +3,7 @@
 Local packages are defined in pkgs/NAME/package.nix and exported as
 flake packages using nixpkgs' packagesFromDirectoryRecursive.
 The host overlay exposes the same derivations as pkgs.NAME;
-Local packages use the host's stable nixpkgs pin by default, so
+Local packages use the shared nixos-unstable pin by default, so
 libraries and subprocess tools share store paths with the system.
 Host modules select packages and own services, permissions and
 default handlers. Packages in this directory share a native Nixpkgs scope,
@@ -34,7 +34,7 @@ Update flake inputs normally:
 For a local package, use the pinned nix-update tool in the repository
 root:
 
-    nix shell --inputs-from . nixpkgs-unstable#nix-update -c \
+    nix shell --inputs-from . nixpkgs#nix-update -c \
       nix-update --flake --use-github-releases \
         --override-filename pkgs/zex/package.nix zex
 

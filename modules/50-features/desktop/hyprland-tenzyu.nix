@@ -49,7 +49,7 @@
     config = lib.mkIf config.local.features.hyprland-tenzyu.enable {
       local.features.hyprland-core.enable = lib.mkDefault true;
 
-      home.packages = [pkgs.cliphist pkgs.unstable.grimblast];
+      home.packages = [pkgs.cliphist pkgs.grimblast];
 
       wayland.windowManager.hyprland = {
         configType = "lua";

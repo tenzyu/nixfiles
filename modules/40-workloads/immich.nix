@@ -1,8 +1,5 @@
 {inputs, ...}: let
-  # Stable pins an explicitly insecure/EOL Immich 2.x (CVE-2026-59258).
-  # Use the entire isolated guest's existing unstable pin (Immich 3.4.1),
-  # not permittedInsecurePackages or a cross-release package injection.
-  nixpkgs = inputs.nixpkgs-unstable;
+  inherit (inputs) nixpkgs;
   module = {
     config,
     pkgs,

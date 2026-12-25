@@ -40,10 +40,11 @@ in
       lib.concatStringsSep ":" (lib.unique (lib.concatMap
           (g: g.keep or []) (builtins.attrValues (builtins.removeAttrs profile removed))));
     probes = collect "probes";
+    runtimeModules = lib.unique (map normalize boot.kernelModules);
     modules = lib.unique (map normalize (
       observed
       ++ boot.initrd.availableKernelModules
       ++ boot.initrd.kernelModules
-      ++ boot.kernelModules ++ collect "modules"
+      ++ collect "modules"
     ));
   }

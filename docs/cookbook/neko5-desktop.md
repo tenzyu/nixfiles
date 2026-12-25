@@ -7,10 +7,9 @@ official osu! package, HID, audio, thermal, network and SSH policy.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
 
-Jay, Firefox, Steam, Protontricks and Prism Launcher's JDKs use the host's
-nixpkgs. The osu! and Proton RTSP flakes also build against that pin.
-Discord takes its release metadata from unstable and uses the host's FHS
-environment. When updating unstable alone, compare the two system closures
+Jay, Firefox, Steam, Discord, Protontricks and Prism Launcher's JDKs use
+the shared nixos-unstable pin. The osu! and Proton RTSP flakes also build
+against that pin. After updating nixpkgs, compare the two system closures
 with `nix store diff-closures OLD NEW` before switching.
 
 ## Update osu! lazer

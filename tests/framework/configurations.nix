@@ -909,7 +909,7 @@ in {
       active = queryPolicy active.config;
       standalone = queryPolicy standalone;
       disabled = queryPolicy disabled;
-      overlays = lib.filter (name: builtins.hasAttr name active.pkgs) ["llm-agents" "unstable"];
+      overlays = lib.filter (name: builtins.hasAttr name active.pkgs) ["llm-agents" "stable" "unstable"];
     };
     expected = {
       active = activePolicy;
@@ -919,7 +919,7 @@ in {
         allowed = false;
         unrelatedAllowed = false;
       };
-      overlays = ["llm-agents" "unstable"];
+      overlays = ["llm-agents" "stable"];
     };
   };
 

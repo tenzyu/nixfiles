@@ -28,6 +28,15 @@ Use `just kernel merge BEFORE.json MORE.json` to extend neko5.modules and
 review the Git diff. Only module names belong in the repository. Removing a
 previous observation requires explicit review. Do not commit raw reports.
 
+## Update the kernel
+
+All hosts use nixos-unstable for applications and system modules. The neko5
+daily and recovery kernels and the neko7 kernel use `nixpkgs-stable`.
+Run `nix flake update nixpkgs` to update the main pin in isolation.
+Use `nix flake update nixpkgs-stable` for a kernel update. A full
+`just update` can advance both. Review the kernel and config derivations
+before scheduling a build.
+
 ## Resolve before compiling
 
 Run `just kernel config > /tmp/neko5-config.diff`. The reference is the
@@ -35,7 +44,10 @@ pinned Zen config with the host patches before localmodconfig, not the
 previously booted config. Save a resolved config before editing the profile.
 Use `just kernel config --reference /path/to/saved.config` to compare with
 that generation. The printed requirements path contains the
-union of observations, NixOS boot requests and hotplug reserves. NixOS
+union of observations, initrd requests and hotplug reserves. The system
+build checks boot.kernelModules against the resulting loadable and built-in
+modules. If a requested driver is missing, add it to the matching reserve
+group and rebuild. Service changes alone do not regenerate Kconfig. NixOS
 uses autofs as an alias for autofs4. The Intel controller uses xhci_pci.
 The AMD Promontory exception applies only to the compact profile.
 

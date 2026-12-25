@@ -68,10 +68,11 @@
     moduleClass,
     originPrefix,
   }: let
-    selectionSources = map (s:
-      sourceIndex s.definitions s.path
-      (value: builtins.isAttrs value && value ? enable))
-    selections;
+    selectionSources =
+      map (s:
+        sourceIndex s.definitions s.path
+        (value: builtins.isAttrs value && value ? enable))
+      selections;
   in
     lib.mapAttrsToList (feature: value: {
       inherit configuration user scope feature moduleClass;
@@ -84,54 +85,56 @@
     })
     features;
 
-  hostRows = lib.mapAttrsToList (configuration: host: let
-    inherit (host) config;
-    seed = path: {
-      definitions = hostDefinitions;
-      path = [configuration "module"] ++ path;
-    };
-  in
-    rowsFor {
-      inherit configuration;
-      user = null;
-      scope = "system";
-      features = config.local.features;
-      selections = [(seed ["local" "features"])];
-      moduleClass = "nixos";
-      originPrefix = ["nixos" configuration "system"];
-    }
-    ++ lib.concatLists (lib.mapAttrsToList (user: home:
+  hostRows =
+    lib.mapAttrsToList (configuration: host: let
+      inherit (host) config;
+      seed = path: {
+        definitions = hostDefinitions;
+        path = [configuration "module"] ++ path;
+      };
+    in
       rowsFor {
-        inherit configuration user;
-        scope = "home";
-        features = home.local.features;
+        inherit configuration;
+        user = null;
+        scope = "system";
+        features = config.local.features;
+        selections = [(seed ["local" "features"])];
+        moduleClass = "nixos";
+        originPrefix = ["nixos" configuration "system"];
+      }
+      ++ lib.concatLists (lib.mapAttrsToList (user: home:
+          rowsFor {
+            inherit configuration user;
+            scope = "home";
+            features = home.local.features;
+            selections = [
+              (seed ["local" "users" user "features"])
+              (seed ["local" "users" user "homeModule" "local" "features"])
+              (seed ["home-manager" "users" user "local" "features"])
+            ];
+            moduleClass = "homeManager";
+            originPrefix = ["nixos" configuration "home" user];
+          })
+        config.home-manager.users))
+    flake.nixosConfigurations;
+
+  standaloneRows =
+    lib.mapAttrsToList (configuration: home:
+      rowsFor {
+        inherit configuration;
+        user = home.config.home.username;
+        scope = "standalone";
+        features = home.config.local.features;
         selections = [
-          (seed ["local" "users" user "features"])
-          (seed ["local" "users" user "homeModule" "local" "features"])
-          (seed ["home-manager" "users" user "local" "features"])
+          {
+            definitions = homeDefinitions;
+            path = [configuration "module" "local" "features"];
+          }
         ];
         moduleClass = "homeManager";
-        originPrefix = ["nixos" configuration "home" user];
+        originPrefix = ["standalone" configuration];
       })
-    config.home-manager.users))
-  flake.nixosConfigurations;
-
-  standaloneRows = lib.mapAttrsToList (configuration: home:
-    rowsFor {
-      inherit configuration;
-      user = home.config.home.username;
-      scope = "standalone";
-      features = home.config.local.features;
-      selections = [
-        {
-          definitions = homeDefinitions;
-          path = [configuration "module" "local" "features"];
-        }
-      ];
-      moduleClass = "homeManager";
-      originPrefix = ["standalone" configuration];
-    })
-  flake.homeConfigurations;
+    flake.homeConfigurations;
 in {
   features = lib.concatLists (hostRows ++ standaloneRows);
   # Lazy per-scope lookup; the browser requests origins only for a selected row.

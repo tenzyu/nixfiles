@@ -29,6 +29,7 @@
     probes = [["hash" "cmac(aes)"]];
   };
   boot = {
+    modules = ["cpufreq_performance"];
     symbols = [
       "AUTOFS_FS"
       "EXT2_FS"

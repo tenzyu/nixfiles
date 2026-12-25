@@ -11,7 +11,7 @@
       llm-agents = inputs.llm-agents.packages.${prev.stdenv.hostPlatform.system};
     })
     (final: prev: {
-      unstable = import inputs.nixpkgs-unstable {
+      stable = import inputs.nixpkgs-stable {
         system = prev.stdenv.hostPlatform.system;
         config = prev.config;
       };

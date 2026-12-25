@@ -7,7 +7,7 @@
 }: let
   host = (builtins.getFlake (builtins.getEnv "PWD")).nixosConfigurations.neko5;
   k = host.config.boot.kernelPackages.kernel;
-  inherit (host) pkgs;
+  pkgs = host.pkgs.stable;
   mounts = import ./cache.nix;
   python = "${pkgs.python3}/bin/python3";
   ccache = "${pkgs.ccache}/bin/ccache";

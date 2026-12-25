@@ -14,16 +14,18 @@ in {
       && validLabel layer.name
       && layer ? attrs
       && builtins.isAttrs layer.attrs;
-    checked = assert lib.assertMsg (validLabel label)
-    "namedDisjoint: label must be a nonempty string";
-    assert lib.assertMsg (builtins.isList layers)
-    "namedDisjoint '${label}': layers must be a list";
-    assert lib.assertMsg (builtins.all validLayer layers)
-    "namedDisjoint '${label}': each layer requires a name and an attrset 'attrs'"; let
-      names = map (layer: layer.name) layers;
-    in
-      assert lib.assertMsg (builtins.length (lib.unique names) == builtins.length names)
-      "namedDisjoint '${label}': duplicate layer names"; layers;
+    checked =
+      assert lib.assertMsg (validLabel label)
+      "namedDisjoint: label must be a nonempty string";
+      assert lib.assertMsg (builtins.isList layers)
+      "namedDisjoint '${label}': layers must be a list";
+      assert lib.assertMsg (builtins.all validLayer layers)
+      "namedDisjoint '${label}': each layer requires a name and an attrset 'attrs'";
+      let
+        names = map (layer: layer.name) layers;
+      in
+        assert lib.assertMsg (builtins.length (lib.unique names) == builtins.length names)
+        "namedDisjoint '${label}': duplicate layer names"; layers;
     result =
       lib.foldl'
       (state: layer: let

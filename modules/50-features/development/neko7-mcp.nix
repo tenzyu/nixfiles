@@ -35,7 +35,7 @@ in {
     homeUnit = "var-lib-neko7\\x2dmcp.mount";
     storageUnits = [rootUnit homeUnit];
     credentials = "/var/lib/neko7-mcp-credentials";
-    cloudflared = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.cloudflared;
+    inherit (pkgs) cloudflared;
     ca = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     nss = pkgs.writeText "neko7-mcp-nsswitch" ''
       passwd: files

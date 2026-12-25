@@ -5,7 +5,7 @@
 Deploy the native runtime profile using [workload releases](workload-releases.md).
 
 The neko7 Home Manager feature `t3code-neko7` enables a dedicated
-`t3code-neko7.service` user unit (loopback address from `just t3-info`) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixpkgs-unstable, and Codex comes from the Home Manager `codex` feature (pkgs.llm-agents.codex, pinned in flake.lock), not from the runtime profile.
+`t3code-neko7.service` user unit (loopback address from `just t3-info`) and exposes the T3 CLI through its independent native Nix runtime profile. The runtime artifact contains T3 from nixos-unstable, and Codex comes from the Home Manager `codex` feature (pkgs.llm-agents.codex, pinned in flake.lock), not from the runtime profile.
 
 The declarative systemd unit owns T3; do not install a second T3 service.
 
@@ -206,5 +206,5 @@ their state is not owned by NixOS and may be needed for recovery.
 - [T3 remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)
 - [T3 background service](https://github.com/pingdotgg/t3code/blob/main/docs/user/background-service.md)
 - [T3 Codex provider](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-codex.md)
-- [nixpkgs T3 wrapper](https://github.com/NixOS/nixpkgs/blob/nixpkgs-unstable/pkgs/by-name/t3/t3code/package.nix)
+- [nixpkgs T3 wrapper](https://github.com/NixOS/nixpkgs/blob/nixos-unstable/pkgs/by-name/t3/t3code/package.nix)
 - [Existing OpenCode/direnv](opencode-devshells.md)

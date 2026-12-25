@@ -17,6 +17,7 @@ top @ {
     # The actual Home Manager file retains its runtime store references.
     jay = builtins.fromTOML (builtins.unsafeDiscardStringContext desktop.jay);
     primary = hosts.neko5.config;
+    kernelPkgs = hosts.neko5.pkgs.stable;
     server = hosts.neko7.config;
     hm = primary.home-manager.users.tenzyu;
     usbPolicy =
@@ -53,8 +54,8 @@ top @ {
       ];
     shortcutPrivileges =
       lib.attrNames (lib.filterAttrs (_: action:
-        builtins.isAttrs action && privileged (action.exec or null))
-      keys)
+          builtins.isAttrs action && privileged (action.exec or null))
+        keys)
       == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"];
     workspaceContract =
       jay.workspace-display-order
@@ -228,7 +229,7 @@ top @ {
         && !(lib.elem "/etc/dbus-1" primary.environment.pathsToLink);
       neko5-recovery-kernel = let
         recovery = primary.specialisation.neko5-recovery.configuration.boot;
-        stock = hosts.neko5.pkgs.linuxPackages_zen.kernel;
+        stock = kernelPkgs.linuxPackages_zen.kernel;
       in
         recovery.kernelPackages.kernel.drvPath
         == stock.drvPath
@@ -554,7 +555,7 @@ top @ {
           (hosts.neko5.extendModules {
             modules = [
               ({pkgs, ...}: {
-                local.jay.package = pkgs.unstable.jay.overrideAttrs (_: {name = "jay-selection-fixture";});
+                local.jay.package = pkgs.jay.overrideAttrs (_: {name = "jay-selection-fixture";});
               })
             ];
           }).config;
@@ -657,8 +658,8 @@ top @ {
       '';
 
       cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
-        pkgs.runCommandCC "ci-cache-producer" {
-          nativeBuildInputs = [pkgs.python3 pkgs.ccache pkgs.jq];
+        kernelPkgs.runCommandCC "ci-cache-producer" {
+          nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.jq];
           passthru = let
             kernel = primary.boot.kernelPackages.kernel;
             rom = config.packages.operator-rom;
