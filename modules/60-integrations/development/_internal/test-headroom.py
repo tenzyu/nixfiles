@@ -2,7 +2,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from queue import Queue
+from collections import defaultdict
 import re
 import shlex
 import subprocess
@@ -40,26 +40,38 @@ shadow = runtime / "shadow"
 shadow.mkdir()
 (shadow / "config.toml").symlink_to(config)
 os.environ["CODEX_HOME"] = str(shadow)
-requests = Queue()
+requests = defaultdict(list)
 
 
 def receive(ws):
     assert ws.request.headers["Authorization"] == "Bearer synthetic-local-test"
-    requests.put((ws.request.path, json.loads(ws.recv(timeout=30))))
+    request = json.loads(ws.recv(timeout=30))
+    for item in request.get("input", []):
+        if item.get("role") != "user":
+            continue
+        content = item["content"]
+        if isinstance(content, str):
+            requests[content].append((ws.request.path, request))
+        else:
+            for part in content:
+                if part["type"] == "input_text":
+                    requests[part["text"]].append((ws.request.path, request))
     ws.send(json.dumps({
         "type": "response.completed",
         "response": {"id": "resp_1", "status": "completed", "output": []},
     }))
 
 
-def turn():
+def turn(prompt, expected_path):
     subprocess.run(
-        ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "-m", "mock-model", "ok"],
+        ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "-m", "mock-model", prompt],
         stdin=subprocess.DEVNULL, check=True, timeout=60,
     )
-    path, request = requests.get(timeout=5)
-    assert request["model"] == "mock-model", request
-    return path
+    observed = requests.pop(prompt, [])
+    assert observed, f"Upstream never received {prompt!r}"
+    for path, request in observed:
+        assert path == expected_path, (prompt, path, expected_path)
+        assert request["model"] == "mock-model"
 
 
 def app_config(provider):
@@ -96,12 +108,12 @@ async def retrieve(server, key):
 
 with serve(receive, target.hostname, target.port) as server:
     Thread(target=server.serve_forever, daemon=True).start()
-    assert turn() == "/backend-api/codex/responses"
+    turn("before startup", "/backend-api/codex/responses")
     proxy = subprocess.Popen(shlex.split(start))
     try:
         probe = shlex.split(ready.replace("%t", str(runtime)))
         subprocess.run(probe, check=True, timeout=45)
-        assert turn() == "/v1/responses"
+        turn("proxy ready", "/v1/responses")
         url = urlsplit(probe[-1])
         cfg = app_config("tenzyu")
         assert cfg["model_providers"]["tenzyu"]["base_url"] == f"http://{url.netloc}/v1"
@@ -133,7 +145,7 @@ with serve(receive, target.hostname, target.port) as server:
                 ],
             }))
             assert json.loads(client.recv(timeout=30))["type"] == "response.completed"
-        path, request = requests.get(timeout=5)
+        (path, request), = requests.pop("summarize")
         assert path == "/v1/responses"
         assert request["input"][-1]["content"] == "summarize"
         output = request["input"][1]["output"]
@@ -144,5 +156,5 @@ with serve(receive, target.hostname, target.port) as server:
     finally:
         proxy.terminate()
         proxy.wait(timeout=20)
-    assert turn() == "/backend-api/codex/responses"
+    turn("after shutdown", "/backend-api/codex/responses")
     server.shutdown()
