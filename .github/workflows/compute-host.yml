@@ -226,8 +226,7 @@ jobs:
           nix eval --raw "$attr.virtualisation.incus.package.drvPath"
 
           nix eval --json "$attr.virtualisation.incus.preseed" | jq -e '
-            .config["core.https_address"] == "127.0.0.1:8443"
-            and (.projects[] | select(.name == "lab") | .config.restricted == "true")
+            .projects[] | select(.name == "lab") | .config.restricted == "true"
           '
           nix eval --json "$attr.users.users.tenzyu.extraGroups" | jq -e 'index("incus-admin") == null and index("incus") == null'
           nix eval --json "$attr.containers" --apply builtins.attrNames | jq -e 'index("neko7-mc") != null'

@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   self,
   ...
@@ -23,6 +24,7 @@
       };
       compute-host-container = import ./_internal/compute-host-test.nix {
         inherit inputs self system;
+        api = config.networking.hosts.neko7.endpoints.incus-api;
         vm = false;
       };
     };

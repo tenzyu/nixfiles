@@ -1,9 +1,11 @@
 {
+  config,
   inputs,
   self,
   lib,
   ...
 }: let
+  endpoints = config.networking.hosts.neko7.endpoints;
   candidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
     imports = [
       ../_internal/configurations/default.nix
@@ -69,7 +71,7 @@ in {
           cp ${../../scripts/test-t3code-tailnet.sh} test.sh
           chmod u+w test.sh
           substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
-          bash test.sh ${pkgs.writeText "t3-serve-restore" (route baseline)} http://127.0.0.1:3773
+          bash test.sh ${pkgs.writeText "t3-serve-restore" (route baseline)} ${endpoints.t3code.url}
           bash test.sh ${pkgs.writeText "t3-serve-changed" (route changed)} http://127.0.0.1:4373
           touch "$out"
         '';
@@ -82,16 +84,17 @@ in {
             lib.all (port: lib.elem port (sshPorts host)) host.services.openssh.ports) ["neko5" "neko7"];
           ssh-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noSsh))) baseline.services.openssh.ports;
           tailnet-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noTailnet))) baseline.services.openssh.ports;
-          baseline-listener-route-probe = matches baseline 3773;
+          baseline-listener-route-probe = matches baseline endpoints.t3code.port;
           changed-listener-route-probe = matches changed 4373;
-          old-listener-removed = !(lib.elem "T3CODE_PORT=3773" (t3Env changed));
+          old-listener-removed = !(lib.elem "T3CODE_PORT=${toString endpoints.t3code.port}" (t3Env changed));
+          incus-loopback = endpoints.incus-api.bind == "loopback" && baseline.virtualisation.incus.preseed.config."core.https_address" == endpoints.incus-api.authority;
           incus-unchanged = baseline.virtualisation.incus.preseed == changed.virtualisation.incus.preseed;
           preview-unchanged = baseline.systemd.services.preview-gateway.serviceConfig.ExecStart == changed.systemd.services.preview-gateway.serviceConfig.ExecStart;
           mcp-bind-unchanged = baseline.systemd.services.neko7-mcp.serviceConfig.SocketBindAllow == changed.systemd.services.neko7-mcp.serviceConfig.SocketBindAllow;
           mcp-firewall-unchanged = baseline.networking.nftables.tables.neko7_mcp.content == changed.networking.nftables.tables.neko7_mcp.content;
-          mcp-baseline-policy = mcpMatches baseline 18788;
+          mcp-baseline-policy = mcpMatches baseline endpoints.mcp.port;
           mcp-changed-policy = mcpMatches mcpChanged 18789;
-          mcp-old-port-removed = !(lib.hasInfix "tcp dport 18788 " (mcpFirewall mcpChanged));
+          mcp-old-port-removed = !(lib.hasInfix "tcp dport ${toString endpoints.mcp.port} " (mcpFirewall mcpChanged));
           mcp-launcher-changed = (mcpService baseline).ExecStart != (mcpService mcpChanged).ExecStart;
           mcp-t3-unchanged =
             t3Env baseline
@@ -104,7 +107,10 @@ in {
         failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);
       in
         assert lib.assertMsg (failures == []) ("Network authority violations: " + builtins.toJSON failures);
-          pkgs.runCommand "network-authority" {} "touch $out";
+          pkgs.runCommand "network-authority" {nativeBuildInputs = [pkgs.jq];} ''
+            jq -e '.links | any(.url == "http://localhost:4373/")' ${(builtins.head changed.services.grafana.provision.dashboards.settings.providers).options.path}/platform.json
+            touch "$out"
+          '';
     };
   };
 }

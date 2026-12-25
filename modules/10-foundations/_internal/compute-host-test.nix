@@ -1,4 +1,5 @@
 {
+  api,
   inputs,
   self,
   system,
@@ -123,22 +124,22 @@ in
       machine.succeed("incus project get lab restricted | grep -x true")
       machine.succeed("incus project get lab restricted.devices.disk | grep -x managed")
       machine.succeed("incus network show incuslab0")
-      machine.succeed("ss -ltn | grep -F '127.0.0.1:8443'")
-      machine.succeed("curl -fkLs https://127.0.0.1:8443/ui/ | grep -i incus")
+      machine.succeed("ss -ltn | grep -F '${api.authority}'")
+      machine.succeed("curl -fkLs ${api.url}/ui/ | grep -i incus")
       machine.fail(agent("test -w /var/lib/incus/unix.socket"))
       machine.fail(agent("test -w /var/lib/incus/unix.socket.user"))
 
       # Enrollment is an explicit operator action. CI uses disposable credentials.
       machine.succeed(agent("incus remote get-client-certificate > /home/agent/client.pem"))
       machine.succeed("incus config trust add-certificate /home/agent/client.pem --projects lab --restricted")
-      machine.succeed(agent("incus remote add lab https://127.0.0.1:8443 --accept-certificate --project lab"))
+      machine.succeed(agent("incus remote add lab ${api.url} --accept-certificate --project lab"))
       machine.succeed(agent("incus list lab:"))
       status, output = machine.execute(agent("incus create --empty lab:vm-denied --vm") + " 2>&1")
       assert status != 0 and "Reached maximum number of instances of type" in output, output
       machine.fail(agent("incus info lab:vm-denied"))
       machine.fail(agent("incus project set lab:lab restricted=false"))
       machine.fail(agent("incus network create lab:escape --project default"))
-      machine.fail(agent("incus config set lab: core.https_address=:8443"))
+      machine.fail(agent("incus config set lab: core.https_address=:${toString api.port}"))
 
       machine.succeed("incus image import ${metadata} ${image} --alias fixture --project lab")
       machine.succeed("incus image import ${metadata} ${image} --alias fixture --project default")

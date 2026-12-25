@@ -1,4 +1,8 @@
-{self, ...}: {
+{
+  config,
+  self,
+  ...
+}: {
   perSystem = {
     pkgs,
     lib,
@@ -11,6 +15,8 @@
     shared = (builtins.fromJSON (builtins.readFile ../50-features/nix/_internal/shared-caches.json)).numtide;
     workerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
+    cache = config.networking.hosts.neko7.endpoints.nix-cache;
+    proxy = selector.settings.server;
     harmonia = server.services.harmonia.cache;
     tailnet = server.services.tailscale.interfaceName;
     toml = (pkgs.formats.toml {}).generate "selector4nix-check.toml" selector.settings;
@@ -72,21 +78,21 @@
       && selector.settings.server.ip == "127.0.0.1"
       && selector.settings.proxy.rewrite_to_target == "upstream"
       && !selector.settings.network.chunked_streaming
-      && lib.any (s: s.url == "http://neko7:5000/") selector.settings.substituters
+      && lib.any (s: s.url == "${cache.url}/") selector.settings.substituters
       && lib.hasInfix "!include /var/lib/nix-cache-client/nix.conf" client.nix.extraOptions
       && client.systemd.services.selector4nix.unitConfig.ConditionPathExists == "/var/lib/nix-cache-client/nix.conf"
       && harmonia.enable
       && harmonia.settings.enable_compression
       && harmonia.signKeyPaths == ["/var/lib/nix-cache-signing/secret"]
-      && ingress server 5000
+      && ingress server cache.port
       && ingress changedServer 15000
       && lib.elem (staticConfig client) client.systemd.services.nix-daemon.restartTriggers
       && lib.elem (staticConfig changedClient) changedClient.systemd.services.nix-daemon.restartTriggers
       && staticConfig client != staticConfig changedClient
-      && !(lib.elem 5000 changedServer.networking.firewall.interfaces.${tailnet}.allowedTCPPorts)
-      && !(lib.hasInfix "tcp dport 5000 drop" changedServer.networking.nftables.tables.nix_cache_ingress.content)
+      && !(lib.elem cache.port changedServer.networking.firewall.interfaces.${tailnet}.allowedTCPPorts)
+      && !(lib.hasInfix "tcp dport ${toString cache.port} drop" changedServer.networking.nftables.tables.nix_cache_ingress.content)
       && lib.any (s: s.url == "http://neko7:15000/") changedClient.services.selector4nix.settings.substituters
-      && !(lib.any (s: s.url == "http://neko7:5000/") changedClient.services.selector4nix.settings.substituters)
+      && !(lib.any (s: s.url == "${cache.url}/") changedClient.services.selector4nix.settings.substituters)
       && lib.any (a: !a.assertion && lib.hasPrefix "The cache listener must match" a.message) broken.assertions
       && lib.elem "nix-cache-signing.service" server.systemd.services.harmonia.requires
       && lib.hasInfix "LoadCredential=sign-key-0:/var/lib/nix-cache-signing/secret" server.systemd.units."harmonia.service".text;
@@ -124,7 +130,7 @@
             grep -F "$key" after
             grep -Fx 'require-sigs = true' after
           }
-          verify_enrollment ${trust client} ${staticConfig client} 'http://127.0.0.1:5496/?priority=10 http://neko7:5000/?priority=90'
+          verify_enrollment ${trust client} ${staticConfig client} 'http://127.0.0.1:${toString proxy.port}/?priority=10 ${cache.url}/?priority=90'
           verify_enrollment ${trust changedClient} ${staticConfig changedClient} 'http://127.0.0.1:15496/?priority=10 http://neko7:15000/?priority=90'
           # Removing enrollment removes the cache routes without changing the
           # immutable generation config or the public cache configuration.

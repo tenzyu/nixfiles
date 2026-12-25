@@ -36,8 +36,8 @@ run() {
     enrollment="$work/state/nix.conf"
     cache_config="/etc/nix/nixfiles-cache.conf"
     key_name=neko7-cache-1
-    server_url=http://neko7:5000/
-    proxy_url=http://127.0.0.1:5496/
+    server_url=http://cache.invalid:15000/
+    proxy_url=http://127.0.0.1:15496/
     root_bash=$real_bash
     lock_command=$(type -P flock)
     script=$1
