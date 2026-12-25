@@ -40,10 +40,10 @@ cache-key:
 cache-trust key:
     @nixfiles-cache-trust "$1"
 
-# Discover immutable workload image outputs; does not build or deploy.
+# List buildable guest images without building or deploying them.
 [group('Compute')]
 images:
-    @nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[] | select(startswith("neko7-") and endswith("-image")) | sub("^neko7-"; "") | sub("-image$"; "")'
+    @nix eval --json .#checks.x86_64-linux.instance-recipes.workloads | jq -r '.[].name'
 
 # Native inventory across operator and lab projects.
 [group('Compute')]

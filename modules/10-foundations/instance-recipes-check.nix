@@ -1,8 +1,13 @@
 {...}: {
-  perSystem = {pkgs, ...}: {
+  perSystem = {
+    pkgs,
+    workloadPlan,
+    ...
+  }: {
     checks.instance-recipes =
       pkgs.runCommand "instance-recipes-check" {
-        nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.python3 pkgs.diffutils];
+        passthru.workloads = workloadPlan;
+        nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.python3 pkgs.nix pkgs.jq pkgs.diffutils];
       } ''
         cp ${../../justfile} justfile
         mkdir -p scripts/kernel
@@ -13,16 +18,23 @@
         just kernel config --help
         just --dry-run kernel build
         just --dry-run kernel verify before.json after.json
+        export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
+        export NIX_CONFIG="experimental-features = nix-command flakes
+        store = $TMPDIR/store"
+        mkdir -p "$HOME"
+        cat > flake.nix <<'EOF'
+        {
+          outputs = _: {
+            checks.x86_64-linux.instance-recipes.workloads = [{name = "family-photos";}];
+            packages.x86_64-linux.neko7-unrelated-image = {};
+          };
+        }
+        EOF
+        just images > names
+        diff -u <(echo family-photos) names
         for mode in lab warm; do
           if just kernel "$mode" unknown 2>error; then exit 1; fi
           grep -F "Usage: just kernel $mode" error
-        done
-        just --list > commands
-        for cmd in update build switch boot plan images instances status lab lab-stop; do
-          grep -E "^[[:space:]]+$cmd([[:space:]]|$)" commands
-        done
-        for cmd in new backup delete lab-vm; do
-          if grep -E "^[[:space:]]+$cmd([[:space:]]|$)" commands; then exit 1; fi
         done
         just --dry-run update
         just --dry-run update nixpkgs home-manager

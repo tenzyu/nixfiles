@@ -6,6 +6,7 @@ top @ {
   perSystem = {
     pkgs,
     config,
+    workloadPlan,
     system,
     ...
   }: let
@@ -331,19 +332,19 @@ top @ {
         && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
     };
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
-    deferredChecks = {
-      multi-machine-lab = "Compute integration VM";
-      platform-services = "Compute integration VM";
-      workload-lifecycle = "Compute workload lifecycle VM";
-      tailnet-ingress = "Compute network integration VM";
-      compute-host-container = "Compute host container integration VM";
-      neko7-mcp-build-vm = "MCP backend continuity and worker lifecycle VM";
-      codex-rtk = "Codex system hook VM integration";
-      personal-workload-immich = "Immich workload VM";
-      personal-workload-syncthing = "Syncthing workload VM";
-      splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
-      neko5-dbus-activation-contract = "Full neko5 profile activation coverage (also required by the system build)";
-    };
+    deferredChecks =
+      {
+        multi-machine-lab = "Compute integration VM";
+        platform-services = "Compute integration VM";
+        workload-lifecycle = "Compute workload lifecycle VM";
+        tailnet-ingress = "Compute network integration VM";
+        compute-host-container = "Compute host container integration VM";
+        neko7-mcp-build-vm = "MCP backend continuity and worker lifecycle VM";
+        codex-rtk = "Codex system hook VM integration";
+        splitcast-configs = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
+        neko5-dbus-activation-contract = "Full neko5 profile activation coverage (also required by the system build)";
+      }
+      // lib.listToAttrs (map (entry: lib.nameValuePair entry.check "${entry.name} workload VM") workloadPlan);
     patched = [
       "application-scope-artifacts"
       "clipboard-artifacts"
