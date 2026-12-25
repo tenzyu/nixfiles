@@ -100,11 +100,11 @@ native value exploration and nixd for language-server navigation.
 ## Nix store
 
 Store summary, native roots, and dead-path browsing are read-only.
-The store-clean recipe shows the native dead-path snapshot, requires a local
-terminal and exact GC confirmation, verifies current/booted/profile
-agreement before and after the preview, and calls only local-daemon native
-GC through sudo. It never retires generations, removes GC roots, or invents
-a reclaimed-space estimate. Nix rechecks actual liveness. Opening the menu or running CI does not perform GC. See [store maintenance](nix-store-clean.md).
+Use `just store-clean` for dead paths only. Use `just store-clean all` to
+also expire the caller's iets caches, retire old profile generations and
+deduplicate the store. Both require interactive confirmation and check
+current, booted and profile agreement twice. Review the rollback implications
+in [store maintenance](nix-store-clean.md).
 
 ## Discover available operations
 
@@ -123,8 +123,7 @@ policy (lib/operator/store-policy.sh). UI adapters under tools/operator
 compose native commands without duplicating their algorithms. Add a recipe instead
 of a new parser when a native command already covers a use case. Prefer a
 packaged upstream UI when it satisfies the same safety contract.
-NH's ordinary cleanup also manages generations/roots; this interface
-does not delegate generation deletion to it.
+Only the explicit all mode delegates generation pruning to NH. Project roots remain under operator control.
 
 Validation:
 ~~~sh

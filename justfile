@@ -221,10 +221,11 @@ store-roots:
 store-dead:
     nix-store --store daemon --gc --print-dead | less
 
-# Explicit interactive native GC, all existing roots and generations retained.
+# Interactive GC. 'all' also expires iets caches, prunes old generations and deduplicates.
 [group('Store')]
-store-clean:
-    @nix run --no-update-lock-file .#store-gc
+store-clean mode="gc":
+    @case "$1" in gc|all) ;; *) echo 'Usage: just store-clean [all]' >&2; exit 2 ;; esac
+    @nix run --no-update-lock-file .#store-gc -- "$1"
 
 # Inspect native system generations (never remove them here).
 [group('Store')]

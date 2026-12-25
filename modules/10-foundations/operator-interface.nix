@@ -87,6 +87,7 @@ in {
           ${gc}/bin/nixfiles-store-gc </dev/null || status=$?
           test "$status" = 2
 
+          bash ${../../tools/operator/test-store-gc.sh} ${../../tools/operator/store-gc.sh}
           bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
           bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture} ${../../justfile} ${../../scripts/kernel/justfile}
           bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture}

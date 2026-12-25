@@ -101,6 +101,8 @@
       accountModule.extraGroups = ["wheel"];
       homeModule = {
         home.stateVersion = "26.11";
+        # Only explicit output links should pin completed builds on this laptop.
+        xdg.configFile."iets/iets.toml".text = "build-gc-root = false\n";
         local.user.email = "tenzyu.on@gmail.com";
       };
 
