@@ -2,6 +2,10 @@
 
 Automatic GC can retire old generations. The default manual GC leaves generations intact. Inspect the [Nix policy](../../modules/50-features/nix/nix.nix) before relying on a rollback window.
 
+On neko5, boot clears `/tmp`, including temporary NH result links. Move files
+you want to keep elsewhere before rebooting. GC can reclaim outputs after
+their last root disappears.
+
 On neko5, immediate store deduplication is disabled in favor of the native
 scheduled optimiser (idle CPU and I/O priority). The GC and optimiser timers
 do not catch up missed calendar runs after boot; a powered-off laptop can miss

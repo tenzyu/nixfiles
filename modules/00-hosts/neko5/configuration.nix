@@ -39,6 +39,8 @@
     # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
     services.gvfs.enable = false;
 
+    boot.tmp.cleanOnBoot = true;
+
     system.stateVersion = "26.11";
 
     local = {
