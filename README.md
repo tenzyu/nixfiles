@@ -14,6 +14,6 @@ Host declarations select features. NixOS and Home Manager own option evaluation.
 
 ## Documentation
 
-Use [documentation](docs/README.md) for operations and design, [roadmap](ROADMAP.md) for unresolved acceptance, and [AGENTS.md](AGENTS.md) for contribution rules.
+See [operations and design](docs/README.md) and [contribution rules](AGENTS.md).
 
 Builds do not activate services. Obtain approval before switching hosts or changing persistent data, credentials, or network exposure.

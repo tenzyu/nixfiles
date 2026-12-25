@@ -33,6 +33,5 @@
 - [neko5 service lifecycle: GCR, portals, audio and receiver](memory/neko5-service-lifecycle.md).
 - [Compute architecture](cookbook/compute-host-design.md).
 - [Decisions](memory/decisions.md), [evidence criteria](memory/evidence.md), [ADRs](adr/).
-- [Outstanding acceptance](../ROADMAP.md).
 
 Nix source defines settings. A dated receipt records what was observed. Neither proves what is running now.
