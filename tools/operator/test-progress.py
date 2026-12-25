@@ -15,7 +15,7 @@ import termios
 import time
 
 from progress import Journal, ProjectionBuffer, Transcript, message, native_record, progress_key, routine
-from telemetry import NixHttpObservation, Observation, cpu_counters, decode, delta
+from telemetry import NixHttpObservation, Observation, RemoteTelemetry, cpu_counters, decode, delta
 import io
 
 
@@ -144,7 +144,21 @@ def test_host_telemetry():
     assert "measuring" in obs.live(started)
     assert "unavailable" in obs.live(started + 5)
     obs.ingest(first, started)
-    obs.ingest(second, started + 1)
+    from unittest.mock import patch
+    with patch("telemetry.shutil.which", return_value=None):
+        telemetry = RemoteTelemetry("nixbuilder@neko7", "/root/.ssh/neko7-nixbuilder")
+    try:
+        telemetry.observation = obs
+        telemetry.disconnected = False
+        first_report = telemetry.report(started, False)
+        assert first_report["host_partial"] and "unavailable" in first_report["host_summary"]
+        obs.ingest(second, started + 1)
+        assert not telemetry.report(started + 1, False)["host_partial"]
+        assert telemetry.report(started + 6, False)["host_partial"]
+        interrupted = telemetry.report(started + 1, True)
+        assert interrupted["host_partial"] and interrupted["nix_http_partial"]
+    finally:
+        telemetry.close()
     assert obs.rates == (500.0, 8.0, 40.0)
     assert "RX 500 Mbps" in obs.live(started + 1)
     assert "CPU 40%" in obs.live(started + 1)

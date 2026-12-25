@@ -116,9 +116,13 @@ class Observation:
         # now. The minimum observed offset estimates relative delivery lag.
         self.last_seen = remote_time + self.clock_offset
 
+    def unavailable(self, now, disconnected):
+        last = self.last_seen if self.last_seen is not None else self.started
+        return self.invalid or disconnected or now - last > STALE_SECONDS
+
     def live(self, now, disconnected=False):
         name = f"{self.host} host"
-        if self.invalid or disconnected or now - (self.last_seen if self.last_seen is not None else self.started) > STALE_SECONDS:
+        if self.unavailable(now, disconnected):
             return f"{name} | telemetry unavailable"
         if self.rates is None:
             return f"{name} | measuring host counters..."
@@ -132,7 +136,7 @@ class Observation:
             return f"{self.host} host | telemetry unavailable (no complete sample interval)"
         received = self.last["rx_bytes"] - self.first["rx_bytes"]
         seconds = (self.last["monotonic_ns"] - self.first["monotonic_ns"]) / 1e9
-        qualifier = "partial observation" if self.invalid or disconnected or now - self.last_seen > STALE_SECONDS else "observed"
+        qualifier = "partial observation" if self.unavailable(now, disconnected) else "observed"
         return (f"{self.host} host | RX {size(received)} {qualifier} over {seconds:.1f}s"
                 f" | avg {received * 8 / seconds / 1e6:.0f} Mbps"
                 f" | peak {self.peak:.0f} Mbps")
@@ -215,11 +219,14 @@ class NixHttpObservation:
         qualifier = ">=" if self.partial else ""
         return f"Nix HTTP(obs) {rate} Mbps / {qualifier}{size(self.total)}"
 
+    def incomplete(self, interrupted):
+        return bool(self.partial or interrupted or self.activities)
+
     def summary(self, now, interrupted=False):
         if not self.progress_seen:
             return "Nix HTTP (remote phase) | no progress observed"
         elapsed = max(now - self.started, 0.001)
-        qualifier = "partial observation" if self.partial or interrupted or self.activities else "observed"
+        qualifier = "partial observation" if self.incomplete(interrupted) else "observed"
         return (f"Nix HTTP (remote phase) | {size(self.total)} {qualifier}"
                 f" over {elapsed:.1f}s | avg {self.total * 8 / elapsed / 1e6:.0f} Mbps")
 
@@ -300,6 +307,20 @@ class RemoteTelemetry:
                 self.publish()
             except OSError:
                 pass
+
+    def report(self, now, interrupted):
+        host = self.observation
+        disconnected = self.disconnected or interrupted
+        return {
+            "host": host.host,
+            "host_summary": host.summary(now, disconnected),
+            "host_first_sample": host.first,
+            "host_last_sample": host.last,
+            "host_partial": host.rates is None or host.unavailable(now, disconnected),
+            "nix_http_summary": self.nix.summary(now, interrupted),
+            "nix_http_observed_bytes": self.nix.total if self.nix.progress_seen else None,
+            "nix_http_partial": self.nix.incomplete(interrupted),
+        }
 
     def stop(self):
         proc, self.process = self.process, None

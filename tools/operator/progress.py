@@ -14,7 +14,7 @@ import termios
 import time
 from pathlib import Path
 
-from telemetry import RemoteTelemetry, STALE_SECONDS
+from telemetry import RemoteTelemetry
 
 ROUTINE = (
     re.compile(r"iets: input '[^'\n]+' is not in the store \(/nix/store/[^)\n]+\), fetching it"),
@@ -342,14 +342,17 @@ class Transcript:
             row.update(proc.queue.metrics())
         self.projection_observations.append(row)
 
-    def incomplete_projection(self, reason="observation incomplete"):
-        if self.monitor_failed and self.monitor is None:
-            return
+    def retire_monitor(self, proc, reason):
         self.monitor_failed = True
         if self.journal is not None:
             self.journal.retain = True
-        proc, self.monitor = self.monitor, None
         self.record_projection(proc, "retired", reason)
+
+    def incomplete_projection(self, reason="observation incomplete"):
+        if self.monitor_failed and self.monitor is None:
+            return
+        proc, self.monitor = self.monitor, None
+        self.retire_monitor(proc, reason)
         if proc is not None:
             proc.cancel()
             # ROM no longer owns the terminal. Retire its last visible status
@@ -376,10 +379,7 @@ class Transcript:
             if proc.finish(verified):
                 self.record_projection(proc, "finished")
             else:
-                self.record_projection(proc, "retired", "ROM handoff failed")
-                self.monitor_failed = True
-                if self.journal is not None:
-                    self.journal.retain = True
+                self.retire_monitor(proc, "ROM handoff failed")
         if proc is not None or self.monitor_failed:
             self.reset_terminal()
         if self.monitor_failed:
@@ -403,36 +403,19 @@ class Transcript:
             self.stop_monitor(verified=not interrupted)
             return
         telemetry.poll()
-        now = time.monotonic()
-        summary = telemetry.observation.summary(now, telemetry.disconnected or interrupted)
-        nix_summary = telemetry.nix.summary(now, interrupted)
         try:
+            record = telemetry.report(time.monotonic(), interrupted)
             self.stop_monitor(verified=not interrupted)
         finally:
             telemetry.close()
         if os.environ.get("NIXFILES_PROFILE_EVENTS"):
-            # Persist the same observations displayed by the existing sidecar.
-            # Raw endpoint credentials and native log messages are not collected.
-            observation = telemetry.observation
-            nix = telemetry.nix
-            record = {
-                "host": observation.host,
-                "host_summary": summary,
-                "host_first_sample": observation.first,
-                "host_last_sample": observation.last,
-                "host_partial": (observation.invalid or telemetry.disconnected or interrupted
-                                 or observation.last_seen is None or now - observation.last_seen > STALE_SECONDS),
-                "nix_http_summary": nix_summary,
-                "nix_http_observed_bytes": nix.total if nix.progress_seen else None,
-                "nix_http_partial": bool(nix.partial or interrupted or nix.activities),
-            }
             try:
                 path = Path(os.environ["NIXFILES_PROFILE_EVENTS"]).with_name("remote-observation.json")
                 path.write_text(json.dumps(record) + "\n")
             except OSError:
                 self.heading("Remote profile observation unavailable")
-        self.heading(summary)
-        self.heading(nix_summary)
+        self.heading(record["host_summary"])
+        self.heading(record["nix_http_summary"])
 
     def native(self, data):
         event = native_record(data)
