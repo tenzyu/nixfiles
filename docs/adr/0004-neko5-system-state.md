@@ -1,62 +1,71 @@
-# Rebuild neko5's system root on ext4
+# Keep neko5 system state on ext4 with Preservation
 
 **Frozen design for a VM trial.** The installed laptop keeps its current
 [ext4 root](../../modules/00-hosts/neko5/hardware-configuration.nix) until
 the trial passes and the operator approves migration. This decision covers
 neko5 only. It authorizes no data movement, activation or reboot.
 
-## What survives a boot
+## Storage and boot
 
-Keep the existing ext4 partition. Give each cold boot a fresh directory on
-that partition as its root. Use [Preservation](https://nix-community.github.io/preservation/)
-to expose selected system state from a private persistent directory. Keep
-the entire home tree, Nix store and database, and EFI partition intact.
-Home Manager continues to own its links under the
-[existing HOME policy](0003-home-layout-reuse-first.md).
+Trial a bounded tmpfs root with the systemd initrd and
+[Preservation](https://nix-community.github.io/preservation/). Keep the
+existing ext4, swap and EFI partitions. Describe mounts with NixOS
+`fileSystems`. Mount ext4 once at a private backing path. Bind its existing
+`nix` and `home` directories to `/nix` and `/home`, a dedicated state
+directory to `/persist` and a separate scratch directory to `/tmp`.
+Keep the entire home tree under the [existing HOME policy](0003-home-layout-reuse-first.md).
+Keep `/boot` on the ESP. Restrict access to the backing tree so alternate
+paths cannot bypass store protection or expose old credentials.
 
-This keeps root writes on SSD without reserving a RAM filesystem or
-reformatting the disk. Page cache and kernel metadata still use memory.
-An empty base needs no OverlayFS merge semantics. The cost is a custom
-initrd mount sequence and space for an earlier root. If the sequence
-requires a fork of NixOS stage 1 or fails the checks below, stay on the
-current ext4 configuration and revisit this decision.
+Use native mount dependencies and `neededForBoot` for the backing volume,
+`/nix`, `/persist` and paths needed before activation. Ensure systemd can
+reach the store before preparing the root. Validate existing sources before
+bind mounts or tmpfiles can create substitutes. Missing storage, home or
+provisioned identities must stop boot and leave recovery available.
+Avoid root rotation, custom deletion scripts and an extra resident service.
 
-## Boot and recovery
+Give coding agents SSD scratch space. Use a root-owned mode 1777 directory
+dedicated to `/tmp`, mounted before boot cleanup and before any writers.
+Keep `boot.tmp.useTmpfs = false` and `boot.tmp.cleanOnBoot = true`. Check
+the [cleanup rule](../cookbook/nix-store-clean.md) against the mounted
+directory. A switch must leave running jobs' files intact. Exclude scratch
+from backups and durable application state.
 
-1. In the systemd initrd, check and mount the existing ext4 filesystem
-   once outside `/sysroot`. Use root-owned private directories for boot
-   roots and persistence. Reject unexpected devices, aliases, symlinks
-   and reused boot IDs. Never expose the backing tree to ordinary users.
-2. Create a fresh directory keyed by boot ID. Bind it at `/sysroot`.
-   Bind the existing `nix` and `home` trees and the dedicated persistent
-   directory at their final locations under it. Make the store available
-   before NixOS prepares the root. Keep `/boot` on the existing ESP.
-   Keep `/tmp` inside the disposable disk root and retain
-   [boot cleanup](../cookbook/nix-store-clean.md) on the original system.
-3. Prepare early identities before their first readers. Fail into recovery
-   if a required mount or provisioned identity is missing. Never silently
-   create a second store, empty home or replacement identity.
-4. Record a successful boot atomically only after the local login service, required
-   mounts, identity checks and Home Manager activation are ready. A network
-   outage must not prevent offline login. Keep the previous successful
-   root for inspection. After success, reclaim older and failed boot
-   directories with a oneshot restricted to known, unmounted boot roots.
-   Refuse nested mounts, symlinks and unknown entries. Bound failed attempts
-   to two unconfirmed roots, then require recovery. Insufficient space for another root stops
-   rotation before any deletion. Never delete a root in the initrd.
-5. Provide an independently bootable rescue entry with the original ext4
-   mount logic and local administrative access. Protect its closure and
-   boot files from GC and boot menu limits. The existing
-   [stock kernel specialisation](../../modules/00-hosts/neko5/performance.nix)
-   alone shares the root layout. Test rescue with a broken candidate initrd
-   and without network access. Keep one authoritative copy of mutable
-   state. Rescue must not start writers against stale copies.
+The [Vimjoyer example](https://vimjoyer.com/vid89-impermanent/disko/)
+uses Disko to provision a fresh disk with Btrfs subvolumes. This migration
+reuses a populated disk. Revisit [Disko](https://github.com/nix-community/disko)
+for reproducible installation on a blank replacement drive once a restore
+test needs partition creation and formatting. Keep provisioning outside
+normal activation.
+
+## Identity and access
+
+- For an existing installation, preseed the current machine ID once in
+  the protected persistent tree. Validate its format and expected identity
+  before Preservation can create an empty target. Use the
+  [preseeded bind mount pattern](https://nix-community.github.io/preservation/examples.html)
+  for `/etc/machine-id` with `inInitrd = true` and mode 0444. Suppress
+  `systemd-machine-id-commit.service` only in this preseeded profile.
+  Verify PID 1 and D-Bus agree after each boot. New machines need unique
+  IDs. Never put the laptop ID in a VM image.
+- Restore the host age key before account activation. Use an encrypted
+  password hash with [sops-nix](https://github.com/Mic92/sops-nix),
+  `neededForUsers = true` and `users.users.tenzyu.hashedPasswordFile`.
+  Keep plaintext and literal hashes out of Nix expressions and the store.
+  Rotate through the encrypted source. Local password edits on tmpfs
+  disappear at reboot. Verify offline login and sudo with synthetic secrets.
+- Provide an independent rescue entry with the original ext4 mount logic
+  and local administrative access. Protect its closure and boot files from
+  GC and boot menu limits. The existing
+  [stock kernel specialisation](../../modules/00-hosts/neko5/performance.nix)
+  shares the root layout. Test rescue with a broken candidate initrd and
+  without a network. Keep one authoritative copy of mutable state. Prevent
+  rescue from starting writers against stale copies.
 
 Ordinary `just switch` keeps the running root. Stage changes to persistence
 mounts or boot layout for the next boot and reject live application of
 those changes before activation. A generation rollback selects code.
-It cannot restore mutable data. Never boot a retired scratch root as a
-substitute for restoring a backup.
+It cannot restore mutable data.
 
 ## Keep declarations local
 
@@ -71,11 +80,12 @@ background scanner or parallel user persistence layer.
 
 | Owner | State to verify before migration |
 | --- | --- |
-| Boot and accounts | Machine ID, stable UID/GID allocation, local authentication, random seed and required timer stamps |
-| SSH and sops-nix | Effective host keys and provisioned age identity. Follow [secrets and recovery](../cookbook/secrets-and-tailscale.md). |
-| Networking | iwd profiles and Tailscale node state |
+| Boot and accounts | Preserve `/var/lib/nixos` in the initrd for stable account allocation. Preserve `/var/lib/systemd/timers` and handle the random seed before its first reader. Keep existing timer policies. |
+| SSH and sops-nix | Effective host keys and `/var/lib/sops-nix/key.txt` before consumers start. Follow [secrets and recovery](../cookbook/secrets-and-tailscale.md). |
+| Networking | Keep `/var/lib/iwd` (0700) and `/var/lib/tailscale` available before their services start. |
+| Bluetooth | Preserve `/var/lib/bluetooth` (0700) only when Bluetooth is enabled. Retain existing pairing data offline while disabled. |
 | Nix cache client | [Cache enrollment](../../modules/50-features/nix/nix-cache.nix) and the credentials needed to reach neko7 |
-| Diagnostics | Preserve the existing bounded journal across failed boots. Leave rebuildable caches and root's trash disposable. |
+| Diagnostics | Preserve `/var/log` before journal flush and retain the journal limits. Leave rebuildable caches and root's trash disposable. |
 
 This table identifies consumers for review. Derive paths from effective
 service settings where possible. Check owner, mode, parent permissions,
@@ -103,12 +113,15 @@ workload. Record the revision, commands, results and missing checks per
   login, machine and SSH identities, Home Manager links and store access.
 - Disable and re-enable one feature. Verify its state becomes unclaimed,
   survives GC, and reappears intact. Exercise a file replaced by rename.
-- Interrupt rotation before and after the success record. Exercise missing
-  persistence, full disk, nested mounts, repeated failures and rescue.
-  Prove that no cleanup touches the live root, shared trees or unknown data.
-- Measure idle memory, boot time, peak disk usage and cleanup I/O over
-  repeated boots. Require bounded root retention, no new resident process
-  and no RAM-backed root. Review measured regressions before deployment.
+- Exercise missing or malformed machine ID, unavailable age key, missing
+  backing mounts, full disk, tmpfs exhaustion, interrupted boot and rescue.
+  Test a large scratch write under `/tmp`. Verify ext4 backing, survival
+  across switch, removal on reboot and survival of adjacent persistent data.
+- Compare idle and peak memory, swap, boot time and disk I/O with the
+  ext4 baseline under the same workload. Measure tmpfs usage separately
+  from reclaimable disk cache. Set the cap from peak usage with headroom.
+  Require no new resident process. If memory pressure, latency or recovery
+  is unacceptable, keep the existing ext4 root and reopen the decision.
 - Before cutover, inventory undeclared writes, test an independent backup
   restore and verify the rescue entry on hardware with approval. Check
   Wi-Fi, Tailscale identity, SSH, remote builds and the graphical session
