@@ -19,7 +19,7 @@ case $target in
     sched) make_kernel kernel/sched/; exit ;;
     full) make_kernel bzImage modules; exit ;;
     bench) ;;
-    *) echo 'Use sched or full' >&2; exit 2 ;;
+    *) echo 'Use sched, full or bench' >&2; exit 2 ;;
 esac
 targets=(kernel/sched/alt_core.o mm/{page_alloc,mmap,mprotect,memfd}.o)
 bench=$(mktemp -d "$work/bench.XXXXXXXX")

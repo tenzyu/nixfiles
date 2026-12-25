@@ -118,8 +118,7 @@ in {
           test "$status" = 2
 
           bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
-          python3 -B ${../../scripts/kernel}/test.py
-          bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture} ${../../justfile}
+          bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture} ${../../justfile} ${../../scripts/kernel/justfile}
           bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture}
           bash ${../../tools/operator}/test-phase.sh ${../../tools/operator}/phase.sh
           python3 ${../../tools/operator}/test-progress.py

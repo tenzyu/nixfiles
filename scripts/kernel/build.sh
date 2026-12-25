@@ -1,4 +1,7 @@
 set -euo pipefail
+if (( $# )); then
+    case $1 in sched|full|bench) ;; *) echo "Usage: just kernel lab [sched|full|bench]" >&2; exit 2 ;; esac
+fi
 kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 [[ $(uname -n) == neko7 ]] || { echo 'Run in the matching checkout on neko7' >&2; exit 1; }
 KERNEL_CORES=$(nix eval --json -f scripts/kernel/cache.nix cores)

@@ -1,6 +1,6 @@
 set -euo pipefail
 [[ $(uname -n) == neko7 && $# == 2 && -n $1 && -n $2 ]] || {
-    echo "Run just kernel-connect CLIENT_ID AUDIENCE on neko7" >&2
+    echo "Run just kernel connect CLIENT_ID AUDIENCE on neko7" >&2
     exit 2
 }
 repo=tenzyu/nixfiles

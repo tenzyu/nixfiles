@@ -4,6 +4,7 @@ export TERM=dumb
 script=$(realpath "$1")
 lifecycle_fixture=$(realpath "$2")
 justfile=$(realpath "$3")
+kernel_recipes=$(realpath "$4")
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
@@ -266,6 +267,8 @@ echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
 cp "$justfile" justfile
+mkdir -p scripts/kernel
+cp "$kernel_recipes" scripts/kernel/justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-log "$OPERATOR_EVIDENCE/cold.ansi"; fi

@@ -1,4 +1,9 @@
 set -euo pipefail
+case ${1-full} in
+    full) incremental=false ;;
+    incremental) incremental=true ;;
+    *) echo "Usage: just kernel warm [full|incremental]" >&2; exit 2 ;;
+esac
 [[ $(uname -n) == neko7 ]] || { echo "Run on neko7" >&2; exit 1; }
 export NIX_REMOTE=daemon
 cores=$(nix eval --json -f scripts/kernel/cache.nix cores)
@@ -9,8 +14,6 @@ kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 drv=$(nix eval --raw "$kernel.drvPath")
 echo "Reference $drv"
 cat /proc/loadavg
-incremental=false
-if [[ ${1:-} == incremental ]]; then incremental=true; fi
 replay() {
     local result
     result=$("${build[@]}" --impure -f scripts/kernel/warm.nix \

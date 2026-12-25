@@ -84,7 +84,7 @@ def notify(address, port):
         reason = str(error)
     finally:
         connection.close()
-    print(f"::warning::neko7 notification failed ({reason}). Run just kernel-notify on neko7.")
+    print(f"::warning::neko7 notification failed ({reason}). Run just kernel notify on neko7.")
 
 
 def producer_key():

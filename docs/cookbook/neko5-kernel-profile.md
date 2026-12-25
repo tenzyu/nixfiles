@@ -4,10 +4,10 @@ Retain the current bootable generation and `neko5-recovery` until the candidate 
 
 ## Observe and review
 
-Run `just kernel-scan` on neko5 before and after demanding workloads. Repeat
+Run `just kernel scan` on neko5 before and after demanding workloads. Repeat
 after resume, USB reconnects, networking changes and occasional VM use.
 Reports stay in the home directory. Pass previous reports explicitly to
-`just kernel-plan BEFORE.json MORE.json`. Pass reports in chronological order. A missing historical name blocks
+`just kernel plan BEFORE.json MORE.json`. Pass reports in chronological order. A missing historical name blocks
 merge and verification. The user timer `neko5-module-history.timer` runs
 modprobed-db storesilent after one minute and every 15 minutes. The first
 run may only create the configuration. Check the next run with
@@ -24,16 +24,16 @@ The scan joins sysfs bindings and modalias candidates with the booted
 modules.dep, modules.softdep and modules.builtin. Alias-only matches require
 review. A disconnected device cannot prove that a driver is dispensable.
 Review unresolved names before adding history from a different kernel.
-Use `just kernel-merge BEFORE.json MORE.json` to extend neko5.modules and
+Use `just kernel merge BEFORE.json MORE.json` to extend neko5.modules and
 review the Git diff. Only module names belong in the repository. Removing a
 previous observation requires explicit review. Do not commit raw reports.
 
 ## Resolve before compiling
 
-Run `just kernel-config > /tmp/neko5-config.diff`. The reference is the
+Run `just kernel config > /tmp/neko5-config.diff`. The reference is the
 pinned Zen config with the host patches before localmodconfig, not the
 previously booted config. Save a resolved config before editing the profile.
-Use `just kernel-config --reference /path/to/saved.config` to compare with
+Use `just kernel config --reference /path/to/saved.config` to compare with
 that generation. The printed requirements path contains the
 union of observations, NixOS boot requests and hotplug reserves. NixOS
 uses autofs as an alias for autofs4. The Intel controller uses xhci_pci.
@@ -58,10 +58,10 @@ The crypto tree stays protected for dynamic requests such as iwd CMAC.
 
 Kbuild chooses some reverse dependencies by iterating Perl hashes.
 Fix the interpreter's hash seed and key order only for streamline_config.
-`just kernel-cost` first checks a second derivation with different ambient
+`just kernel cost` first checks a second derivation with different ambient
 Perl settings against the baseline byte for byte.
 
-Run `just kernel-cost` to resolve a config per protected group with only
+Run `just kernel cost` to resolve a config per protected group with only
 that group's prefix protection removed, then one with all protections
 removed. Each line gives the omitted group, resolved module setting count
 and config path. Compare each to baseline independently. Dependencies
@@ -75,12 +75,12 @@ needs investigation before the full build.
 
 ## Build and boot
 
-Use one checkout on neko7 and run `just kernel` once, or let the main
+Use one checkout on neko7 and run `just kernel build` once, or let the main
 producer build and the trusted main job validate the initrd. The installed
 tree must contain all required names as modules or built-ins. CI assembles
 the initrd after signed import. Never bypass missing modules.
 Use the same revision on neko5. Check `just switch`, reboot, repeat the
-workloads and run `just kernel-scan` then `just kernel-verify BEFORE.json AFTER.json`.
+workloads and run `just kernel scan` then `just kernel verify BEFORE.json AFTER.json`.
 Verification checks the selected kernel store path, USB/PCI bindings and
 the previously loaded names, module history, iwd and the declared AF_ALG probes. Reproduce identical connections and workload
 before investigating missing names. Test actual audio, video, input,
@@ -147,12 +147,12 @@ Counts describe retained keys. The byte cap can omit both manifest and
 result, and the shared backend can retain older generations. Use the
 build log for call counts and keep missing evidence unclassified.
 
-On neko7, `just kernel` retains the last successful local seed under
+On neko7, `just kernel build` retains the last successful local seed under
 `$XDG_CACHE_HOME/nixfiles/kernel/last-kcache` (default cache directory
 `~/.cache`). This optional mount takes precedence over the producer seed
 for manual baseline builds when permitted by the daemon.
 
-Run `just kernel-probe` on neko7 for three isolated partial builds. The
+Run `just kernel probe` on neko7 for three isolated partial builds. The
 first supplies a seed, the second inherits it, and the third checks that
 four cold objects match the second build byte for byte. Set PREVIOUS_CONFIG
 to a realised config store path to use a different first configuration.

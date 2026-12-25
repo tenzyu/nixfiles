@@ -1,0 +1,78 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set positional-arguments
+set working-directory := "../.."
+
+[private]
+default:
+    @just --list kernel
+
+# On neko7, build the selected kernel and initrd. Switch selects the same profile automatically.
+[group('Build')]
+build:
+    @bash scripts/kernel/build.sh
+
+# Build sched or full, or run bench to compare caches.
+[group('Build')]
+lab target="sched":
+    @bash scripts/kernel/build.sh "$1"
+
+# Full isolated Kbuild from its own seed, with a traced repeat on misses.
+[group('Build')]
+warm mode="full":
+    @bash scripts/kernel/warm.sh "$1"
+
+# Capture the running hardware and module set locally.
+[group('Diagnostics')]
+inventory:
+    @python3 scripts/kernel/inventory.py
+
+# Compare cold and inherited Kbuild objects in separate derivations on neko7.
+[group('Build')]
+probe:
+    @nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./scripts/kernel/probe.nix'
+
+# Record a private snapshot of the running kernel.
+[group('Diagnostics')]
+scan:
+    @python3 -B scripts/kernel/scan.py
+
+# Review observation changes without editing the manifest.
+[group('Configuration')]
+plan +reports:
+    @python3 -B scripts/kernel/proposal.py plan "$@"
+
+# Union reviewed observations into the tracked kernel input.
+[group('Configuration')]
+merge +reports:
+    @python3 -B scripts/kernel/proposal.py merge "$@"
+
+# Resolve the exact candidate and show the upstream-to-hardware config diff.
+[group('Configuration')]
+config *args:
+    @python3 -B scripts/kernel/proposal.py config "$@"
+
+# Measure the marginal cost of each protected group using only Kconfig.
+[group('Configuration')]
+cost:
+    @cat "$(nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./scripts/kernel/cost.nix')"
+
+# Compare two scans against the selected boot output.
+[group('Diagnostics')]
+verify before after:
+    @systemctl is-active iwd.service
+    @python3 -B scripts/kernel/proposal.py verify "$@"
+
+# Hold a temporary latency request until interrupted, then restore the service.
+[group('Diagnostics')]
+latency us:
+    @sudo -- python3 -I scripts/kernel/latency.py "$1"
+
+# Enrol the public Harmonia pin and OIDC identifiers in the production environment.
+[group('Cache')]
+connect client_id audience:
+    @bash scripts/ci/connect-kernel.sh "$1" "$2"
+
+# Queue the latest main on neko7, even during a build.
+[group('Cache')]
+notify:
+    @sudo systemctl start neko5-kernel-notify.service

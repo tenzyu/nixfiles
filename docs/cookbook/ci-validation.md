@@ -33,7 +33,7 @@ and the daily neko5 kernel in the system daemon store. The ROM wrapper
 retains its patched monitor. Nix builds missing dependencies as needed.
 No system generation is a prebuild target. An independent package failure
 leaves the other builds eligible and fails the service. Inspect
-`journalctl -u neko5-kernel.service -b` and run `just kernel-notify` on
+`journalctl -u neko5-kernel.service -b` and run `just kernel notify` on
 neko7 after fixing the cause. Boot also queues main. Notifications received
 during a build coalesce into a follow-up run.
 
@@ -106,11 +106,11 @@ GitHub identity, notification, import and runner validation together.
    Require custom claims `ref=refs/heads/main` and
    `workflow_ref=tenzyu/nixfiles/.github/workflows/neko5-kernel.yml@refs/heads/main`.
 3. On neko7 with a GitHub CLI login allowed to manage environment variables,
-   run `just kernel-connect CLIENT_ID AUDIENCE`. This sets the nonsecret
+   run `just kernel connect CLIENT_ID AUDIENCE`. This sets the nonsecret
    `TS_CLIENT_ID`, `TS_AUDIENCE` and `NEKO7_CACHE_KEY` using the local public
    key. Do not copy the signing secret. Verify the pin with `just cache-key`.
 4. After merge and approval, activate main on neko7 and neko5.
-   Run `just kernel-notify` and inspect `journalctl -fu neko5-kernel.service`.
+   Run `just kernel notify` and inspect `journalctl -fu neko5-kernel.service`.
    Check `systemctl is-active neko5-kernel.path neko5-kernel-hook.socket`.
    Exercise the relay with
    `gh workflow run neko5-kernel.yml -R tenzyu/nixfiles --ref main`.

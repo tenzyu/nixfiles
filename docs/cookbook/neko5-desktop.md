@@ -621,7 +621,7 @@ on neko7 before the rest of the system. A store hit needs no compilation.
 On a cold build Kbuild uses the [shared thread count](../../scripts/kernel/cache.nix) when enough CPUs are available
 and the caller has not requested the two-core CI profile. The dedicated
 request has one kernel root. Other prerequisites and unrelated builds still
-use the daemon's job limits. `just kernel` is optional on neko7.
+use the daemon's job limits. `just kernel build` is optional on neko7.
 
 The daily kernel omits the discrete GPU families, Xe, InfiniBand, ATM,
 CAN, FireWire and TV/radio/SDR drivers. It keeps UVC, vmlinux BTF and
@@ -661,9 +661,9 @@ log with remote hits and cacheable misses in the next build.
 Inspect the [kernel profile](neko5-kernel-profile.md)
 for retention, diagnostics and rollback.
 
-On neko7, `just kernel-lab sched` builds the scheduler and
-`just kernel-lab full` builds an experimental image and modules.
-`just kernel-bench` times five objects across three empty local caches,
+On neko7, `just kernel lab sched` builds the scheduler and
+`just kernel lab full` builds an experimental image and modules.
+`just kernel lab bench` times five objects across three empty local caches,
 requires hits on each seed handoff and compares hashes.
 The sched and full targets request the selected seed with compilation disabled and keep their
 own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
@@ -672,7 +672,7 @@ It never installs or publishes outputs.
 
 #### Full warm build on neko7
 
-Run `just kernel-warm` on the host with an idle producer and enough space
+Run `just kernel warm` on the host with an idle producer and enough space
 for a full kernel build. The [driver](../../scripts/kernel/warm.sh) obtains
 the reference image, modules and seed first. It can build the reference
 if absent. It always runs one full replay, then one more with ccache
@@ -703,7 +703,7 @@ the report output. Keep these experimental outputs out of publication.
 
 #### One-symbol incremental Kbuild on neko7
 
-Run `just kernel-incremental` on an idle neko7 with room for two full object
+Run `just kernel warm incremental` on an idle neko7 with room for two full object
 trees and private caches. Save the printed report path. The [experiment](../../scripts/kernel/incremental.py)
 uses the warm replay's locked kernel, read-only snapshot, make flags and goals.
 Only the report is useful. No test kernel is installed, activated or published.
@@ -734,7 +734,7 @@ studied in [Detecting Incorrect Build Rules](https://www.cst.cam.ac.uk/~acr31/pu
 The result applies to this edit only.
 The 7.3.8 include/linux/panic.h comment names CONFIG_PANIC_TIMEOUT.
 Even comments count for fixdep, so expect potentially broad invalidation.
-Look for include/config/PANIC_TIMEOUT in the newer prerequisites. Use kernel-warm for installed files.
+Look for include/config/PANIC_TIMEOUT in the newer prerequisites. Use `just kernel warm` for installed files.
 
 The [upstream timing series](https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11922.html)
 separates full, incremental and no-op builds on different hardware and configs.
@@ -763,9 +763,9 @@ external modules and documentation. Do not simply delete the prerequisite.
   The report limits CC examples to 32 per pass and lists the 20 most frequent
   newer prerequisites for incremental_b using up to three trailing path parts.
   `ccache` counts are per make invocation, excluding configuration.
-  Use the unprofiled kernel-warm run for baseline latency.
+  Use the unprofiled `just kernel warm` run for baseline latency.
 
-On neko5, save `just kernel-inventory > ~/neko5-docked.json` with the
+On neko5, save `just kernel inventory > ~/neko5-docked.json` with the
 tablet, keypad, camera, microphone, Ethernet and hub attached. Repeat after
 resume, on Wi-Fi and with recovery media. Keep these snapshots outside Git.
 Review only the names with `jq -r '.loaded[]' ~/neko5-*.json | LC_ALL=C sort -u`.
@@ -779,7 +779,7 @@ Missing modules fail the comparison. A clean result only covers observed
 modules. Check initrd drivers, root and boot filesystems, display, audio,
 input, networking and suspend on hardware before further reductions.
 
-On an active neko5, `just kernel-latency 20` temporarily substitutes a PM QoS
+On an active neko5, `just kernel latency 20` temporarily substitutes a PM QoS
 request for the daily service. Supported values are 5, 20, 100 and 2000 µs.
 Other clients can lower the effective value. Ctrl-C restores the service.
 After a forced kill, run `sudo systemctl start neko5-cpu-latency.service`.
