@@ -6,19 +6,20 @@ rev=${head%%[[:space:]]*}
 [[ $rev =~ ^[a-f0-9]{40}$ ]] || exit 1
 
 flake="git+$repo?ref=main&rev=$rev"
-host="$flake#nixosConfigurations.neko5.config"
-kernel="$host.boot.kernelPackages.kernel"
-build=(nix build --no-update-lock-file --no-write-lock-file --no-accept-flake-config
-       --option allow-import-from-derivation false --cores "$KERNEL_CORES"
-       --builders "" --print-out-paths)
+producer="$flake#checks.x86_64-linux.cache-producer"
+options=(--no-update-lock-file --no-write-lock-file --no-accept-flake-config
+         --option allow-import-from-derivation false)
+build=(nix build "${options[@]}" --cores "$KERNEL_CORES" --builders "" --print-out-paths)
+requests=$(nix eval "${options[@]}" --json "$producer.requests" |
+    jq -er '.[] | [.root, .outputs] | @tsv')
 
 status=0
-"${build[@]}" --max-jobs 1 --out-link rom "$flake#operator-rom" || status=1
-"${build[@]}" --max-jobs 1 --out-link jay "$host.local.jay.package" || status=1
+while IFS=$'\t' read -r root outputs; do
+    [[ $root =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
+    "${build[@]}" --max-jobs 1 --out-link "$root" "$producer.targets.$root$outputs" || status=1
+done <<< "$requests"
 
-"${build[@]}" --max-jobs 1 --out-link result "$kernel^out,modules" || status=1
-
-if "${build[@]}" --max-jobs 0 --out-link result "$kernel^kcache"; then
+if "${build[@]}" --max-jobs 0 --out-link result "$producer.targets.result^kcache"; then
     seed=$(readlink -e result-kcache)
     if [[ ! $seed -ef current-kcache || ! -r shared/index ]]; then
         nix store verify "$seed"

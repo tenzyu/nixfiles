@@ -20,14 +20,22 @@ nix() {
         return
     fi
     local ref="git+https://github.com/tenzyu/nixfiles.git?ref=main&rev=$fixture_rev"
-    local host="$ref#nixosConfigurations.neko5.config"
-    local kernel="$host.boot.kernelPackages.kernel"
+    local producer="$ref#checks.x86_64-linux.cache-producer"
+    if [[ $1 == eval && ${*: -1} == "$producer.requests" ]]; then
+        echo '[{"root":"rom"},{"root":"jay"},{"root":"extra"},{"root":"result","outputs":"^out,modules"}]'
+        return
+    fi
+    local kernel="$producer.targets.result"
+    local target=${*: -1}
+    local root=${target##*.}
+    [[ ${*: -2:1} == "${root%%^*}" ]] || exit 2
     [[ $* == *"--builders  "* && $* == *"--cores 9"* ]] || exit 2
     case ${*: -1} in
-        "$host.local.jay.package")
+        "$producer.targets.jay")
             [[ -z ${FAIL_JAY:-} ]] || return 1
             touch jay ;;
-        "$ref#operator-rom") touch rom ;;
+        "$producer.targets.rom") touch rom ;;
+        "$producer.targets.extra") touch extra ;;
         "$kernel^out,modules")
             [[ $* == *"--max-jobs 1"* ]] || exit 2
             if [[ -z ${CACHED:-} ]]; then
@@ -54,7 +62,7 @@ nix-store() {
 }
 export -f timeout git nix python3 nix-store
 if FAIL_JAY=1 bash "$producer"; then exit 1; fi
-[[ -e rom && -e result && -e result-modules && -e current-kcache && -e shared/index ]]
+[[ -e rom && -e extra && -e result && -e result-modules && -e current-kcache && -e shared/index ]]
 CACHED=1 bash "$producer"
 [[ -e jay && $(wc -l < builds) == 1 && $(wc -l < promotions) == 1 ]]
 previous=$fixture_rev

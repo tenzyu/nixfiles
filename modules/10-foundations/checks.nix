@@ -732,23 +732,38 @@ top @ {
       cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
         pkgs.runCommandCC "ci-cache-producer" {
           nativeBuildInputs = [pkgs.python3 pkgs.ccache pkgs.jq];
-          passthru.plan = let
+          passthru = let
             kernel = primary.boot.kernelPackages.kernel;
             rom = config.packages.operator-rom;
             endpoints = top.config.networking.hosts.neko7.endpoints;
-          in
-            assert kernel.isZen && kernel.meta.license.spdxId == "GPL-2.0-only"; {
+            jobs = [
+              (lib.nameValuePair "rom" rom)
+              (lib.nameValuePair "jay" primary.local.jay.package)
+              (lib.nameValuePair "result" kernel)
+            ];
+            targets = lib.listToAttrs jobs;
+            kernelOutputs = {
+              kernel = "out";
+              modules = "modules";
+            };
+          in {
+            inherit targets;
+            requests =
+              map (job: {
+                root = job.name;
+                outputs = lib.optionalString (job.name == "result") "^${lib.concatStringsSep "," (lib.attrValues kernelOutputs)}";
+              })
+              jobs;
+            plan = assert kernel.isZen && kernel.meta.license.spdxId == "GPL-2.0-only"; {
               cachePort = endpoints.nix-cache.port;
               notifyPort = endpoints.kernel-notify.port;
               config = kernel.configfile.outPath;
-              outputs = {
-                kernel = kernel.out.outPath;
-                modules = kernel.modules.outPath;
-                jay = primary.local.jay.package.outPath;
-                rom = rom.outPath;
-                monitor = rom.monitor.outPath;
-              };
+              outputs =
+                lib.mapAttrs (_: package: package.outPath) (removeAttrs targets ["result"])
+                // lib.mapAttrs (_: output: kernel.${output}.outPath) kernelOutputs
+                // {monitor = rom.monitor.outPath;};
             };
+          };
         } ''
           python3 -B ${../../scripts/kernel}/test.py
           python3 -B ${../../scripts/kernel}/test_proposal.py
