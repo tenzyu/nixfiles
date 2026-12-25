@@ -29,6 +29,7 @@
 
 - [Configuration architecture](memory/architecture.md).
 - [Jay Book native control-plane design](memory/jay-book-native-design.md).
+- [neko5 system state and boot recovery design](adr/0004-neko5-system-state.md).
 - [neko5 capability paths and compatibility decisions](memory/neko5-capability-paths.md).
 - [neko5 service lifecycle: GCR, portals, audio and receiver](memory/neko5-service-lifecycle.md).
 - [Compute architecture](cookbook/compute-host-design.md).
