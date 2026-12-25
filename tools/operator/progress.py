@@ -284,6 +284,8 @@ class Transcript:
         self.action = action
         self.started = time.monotonic()
         self.phases = {}
+        self.durations = collections.Counter()
+        self.since = self.started
         self.current = None
         self.peer = ""
         self.monitor = None
@@ -481,6 +483,7 @@ class Transcript:
                 if key == "remote":
                     self.heading("System closure already available")
                 return
+            self.since = time.monotonic()
             self.current = key
             self.phases[key] = "running"
             self.recent.clear()
@@ -494,11 +497,13 @@ class Transcript:
             if self.current != key or self.paused or key not in ("remote", "import"):
                 raise ValueError("pause outside running authentication boundary")
             self.stop_monitor()
+            self.record_time(key)
             self.paused = True
             self.heading("Authentication required")
         elif verb == "resume":
             if self.current != key or not self.paused:
                 raise ValueError("resume outside paused phase")
+            self.record_time("auth")
             self.paused = False
         elif verb == "done":
             if self.current != key or self.paused:
@@ -507,10 +512,16 @@ class Transcript:
                 self.end_remote()
             else:
                 self.stop_monitor(verified=True)
+            self.record_time(key)
             self.phases[key] = "done"
             self.current = None
         else:
             raise ValueError(f"unknown lifecycle event: {verb}")
+
+    def record_time(self, key):
+        now = time.monotonic()
+        self.durations[key] += now - self.since
+        self.since = now
 
     def finish(self, status):
         self.end_remote(interrupted=bool(status))
@@ -528,6 +539,10 @@ class Transcript:
             self.journal.retain |= bool(status)
             if self.journal.retain:
                 self.heading(f"Native log: {self.journal.path}")
+        if self.current:
+            self.record_time("auth" if self.paused else self.current)
+        if self.durations and not os.environ.get("NIXFILES_PROFILE_EVENTS"):
+            self.heading(" · ".join(f"{key} {seconds:.1f}s" for key, seconds in self.durations.items()))
         elapsed = time.monotonic() - self.started
         if status:
             outcome = "interrupted" if status in (130, 143) else "failed"

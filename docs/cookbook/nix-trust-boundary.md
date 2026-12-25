@@ -21,7 +21,10 @@ unprivileged build role; granting the feature is a security decision.
 The `nix-remote-builder` feature keeps `nixbuilder` trusted because
 `ssh-ng` distributed builds use the remote Nix daemon. Its declared
 `neko5-nixbuilder.pub` SSH key has OpenSSH `restrict` and a forced
-`nix-daemon --stdio` command. That key allows no general SSH shell, PTY or forwarding. **This does not make the Nix daemon RPC itself unprivileged.**
+dispatcher. It runs `nix-daemon --stdio`, serves read-only build telemetry,
+or handles `nixfiles-retain-neko5-v1` for one existing neko5 system path.
+The key can replace one [builder GC root](nix-remote-realisation.md#reuse-after-builder-gc)
+and cannot select the link location. It allows no general SSH shell, PTY or forwarding. **This does not make the Nix daemon RPC itself unprivileged.**
 Other pre-existing authorized keys or alternate account access are not
 audited merely by this source declaration.
 
@@ -41,7 +44,7 @@ the running SSH daemon or distributed builds.
 After an approved switch, inspect SSH on neko7.
 
 ```sh
-sudo grep -F 'nix-daemon --stdio' /etc/ssh/authorized_keys.d/nixbuilder
+sudo grep -F 'nixfiles-builder-command' /etc/ssh/authorized_keys.d/nixbuilder
 sudo sshd -T -C user=nixbuilder,host=neko7,addr=127.0.0.1 | grep -i authorizedkeysfile
 ```
 

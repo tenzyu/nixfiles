@@ -354,10 +354,12 @@ def assert_transcript(screen, success):
 
 def verify_screens(hit_path, cold_path, fail_path):
     hit = assert_transcript(screen_for(pathlib.Path(hit_path).read_bytes()), True)
+    assert "evaluation " in hit and "activation " in hit and "remote " not in hit, hit
     assert hit.count("System closure already available") == 1, hit
     assert hit.count("No package changes (same system closure)") == 1, hit
     assert "PATHS:" not in hit and "Importing system closure" not in hit, hit
     cold = assert_transcript(screen_for(pathlib.Path(cold_path).read_bytes()), True)
+    assert all(f"{key} " in cold for key in ("evaluation", "remote", "auth", "import", "activation")), cold
     assert cold.count("Building on neko7") == 1, cold
     assert cold.count("Importing system closure") == 1, cold
     assert cold.count("Authentication required") == 2, cold

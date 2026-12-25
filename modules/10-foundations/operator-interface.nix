@@ -66,12 +66,13 @@ in {
       runtimeInputs = [pkgs.coreutils pkgs.less];
       text = builtins.readFile ../../lib/operator/store-policy.sh + "\n" + builtins.readFile ../../tools/operator/store-gc.sh;
     };
-    lifecycleFixture = pkgs.writeTextFile {
-      name = "nixos-system-fixture-26.11";
-      destination = "/bin/switch-to-configuration";
-      executable = true;
-      text = "#!${pkgs.runtimeShell}\nexit 99\n";
-    };
+    lifecycleFixture = host:
+      pkgs.writeTextFile {
+        name = "nixos-system-${host}-26.11";
+        destination = "/bin/switch-to-configuration";
+        executable = true;
+        text = "#!${pkgs.runtimeShell}\nexit 99\n";
+      };
   in
     lib.mkIf (system == "x86_64-linux") {
       packages = {
@@ -80,21 +81,22 @@ in {
       };
       checks.operator-interface = assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent && managedUserSourcePresent)
       "Feature inventory lost the real Jay selection, registration or native origins";
-        pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
+        pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"
           test -x ${browser}/bin/nixfiles-feature-browser
           status=0
           ${gc}/bin/nixfiles-store-gc </dev/null || status=$?
           test "$status" = 2
 
+          bash ${../../tools/operator/test-retain-neko5.sh} ${../../tools/operator/retain-neko5.sh}
           bash ${../../tools/operator/test-store-gc.sh} ${../../tools/operator/store-gc.sh}
           bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
-          bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture} ${../../justfile} ${../../scripts/kernel/justfile}
-          bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture}
+          bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture "neko5"} ${../../justfile} ${../../scripts/kernel/justfile}
+          bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture "fixture"}
           bash ${../../tools/operator}/test-phase.sh ${../../tools/operator}/phase.sh
           python3 ${../../tools/operator}/test-progress.py
 
-          # Test only our admission rule; never run actual GC in CI.
+          # Admission checks never contact the host daemon.
           source ${../../lib/operator/store-policy.sh}
           mkdir generation-a generation-b
           ln -s "$PWD/generation-a" current

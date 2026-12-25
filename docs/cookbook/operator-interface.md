@@ -32,6 +32,10 @@ without changing shared terminal modes.
 
 ## Switch profiling
 
+Interactive builds and switches print elapsed seconds per executed phase.
+`auth` separates remote and import sudo prompts from the work. `root` includes
+the optional builder retention request. NH prompts count toward activation.
+
 Use `just switch --profile` (iets) or `just switch nix --profile`.
 The actual switch runs once, using the same route, activation and terminal
 presentation as an ordinary switch. A timing summary is printed to stderr

@@ -56,20 +56,13 @@ case "$1 $2" in
   *) exit 63 ;;
 esac'
 stub iets '
-case "$1 $2" in
-  "plumbing resolve")
-    echo resolve >> "$FIXTURE/events"
-    if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-      printf "iets: input \047nixpkgs\047 is not in the store (%s), fetching it\n" "$OUT" >&2
-    fi
-    printf "{\"roots\":[{\"drv\":\"%s\",\"output\":\"out\"}]}\n" "$DRV" ;;
-  "build --builder")
-    echo register >> "$FIXTURE/events"
-    format=bar
-    if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
-    [[ $* == *"--builder daemon --no-build --log-format $format"* ]] || exit 64 ;;
-  *) exit 65 ;;
-esac'
+echo instantiate >> "$FIXTURE/events"
+format=bar
+if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
+[[ $* == "eval-jobs --flake --max-memory-size 0 --eval-store daemon --log-format $format .#"* ]] || exit 64
+if [[ ${JOB_ERROR:-0} == 1 ]]; then echo "{\"error\":\"fixture failure\"}"; exit 0; fi
+printf "{\"attr\":\"\",\"drvPath\":\"%s\"}\n" "$DRV"
+if [[ ${EXTRA_JOB:-0} == 1 ]]; then echo "{}"; fi'
 stub nix-store '
 if [[ $1 == -qR ]]; then
   if [[ ${DENIED:-0} == 1 ]]; then echo "$ASSET.drv"; fi
@@ -112,6 +105,11 @@ if [[ $* == -v ]]; then
 fi
 [[ $1 == -n ]] || exit 68
 shift
+if [[ $1 == -- && $2 == */ssh && ${*: -2:1} == nixfiles-retain-neko5-v1 ]]; then
+  [[ ${*: -1} == "$OUT" && $* == *"-i /root/.ssh/neko7-nixbuilder -- nixbuilder@neko7 "* ]] || exit 75
+  echo retain >> "$FIXTURE/events"
+  exit "${RETAIN_STATUS:-0}"
+fi
 if [[ $1 == -- && $2 == */ssh && ${*: -1} == nixfiles-build-telemetry-v1 ]]; then
   [[ $* == *"-oStrictHostKeyChecking=yes"* && $* == *"-oIdentitiesOnly=yes"* &&
      $* == *"-i /root/.ssh/neko7-nixbuilder -- nixbuilder@neko7 nixfiles-build-telemetry-v1" ]] || exit 75
@@ -197,8 +195,16 @@ rm events
 bash "$script" .#fixture > out
 expect plan root
 reset
+JOB_ERROR=1 fail --iets .#fixture 2> diagnostic
+"$REAL_GREP" -F "fixture failure" diagnostic
+expect instantiate
+reset
+EXTRA_JOB=1 fail --iets .#fixture 2> diagnostic
+"$REAL_GREP" -F "Expected one flake job, got 2" diagnostic
+expect instantiate
+reset
 bash "$script" --iets .#fixture > out
-expect resolve register plan auth-check remote auth-check import root
+expect instantiate plan auth-check remote auth-check import root
 reset
 bash "$script" "$DRV" > out
 expect plan auth-check remote auth-check import root
@@ -242,8 +248,8 @@ reset
 # Exercise the public recipe, including the real OS adapter and the remote
 # adapter in the same invocation. Only the native commands are stubbed.
 export OUT=$lifecycle_fixture
-export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
-stub hostname 'echo fixture'
+export TARGET=.#nixosConfigurations.neko5.config.system.build.toplevel
+stub hostname 'echo neko5'
 stub grep '
 case "$*" in
   "-qvE ^[[:space:]]*(#|$) /etc/nix/machines") exit 0 ;;
@@ -266,13 +272,21 @@ echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
 echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
+FAIL_COPY=1 fail "$TARGET"
+expect plan auth-check remote auth-check import
+reset
+RETAIN_STATUS=1 bash "$script" "$TARGET" > out 2> warning
+expect plan auth-check remote auth-check import root retain
+"$REAL_GREP" -F "could not retain" warning
+test "$(cat out)" = "$OUT"
+reset
 cp "$justfile" justfile
 mkdir -p scripts/kernel
 cp "$kernel_recipes" scripts/kernel/justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-log "$OPERATOR_EVIDENCE/cold.ansi"; fi
-expect resolve register plan auth-check auth-prompt remote auth-check auth-prompt import root nh
+expect instantiate plan auth-check auth-prompt remote auth-check auth-prompt import root retain nh
 "$REAL_GREP" -F 'Building on neko7' ui-log >/dev/null
 "$REAL_GREP" -F 'RX 500 Mbps' ui-log >/dev/null
 "$REAL_GREP" -F 'CPU 40%' ui-log >/dev/null
@@ -295,7 +309,7 @@ CHECK
 rm events
 export XDG_STATE_HOME="$scratch/profile-state"
 TERM=dumb just switch --profile > profile-log 2>&1
-expect resolve register plan root nh
+expect instantiate plan root nh
 python3 - <<'CHECK'
 import json, os, pathlib
 path, = pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")
@@ -305,19 +319,19 @@ assert [(p["name"], p["status"]) for p in r["phases"]] == [
     ("evaluation", "done"), ("remote", "skipped"), ("import", "skipped"),
     ("root", "done"), ("activation", "done")], r
 assert [s["name"] for s in r["steps"]] == [
-    "resolve (iets)", "register derivations (iets)", "inspect derivation", "local-root"], r
+    "instantiate (iets)", "inspect derivation", "local-root"], r
 CHECK
 rm events
 TERM=xterm script -qec 'stty rows 30 cols 100; just build > ui-out' /dev/null > ui-hit
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-hit "$OPERATOR_EVIDENCE/hit.ansi"; fi
-expect resolve register plan root
+expect instantiate plan root
 test "$(cat ui-out)" = "$OUT"
 "$REAL_GREP" -F 'System closure already available' ui-hit >/dev/null
 if "$REAL_GREP" -F 'Importing system closure' ui-hit >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
 "$REAL_GREP" -F 'Build complete' ui-hit >/dev/null
 rm events
 TERM=xterm CURRENT_SAME=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-switch-hit
-expect resolve register plan root nh
+expect instantiate plan root nh
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-switch-hit "$OPERATOR_EVIDENCE/switch-hit.ansi"; fi
 "$REAL_GREP" -F 'No package changes (same system closure)' ui-switch-hit >/dev/null
 if "$REAL_GREP" -F 'PATHS:' ui-switch-hit >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
@@ -327,13 +341,13 @@ TERM=xterm FAIL_REMOTE=1 script -qec 'stty rows 30 cols 100; just switch' /dev/n
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-fail "$OPERATOR_EVIDENCE/fail.ansi"; fi
 test "$status" = 70 || test "$status" = 1
 # just maps recipe failures to its own status; the view retains the native code.
-expect resolve register plan auth-check remote
+expect instantiate plan auth-check remote
 "$REAL_GREP" -F 'Switch failed (exit 70,' ui-fail >/dev/null
 python3 "$OPERATOR_DIR/test-progress.py" --screen ui-switch-hit ui-log ui-fail
 reset
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch --profile' /dev/null > ui-profile
-expect resolve register plan auth-check auth-prompt remote auth-check auth-prompt import root nh
+expect instantiate plan auth-check auth-prompt remote auth-check auth-prompt import root retain nh
 python3 - <<'CHECK'
 import json, os, pathlib
 reports = [json.loads(p.read_text()) for p in pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")]
@@ -350,16 +364,16 @@ CHECK
 "$REAL_GREP" -F 'Switch profile:' ui-profile >/dev/null
 reset
 TERM=xterm TELEMETRY_FAIL=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-telemetry-fail
-expect resolve register plan auth-check remote auth-check import root nh
+expect instantiate plan auth-check remote auth-check import root retain nh
 "$REAL_GREP" -F 'telemetry unavailable' ui-telemetry-fail >/dev/null
 "$REAL_GREP" -F 'Nix HTTP (remote phase) | 29.8 MiB observed' ui-telemetry-fail >/dev/null
 "$REAL_GREP" -F 'Switch complete' ui-telemetry-fail >/dev/null
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise resize
-expect resolve register plan auth-check remote auth-check import root nh
+expect instantiate plan auth-check remote auth-check import root retain nh
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
-expect resolve register plan auth-check remote
+expect instantiate plan auth-check remote
 # Both routes must reject contention before work; plan is read-only.
 reset
 exec {held}<.

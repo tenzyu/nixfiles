@@ -21,7 +21,9 @@ just switch nix
 
 The host and configured builder select the execution route. The daily
 recipes default to iets; native Nix is explicitly selectable. There is no
-fallback after a failed phase. The operator verifies the exact output
+fallback after a failed phase. For remote system builds, `iets eval-jobs` evaluates the locked flake
+and registers the selected derivation and sources in one pass.
+The operator verifies the exact output
 identity, local store validity and result GC root before handing the path
 to NH for activation. Cancellation prevents new phase admission, not
 rollback of an already-started activation or independent daemon work.
@@ -33,11 +35,26 @@ is filtered without suppressing failure transcripts. Use
 or elevation settings retain native presentation. See the
 [just commands](operator-interface.md) and [adapter](../../tools/operator/os.sh).
 
+### Reuse after builder GC
+
+After importing and verifying a new neko5 system, the adapter asks neko7
+to retain it at `/var/lib/nixbuilder/neko5`. The single indirect GC root
+tracks the last successful remote build and import, even for an uncommitted
+checkout or a build without activation. A local hit skips SSH. The reference
+keeps the runtime closure, including recovery and generated configuration,
+without pinning every build input. A failed activation does not roll it back.
+
+The [restricted command](nix-trust-boundary.md) requires the updated neko7
+configuration. A retention warning leaves the verified local result usable.
+After an approved builder switch, check `sudo readlink /var/lib/nixbuilder/neko5`
+on neko7 after the next remote system build. Compare it with `readlink -e result`
+on neko5. The request only sends the store path. No closure upload is needed.
+
 ### Remote host telemetry
 
 During interactive remote realisation, the existing restricted builder key
 can request the exact read-only command `nixfiles-build-telemetry-v1`.
-Other SSH requests retain the forced Nix daemon command; shell access,
+Outside telemetry and retention, SSH requests retain the forced Nix daemon command. Shell access,
 forwarding and PTY allocation remain prohibited. No new listener or
 always-on monitoring process is needed.
 

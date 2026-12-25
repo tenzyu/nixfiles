@@ -57,13 +57,14 @@ remote_realise() (
   fi
   phase_event start evaluation "Resolve and register the locked derivation"
   if [[ $evaluator == iets && $target != /nix/store/*.drv ]]; then
-    # Register sources and ATerms as the operator, never evaluate a flake via sudo.
-    timing_flags=()
-    if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then timing_flags+=(--timings); fi
-    resolved=$(phase_run "resolve (iets)" iets plumbing resolve --log-format "$log_format" --walk context "$target")
-    drv=$(jq -er '.roots | select(length == 1) | .[0].drv' <<< "$resolved")
-    phase_run "register derivations (iets)" iets build --builder daemon --no-build --log-format "$log_format" "${timing_flags[@]}" "$target" >&2
-    target=$drv
+    # One job registers its sources and returns the drvPath from that evaluation.
+    # With worker recycling off, iets uses its parallel evaluator in-process.
+    target=$(phase_run "instantiate (iets)" iets eval-jobs --flake --max-memory-size 0 \
+      --eval-store daemon --log-format "$log_format" "$target" |
+      jq -ser 'if length != 1 then error("Expected one flake job, got \(length)") else .[0] end |
+        if .error then error(.error)
+        elif .attr == "" and (.drvPath // "" | test("^/nix/store/[0-9a-z]{32}-[^/]+[.]drv$")) then .drvPath
+        else error("Expected a single derivation at the requested attribute") end')
   fi
   # Native derivation show handles both a flake and an already instantiated drv.
   # Select a single static output explicitly; dynamic/CA outputs are not guessed.
@@ -86,6 +87,7 @@ remote_realise() (
   out=$(jq -r .out <<< "$plan")
   nix-store --store daemon --check-validity "$drv"
   phase_event done evaluation "Derivation registered"
+  actual=
   if ! nix-store --store daemon --check-validity "$out" 2>/dev/null; then
     authenticate() {
       local stage=$1
@@ -176,6 +178,13 @@ remote_realise() (
   phase_event start root "Register result GC root"
   phase_run "local-root" nix build --store daemon --offline --out-link "$PWD/result" "$out" >&2
   verify_result "$out"
+  if [[ $actual && $1 == .#nixosConfigurations.neko5.config.system.build.toplevel && $output == out ]]; then
+    if ! timeout 10s sudo -n -- /run/current-system/sw/bin/ssh -nT -oBatchMode=yes \
+      -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes -oClearAllForwardings=yes -oControlPath=none \
+      -oConnectTimeout=3 -i "$key" -- "$destination" nixfiles-retain-neko5-v1 "$out" >/dev/null; then
+      echo "Warning: builder could not retain neko5 for the next build." >&"${NIXFILES_TTY_FD:-2}"
+    fi
+  fi
   phase_event done root "Result verified"
   printf '%s\n' "$out"
 )
