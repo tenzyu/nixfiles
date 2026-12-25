@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+checks = {
+    "doctor": "just --list",
+    "just": "just",
+    "kernel": "just --list kernel",
+    "images": "just images",
+    "ci": "python3 -B scripts/ci/test_plan.py",
+    "fixture": "nix build -L --no-link --print-out-paths .#checks.x86_64-linux.instance-recipes",
+    "validation": (
+        "nix build -L --keep-going --no-link --print-out-paths "
+        "--option allow-import-from-derivation false .#checks.x86_64-linux.validation"
+    ),
+}
+parser = argparse.ArgumentParser()
+parser.add_argument("feature", choices=checks)
+parser.add_argument("revision", nargs="?", default="HEAD")
+args = parser.parse_args()
+steps = {"doctor": checks["doctor"], args.feature: checks[args.feature]}
+if args.feature == "images":
+    steps["workloads"] = "nix eval --json .#checks.x86_64-linux.instance-recipes.workloads"
+revision = subprocess.check_output(
+    ["git", "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}"], text=True
+).strip()
+proof = Path(tempfile.mkdtemp(prefix="verify-nixfiles.", dir="/tmp"))
+print(proof, flush=True)
+(proof / "revision").write_text(revision + "\n")
+
+with tempfile.TemporaryDirectory(dir=proof) as scratch:
+    repo = Path(scratch) / "repo"
+    subprocess.run(
+        ["git", "clone", "-q", "--local", "--no-hardlinks", "--no-checkout", ".", repo], check=True
+    )
+    subprocess.run(["git", "checkout", "-q", "--detach", revision], cwd=repo, check=True)
+    if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip() != revision:
+        raise SystemExit("Wrong checkout")
+    try:
+        for step, command in steps.items():
+            (proof / f"{step}.command").write_text(command + "\n")
+            stderr = proof / f"{step}.stderr"
+            with stderr.open("w") as log:
+                result = subprocess.run(command.split(), cwd=repo, stdout=subprocess.PIPE, stderr=log, text=True)
+            (proof / f"{step}.stdout").write_text(result.stdout)
+            (proof / f"{step}.exit").write_text(f"{result.returncode}\n")
+            if result.returncode:
+                raise SystemExit(f"{command} failed. See {step}.stderr")
+            output = result.stdout
+            if step == "doctor":
+                listing = output
+                if not re.search(r"^ +images\s", output, re.M) or not re.search(r"^ +kernel \.\.\.", output, re.M):
+                    raise SystemExit("Expected images and the kernel module in just --list")
+            elif step == "just" and output != listing:
+                raise SystemExit("Default recipe differs from just --list")
+            elif step == "kernel":
+                for name in ("build", "lab", "warm", "plan"):
+                    if not re.search(rf"^ +{name}\s", output, re.M):
+                        raise SystemExit(f"Missing kernel recipe {name}")
+            elif step == "workloads":
+                names = [entry["name"] for entry in json.loads(output)]
+                if (proof / "images.stdout").read_text().splitlines() != names:
+                    raise SystemExit("Image names differ from the CI workload plan")
+            elif step == "ci" and not re.search(r"Ran [1-9]\d* tests? .*\n\nOK\s*$", stderr.read_text()):
+                raise SystemExit("Expected a nonempty passing planner suite")
+            elif step in ("fixture", "validation"):
+                if not output.startswith("/nix/store/") or not Path(output.strip()).exists():
+                    raise SystemExit("Missing check output")
+    except SystemExit as error:
+        (proof / "failure").write_text(f"{error}\n")
+        raise
+    finally:
+        state = subprocess.check_output(["git", "status", "--porcelain", "--ignored"], cwd=repo, text=True)
+        (proof / "status").write_text(state)
+        if state:
+            raise SystemExit("Checkout changed. See status")
+(proof / "PASS").touch()
+print("PASS")

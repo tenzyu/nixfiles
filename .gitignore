@@ -1,6 +1,11 @@
 .codex/
 .codex
 .agents/
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/verify-nixfiles/
 result
 .env
 .opencode/
