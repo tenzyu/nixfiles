@@ -1,6 +1,6 @@
-# Keep neko5 system state on ext4 with Preservation
+# Keep neko5 system state on Btrfs with Preservation
 
-The [neko5 host](../../modules/00-hosts/neko5/hardware-configuration.nix)
+The [neko5 host](../../modules/00-hosts/neko5/persistent-root.nix)
 uses Preservation directly. The stock-kernel recovery variant shares
 the same mounts. Use the independent offline rescue entry for mount or
 identity failures.
@@ -16,7 +16,8 @@ nix build --no-link --print-out-paths -L .#neko5-state-test
 
 The first output is the normal desktop system. The second uses KVM
 and a smaller NixOS guest with the same [mount and identity module](../../modules/00-hosts/neko5/_internal/persistent-root.nix).
-It creates disposable keys and an ext4 image inside the build sandbox.
+It creates disposable keys, checks a synthetic ext4 image and converts it
+to Btrfs inside the build sandbox.
 The guest has no network interface. Its test passwords belong only to that
 image. The 512 MiB root limit is provisional. Neither build changes the
 installed system. Use `just switch` for ordinary updates after migration.
@@ -37,7 +38,7 @@ accounts. An unreadable or wrong hash can lock out local users even if
 the initrd sees a nonempty file.
 
 The separate [rescue system](../../modules/00-hosts/neko5/_internal/rescue.nix)
-uses the stock kernel and a read-only mount of the original ext4 volume.
+uses the stock kernel and mounts the Btrfs top level read-only with log replay disabled.
 Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
 on that volume. Keep the recovery credential offline. Select
 `neko5-rescue` in the boot menu to inspect `/root/volume` without starting
@@ -67,8 +68,8 @@ Keep a separate home backup and a way to rebuild or restore the store.
 
 Use a bounded tmpfs root with the systemd initrd and
 [Preservation](https://nix-community.github.io/preservation/). Keep the
-existing ext4, swap and EFI partitions. Describe mounts with NixOS
-`fileSystems`. Mount ext4 once at a private backing path. Bind its existing
+existing data, swap and EFI partitions. Describe mounts with NixOS
+`fileSystems`. Mount the Btrfs top level once at a private backing path. Bind its existing
 `nix` and `home` directories to `/nix` and `/home`, a dedicated state
 directory to `/persist` and a separate scratch directory to `/tmp`.
 Keep the entire home tree under the [existing HOME policy](0003-home-layout-reuse-first.md).
@@ -89,12 +90,19 @@ the [cleanup rule](../cookbook/nix-store-clean.md) against the mounted
 directory. A switch must leave running jobs' files intact. Exclude scratch
 from backups and durable application state.
 
-The [Vimjoyer example](https://vimjoyer.com/vid89-impermanent/disko/)
-uses Disko to provision a fresh disk with Btrfs subvolumes. This migration
-reuses a populated disk. Revisit [Disko](https://github.com/nix-community/disko)
-for reproducible installation on a blank replacement drive once a restore
-test needs partition creation and formatting. Keep provisioning outside
-normal activation.
+The [Vimjoyer layout](https://vimjoyer.com/vid89-impermanent/disko/)
+combines tmpfs root with Btrfs. Keep existing paths on the converted
+volume. New writes use Zstd level 1. Reserve [Disko](https://github.com/nix-community/disko)
+for blank replacement disks.
+
+Before an [in-place conversion](https://btrfs.readthedocs.io/en/latest/btrfs-convert.html),
+verify separate encrypted backups of the data, home, store, ESP and
+partition table. Check the unmounted ext4 filesystem and preserve its
+UUID. Never run conversion from a normal boot or activation. Keep the
+old ext4 rescue entry alongside the Btrfs rescue entry during cutover.
+An ext4-only generation cannot boot directly from Btrfs. Do not balance
+the volume or remove `ext2_saved` while rollback is needed. Rolling back
+loses later writes. Back them up separately first.
 
 ## Identity and access
 
@@ -112,7 +120,7 @@ normal activation.
   Keep plaintext and literal hashes out of Nix expressions and the store.
   Rotate through the encrypted source. Local password edits on tmpfs
   disappear at reboot. Verify offline login and sudo with synthetic secrets.
-- Provide an independent rescue entry with the original ext4 mount logic
+- Provide an independent rescue entry with the Btrfs mount logic
   and local administrative access. Protect its closure and boot files from
   GC and boot menu limits. The existing
   [stock kernel specialisation](../../modules/00-hosts/neko5/performance.nix)
@@ -125,42 +133,26 @@ mounts or boot layout for the next boot and reject live application of
 those changes before activation. A generation rollback selects code.
 It cannot restore mutable data.
 
-## Keep declarations local
+## Inspect and reclaim system state
 
-Pin Preservation as a NixOS input. Enable it on neko5 only. Use its
-[native options](https://nix-community.github.io/preservation/configuration-options.html)
-under `preservation.preserveAt."/persist"`. Shared feature modules must
-still evaluate when the feature or host policy is disabled. Each feature
-declares its own state with its existing enable condition. Keep common
-boot identities in one host integration. Use the evaluated declarations
-for inspection and tests. No second manifest, per-package registry,
-background scanner or parallel user persistence layer.
+Use a feature name as the [Preservation](https://nix-community.github.io/preservation/configuration-options.html)
+`preserveAt` key with `persistentStoragePath = "/persist"`. Use the normal boot stage for service data that can start empty.
+Preseed directories selected for early boot. Check mode, parent permissions, first access and atomic replacement by the writer.
+For key recovery follow [secrets and recovery](../cookbook/secrets-and-tailscale.md).
 
-| Owner | State to verify before migration |
-| --- | --- |
-| Boot and accounts | Preserve `/var/lib/nixos` in the initrd for stable account allocation. Preserve `/var/lib/systemd/timers` and handle the random seed before its first reader. Keep existing timer policies. |
-| SSH and sops-nix | Effective host keys and `/var/lib/sops-nix/key.txt` before consumers start. Follow [secrets and recovery](../cookbook/secrets-and-tailscale.md). |
-| Networking | Keep `/var/lib/iwd` (0700) and `/var/lib/tailscale` available before their services start. |
-| Bluetooth | Preserve `/var/lib/bluetooth` (0700) only when Bluetooth is enabled. Retain existing pairing data offline while disabled. |
-| Nix cache client | [Cache enrollment](../../modules/50-features/nix/nix-cache.nix) and the credentials needed to reach neko7 |
-| Diagnostics | Preserve `/var/log` before journal flush and retain the journal limits. Leave rebuildable caches and root's trash disposable. |
+After a layout change, use `just boot` and reboot. Disabling a feature
+stops mounting its data. Neither boot nor `just store-clean all` deletes it.
 
-This table identifies consumers for review. Derive paths from effective
-service settings where possible. Check owner, mode, parent permissions,
-first access and atomic replacement by the writer. Use directory binds for
-mutable sets, and explicitly choose early setup or links where required.
-Avoid persisting all of `/etc`, `/var` or `/root`. Keep private material
-out of Git and the store.
-
-Disabling a feature removes its mounts on the next boot. Report unclaimed
-persistent data for review, including overlapping declarations and older
-generations that may still need it. Neither boot cleanup nor
-`just store-clean all` may delete it. Reclamation requires explicit approval.
-A user application needs no persistence entry while home remains durable.
+Run `just persist` on neko5. A retained owner includes the generation number.
+Keep rollback generations until their data is no longer needed. Older
+Preservation generations without an inventory block cleanup. Once their
+profiles are gone, the former owner may be unknown. Review the contents
+and backups before confirming `just persist-clean /persist/PATH` for one
+exact `unclaimed` entry. The deletion is permanent.
 
 ## Evidence required before migration
 
-Use a disposable VM with the same single ext4 layout, systemd initrd and
+Use a disposable VM with the same converted Btrfs layout, systemd initrd and
 synthetic credentials. Compare against the current layout under the same
 workload. Record the revision, commands, results and missing checks per
 [validation](../cookbook/ci-validation.md).
@@ -173,13 +165,13 @@ workload. Record the revision, commands, results and missing checks per
   survives GC, and reappears intact. Exercise a file replaced by rename.
 - Exercise missing or malformed machine ID, unavailable age key, missing
   backing mounts, full disk, tmpfs exhaustion, interrupted boot and rescue.
-  Test a large scratch write under `/tmp`. Verify ext4 backing, survival
+  Test a large scratch write under `/tmp`. Verify Btrfs backing, survival
   across switch, removal on reboot and survival of adjacent persistent data.
 - Compare idle and peak memory, swap, boot time and disk I/O with the
   ext4 baseline under the same workload. Measure tmpfs usage separately
   from reclaimable disk cache. Set the cap from peak usage with headroom.
   Require no new resident process. If memory pressure, latency or recovery
-  is unacceptable, keep the existing ext4 root and reopen the decision.
+  is unacceptable, stop the rollout and reassess the layout.
 - Before cutover, inventory undeclared writes, test an independent backup
   restore and verify the rescue entry on hardware with approval. Check
   Wi-Fi, Tailscale identity, SSH, remote builds and the graphical session

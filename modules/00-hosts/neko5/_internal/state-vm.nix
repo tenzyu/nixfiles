@@ -3,16 +3,30 @@
   system = "x86_64-linux";
   modules = [
     inputs.sops-nix.nixosModules.sops
-    (import ./persistent-root.nix {
-      device = "/dev/vda";
-      preservation = inputs.preservation.nixosModules.default;
-    })
+    inputs.preservation.nixosModules.default
+    ../../../50-features/networking/_internal/ssh-state.nix
+    ../../../50-features/security/_internal/sops-nix-state.nix
+    (import ./persistent-root.nix inputs.preservation)
     ({pkgs, ...}: {
+      fileSystems."/root/volume" = {
+        device = "/dev/vda";
+        fsType = "btrfs";
+        options = ["subvolid=5" "compress=zstd:1" "noatime"];
+      };
+      preservation.preserveAt.example = {
+        persistentStoragePath = "/persist";
+        directories = [
+          {
+            directory = "/var/lib/example";
+            mode = "0700";
+          }
+        ];
+      };
       system.stateVersion = "26.11";
       boot.loader.grub.enable = false;
       boot.initrd.availableKernelModules = ["virtio_pci" "virtio_blk"];
       boot.kernelParams = ["console=ttyS0"];
-      networking.hostName = "trial";
+      networking.hostName = "state-vm";
       networking.useDHCP = false;
       services.openssh.enable = true;
       services.openssh.hostKeys = [

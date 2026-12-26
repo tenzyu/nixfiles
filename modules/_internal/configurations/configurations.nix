@@ -82,6 +82,7 @@ in {
           modules =
             [
               inputs.home-manager.nixosModules.home-manager
+              inputs.preservation.nixosModules.default
               userMaterializers.userSeededNixosFeaturesModule
               policyMaterializers.nixosPolicyMaterializerModule
               userMaterializers.nixosUserAccountsModule

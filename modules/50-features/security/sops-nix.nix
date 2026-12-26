@@ -6,7 +6,7 @@
     lib,
     ...
   }: {
-    imports = [inputs.sops-nix.nixosModules.sops];
+    imports = [inputs.sops-nix.nixosModules.sops ./_internal/sops-nix-state.nix];
 
     config = lib.mkIf config.local.features.sops-nix.enable {
       # Provision a distinct, backed-up identity on each host before adding secrets.

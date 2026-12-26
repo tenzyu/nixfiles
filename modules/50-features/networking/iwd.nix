@@ -5,6 +5,17 @@
     ...
   }: {
     config = lib.mkIf config.local.features.iwd.enable {
+      preservation.preserveAt.iwd = lib.mkIf config.preservation.enable {
+        persistentStoragePath = "/persist";
+        directories = [
+          {
+            directory = "/var/lib/iwd";
+            inInitrd = true;
+            mode = "0700";
+          }
+        ];
+      };
+
       assertions = [
         {
           assertion = !config.networking.networkmanager.enable && !config.networking.wireless.enable;

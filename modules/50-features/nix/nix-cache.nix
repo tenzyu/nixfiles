@@ -131,6 +131,16 @@ in {
       })
     ];
     config = lib.mkIf config.local.features.nix-cache-client.enable {
+      preservation.preserveAt.nix-cache-client = lib.mkIf config.preservation.enable {
+        persistentStoragePath = "/persist";
+        directories = [
+          {
+            directory = builtins.dirOf enrollment;
+            inInitrd = true;
+          }
+        ];
+      };
+
       assertions = [
         {
           assertion = selector.server.ip == "127.0.0.1";

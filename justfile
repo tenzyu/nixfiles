@@ -204,6 +204,16 @@ validation-plan:
 remote-realise installable output="out":
     bash tools/operator/remote-realise.sh "$1" "$2"
 
+# Show system state owners, retained generations and unclaimed disk usage.
+[group('Store')]
+persist:
+    @sudo /run/current-system/sw/bin/persist
+
+# Remove one unclaimed /persist path after an interactive confirmation.
+[group('Store')]
+persist-clean path:
+    @sudo /run/current-system/sw/bin/persist --remove "$1"
+
 # Read current/booted/next-boot generation identities and filesystem usage.
 [group('Store')]
 store-summary:

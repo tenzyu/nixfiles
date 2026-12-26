@@ -1,4 +1,4 @@
-"""Boot an isolated ext4 fixture twice, then remove its synthetic identity."""
+"""Exercise an ext4 to Btrfs conversion, two boots and offline recovery."""
 
 import os
 from pathlib import Path
@@ -38,20 +38,27 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
             vm.expect_exact("Power down")
             vm.expect(pexpect.EOF)
             return
-        vm.expect_exact("trial login:")
+        vm.expect_exact("state-vm login:")
         vm.sendline("tenzyu")
         vm.expect_exact("Password:")
-        vm.sendline("trial")
-        vm.expect_exact("tenzyu@trial")
+        vm.sendline("login")
+        vm.expect_exact("tenzyu@state-vm")
         checks = [
             "test $(id -u) = 0",
             "test $(cat /etc/machine-id) = 11111111111111111111111111111111",
             "test $(findmnt -no FSTYPE /) = tmpfs",
-            "test $(findmnt -no FSTYPE /tmp) = ext4",
+            "test $(findmnt -no FSTYPE /tmp) = btrfs",
+            "test -s /root/volume/ext2_saved/image",
+            "findmnt -no OPTIONS /root/volume | grep -qw compress=zstd:1",
             "test $(stat -c %a /tmp) = 1777",
             "test $(stat -c %a /root) = 700",
             "test $(stat -c %a /persist) = 700",
             "test -s /persist/var/lib/systemd/random-seed",
+            "test /var/lib/example -ef /persist/var/lib/example",
+            "test $(stat -c %a /var/lib/example) = 700",
+            "persist > /run/report",
+            'grep -E "^active +login +.*/persist/etc/login.yaml" /run/report',
+            'grep -E "^unclaimed +.*/persist/unused" /run/report',
             "test ! -e /tmp/obsolete",
             "test ! -e /transient",
             "test ! -e /tmp/load",
@@ -61,6 +68,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
         ]
         if second:
             checks += ["test -e /home/tenzyu/kept", "test -e /persist/kept", "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cmp - /persist/fingerprint"]
+            checks.append("rm /persist/etc/machine-id")
         else:
             checks += [
                 "touch /transient /home/tenzyu/kept /persist/kept",
@@ -70,7 +78,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
                 "/run/current-system/bin/switch-to-configuration test",
                 "test -e /transient && test -e /tmp/load || exit 1",
             ]
-        vm.sendline("echo trial | sudo -S bash -ec '" + "; ".join(checks) + "; echo STATE_$(echo OK); poweroff'")
+        vm.sendline("echo login | sudo -S bash -ec '" + "; ".join(checks) + "; echo STATE_$(echo OK); poweroff'")
         vm.expect_exact("STATE_OK")
         vm.expect_exact("Power down")
         vm.expect(pexpect.EOF)
@@ -83,10 +91,9 @@ def main():
     with tempfile.TemporaryDirectory() as scratch:
         os.chdir(scratch)
         subprocess.run(["bash", sys.argv[2], sys.argv[3]], check=True)
-        disk = Path("trial.img")
+        disk = Path("state.img")
         boot(system, disk, sys.stdout)
         boot(system, disk, sys.stdout, second=True)
-        subprocess.run(["debugfs", "-w", "-R", "unlink /persist/etc/machine-id", disk], check=True)
         boot(system, disk, sys.stdout, broken=True)
         boot((system / "specialisation/neko5-rescue").resolve(), disk, sys.stdout, rescue=True)
         print("PASS")

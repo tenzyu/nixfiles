@@ -1,13 +1,11 @@
-{
-  device,
-  preservation,
-  requiredFiles ? [],
-}: {
+preservation: {
   config,
   lib,
+  pkgs,
   ...
 }: let
   volume = "/root/volume";
+  device = config.fileSystems.${volume}.device;
   sources = {
     nix = "nix";
     home = "home";
@@ -15,10 +13,30 @@
     persist = "persist";
   };
   mounts = map (name: "sysroot-${name}.mount") (builtins.attrNames sources);
-  state = config.preservation.preserveAt."/persist";
+  inherit (preservation.lib {inherit lib;}) getAllDirectories getAllFiles;
+  groups = config.preservation.preserveAt;
+  directories = lib.concatMap getAllDirectories (builtins.attrValues groups);
+  files = lib.concatMap getAllFiles (builtins.attrValues groups);
+  login = lib.removePrefix "/persist" config.sops.secrets.tenzyu-password.sopsFile;
+  claims =
+    lib.concatMap (owner: let
+      group = groups.${owner};
+    in
+      map (item: {
+        inherit owner;
+        path = item.directory or item.file;
+      }) (getAllDirectories group ++ getAllFiles group)) (builtins.attrNames groups)
+    ++ [
+      {
+        owner = "login";
+        path = login;
+      }
+    ];
   layout = builtins.hashString "sha256" (builtins.toJSON {
     inherit device sources;
-    inherit (state) directories files;
+    inherit (config.fileSystems.${volume}) fsType options;
+    directories = lib.sortOn (item: item.directory) directories;
+    files = lib.sortOn (item: item.file) files;
   });
   bind = name: {
     device = "${volume}/${name}";
@@ -31,19 +49,15 @@
     inherit directory;
     inInitrd = true;
   };
-  private = directory: (early directory) // {mode = "0700";};
-  hostKeys = lib.concatMap (key: [key.path "${key.path}.pub"]) config.services.openssh.hostKeys;
+  byStage = builtins.partition (item: item.inInitrd) directories;
+  directoryArgs = entries: lib.escapeShellArgs (map (item: item.directory) entries);
   required =
-    hostKeys
-    ++ requiredFiles
-    ++ [
-      config.sops.age.keyFile
-      "/etc/machine-id"
-      "/etc/login.yaml"
-    ]
+    map (item: item.file) (builtins.filter (item: item.how == "bindmount") files)
+    ++ [config.sops.age.keyFile login]
+    ++ map (machine: machine.sshKey) (builtins.filter (machine: machine.sshKey != null) config.nix.buildMachines)
+    ++ lib.optional (groups ? nix-cache-client) config.systemd.services.selector4nix.unitConfig.ConditionPathExists
     ++ lib.optional config.services.tailscale.enable "/var/lib/tailscale/tailscaled.state";
 in {
-  imports = [preservation];
   specialisation.neko5-rescue = {
     inheritParentConfig = false;
     configuration = import ./rescue.nix {
@@ -64,11 +78,7 @@ in {
         fsType = "tmpfs";
         options = ["mode=0755" "size=512M"];
       };
-      ${volume} = {
-        inherit device;
-        fsType = "ext4";
-        neededForBoot = true;
-      };
+      ${volume}.neededForBoot = true;
     };
   boot.initrd.systemd.services.check-state = {
     before = mounts;
@@ -91,13 +101,15 @@ in {
       test -d nix/store
       test -d nix/var/nix/db
       test -d home/tenzyu
-      for dir in ${lib.escapeShellArgs (map (entry: entry.directory) state.directories)}; do
+      for dir in ${directoryArgs byStage.right}; do
         test -d "persist$dir" && test ! -L "persist$dir" || exit 1
       done
+      for dir in ${directoryArgs byStage.wrong}; do
+        test ! -L "persist$dir" || exit 1
+        test ! -e "persist$dir" || test -d "persist$dir" || exit 1
+      done
       for file in ${lib.escapeShellArgs required}; do
-        test -f "persist$file"
-        test -s "persist$file"
-        test ! -L "persist$file"
+        test -f "persist$file" && test -s "persist$file" && test ! -L "persist$file" || exit 1
       done
       test "$(wc -c < persist/etc/machine-id)" -eq 33
       read -r id < persist/etc/machine-id
@@ -108,43 +120,44 @@ in {
   };
   preservation = {
     enable = true;
-    preserveAt."/persist" = {
-      directories =
-        [
-          (early "/var/lib/nixos")
-          (early "/var/lib/systemd/timers")
-          (early "/var/log")
-          (private "/var/lib/sops-nix")
-          (private "/root/.ssh")
-        ]
-        ++ lib.optional config.networking.wireless.iwd.enable (private "/var/lib/iwd")
-        ++ lib.optional config.hardware.bluetooth.enable (private "/var/lib/bluetooth")
-        ++ lib.optional config.services.tailscale.enable (private "/var/lib/tailscale");
-      files =
-        [
-          {
-            file = "/etc/machine-id";
-            inInitrd = true;
-            mode = "0444";
-          }
-          {
-            file = "/var/lib/systemd/random-seed";
-            how = "symlink";
-            inInitrd = true;
-            mode = "0600";
-          }
-        ]
-        ++ map (file: {
-          inherit file;
+    preserveAt.system = {
+      persistentStoragePath = "/persist";
+      directories = map early ["/var/lib/nixos" "/var/lib/systemd/timers" "/var/log"];
+      files = [
+        {
+          file = "/etc/machine-id";
           inInitrd = true;
-          mode =
-            if lib.hasSuffix ".pub" file
-            then "0644"
-            else "0600";
-        })
-        hostKeys;
+          mode = "0444";
+        }
+        {
+          file = "/var/lib/systemd/random-seed";
+          how = "symlink";
+          inInitrd = true;
+          mode = "0600";
+        }
+      ];
     };
   };
+  assertions = [
+    {
+      assertion = lib.all (group: group.persistentStoragePath == "/persist" && group.users == {}) (builtins.attrValues groups);
+      message = "System Preservation groups must use /persist and leave home to the home mount.";
+    }
+    {
+      assertion = lib.all (a: lib.count (b: a.path == b.path || lib.hasPrefix (a.path + "/") b.path) claims == 1) claims;
+      message = "Overlapping Preservation claims: ${builtins.toJSON claims}";
+    }
+  ];
+  environment.systemPackages = [
+    (pkgs.writeShellApplication {
+      name = "persist";
+      runtimeInputs = [pkgs.coreutils];
+      text = ''
+        exec ${pkgs.python3}/bin/python3 -I ${../../../../tools/operator/persist.py} "$@"
+      '';
+    })
+  ];
+  environment.etc."preservation.json".text = builtins.toJSON claims;
   environment.etc."neko5-state-layout".text = layout;
   system.preSwitchChecks.neko5State = ''
     if [[ "$2" != boot && $(cat /etc/neko5-state-layout 2>/dev/null || true) != "${layout}" ]]; then

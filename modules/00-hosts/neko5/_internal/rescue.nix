@@ -13,7 +13,7 @@
   networking.useNetworkd = false;
   nix.enable = false;
   documentation.enable = false;
-  environment.systemPackages = [pkgs.util-linux pkgs.e2fsprogs pkgs.gnupg pkgs.zstd];
+  environment.systemPackages = [pkgs.util-linux pkgs.btrfs-progs pkgs.e2fsprogs pkgs.gnupg pkgs.zstd];
   fileSystems = {
     "/" = {
       device = "tmpfs";
@@ -22,9 +22,9 @@
     };
     "/root/volume" = {
       inherit device;
-      fsType = "ext4";
+      fsType = "btrfs";
       neededForBoot = true;
-      options = ["ro"];
+      options = ["ro" "rescue=nologreplay" "subvolid=5"];
     };
     "/nix/store" = {
       device = "/root/volume/nix/store";

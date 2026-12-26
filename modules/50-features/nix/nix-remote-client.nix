@@ -5,6 +5,17 @@
     ...
   }: {
     config = lib.mkIf config.local.features.nix-remote-client.enable {
+      preservation.preserveAt.nix-remote-client = lib.mkIf config.preservation.enable {
+        persistentStoragePath = "/persist";
+        directories = [
+          {
+            directory = "/root/.ssh";
+            inInitrd = true;
+            mode = "0700";
+          }
+        ];
+      };
+
       nix.distributedBuilds = true;
       nix.settings.builders-use-substitutes = true;
       nix.buildMachines = [
