@@ -1,5 +1,17 @@
-{
+{inputs, ...}: {
+  imports = [
+    ./desktop/dbus-activation.nix
+    ./desktop/gamescope.nix
+    ./hardware-configuration.nix
+    ./kernel/performance.nix
+    ./storage/disk.nix
+    ./usb/ucsi-recovery.nix
+    ./usb/policy.nix
+  ];
+
   configurations.nixos.neko5.module = {
+    imports = [(import ./storage/persistent-root.nix inputs.preservation)];
+
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.
     local.users.tenzyu.accountModule.openssh.authorizedKeys.keys = [
@@ -100,6 +112,8 @@
       enable = true;
       accountModule.extraGroups = ["wheel"];
       homeModule = {
+        imports = [./desktop/home-activation.nix ./kernel/module-history.nix];
+        services.splitcast.settings.peer.ssh_host = "neko7";
         home.stateVersion = "26.11";
         # Only explicit output links should pin completed builds on this laptop.
         xdg.configFile."iets/iets.toml".text = "build-gc-root = false\n";

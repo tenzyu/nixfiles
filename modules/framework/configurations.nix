@@ -6,7 +6,7 @@
 }: let
   fpConfig = config;
 
-  modulesLib = import ./_internal/modules.nix {inherit lib;};
+  modulesLib = import ./_configurations/modules.nix {inherit lib;};
   featuresLib = import ../../lib/features.nix {inherit lib;};
   usersLib = import ../../lib/users.nix {
     inherit lib;
@@ -24,19 +24,19 @@
   nixosModuleList = lib.mapAttrsToList (modulesLib.tagModule "nixos") nixosModules;
   homeModuleList = lib.mapAttrsToList (modulesLib.tagModule "homeManager") homeModules;
 
-  optionsMaterializers = import ./_internal/options.nix {
+  optionsMaterializers = import ./_configurations/options.nix {
     inherit lib nixosFeatureNames homeFeatureNames featuresLib;
   };
 
-  policyMaterializers = import ./_internal/policies.nix {
+  policyMaterializers = import ./_configurations/policies.nix {
     inherit lib fpConfig;
   };
 
-  userMaterializers = import ./_internal/users.nix {
+  userMaterializers = import ./_configurations/users.nix {
     inherit lib nixosModules usersLib;
   };
 
-  embeddedHome = import ./_internal/home-manager.nix {
+  embeddedHome = import ./_configurations/home-manager.nix {
     inherit homeModuleList;
     inherit (optionsMaterializers) homeBaseModule;
 

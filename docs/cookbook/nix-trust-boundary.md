@@ -6,12 +6,12 @@ The NixOS `nix` feature sets `nix.settings.accept-flake-config = false`.
 This prevents the machine from silently trusting `nixConfig` supplied by
 an arbitrary Flake. The repository defines shared substituters and signing keys in
 [nix.nix](../../modules/features/nix/nix.nix) and
-[shared-caches.json](../../modules/features/nix/_internal/shared-caches.json).
+[shared-caches.json](../../modules/features/nix/shared-caches.json).
 CI uses the same Numtide pin when selected. Only the
 [trusted main workflow](ci-validation.md#private-ci-binary-cache) receives
 the private cache identity. The isolated worker has no private enrollment.
 Only the enabled capture or production role adds the SplitCast release
-substituter and key from `modules/features/media/_internal/cache.nix`.
+substituter and key from `modules/features/media/_splitcast-cache.nix`.
 Do not re-enable global auto-accept to repair a cache miss.
 
 The `nix-access` feature grants the enabled human account

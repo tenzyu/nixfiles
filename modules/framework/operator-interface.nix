@@ -43,7 +43,7 @@
       && row.user == "tenzyu"
       && row.feature == "zsh"
       && row.enabled
-      && lib.elem "modules/hosts/neko6/zsh.nix" row.sources.selection)
+      && lib.elem "modules/hosts/neko6/configuration.nix" row.sources.selection)
     domain.features;
   nativeOriginsPresent =
     domain.origins.nixos.neko5.system.jay.locations

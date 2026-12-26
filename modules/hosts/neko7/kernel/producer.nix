@@ -6,7 +6,7 @@ in {
     pkgs,
     ...
   }: let
-    mounts = import ../../../scripts/kernel/cache.nix;
+    mounts = import ../../../../scripts/kernel/cache.nix;
     tailnet = config.services.tailscale.interfaceName;
     queue = "/run/neko5-kernel-queue";
     trigger = {
@@ -76,7 +76,7 @@ in {
           StandardInput = "socket";
           StandardOutput = "journal";
           RuntimeMaxSec = "15s";
-          ExecStart = "${pkgs.python3}/bin/python3 ${../../../scripts/ci/kernel_hook.py} ${queue}/pending";
+          ExecStart = "${pkgs.python3}/bin/python3 ${../../../../scripts/ci/kernel_hook.py} ${queue}/pending";
         };
     };
 
@@ -90,10 +90,10 @@ in {
         GIT_TERMINAL_PROMPT = "0";
         HOME = state;
         KERNEL_CORES = toString mounts.cores;
-        SEED_CODEC = "${../../../scripts/kernel/seed.py}";
+        SEED_CODEC = "${../../../../scripts/kernel/seed.py}";
       };
       preStart = "if [[ -d ${queue}/pending ]]; then rmdir ${queue}/pending; fi";
-      script = builtins.readFile ../../../scripts/ci/produce-kernel.sh;
+      script = builtins.readFile ../../../../scripts/ci/produce-kernel.sh;
       serviceConfig =
         trigger
         // {

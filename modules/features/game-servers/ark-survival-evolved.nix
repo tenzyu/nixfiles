@@ -1,5 +1,5 @@
 {
-  flake.local.featurePolicies.ark-survival-evolved.unfree = import ./_internal/steam-unfree.nix;
+  flake.local.featurePolicies.ark-survival-evolved.unfree = import ./_game-server/steam-unfree.nix;
 
   flake.modules.nixos.ark-survival-evolved = {
     config,

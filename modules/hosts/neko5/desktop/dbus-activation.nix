@@ -19,7 +19,7 @@
         nativeBuildInputs = [pkgs.python3];
         providers = map toString config.services.dbus.packages;
       } ''
-        python3 ${../../../scripts/hardware/check-dbus-activation.py} ${legacyProfile} $providers
+        python3 ${../../../../scripts/hardware/check-dbus-activation.py} ${legacyProfile} $providers
         touch "$out"
       '';
   in {

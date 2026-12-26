@@ -41,7 +41,7 @@ class Admission(unittest.TestCase):
             (["tests/framework/fixtures/composition-diagnostics.nix"], (framework, "false", "false")),
             (["modules/features/gaming/steam.nix"], ({"validation"}, "false", "false")),
             (["modules/features/desktop/integrations/jay-cclip.nix"], ({"validation"}, "false", "false")),
-            (["modules/features/development/_internal/neko7-mcp-http.mjs"], ({"validation"}, "true", "false")),
+            (["modules/features/development/_neko7-mcp/neko7-mcp-http.mjs"], ({"validation"}, "true", "false")),
             (["scripts/test-measure-neko7-mcp.py"], ({"validation"}, "true", "false")),
             (["modules/workloads/immich.nix"], ({"validation"}, "false", "true")),
             (["modules/checks/compute-host.nix"], ({"validation"}, "false", "true")),

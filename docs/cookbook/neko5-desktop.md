@@ -24,7 +24,7 @@ and SplitCast capture all call `osu-lazer`. Game settings stay writable.
 
 ## Source ownership and performance policy
 
-The [host declaration](../../modules/hosts/neko5/configuration.nix), [hardware policy](../../modules/hosts/neko5/performance.nix), [Gamescope comparison](../../modules/hosts/neko5/specialisations.nix), and [audio integrations](../../modules/features/audio/integrations/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
+The [host declaration](../../modules/hosts/neko5/configuration.nix), [hardware policy](../../modules/hosts/neko5/kernel/performance.nix), [Gamescope comparison](../../modules/hosts/neko5/desktop/gamescope.nix), and [audio integrations](../../modules/features/audio/integrations/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
 
 Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
 
@@ -636,9 +636,9 @@ type tracing may be limited.
 See [the hardware profile](neko5-kernel-profile.md) for scans, config diffs, boot verification and the cache probe.
 
 The daily config runs the kernel's localmodconfig filter against
-[neko5 module names](../../modules/hosts/neko5/neko5.modules), then
+[neko5 module names](../../modules/hosts/neko5/kernel/neko5.modules), then
 resolves dependencies with olddefconfig. The builder never samples its
-own devices. [The host module](../../modules/hosts/neko5/performance.nix)
+own devices. [The host module](../../modules/hosts/neko5/kernel/performance.nix)
 keeps Kconfig families for hotplug, recovery and development, checks required
 symbols before compilation, and checks all observed names against installed
 modules and built-ins before activation. Keep the manifest sorted and

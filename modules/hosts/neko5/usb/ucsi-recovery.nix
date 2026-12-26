@@ -11,7 +11,7 @@
       name = "neko5-ucsi-recover";
       runtimeInputs = [pkgs.python3 pkgs.systemd];
       text = ''
-        exec python3 ${../../../scripts/hardware/neko5-ucsi-recover.py} "$@"
+        exec python3 ${../../../../scripts/hardware/neko5-ucsi-recover.py} "$@"
       '';
     };
   in {

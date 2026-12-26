@@ -10,7 +10,7 @@
         enable = true;
         role = "capture";
       };
-      nix.settings = import ./_internal/cache.nix;
+      nix.settings = import ./_splitcast-cache.nix;
     };
   };
   flake.modules.homeManager.splitcast-capture = {

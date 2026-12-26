@@ -13,19 +13,19 @@ def plan(paths):
         return "framework composition-diagnostics formatting docs", False, False
     mcp = compute = not code
     for path in code:
-        if path.startswith(("modules/features/development/_internal/neko7-",
+        if path.startswith(("modules/features/development/_neko7-mcp/",
                             "modules/features/development/neko7-mcp.",
                             "scripts/test-neko7-mcp", "scripts/measure-neko7-mcp",
                             "scripts/test-measure-neko7-mcp")):
             mcp = True
         elif path.startswith(("modules/workloads/", "modules/features/containers/",
-                              "modules/features/game-servers/", "modules/checks/_internal/",
+                              "modules/features/game-servers/", "modules/checks/_compute-host/",
                               "modules/checks/compute-host.", ".github/workflows/compute-host.")):
             compute = True
         elif not path.startswith(("tests/framework/", "modules/hosts/neko5/", "modules/hosts/neko6/",
                                   "modules/features/desktop/", "modules/features/gaming/",
                                   "scripts/desktop/", "scripts/kernel/",
-                                  "tests/desktop/", "tests/hardware/", "assets/steam-gaming/",
+                                  "tests/desktop/", "tests/hardware/", "modules/checks/preservation.nix", "assets/steam-gaming/",
                                   "tools/operator/", "pkgs/")):
             mcp = compute = True
     return "validation", mcp, compute

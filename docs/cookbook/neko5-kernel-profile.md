@@ -52,7 +52,7 @@ uses autofs as an alias for autofs4. The Intel controller uses xhci_pci.
 The AMD Promontory exception applies only to the compact profile.
 
 Kbuild streamline_config.pl prunes unrequested modules outside LMC_KEEP.
-The [host policy](../../modules/hosts/neko5/_internal/kernel-profile.nix)
+The [host policy](../../modules/hosts/neko5/kernel/profile.nix)
 groups hotplug modules, required symbols, selectors, protected Kconfig prefixes
 and AF_ALG probes. Keep measured names in neko5.modules. A selector is
 both requested before olddefconfig and checked afterwards. Multiple

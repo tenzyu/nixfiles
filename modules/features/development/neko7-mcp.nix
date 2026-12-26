@@ -51,7 +51,7 @@ in {
       allowedDirectories = [home];
       telemetryEnabled = false;
     });
-    npmLock = builtins.fromJSON (builtins.readFile ./_internal/neko7-mcp-package-lock.json);
+    npmLock = builtins.fromJSON (builtins.readFile ./_neko7-mcp/neko7-mcp-package-lock.json);
     lockedModules = pkgs.importNpmLock.buildNodeModules {
       nodejs = pkgs.nodejs_24;
       package = npmLock.packages."" // {private = true;};
@@ -63,10 +63,10 @@ in {
         # tools/list metadata. No runtime wrapper or new server is needed.
         postInstall = ''
           server="$out/node_modules/@wonderwhy-er/desktop-commander/dist/server.js"
-          node ${./_internal/neko7-mcp-discovery.mjs} "$server"
+          node ${./_neko7-mcp/neko7-mcp-discovery.mjs} "$server"
           node --check "$server"
-          cp ${./_internal/neko7-mcp-http.mjs} "$out/neko7-mcp-http.mjs"
-          cp ${./_internal/neko7-mcp-http-test.mjs} "$out/neko7-mcp-http-test.mjs"
+          cp ${./_neko7-mcp/neko7-mcp-http.mjs} "$out/neko7-mcp-http.mjs"
+          cp ${./_neko7-mcp/neko7-mcp-http-test.mjs} "$out/neko7-mcp-http-test.mjs"
           node --check "$out/neko7-mcp-http.mjs"
           node --test "$out/neko7-mcp-http-test.mjs"
           rm "$out/neko7-mcp-http-test.mjs"

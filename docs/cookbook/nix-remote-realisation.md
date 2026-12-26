@@ -149,7 +149,7 @@ preserves the build failure and prevents activation.
 
 ## Signed HTTP cache
 
-The server endpoint belongs to [neko7 topology](../../modules/hosts/neko7/network.nix).
+The server endpoint belongs to [neko7 topology](../../modules/hosts/neko7/network/endpoints.nix).
 The [cache feature](../../modules/features/nix/nix-cache.nix) owns the
 Harmonia listener, socket activation, Tailnet-only ingress, signing
 identity, selector4nix settings and active-generation enrollment commands.

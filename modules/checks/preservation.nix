@@ -3,8 +3,6 @@
   self,
   ...
 }: {
-  configurations.nixos.neko5.module = import ./_internal/persistent-root.nix inputs.preservation;
-
   perSystem = {
     lib,
     pkgs,
@@ -24,7 +22,7 @@
         }
       ];
     };
-    guest = import ./_internal/state-vm.nix {inherit inputs;};
+    guest = import ../../tests/hardware/neko5-state-vm.nix {inherit inputs;};
   in
     lib.mkIf (system == "x86_64-linux") {
       checks.preservation =
@@ -35,8 +33,8 @@
         assert !(builtins.elem "nix-remote-client" (owners changed));
         assert builtins.elem "bluetooth" (owners changed);
           pkgs.runCommand "preservation" {} ''
-            cp ${../../../tools/operator/persist.py} persist.py
-            cp ${../../../tools/operator/test-persist.py} test-persist.py
+            cp ${../../tools/operator/persist.py} persist.py
+            cp ${../../tools/operator/test-persist.py} test-persist.py
             ${pkgs.python3}/bin/python3 test-persist.py > "$out"
           '';
       packages.neko5-state-test =
@@ -53,7 +51,7 @@
             (python3.withPackages (p: [p.pexpect]))
           ];
         } ''
-          python3 ${../../../scripts/hardware/test-neko5-state.py} ${guest} ${../../../scripts/hardware/neko5-state-image.sh} ${pkgs.closureInfo {rootPaths = [guest];}}/store-paths
+          python3 ${../../scripts/hardware/test-neko5-state.py} ${guest} ${../../scripts/hardware/neko5-state-image.sh} ${pkgs.closureInfo {rootPaths = [guest];}}/store-paths
           touch "$out"
         '';
     };

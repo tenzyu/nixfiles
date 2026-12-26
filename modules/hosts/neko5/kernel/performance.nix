@@ -7,8 +7,8 @@
     ...
   }: let
     kernelPkgs = pkgs.stable;
-    profile = import ./_internal/kernel-profile.nix;
-    policy = import ../../../scripts/kernel/profile.nix {
+    profile = import ./profile.nix;
+    policy = import ../../../../scripts/kernel/profile.nix {
       inherit lib profile;
       inherit (config) boot;
       observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./neko5.modules));
@@ -89,8 +89,8 @@
     patches = basePatches ++ [compact];
     hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     tuned = builtins.any (p: !builtins.elem (p.name or "") (map (patch: patch.name) patches)) config.boot.kernelPatches;
-    mounts = import ../../../scripts/kernel/cache.nix;
-    codec = "${kernelPkgs.python3}/bin/python3 ${../../../scripts/kernel/seed.py}";
+    mounts = import ../../../../scripts/kernel/cache.nix;
+    codec = "${kernelPkgs.python3}/bin/python3 ${../../../../scripts/kernel/seed.py}";
     baseline =
       (extendModules {
         modules = [{boot.kernelPatches = lib.mkForce patches;}];
@@ -165,7 +165,7 @@
                 then "''"
                 else mounts.manual
               }
-              source ${../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
+              source ${../../../../scripts/kernel/generation.sh} "$TMPDIR/objects" \
                 ${
                 if tuned
                 then baseline.kcache
@@ -206,7 +206,7 @@
             restoreSource
             + old.postInstall
             + ''
-              ${kernelPkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+              ${kernelPkgs.python3}/bin/python3 ${../../../../scripts/kernel/inventory.py} \
                 --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
             '';
           outputChecks.kcache.allowedReferences = [];
@@ -218,7 +218,7 @@
         requested = pkgs.writeText "runtime.modules" (lib.concatLines policy.runtimeModules);
       in [
         (pkgs.runCommand "neko5-runtime-modules" {} ''
-          ${pkgs.python3}/bin/python3 ${../../../scripts/kernel/inventory.py} \
+          ${pkgs.python3}/bin/python3 ${../../../../scripts/kernel/inventory.py} \
             --compare "${kernel.modules}/lib/modules/${kernel.modDirVersion}" ${requested}
           touch "$out"
         '')

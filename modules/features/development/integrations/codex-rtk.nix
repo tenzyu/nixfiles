@@ -102,7 +102,7 @@ in {
         host = self.nixosConfigurations.neko7;
         home = host.config.home-manager.users.tenzyu;
       in
-        import ./_internal/codex-rtk-vm.nix {
+        import ./_codex-rtk-vm.nix {
           inherit pkgs;
           systemConfig = host.config.environment.etc."codex/config.toml".source;
           rtkConfig = home.xdg.configFile."rtk/config.toml".source;

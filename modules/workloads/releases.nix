@@ -14,7 +14,7 @@
     builds = map outputs entries;
     outputs = entry: let
       workload = config.workloads.${entry.name};
-      build = import ./_internal/incus-image.nix {
+      build = import ./_incus-image.nix {
         inherit system;
         inherit (entry) name;
         inherit (workload) nixpkgs module;

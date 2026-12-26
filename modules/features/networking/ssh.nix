@@ -4,7 +4,7 @@
     lib,
     ...
   }: {
-    imports = [./_internal/ssh-state.nix];
+    imports = [./_ssh-state.nix];
     config = lib.mkIf config.local.features.ssh.enable {
       services.openssh = {
         enable = lib.mkDefault true;

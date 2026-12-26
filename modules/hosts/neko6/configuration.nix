@@ -21,6 +21,8 @@
       enable = true;
       accountModule.extraGroups = ["wheel"];
       homeModule = {
+        # WSL uses Bash for login and Home Manager configures interactive Zsh.
+        local.features.zsh.enable = true;
         home.stateVersion = "26.11";
         local.user.email = "tenzyu.on@gmail.com";
       };

@@ -10,7 +10,7 @@ in {
     incus = config.local.features.incus.enable or false;
     gpu = config.local.features.nvidia-graphics.enable or false;
     preview = config.local.features.preview-gateway.enable or false;
-    dashboard = import ./_internal/platform-dashboard.nix {
+    dashboard = import ./_platform-observability/platform-dashboard.nix {
       inherit pkgs endpoints;
       prometheusPort = prometheus.port;
     };
@@ -21,7 +21,7 @@ in {
       job_name = name;
       static_configs = [{targets = [address];}];
     };
-    probe = import ./_internal/probe.nix prometheus.exporters.blackbox;
+    probe = import ./_platform-observability/probe.nix prometheus.exporters.blackbox;
   in {
     config = lib.mkIf config.local.features.platform-observability.enable {
       services.prometheus = {

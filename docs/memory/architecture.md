@@ -1,8 +1,39 @@
 # Configuration ownership
 
-Start with the [host](../../modules/hosts/) to see which features a machine selects. Put reusable settings in [features](../../modules/features/) by domain. When two features interact, put the effect in the owning domain’s `integrations/` directory. For example, [Jay](../../modules/features/desktop/jay.nix) and its [cclip binding](../../modules/features/desktop/integrations/jay-cclip.nix) share the desktop directory. A system counterpart gives a user selection system-wide consequences. Register one only when the application needs a system capability.
+## Where a change belongs
 
-[The module entry point](../../modules/default.nix) discovers Nix modules recursively. Put helpers and test fixtures under `_internal/` so only their callers import them. The [framework](../../modules/framework/configurations.nix) turns declarations into NixOS and Home Manager configurations. [Workloads](../../modules/workloads/) describe deployable services and images. [Checks](../../modules/checks/) verify behavior across modules.
+Choose by what would cause the code to change. The number of machines using it today does not decide ownership.
+
+| Decision | Owner | Example |
+| --- | --- | --- |
+| Which features, peers and overrides does this machine select? | [Host configuration](../../modules/hosts/neko5/configuration.nix) | SplitCast peer and disabled features |
+| What depends on this machine’s devices, disk, topology or deployment? | A named domain under that host | [USB policy](../../modules/hosts/neko5/usb/policy.nix), [network endpoints](../../modules/hosts/neko7/network/endpoints.nix) |
+| What happens whenever a capability is enabled? | [Feature](../../modules/features/) in its domain | [Jay](../../modules/features/desktop/jay.nix) |
+| What happens only when two capabilities meet? | The affected feature’s domain, in `integrations/` | [Jay’s cclip binding](../../modules/features/desktop/integrations/jay-cclip.nix) |
+| What runs inside an image or guest? | [Workload](../../modules/workloads/) | [Immich](../../modules/workloads/immich.nix) |
+| How do declarations become configurations? | [Framework](../../modules/framework/configurations.nix) | Account and Home Manager projection |
+| What proves the contract? | [Checks](../../modules/checks/) register tests. [Tests](../../tests/) hold standalone fixtures. | [Preservation check](../../modules/checks/preservation.nix) and [VM](../../tests/hardware/neko5-state-vm.nix) |
+
+### Host entry points
+
+[Module discovery](../../modules/default.nix) loads only `hosts/<name>/configuration.nix` for each host.
+Keep one-line choices there. Keep generated `hardware-configuration.nix` alongside it.
+Extract a file when a distinct hardware or deployment concern needs its own implementation.
+Name its directory after the concern, such as `kernel/` or `storage/`. Import it at the
+scope that consumes it (flake, NixOS or Home Manager). A new file alone has no effect.
+If another machine could use the behavior unchanged, move the behavior to a feature
+and keep the selection and machine-specific values here.
+
+### Private inputs
+
+Outside hosts, discovery loads public Nix files recursively. Prefix an explicitly imported
+helper with `_` and name it for its consumer, such as [SSH state](../../modules/features/networking/_ssh-state.nix).
+For several files serving one owner, use a directory named after that owner, such as
+[`_compute-host/`](../../modules/checks/_compute-host/). Put non-Nix data beside its consumer.
+The underscore controls discovery. It conveys no ownership by itself.
+If a helper acquires another caller, keep it with the domain that defines its contract.
+
+A system counterpart gives a user selection system-wide consequences. Register one only when the application needs a system capability.
 
 Use native deferred modules for account and Home Manager settings. For a missing or unexpected setting, [inspect the winning definitions](../cookbook/inspect.md). See [selection priorities](../adr/0001-canonical-feature-semantics.md) and the [configuration cases](../../tests/framework/configurations.nix).
 
@@ -12,6 +43,6 @@ Reserve [named disjoint composition](../../lib/composition.nix) for plain values
 
 ## Host networking
 
-Use the native listener option when it defines the entire endpoint. For shared endpoints, use the host’s [network declaration](../../modules/hosts/neko7/network.nix). [Network checks](../../modules/checks/networking.nix) vary ports and observe consumers.
+Use the native listener option when it defines the entire endpoint. For shared endpoints, use the host’s [network declaration](../../modules/hosts/neko7/network/endpoints.nix). [Network checks](../../modules/checks/networking.nix) vary ports and observe consumers.
 
 Endpoint registration grants no ingress permission. Check the firewall, Serve routes and provider state separately. Dashboard links use SSH client ports, which can differ from remote listener ports.

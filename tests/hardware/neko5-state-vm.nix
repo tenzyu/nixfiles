@@ -4,9 +4,9 @@
   modules = [
     inputs.sops-nix.nixosModules.sops
     inputs.preservation.nixosModules.default
-    ../../../features/networking/_internal/ssh-state.nix
-    ../../../features/security/_internal/sops-nix-state.nix
-    (import ./persistent-root.nix inputs.preservation)
+    ../../modules/features/networking/_ssh-state.nix
+    ../../modules/features/security/_sops-nix-state.nix
+    (import ../../modules/hosts/neko5/storage/persistent-root.nix inputs.preservation)
     ({pkgs, ...}: {
       fileSystems."/root/volume" = {
         device = "/dev/vda";

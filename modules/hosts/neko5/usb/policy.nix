@@ -9,7 +9,7 @@
     policy = pkgs.writeShellApplication {
       name = "neko5-usb-policy";
       runtimeInputs = [pkgs.coreutils];
-      text = builtins.readFile ../../../scripts/hardware/neko5-usb-policy.sh;
+      text = builtins.readFile ../../../../scripts/hardware/neko5-usb-policy.sh;
     };
   in {
     config = lib.mkIf config.local.features.neko5-hardware.enable {

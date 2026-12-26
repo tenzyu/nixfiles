@@ -100,7 +100,7 @@ in {
         } ''
           export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR" ${lib.escapeShellArgs service.Environment}
-          timeout 180 python3 ${./_internal/test-headroom.py} '${upstream}' ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
+          timeout 180 python3 ${./test-headroom.py} '${upstream}' ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
           touch "$out"
         '';
     };

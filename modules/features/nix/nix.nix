@@ -1,5 +1,5 @@
 {...}: let
-  shared = builtins.attrValues (builtins.fromJSON (builtins.readFile ./_internal/shared-caches.json));
+  shared = builtins.attrValues (builtins.fromJSON (builtins.readFile ./shared-caches.json));
 in {
   flake.modules.nixos.nix = {
     config,

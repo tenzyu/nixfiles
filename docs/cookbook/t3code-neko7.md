@@ -16,7 +16,7 @@ starts a loopback-only user service before T3. Use the usual Home Manager
 `codex` executable for the CLI and T3 app-server. Leave the private
 `model_providers.tenzyu.base_url` pointing at the existing codex-lb
 `/backend-api/codex` endpoint. Both addresses come from the
-[host network declaration](../../modules/hosts/neko7/network.nix).
+[host network declaration](../../modules/hosts/neko7/network/endpoints.nix).
 Do not run `headroom wrap` or edit a T3 shadow home.
 
 The launcher checks readiness and redirects only the tenzyu provider with

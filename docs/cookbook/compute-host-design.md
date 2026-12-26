@@ -2,7 +2,7 @@
 
 ## Contract
 
-The Incus `lab` project shares credentials and hardware across sessions. It gives no per-agent isolation or outbound network isolation. Keep the default project operator-only. Review [the container tests](../../modules/checks/_internal/compute-host-test.nix) before changing privileges.
+The Incus `lab` project shares credentials and hardware across sessions. It gives no per-agent isolation or outbound network isolation. Keep the default project operator-only. Review [the container tests](../../modules/checks/_compute-host/compute-host-test.nix) before changing privileges.
 
 The native preseed declares the pool, bridges, project and default profile. Incus merges these definitions at daemon initialization or restart and does not reconcile them continuously. Do not edit these definitions independently or use the default profile as a per-application configuration. Runtime-created instances and custom profiles remain Incus-owned. A soft Incus daemon restart is intended to preserve running guests. A host reboot stops all guests.
 
@@ -40,6 +40,6 @@ Do not manage an object through two authorities. An authenticated overlay is a t
 
 Preserve existing service identities and endpoints. The host owns stable prerequisites; application releases advance through Nix profiles. T3 stays on the host and operates the restricted Incus lab. Do not move Minecraft into Incus solely to standardize the runtime. llama-cpp is a CLI, not a daemon. Disabled ARK, Rust and OpenCode candidates remain disabled.
 
-The [lifecycle test](../../modules/checks/_internal/workload-lifecycle-test.nix) exercises a disposable guest. Verify live database recovery and physical media performance independently.
+The [lifecycle test](../../modules/checks/_compute-host/workload-lifecycle-test.nix) exercises a disposable guest. Verify live database recovery and physical media performance independently.
 
 See [compute operations](compute-host.md), [workload releases](workload-releases.md) and [dashboard and preview](compute-platform-operations.md).

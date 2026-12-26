@@ -1,4 +1,13 @@
 {...}: {
+  imports = [
+    ./hardware-configuration.nix
+    ./kernel/producer.nix
+    ./network/endpoints.nix
+    ./network/probes.nix
+    ./workloads/profiles.nix
+    ./workloads/splitcast.nix
+  ];
+
   configurations.nixos.neko7.module = {
     # Keep the T3 user service running after logout and across reboots.
     local.users.tenzyu.accountModule.linger = true;
