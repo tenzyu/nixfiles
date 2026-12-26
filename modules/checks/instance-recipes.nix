@@ -7,7 +7,7 @@
     checks.instance-recipes =
       pkgs.runCommand "instance-recipes-check" {
         passthru.workloads = workloadPlan;
-        nativeBuildInputs = [pkgs.just pkgs.bash pkgs.coreutils pkgs.python3 pkgs.nix pkgs.jq pkgs.diffutils];
+        nativeBuildInputs = [pkgs.gitMinimal pkgs.gnused pkgs.gnugrep pkgs.just pkgs.bash pkgs.coreutils pkgs.python3 pkgs.nix pkgs.jq pkgs.diffutils];
       } ''
         cp ${../../justfile} justfile
         mkdir -p scripts/kernel
@@ -57,6 +57,11 @@
         just --dry-run plan
         just --dry-run lab fixture
         just --dry-run lab-stop fixture
+        mkdir -p lib/operator tools/operator
+        cp ${../../lib/operator/inspect-hosts.nix} lib/operator/inspect-hosts.nix
+        cp ${../../lib/operator/inspect-feature.nix} lib/operator/inspect-feature.nix
+        cp ${../../tools/operator/inspect_config.py} tools/operator/inspect_config.py
+        bash ${../../tools/operator/test-inspect-config.sh}
         touch "$out"
       '';
   };

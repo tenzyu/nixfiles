@@ -175,6 +175,21 @@ origins host option:
 feature-data path="features":
     @nix eval --no-update-lock-file --json ".#featureInventory.$1"
 
+# Show feature selections, registrations, checks, claims and reference candidates.
+[group('Inspection')]
+impact feature:
+    @python3 -B tools/operator/inspect_config.py impact "$@"
+
+# Compare evaluated configurations at Git revisions or WORKTREE.
+[group('Inspection')]
+diff-config base="HEAD" target="WORKTREE":
+    @python3 -B tools/operator/inspect_config.py diff-config "$@"
+
+# Report references and storage claims before or after retirement. Never delete.
+[group('Inspection')]
+retire feature base="":
+    @python3 -B tools/operator/inspect_config.py retire "$@"
+
 # Resolve one installable without building or importing it.
 [group('System')]
 remote-plan installable output="out":

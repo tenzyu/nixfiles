@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+git init -q
+git config user.name fixture
+git config user.email fixture@example.invalid
+cat > flake.nix <<'NIX'
+{
+  outputs = _: {
+    checks.x86_64-linux.radio-preservation = {};
+    nixosConfigurations.fixture.config = {
+      system.build.toplevel.drvPath = "before.drv";
+      home-manager.users.dev.home.activationPackage.drvPath = "home.drv";
+      environment.etc."preservation.json".text = builtins.toJSON [
+        {owner = "radio"; path = "/var/lib/radio";}
+      ];
+    };
+    featureInventory = {
+      origins.fixture.radio.files = ["effective.nix"];
+      features = [
+        {
+          configuration = "fixture";
+          scope = "system";
+          user = null;
+          feature = "radio";
+          enabled = true;
+          originPath = ["fixture" "radio"];
+          sources = {
+            selection = ["host.nix"];
+            registration = ["radio.nix"];
+          };
+        }
+      ];
+    };
+  };
+}
+NIX
+echo 'local.features.receiver.enable' > radio.nix
+echo 'local.features.radio.enable' > host.nix
+echo 'local.features.radio-tools.enable' > unrelated.nix
+git add .
+git commit -qm baseline
+just impact radio > report
+grep -F 'fixture/system  on' report
+grep -F 'effective  effective.nix' report
+grep -F 'radio-preservation' report
+grep -F 'receiver' report
+grep -F 'host.nix:1' report
+if grep -F 'unrelated.nix' report; then exit 1; fi
+if just impact unknown; then exit 1; fi
+sed -i 's/before.drv/after.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
+just diff-config > changes
+grep -F 'system/fixture  before.drv -> after.drv' changes
+grep -F 'feature/fixture/system/radio  on -> off' changes
+grep -F 'persist/fixture/var/lib/radio  radio -> receiver' changes
+just retire radio HEAD > report
+grep -F 'fixture /persist/var/lib/radio  current or overlapping: receiver' report
+grep -F 'Enabled in: none' report
+just diff-config HEAD HEAD | grep -F 'No changes'
