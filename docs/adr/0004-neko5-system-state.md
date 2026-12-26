@@ -41,13 +41,16 @@ The separate [rescue system](../../modules/00-hosts/neko5/_internal/rescue.nix)
 uses the stock kernel and mounts the Btrfs top level read-only with log replay disabled.
 Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
 on that volume. Keep the recovery credential offline. Select
-`neko5-rescue` in the boot menu to inspect `/root/volume` without starting
+the Btrfs rescue entry in the boot menu to inspect `/root/volume` without starting
 desktop or network services. The rescue system still depends on the ESP
 and the original Nix store. Verify an independent recovery medium and
 pin a known-good boot entry before retiring any generation.
-The separately installed `neko5-rescue.conf` uses files under
-`/boot/EFI/neko5-rescue` and the Nix GC root
-`/nix/var/nix/gcroots/neko5-rescue`. Check both when updating rescue.
+The separately installed `neko5-btrfs-rescue.conf` uses files under
+`/boot/EFI/neko5-btrfs` and the Nix GC root
+`/nix/var/nix/gcroots/neko5-btrfs-rescue`. Check both when updating rescue.
+Reserve the old `neko5-rescue.conf` and generations through 313 for ext4.
+While preserving the conversion rollback option, keep `ext2_saved/image`
+on the Btrfs top level and avoid running a balance.
 The generated specialisation follows the current generation independently.
 
 For an encrypted system-state archive, use a trusted recovery environment
