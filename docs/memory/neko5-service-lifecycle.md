@@ -17,7 +17,7 @@ The [GCR entry point](https://github.com/GNOME/gcr/blob/4.4.1/gcr/gcr-ssh-agent.
 preloads SSH identities and starts its service/GLib main loop. It is a
 credential-aware SSH agent wrapper, not the Secret Service daemon.
 
-The [gnome-keyring feature](../../modules/50-features/desktop/gnome-keyring.nix) removes the eager wantedBy edge and retains the socket, package, PAM/Secret Service setup and agent behavior. Do not start an additional OpenSSH agent. GCR is lazy-started,
+The [gnome-keyring feature](../../modules/features/desktop/gnome-keyring.nix) removes the eager wantedBy edge and retains the socket, package, PAM/Secret Service setup and agent behavior. Do not start an additional OpenSSH agent. GCR is lazy-started,
 not automatically stopped after the last request: killing it can discard
 unlocked identities. The package's [Install] Also=socket means indiscriminately
 disabling the service can disable the socket, too.

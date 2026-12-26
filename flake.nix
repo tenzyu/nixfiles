@@ -3,10 +3,7 @@
 
   outputs = inputs:
     inputs.flake-parts.lib.mkFlake {inherit inputs;} {
-      imports = [
-        ./modules/_internal/configurations/default.nix
-        (inputs.import-tree ./modules)
-      ];
+      imports = [./modules];
     };
 
   inputs = {

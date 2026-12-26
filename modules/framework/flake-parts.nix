@@ -3,11 +3,7 @@
   lib,
   ...
 }: {
-  # import-tree skips _internal, so flake.nix imports this entry point.
-  imports = [
-    inputs.flake-parts.flakeModules.modules
-    ./configurations.nix
-  ];
+  imports = [inputs.flake-parts.flakeModules.modules];
 
   options.flake.lib = lib.mkOption {
     type = lib.types.lazyAttrsOf lib.types.raw;

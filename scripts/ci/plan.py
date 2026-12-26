@@ -13,18 +13,18 @@ def plan(paths):
         return "framework composition-diagnostics formatting docs", False, False
     mcp = compute = not code
     for path in code:
-        if path.startswith(("modules/50-features/development/_internal/neko7-",
-                            "modules/50-features/development/neko7-mcp.",
+        if path.startswith(("modules/features/development/_internal/neko7-",
+                            "modules/features/development/neko7-mcp.",
                             "scripts/test-neko7-mcp", "scripts/measure-neko7-mcp",
                             "scripts/test-measure-neko7-mcp")):
             mcp = True
-        elif path.startswith(("modules/40-workloads/", "modules/50-features/containers/",
-                              "modules/50-features/game-servers/", "modules/10-foundations/_internal/",
-                              "modules/10-foundations/compute-host-checks.", ".github/workflows/compute-host.")):
+        elif path.startswith(("modules/workloads/", "modules/features/containers/",
+                              "modules/features/game-servers/", "modules/checks/_internal/",
+                              "modules/checks/compute-host.", ".github/workflows/compute-host.")):
             compute = True
-        elif not path.startswith(("tests/framework/", "modules/00-hosts/neko5/", "modules/00-hosts/neko6/",
-                                  "modules/50-features/desktop/", "modules/50-features/gaming/",
-                                  "modules/60-integrations/desktop/", "scripts/desktop/", "scripts/kernel/",
+        elif not path.startswith(("tests/framework/", "modules/hosts/neko5/", "modules/hosts/neko6/",
+                                  "modules/features/desktop/", "modules/features/gaming/",
+                                  "scripts/desktop/", "scripts/kernel/",
                                   "tests/desktop/", "tests/hardware/", "assets/steam-gaming/",
                                   "tools/operator/", "pkgs/")):
             mcp = compute = True

@@ -27,13 +27,13 @@
         else ["nixos" "neko5" "home" "tenzyu" "jay"]
       )
       && row.enabled
-      && lib.elem "modules/00-hosts/neko5/configuration.nix" row.sources.selection
-      && lib.elem "modules/50-features/desktop/jay.nix" row.sources.registration
+      && lib.elem "modules/hosts/neko5/configuration.nix" row.sources.selection
+      && lib.elem "modules/features/desktop/jay.nix" row.sources.registration
       && (scope
         != "home"
         || (row.user
           == "tenzyu"
-          && lib.elem "modules/60-integrations/desktop/jay-cclip.nix" row.sources.registration)))
+          && lib.elem "modules/features/desktop/integrations/jay-cclip.nix" row.sources.registration)))
     domain.features;
   managedUserSourcePresent =
     lib.any (row:
@@ -43,7 +43,7 @@
       && row.user == "tenzyu"
       && row.feature == "zsh"
       && row.enabled
-      && lib.elem "modules/00-hosts/neko6/zsh.nix" row.sources.selection)
+      && lib.elem "modules/hosts/neko6/zsh.nix" row.sources.selection)
     domain.features;
   nativeOriginsPresent =
     domain.origins.nixos.neko5.system.jay.locations

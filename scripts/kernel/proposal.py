@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 KERNEL = ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
-MANIFEST = Path("modules/00-hosts/neko5/neko5.modules")
+MANIFEST = Path("modules/hosts/neko5/neko5.modules")
 
 
 def read(path):

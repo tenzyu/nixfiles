@@ -422,7 +422,7 @@ top @ {
         touch "$out"
       '';
 
-      neko7-mcp-vm = import ../50-features/development/_internal/neko7-mcp-vm.nix {
+      neko7-mcp-vm = import ../features/development/_internal/neko7-mcp-vm.nix {
         inherit pkgs;
         module = self.modules.nixos.neko7-mcp;
         nixPackage = server.nix.package;

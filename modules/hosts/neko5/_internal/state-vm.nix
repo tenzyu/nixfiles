@@ -4,8 +4,8 @@
   modules = [
     inputs.sops-nix.nixosModules.sops
     inputs.preservation.nixosModules.default
-    ../../../50-features/networking/_internal/ssh-state.nix
-    ../../../50-features/security/_internal/sops-nix-state.nix
+    ../../../features/networking/_internal/ssh-state.nix
+    ../../../features/security/_internal/sops-nix-state.nix
     (import ./persistent-root.nix inputs.preservation)
     ({pkgs, ...}: {
       fileSystems."/root/volume" = {

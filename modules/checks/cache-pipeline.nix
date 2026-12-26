@@ -12,7 +12,7 @@
     host = name: self.nixosConfigurations.${name};
     client = (host "neko5").config;
     server = (host "neko7").config;
-    shared = (builtins.fromJSON (builtins.readFile ../50-features/nix/_internal/shared-caches.json)).numtide;
+    shared = (builtins.fromJSON (builtins.readFile ../features/nix/_internal/shared-caches.json)).numtide;
     listenerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
     cache = config.networking.hosts.neko7.endpoints.nix-cache;

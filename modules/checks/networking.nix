@@ -7,17 +7,11 @@
 }: let
   endpoints = config.networking.hosts.neko7.endpoints;
   candidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
-    imports = [
-      ../_internal/configurations/default.nix
-      (inputs.import-tree ../../modules)
-    ];
+    imports = [../.];
     networking.hosts.neko7.endpoints.t3code.port = lib.mkForce 4373;
   };
   mcpCandidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
-    imports = [
-      ../_internal/configurations/default.nix
-      (inputs.import-tree ../../modules)
-    ];
+    imports = [../.];
     networking.hosts.neko7.endpoints.mcp.port = lib.mkForce 18789;
   };
   baseline = self.nixosConfigurations.neko7.config;

@@ -14,6 +14,6 @@ Choose the language that owns the decision. Nix resolves declarations and build 
 
 | Rule | Verification |
 | --- | --- |
-| Derive the image menu and CI matrix from [workload declarations](modules/40-workloads/releases.nix). | `just images` and [verify-nixfiles](.agents/skills/verify-nixfiles/SKILL.md) compare the menu with the matrix. |
-| Keep cache build requests and expected outputs together. | [Cache producer](modules/10-foundations/checks.nix) and its [failure tests](scripts/ci/test-produce-kernel.sh). |
+| Derive the image menu and CI matrix from [workload declarations](modules/workloads/releases.nix). | `just images` and [verify-nixfiles](.agents/skills/verify-nixfiles/SKILL.md) compare the menu with the matrix. |
+| Keep cache build requests and expected outputs together. | [Cache producer](modules/checks/validation.nix) and its [failure tests](scripts/ci/test-produce-kernel.sh). |
 | Make commands discoverable and reject invalid choices before they start work. | `nix build --no-link .#checks.x86_64-linux.instance-recipes` |

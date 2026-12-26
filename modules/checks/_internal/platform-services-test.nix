@@ -50,7 +50,7 @@ in
       machine.wait_for_unit("preview-gateway.service")
       machine.wait_for_unit("prometheus.service")
       machine.wait_for_unit("grafana.service")
-      machine.succeed("""su - observer -c 'cmp "$NEKO7_EXECUTION_GUIDE" ${../../50-features/development/_internal/execution.md}'""")
+      machine.succeed("""su - observer -c 'cmp "$NEKO7_EXECUTION_GUIDE" ${../../features/development/_internal/execution.md}'""")
       machine.succeed("ip addr add 10.77.41.2/32 dev lo")
       machine.succeed("mkdir -p /tmp/fixture; echo fixture-preview > /tmp/fixture/index.html")
       machine.succeed("systemd-run --unit=preview-fixture ${pkgs.python3}/bin/python3 -m http.server 8080 --bind 10.77.41.2 --directory /tmp/fixture")

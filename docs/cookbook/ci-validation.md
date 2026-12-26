@@ -9,7 +9,7 @@ just check framework.suites.features
 just check
 ~~~
 
-[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. The [aggregate](../../modules/10-foundations/checks.nix) includes new checks by default. The plan lists exclusions and their reasons.
+[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists exclusions and their reasons.
 
 ## GitHub Actions
 
@@ -23,7 +23,7 @@ When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed
 
 On a push to main, the [trusted workflow](../../.github/workflows/neko5-kernel.yml)
 joins the Tailnet with a short-lived identity. It sends an empty `POST /main`
-to the [kernel-notify endpoint](../../modules/00-hosts/neko7/network.nix) on neko7. The [hook](../../scripts/ci/kernel_hook.py) checks the
+to the [kernel-notify endpoint](../../modules/hosts/neko7/network.nix) on neko7. The [hook](../../scripts/ci/kernel_hook.py) checks the
 source tag through Tailscale WhoIs. HTTP 202 acknowledges the queue request.
 The sender cannot choose a revision or a build command.
 
@@ -57,7 +57,7 @@ without this Tailnet identity. The stateful and compute jobs stay separate.
 
 ### neko5 kernel
 
-The [neko7 service](../../modules/00-hosts/neko7/kernel-producer.nix) requests
+The [neko7 service](../../modules/hosts/neko7/kernel-producer.nix) requests
 the daily image and modules. Nix reuses existing outputs and builds missing ones.
 The recovery specialisation uses the
 unmodified nixpkgs Zen kernel. Nix can substitute its image and modules

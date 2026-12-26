@@ -1,5 +1,5 @@
 {lib, ...}: let
-  modulesLib = import ../../modules/_internal/configurations/lib/modules.nix {inherit lib;};
+  modulesLib = import ../../modules/framework/_internal/modules.nix {inherit lib;};
   evaluate = kind: name: value: let
     result = lib.evalModules {
       modules = [

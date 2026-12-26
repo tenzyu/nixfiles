@@ -5,13 +5,13 @@
 The NixOS `nix` feature sets `nix.settings.accept-flake-config = false`.
 This prevents the machine from silently trusting `nixConfig` supplied by
 an arbitrary Flake. The repository defines shared substituters and signing keys in
-[nix.nix](../../modules/50-features/nix/nix.nix) and
-[shared-caches.json](../../modules/50-features/nix/_internal/shared-caches.json).
+[nix.nix](../../modules/features/nix/nix.nix) and
+[shared-caches.json](../../modules/features/nix/_internal/shared-caches.json).
 CI uses the same Numtide pin when selected. Only the
 [trusted main workflow](ci-validation.md#private-ci-binary-cache) receives
 the private cache identity. The isolated worker has no private enrollment.
 Only the enabled capture or production role adds the SplitCast release
-substituter and key from `modules/50-features/media/_internal/cache.nix`.
+substituter and key from `modules/features/media/_internal/cache.nix`.
 Do not re-enable global auto-accept to repair a cache miss.
 
 The `nix-access` feature grants the enabled human account
@@ -30,7 +30,7 @@ audited merely by this source declaration.
 
 The generic `ssh` feature configures the daemon and Tailnet firewall rule.
 It does not configure individual authorized keys. The `neko7-to-neko5` public key is
-declared only by `modules/00-hosts/neko5/configuration.nix`.
+declared only by `modules/hosts/neko5/configuration.nix`.
 Before switching either host, compare the generated authorized-key files
 against active SSH sessions and verify another authorized recovery route.
 

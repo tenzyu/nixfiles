@@ -2,10 +2,10 @@
 
 Cloudflare MCP Portal → private CIDR route → cloudflared → Stateless MCP HTTP listener → 単一 Desktop Commander backend。neko7 の public origin や inbound port は開けない。
 
-- [NixOS module](../../modules/50-features/development/neko7-mcp.nix): systemd、隔離、backend lifecycle。
-- [Network declaration](../../modules/00-hosts/neko7/network.nix): private interface と endpoint。
-- [Package lock](../../modules/50-features/development/_internal/neko7-mcp-package-lock.json): Desktop Commander と HTTP relay が直接使用する SDK のバージョン。
-- [Discovery contract](../../modules/50-features/development/_internal/neko7-mcp-discovery.mjs): MCP の利用契約。
+- [NixOS module](../../modules/features/development/neko7-mcp.nix): systemd、隔離、backend lifecycle。
+- [Network declaration](../../modules/hosts/neko7/network.nix): private interface と endpoint。
+- [Package lock](../../modules/features/development/_internal/neko7-mcp-package-lock.json): Desktop Commander と HTTP relay が直接使用する SDK のバージョン。
+- [Discovery contract](../../modules/features/development/_internal/neko7-mcp-discovery.mjs): MCP の利用契約。
 
 Cloudflare の Portal は `mcp.tenzyu.com`。Cloudflare が route、Access policy、Managed OAuth を管理する。NixOS の有効化は `local.features.neko7-mcp.enable`。稼働中の設定は別途確認する。
 

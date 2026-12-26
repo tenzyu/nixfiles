@@ -19,7 +19,7 @@ runs:
         {
           echo 'config<<NIX_CONFIG_EOF'
           jq -er '.numtide | "extra-substituters = \(.url)", "extra-trusted-public-keys = \(.key)"' \
-            modules/50-features/nix/_internal/shared-caches.json
+            modules/features/nix/_internal/shared-caches.json
           echo 'NIX_CONFIG_EOF'
         } >> "$GITHUB_OUTPUT"
     - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31

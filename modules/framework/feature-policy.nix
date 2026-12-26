@@ -3,7 +3,7 @@
   lib,
   ...
 }: let
-  modulesLib = import ../_internal/configurations/lib/modules.nix {inherit lib;};
+  modulesLib = import ./_internal/modules.nix {inherit lib;};
   registered = lib.unique (
     lib.attrNames (modulesLib.publicModuleAttrs (config.flake.modules.nixos or {}))
     ++ lib.attrNames (modulesLib.publicModuleAttrs (config.flake.modules.homeManager or {}))

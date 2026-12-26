@@ -1,6 +1,8 @@
 # Configuration ownership
 
-Use host modules for machine identity and feature selection. Put reusable settings in [features](../../modules/50-features/) and effects that require two features in [integrations](../../modules/60-integrations/). A system counterpart gives a user selection system-wide consequences. Register one only when the application needs a system capability.
+Start with the [host](../../modules/hosts/) to see which features a machine selects. Put reusable settings in [features](../../modules/features/) by domain. When two features interact, put the effect in the owning domain’s `integrations/` directory. For example, [Jay](../../modules/features/desktop/jay.nix) and its [cclip binding](../../modules/features/desktop/integrations/jay-cclip.nix) share the desktop directory. A system counterpart gives a user selection system-wide consequences. Register one only when the application needs a system capability.
+
+[The module entry point](../../modules/default.nix) discovers Nix modules recursively. Put helpers and test fixtures under `_internal/` so only their callers import them. The [framework](../../modules/framework/configurations.nix) turns declarations into NixOS and Home Manager configurations. [Workloads](../../modules/workloads/) describe deployable services and images. [Checks](../../modules/checks/) verify behavior across modules.
 
 Use native deferred modules for account and Home Manager settings. For a missing or unexpected setting, [inspect the winning definitions](../cookbook/inspect.md). See [selection priorities](../adr/0001-canonical-feature-semantics.md) and the [configuration cases](../../tests/framework/configurations.nix).
 
@@ -10,6 +12,6 @@ Reserve [named disjoint composition](../../lib/composition.nix) for plain values
 
 ## Host networking
 
-Use the native listener option when it defines the entire endpoint. For shared endpoints, use the host’s [network declaration](../../modules/00-hosts/neko7/network.nix). [Network checks](../../modules/10-foundations/networking-check.nix) vary ports and observe consumers.
+Use the native listener option when it defines the entire endpoint. For shared endpoints, use the host’s [network declaration](../../modules/hosts/neko7/network.nix). [Network checks](../../modules/checks/networking.nix) vary ports and observe consumers.
 
 Endpoint registration grants no ingress permission. Check the firewall, Serve routes and provider state separately. Dashboard links use SSH client ports, which can differ from remote listener ports.

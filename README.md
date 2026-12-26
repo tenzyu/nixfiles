@@ -4,9 +4,9 @@ Personal NixOS and Home Manager configuration.
 
 | Host | Purpose | Configuration |
 | --- | --- | --- |
-| neko5 | Jay desktop and osu!lazer | [neko5](modules/00-hosts/neko5/configuration.nix) |
-| neko6 | NixOS-WSL workstation | [neko6](modules/00-hosts/neko6/configuration.nix) |
-| neko7 | Remote builds, development and services | [neko7](modules/00-hosts/neko7/configuration.nix) |
+| neko5 | Jay desktop and osu!lazer | [neko5](modules/hosts/neko5/configuration.nix) |
+| neko6 | NixOS-WSL workstation | [neko6](modules/hosts/neko6/configuration.nix) |
+| neko7 | Remote builds, development and services | [neko7](modules/hosts/neko7/configuration.nix) |
 
 Host declarations select features. NixOS and Home Manager own option evaluation. Source does not establish which generation is running.
 

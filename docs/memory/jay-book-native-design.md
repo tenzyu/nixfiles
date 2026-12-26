@@ -1,6 +1,6 @@
 # Jay native control-plane design
 
-Read [The Jay Book](https://mahkoh.github.io/jay/book/) and the source version selected by [flake.lock](../../flake.lock). The pinned runtime schema, not the rolling book, defines supported TOML. See [Jay feature](../../modules/50-features/desktop/jay.nix).
+Read [The Jay Book](https://mahkoh.github.io/jay/book/) and the source version selected by [flake.lock](../../flake.lock). The pinned runtime schema, not the rolling book, defines supported TOML. See [Jay feature](../../modules/features/desktop/jay.nix).
 
 ## Compatibility
 

@@ -1,6 +1,6 @@
 # Nix store maintenance
 
-Automatic GC can retire old generations. The default manual GC leaves generations intact. Inspect the [Nix policy](../../modules/50-features/nix/nix.nix) before relying on a rollback window.
+Automatic GC can retire old generations. The default manual GC leaves generations intact. Inspect the [Nix policy](../../modules/features/nix/nix.nix) before relying on a rollback window.
 
 On neko5, boot clears `/tmp`, including temporary NH result links. Move files
 you want to keep elsewhere before rebooting. GC can reclaim outputs after

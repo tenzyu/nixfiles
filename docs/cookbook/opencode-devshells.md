@@ -1,6 +1,6 @@
 # Enable per-command development environments in OpenCode
 
-[Module](../../modules/50-features/development/opencode-direnv.nix) · [Plugin](../../assets/opencode/direnv.ts)
+[Module](../../modules/features/development/opencode-direnv.nix) · [Plugin](../../assets/opencode/direnv.ts)
 
 The `opencode-direnv` Home Manager feature loads an approved direnv environment into each OpenCode shell invocation. It does not start the shared server inside a project's devShell or change `process.env`.
 

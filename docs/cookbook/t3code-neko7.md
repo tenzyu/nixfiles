@@ -11,12 +11,12 @@ The declarative systemd unit owns T3; do not install a second T3 service.
 
 ## Automatic Headroom compression
 
-On neko7, [codex-headroom](../../modules/60-integrations/development/codex-headroom.nix)
+On neko7, [codex-headroom](../../modules/features/development/integrations/codex-headroom.nix)
 starts a loopback-only user service before T3. Use the usual Home Manager
 `codex` executable for the CLI and T3 app-server. Leave the private
 `model_providers.tenzyu.base_url` pointing at the existing codex-lb
 `/backend-api/codex` endpoint. Both addresses come from the
-[host network declaration](../../modules/00-hosts/neko7/network.nix).
+[host network declaration](../../modules/hosts/neko7/network.nix).
 Do not run `headroom wrap` or edit a T3 shadow home.
 
 The launcher checks readiness and redirects only the tenzyu provider with
@@ -51,7 +51,7 @@ This leaves the RTK hook and private provider settings intact.
 
 ## Codex RTK hook
 
-The [system hook](../../modules/60-integrations/development/codex-rtk.nix) runs for managed accounts with both Codex and RTK enabled. Verify a rewrite in the hook audit log. A hook listed by Codex proves registration only. Use `rtk bypass` to recover the original command output.
+The [system hook](../../modules/features/development/integrations/codex-rtk.nix) runs for managed accounts with both Codex and RTK enabled. Verify a rewrite in the hook audit log. A hook listed by Codex proves registration only. Use `rtk bypass` to recover the original command output.
 
 Codex and T3 retain user `~/.codex/config.toml`, unrelated hooks, trust
 records, authentication and provider state. NixOS does not write into shadow
@@ -173,7 +173,7 @@ despite valid credentials, official T3 documentation describes
 ### Codex RTK recovery
 
 On failure keep writers stopped. Remove the system grant first by disabling
-`codex-rtk` in `modules/00-hosts/neko7/configuration.nix`, rebuild, and activate
+`codex-rtk` in `modules/hosts/neko7/configuration.nix`, rebuild, and activate
 only after approval. Verify the system hook and both managed links are gone,
 then restore only the displaced originals from private backups after checking
 for intervening edits. A generation rollback cannot restore moved files.
@@ -190,7 +190,7 @@ and obtain approval before removing just its root with
 `tailscale serve --https=8445 off`. Leave every other route in place.
 
 To roll back the T3 application, disable `t3code-neko7` and `codex.enable` in
-`modules/00-hosts/neko7/configuration.nix`. Obtain approval before you rebuild and activate the prior configuration. Alternatively stop only this unit
+`modules/hosts/neko7/configuration.nix`. Obtain approval before you rebuild and activate the prior configuration. Alternatively stop only this unit
 temporarily:
 
 ```sh

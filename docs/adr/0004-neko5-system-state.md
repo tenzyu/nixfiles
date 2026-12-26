@@ -1,6 +1,6 @@
 # Keep neko5 system state on Btrfs with Preservation
 
-The [neko5 host](../../modules/00-hosts/neko5/persistent-root.nix)
+The [neko5 host](../../modules/hosts/neko5/persistent-root.nix)
 uses Preservation directly. The stock-kernel recovery variant shares
 the same mounts. Use the offline rescue entry for mount or
 identity failures.
@@ -15,7 +15,7 @@ nix build --no-link --print-out-paths -L .#neko5-state-test
 ```
 
 The first output is the normal desktop system. The second uses KVM
-and a smaller NixOS guest with the same [mount and identity module](../../modules/00-hosts/neko5/_internal/persistent-root.nix).
+and a smaller NixOS guest with the same [mount and identity module](../../modules/hosts/neko5/_internal/persistent-root.nix).
 The test creates a Btrfs image with disposable keys, boots twice, removes
 the machine ID and checks both emergency mode and read-only rescue.
 The guest has no network interface. Its test passwords belong only to that
@@ -31,7 +31,7 @@ Test decryption with the host age identity. The host uses immutable
 accounts. An unreadable or wrong hash can lock out local users even if
 the initrd sees a nonempty file.
 
-The separate [rescue system](../../modules/00-hosts/neko5/_internal/rescue.nix)
+The separate [rescue system](../../modules/hosts/neko5/_internal/rescue.nix)
 uses the stock kernel and mounts the Btrfs top level read-only with log replay disabled.
 Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
 on that volume. Keep the recovery credential offline. Select
@@ -40,7 +40,7 @@ starting desktop or network services. The rescue system has its own
 initrd but still depends on the ESP and the original Nix store.
 Keep independent recovery media for failures of either.
 
-The [disk configuration](../../modules/00-hosts/neko5/disk.nix) limits
+The [disk configuration](../../modules/hosts/neko5/disk.nix) limits
 systemd-boot to the latest generation on the 487 MiB ESP. That generation
 includes normal, stock-kernel recovery and read-only rescue entries.
 The menu limit does not delete older Nix profiles or their store paths.
@@ -85,7 +85,7 @@ the [cleanup rule](../cookbook/nix-store-clean.md) against the mounted
 directory. A switch must leave running jobs' files intact. Exclude scratch
 from backups and durable application state.
 
-[Disko](../../modules/00-hosts/neko5/disk.nix) declares the GPT slots,
+[Disko](../../modules/hosts/neko5/disk.nix) declares the GPT slots,
 partition boundaries and mount options for this SSD. Check the device,
 sector size and capacity before provisioning a blank replacement disk.
 The Btrfs directories share the same free space. New writes use Zstd level 1.
@@ -106,7 +106,7 @@ The Btrfs directories share the same free space. New writes use Zstd level 1.
   Keep plaintext and literal hashes out of Nix expressions and the store.
   Rotate through the encrypted source. Local password edits on tmpfs
   disappear at reboot. Verify offline login and sudo with synthetic secrets.
-- The [stock kernel specialisation](../../modules/00-hosts/neko5/performance.nix)
+- The [stock kernel specialisation](../../modules/hosts/neko5/performance.nix)
   shares the normal root layout. Use it for kernel issues. Use read-only
   rescue for storage and identity failures.
 

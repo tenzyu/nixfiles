@@ -4,7 +4,7 @@
     inherit lib;
     features = featuresLib;
   };
-  projection = import ../../modules/_internal/configurations/materializers/users.nix {
+  projection = import ../../modules/framework/_internal/users.nix {
     inherit lib usersLib;
     nixosModules = {steam = {};};
   };

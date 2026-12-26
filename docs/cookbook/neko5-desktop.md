@@ -18,13 +18,13 @@ Run `nix flake update osu-lazer` to update the official lazer AppImage
 independently of the system's nixpkgs pins. Review the `flake.lock` diff.
 The new version takes effect after the updated neko5 configuration is activated.
 
-The [launcher](../../modules/50-features/gaming/osu-lazer.nix) uses only the
+The [launcher](../../modules/features/gaming/osu-lazer.nix) uses only the
 [repinek package](https://github.com/repinek/osu-lazer-flake). Jay, Gamescope
 and SplitCast capture all call `osu-lazer`. Game settings stay writable.
 
 ## Source ownership and performance policy
 
-The [host declaration](../../modules/00-hosts/neko5/configuration.nix), [hardware policy](../../modules/00-hosts/neko5/performance.nix), [Gamescope comparison](../../modules/00-hosts/neko5/specialisations.nix), and [audio integrations](../../modules/60-integrations/audio/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
+The [host declaration](../../modules/hosts/neko5/configuration.nix), [hardware policy](../../modules/hosts/neko5/performance.nix), [Gamescope comparison](../../modules/hosts/neko5/specialisations.nix), and [audio integrations](../../modules/features/audio/integrations/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
 
 Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
 
@@ -206,7 +206,7 @@ Custom and desktop action menus use fixed allowlists.
 
 ## Jay-native controls
 
-[Jay configuration](../../modules/50-features/desktop/jay.nix) generates TOML from Nix action data. See [native control design](../memory/jay-book-native-design.md).
+[Jay configuration](../../modules/features/desktop/jay.nix) generates TOML from Nix action data. See [native control design](../memory/jay-book-native-design.md).
 
 Build the normal system and its schema check without activation:
 
@@ -260,7 +260,7 @@ The app2unit feature owns the derived, read-only `local.app2unit.scope` record: 
 
 Keep the local VT `start-jay` launcher: Jay 1.15.1 directly controls logind
 and [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
-Do not add a second session manager. The [app2unit feature](../../modules/50-features/desktop/app2unit.nix)
+Do not add a second session manager. The [app2unit feature](../../modules/features/desktop/app2unit.nix)
 uses the stock package. Jay's non-privileged application shortcuts, Rofi
 command launches and custom terminal actions create transient user scopes
 in `app.slice` with `PartOf=graphical-session.target`. Existing D-Bus
@@ -304,7 +304,7 @@ checks, not performance claims.
 
 ## Discord Phoenix (optional standalone client)
 
-The [Phoenix feature](../../modules/50-features/desktop/discord-phoenix.nix)
+The [Phoenix feature](../../modules/features/desktop/discord-phoenix.nix)
 launches the manually installed binary at
 `~/.local/opt/discord-phoenix/bin/discord-phoenix` through
 `discord-phoenix-native` or the **Discord Phoenix (native)** application
@@ -313,7 +313,7 @@ that process. The system variable fonts, existing Discord package and
 manual launchers remain unchanged. Obtain and update the standalone
 binary manually; this feature does not download or patch Discord.
 
-The independent [GNOME Keyring feature](../../modules/50-features/desktop/gnome-keyring.nix)
+The independent [GNOME Keyring feature](../../modules/features/desktop/gnome-keyring.nix)
 provides Secret Service with native login PAM integration. After an approved
 activation and fresh login, verify that Phoenix retains login across a
 normal exit and relaunch. Check Japanese glyphs, voice and GPU rendering
@@ -359,7 +359,7 @@ systemd-boot; do not force GuC submission or modify CCS.
 
 ## Twitch chat and stream information
 
-The [Chatterino feature](../../modules/50-features/desktop/chatterino.nix)
+The [Chatterino feature](../../modules/features/desktop/chatterino.nix)
 installs the stock `chatterino2` package from the locked nixpkgs. Start
 `chatterino` from the application launcher and add the Twitch account in
 its account settings. In your own channel, `/settitle <title>` and
@@ -636,9 +636,9 @@ type tracing may be limited.
 See [the hardware profile](neko5-kernel-profile.md) for scans, config diffs, boot verification and the cache probe.
 
 The daily config runs the kernel's localmodconfig filter against
-[neko5 module names](../../modules/00-hosts/neko5/neko5.modules), then
+[neko5 module names](../../modules/hosts/neko5/neko5.modules), then
 resolves dependencies with olddefconfig. The builder never samples its
-own devices. [The host module](../../modules/00-hosts/neko5/performance.nix)
+own devices. [The host module](../../modules/hosts/neko5/performance.nix)
 keeps Kconfig families for hotplug, recovery and development, checks required
 symbols before compilation, and checks all observed names against installed
 modules and built-ins before activation. Keep the manifest sorted and

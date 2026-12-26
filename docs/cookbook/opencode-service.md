@@ -1,6 +1,6 @@
 # Optional OpenCode service on neko7
 
-[Module](../../modules/50-features/development/opencode-neko7-service.nix) · [Host selection](../../modules/00-hosts/neko7/configuration.nix)
+[Module](../../modules/features/development/opencode-neko7-service.nix) · [Host selection](../../modules/hosts/neko7/configuration.nix)
 
 [Service tests](../../tests/framework/leaf.nix) evaluate a renamed user and a custom state directory.
 
