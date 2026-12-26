@@ -47,7 +47,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    specs = import ./_game-server/specs.nix links;
+    specs = import ./_specs.nix links;
     steamGames = removeAttrs specs ["minecraft"];
     steamOperations = lib.mapAttrs (_: layout.mkGameOperation) steamGames;
     gameRecord = name: spec: let
@@ -96,7 +96,7 @@ in {
       }
     '';
     minecraft = config.local.gameOperations.minecraft or null;
-    minecraftOperator = pkgs.callPackage ./_minecraft-backup {policy = minecraft;};
+    minecraftOperator = pkgs.callPackage ./_commands/minecraft-backup {policy = minecraft;};
   in {
     config = lib.mkIf config.local.features.game-server-tools.enable {
       environment.shellAliases.g = "game";

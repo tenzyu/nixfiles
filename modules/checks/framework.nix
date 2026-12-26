@@ -28,7 +28,17 @@
         assert lib.assertMsg (failures == [])
         ("Nix configuration regressions: " + builtins.toJSON (map (failure: name + "." + failure.name) failures));
           pkgs.runCommand ("framework-" + name) {} "touch $out")
-      suites;
+      suites
+      // {
+        module-layout =
+          pkgs.runCommand "framework-module-layout" {
+            nativeBuildInputs = [pkgs.nix pkgs.gnugrep];
+          } ''
+            export NIX_STATE_DIR="$TMPDIR/nix-state"
+            bash ${../../tests/framework/test-module-layout.sh} ${../default.nix} ${inputs.nixpkgs}/lib ${inputs.import-tree}
+            touch "$out"
+          '';
+      };
     homeCollisions =
       lib.mapAttrs (name: host: let
         environment = host.config.systemd.services.home-manager-tenzyu.environment;

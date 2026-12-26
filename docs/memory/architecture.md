@@ -17,7 +17,8 @@ Choose by what would cause the code to change. The number of machines using it t
 ### Host entry points
 
 [Module discovery](../../modules/default.nix) loads only `hosts/<name>/configuration.nix` for each host.
-Keep one-line choices there. Keep generated `hardware-configuration.nix` alongside it.
+Each host directory requires a regular `configuration.nix` file. The only other file
+allowed at its root is `hardware-configuration.nix`. Keep one-line choices in the entry point.
 Extract a file when a distinct hardware or deployment concern needs its own implementation.
 Name its directory after the concern, such as `kernel/` or `storage/`. Import it at the
 scope that consumes it (flake, NixOS or Home Manager). A new file alone has no effect.
@@ -28,8 +29,11 @@ and keep the selection and machine-specific values here.
 
 Outside hosts, discovery loads public Nix files recursively. Prefix an explicitly imported
 helper with `_` and name it for its consumer, such as [SSH state](../../modules/features/networking/_ssh-state.nix).
-For several files serving one owner, use a directory named after that owner, such as
-[`_compute-host/`](../../modules/checks/_compute-host/). Put non-Nix data beside its consumer.
+Group private inputs in `_<owner>/` beside the regular file `<owner>.nix`.
+For example, [compute-host.nix](../../modules/checks/compute-host.nix) owns
+[`_compute-host/`](../../modules/checks/_compute-host/). Discovery checks the sibling name and file type.
+Keep helpers shared across a domain beside its modules, as in [game servers](../../modules/features/game-servers/).
+Put non-Nix data beside its consumer.
 The underscore controls discovery. It conveys no ownership by itself.
 If a helper acquires another caller, keep it with the domain that defines its contract.
 

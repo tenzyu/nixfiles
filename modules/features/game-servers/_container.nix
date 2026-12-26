@@ -5,7 +5,7 @@
 }: let
   inherit (lib) mkMerge mkIf;
   # NOTE: これ伝播するわけじゃないから別途必要
-  steamUnfreeNames = import ./steam-unfree.nix;
+  steamUnfreeNames = import ./_steam-unfree.nix;
   mkSteamUnfreePolicy = spec: {lib, ...}: {
     nixpkgs.config.allowUnfreePredicate = pkg:
       builtins.elem
@@ -18,7 +18,7 @@
       );
   };
 
-  serviceLayout = import ../../../../lib/service-layout.nix {inherit lib;};
+  serviceLayout = import ../../../lib/service-layout.nix {inherit lib;};
 
   mkHostTmpfiles = spec: let
     d = serviceLayout.mkGameDirectories spec;
@@ -39,7 +39,7 @@
   mkContainerUserModule = spec: {pkgs, ...}:
     serviceLayout.mkStaticServiceAccount pkgs spec;
 
-  mkTailscaleNodeModule = import ./tailscale.nix;
+  mkTailscaleNodeModule = import ./_tailscale.nix;
 
   mkBaseContainerModule = spec: args:
     mkMerge [

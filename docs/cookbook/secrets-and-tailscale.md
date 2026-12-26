@@ -91,7 +91,7 @@ owner.
 
 The existing guest auth file is `/var/lib/game-containers/minecraft/secrets/tailscale-authkey`. The persistent node identity lives in `/var/lib/game-containers/minecraft/.state/tailscale`. Do not re-enroll a working guest.
 
-The [native guest module](../../modules/features/game-servers/_game-server/tailscale.nix) owns authKeyFile and its autoconnect condition. Verify mount permissions, unchanged node ID and a real client connection.
+The [native guest module](../../modules/features/game-servers/_tailscale.nix) owns authKeyFile and its autoconnect condition. Verify mount permissions, unchanged node ID and a real client connection.
 
 ## SSH keys
 

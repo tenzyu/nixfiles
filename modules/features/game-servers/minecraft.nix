@@ -6,7 +6,7 @@
 }: let
   links = config.networking.hosts.neko7.links;
   spec =
-    (import ./_game-server/specs.nix links).minecraft
+    (import ./_specs.nix links).minecraft
     // {
       extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
     };
@@ -31,7 +31,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    inherit (import ./_game-server/container.nix {inherit config lib pkgs;}) mkGame;
+    inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
     mkMinecraftModule = spec: {
       pkgs,
       lib,
