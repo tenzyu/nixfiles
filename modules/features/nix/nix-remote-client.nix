@@ -1,4 +1,4 @@
-{...}: {
+{self, ...}: {
   flake.modules.nixos.nix-remote-client = {
     config,
     lib,
@@ -18,18 +18,22 @@
 
       nix.distributedBuilds = true;
       nix.settings.builders-use-substitutes = true;
-      nix.buildMachines = [
-        {
-          hostName = "neko7";
-          sshUser = "nixbuilder";
-          sshKey = "/root/.ssh/neko7-nixbuilder";
-          protocol = "ssh-ng";
-          system = "x86_64-linux";
-          maxJobs = 4;
-          speedFactor = 1;
-          supportedFeatures = ["big-parallel"];
-        }
-      ];
+    };
+  };
+
+  perSystem = {
+    lib,
+    pkgs,
+    system,
+    ...
+  }: {
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      nix-remote-client-preservation = import ../../../tests/hardware/preservation-owner.nix {
+        inherit lib pkgs;
+        host = self.nixosConfigurations.neko5;
+        owner = "nix-remote-client";
+        path = "/root/.ssh";
+      };
     };
   };
 }

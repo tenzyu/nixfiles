@@ -1,7 +1,6 @@
 preservation: {
   config,
   lib,
-  pkgs,
   ...
 }: let
   volume = "/root/volume";
@@ -18,20 +17,6 @@ preservation: {
   directories = lib.concatMap getAllDirectories (builtins.attrValues groups);
   files = lib.concatMap getAllFiles (builtins.attrValues groups);
   login = lib.removePrefix "/persist" config.sops.secrets.tenzyu-password.sopsFile;
-  claims =
-    lib.concatMap (owner: let
-      group = groups.${owner};
-    in
-      map (item: {
-        inherit owner;
-        path = item.directory or item.file;
-      }) (getAllDirectories group ++ getAllFiles group)) (builtins.attrNames groups)
-    ++ [
-      {
-        owner = "login";
-        path = login;
-      }
-    ];
   layout = builtins.hashString "sha256" (builtins.toJSON {
     inherit device sources;
     inherit (config.fileSystems.${volume}) fsType options;
@@ -45,10 +30,6 @@ preservation: {
     depends = [volume];
     neededForBoot = true;
   };
-  early = directory: {
-    inherit directory;
-    inInitrd = true;
-  };
   byStage = builtins.partition (item: item.inInitrd) directories;
   directoryArgs = entries: lib.escapeShellArgs (map (item: item.directory) entries);
   required =
@@ -58,6 +39,9 @@ preservation: {
     ++ lib.optional (groups ? nix-cache-client) config.systemd.services.selector4nix.unitConfig.ConditionPathExists
     ++ lib.optional config.services.tailscale.enable "/var/lib/tailscale/tailscaled.state";
 in {
+  imports = [
+    (import ../../../features/system/_preservation.nix {inherit preservation login;})
+  ];
   specialisation.neko5-rescue = {
     inheritParentConfig = false;
     configuration = import ./rescue.nix {
@@ -118,46 +102,6 @@ in {
       chmod 1777 scratch
     '';
   };
-  preservation = {
-    enable = true;
-    preserveAt.system = {
-      persistentStoragePath = "/persist";
-      directories = map early ["/var/lib/nixos" "/var/lib/systemd/timers" "/var/log"];
-      files = [
-        {
-          file = "/etc/machine-id";
-          inInitrd = true;
-          mode = "0444";
-        }
-        {
-          file = "/var/lib/systemd/random-seed";
-          how = "symlink";
-          inInitrd = true;
-          mode = "0600";
-        }
-      ];
-    };
-  };
-  assertions = [
-    {
-      assertion = lib.all (group: group.persistentStoragePath == "/persist" && group.users == {}) (builtins.attrValues groups);
-      message = "System Preservation groups must use /persist and leave home to the home mount.";
-    }
-    {
-      assertion = lib.all (a: lib.count (b: a.path == b.path || lib.hasPrefix (a.path + "/") b.path) claims == 1) claims;
-      message = "Overlapping Preservation claims: ${builtins.toJSON claims}";
-    }
-  ];
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "persist";
-      runtimeInputs = [pkgs.coreutils];
-      text = ''
-        exec ${pkgs.python3}/bin/python3 -I ${../../../../tools/operator/persist.py} "$@"
-      '';
-    })
-  ];
-  environment.etc."preservation.json".text = builtins.toJSON claims;
   environment.etc."neko5-state-layout".text = layout;
   system.preSwitchChecks.neko5State = ''
     if [[ "$2" != boot && $(cat /etc/neko5-state-layout 2>/dev/null || true) != "${layout}" ]]; then
@@ -165,7 +109,6 @@ in {
       exit 1
     fi
   '';
-  systemd.suppressedSystemUnits = ["systemd-machine-id-commit.service"];
   sops = {
     # The encrypted login file is provisioned on the disk, outside the flake.
     validateSopsFiles = false;

@@ -27,6 +27,7 @@
 
 ## Understand
 
+- [Where a change belongs](adr/0005-configuration-ownership.md)
 - [Configuration architecture](memory/architecture.md).
 - [Jay Book native control-plane design](memory/jay-book-native-design.md).
 - [neko5 system state and boot recovery design](adr/0004-neko5-system-state.md).

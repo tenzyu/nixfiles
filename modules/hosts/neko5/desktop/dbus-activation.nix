@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   flake.modules.nixos.neko5-hardware = {
     config,
     lib,
@@ -53,6 +53,31 @@
         ++ lib.optional config.i18n.inputMethod.enable config.i18n.inputMethod.package;
       # The contract is a build dependency, not a runtime closure dependency.
       system.checks = [contract];
+    };
+  };
+
+  perSystem = {
+    lib,
+    pkgs,
+    system,
+    ...
+  }: let
+    primary = self.nixosConfigurations.neko5.config;
+  in {
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-dbus-activation-contract =
+        lib.findFirst
+        (p: p.name == "neko5-dbus-activation-contract")
+        (throw "Missing neko5 D-Bus activation contract")
+        primary.system.checks;
+
+      neko5-dbus-activation-fixtures =
+        pkgs.runCommand "neko5-dbus-activation-fixtures" {
+          nativeBuildInputs = [pkgs.python3];
+        } ''
+          python3 ${../../../../tests/hardware/dbus-activation.py} ${../../../../scripts/hardware/check-dbus-activation.py}
+          touch "$out"
+        '';
     };
   };
 }

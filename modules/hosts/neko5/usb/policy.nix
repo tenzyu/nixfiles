@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   # Host-local reliability policy; no VID/PID or physical port allowlist.
   flake.modules.nixos.neko5-hardware = {
     config,
@@ -40,6 +40,30 @@
           ExecStart = "${lib.getExe policy} apply";
         };
       };
+    };
+  };
+
+  perSystem = {
+    lib,
+    pkgs,
+    system,
+    ...
+  }: let
+    primary = self.nixosConfigurations.neko5.config;
+    usbPolicy =
+      lib.findFirst (p: lib.getName p == "neko5-usb-policy")
+      (throw "Missing neko5 USB reliability policy")
+      primary.environment.systemPackages;
+  in {
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-usb-policy =
+        pkgs.runCommand "neko5-usb-policy-test" {
+          nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.systemd];
+        } ''
+          bash ${../../../../tests/hardware/neko5-usb-policy.sh} ${lib.getExe usbPolicy}
+          udevadm verify --resolve-names=late --no-style ${pkgs.writeText "99-neko5-usb-policy.rules" primary.services.udev.extraRules}
+          touch "$out"
+        '';
     };
   };
 }

@@ -18,7 +18,7 @@
         ''
           scope_slice=${lib.escapeShellArg scope.slice}
         ''
-        + builtins.readFile ../../../../scripts/desktop/app-cpu-weight.sh;
+        + builtins.readFile ../../../../../scripts/desktop/app-cpu-weight.sh;
     };
     rofiActions = pkgs.writeShellApplication {
       name = "jay-rofi-actions";
@@ -35,7 +35,7 @@
           )}
           scope_prefix=(${lib.escapeShellArgs scope.argv})
         ''
-        + builtins.readFile ../../../../scripts/desktop/rofi-actions.sh;
+        + builtins.readFile ../../../../../scripts/desktop/rofi-actions.sh;
     };
     # Keep stock Rofi modes and D-Bus activation. Scope command launches
     # through app2unit without replacing desktop entries or app binaries.

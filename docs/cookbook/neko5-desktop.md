@@ -24,7 +24,7 @@ and SplitCast capture all call `osu-lazer`. Game settings stay writable.
 
 ## Source ownership and performance policy
 
-The [host declaration](../../modules/hosts/neko5/configuration.nix), [hardware policy](../../modules/hosts/neko5/kernel/performance.nix), [Gamescope comparison](../../modules/hosts/neko5/desktop/gamescope.nix), and [audio integrations](../../modules/features/audio/integrations/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
+The [host declaration](../../modules/hosts/neko5/configuration.nix), [hardware policy](../../modules/hosts/neko5/kernel/performance.nix), [Gamescope comparison](../../modules/hosts/neko5/desktop/gamescope.nix), and [audio integrations](../../modules/hosts/neko5/audio/) own the configured values. Inspect effective options with `just inspect` or `nix eval`; verify runtime values separately.
 
 Preserve scoped osu! ALSA negotiation, RTKit, hardware thermal protection, native Direct Scanout and independent USB capture. Do not introduce global quantum overrides, manual RT promotion, forced GPU clocks, or another resource governor without evidence. Keep the declared reclaim policy; do not infer frame-time gains from sysctl or zram configuration. Preserve the native flip margin and i915 FBC/PSR/DC/DDB policies unless measurements justify a change.
 
@@ -206,7 +206,7 @@ Custom and desktop action menus use fixed allowlists.
 
 ## Jay-native controls
 
-[Jay configuration](../../modules/features/desktop/jay.nix) generates TOML from Nix action data. See [native control design](../memory/jay-book-native-design.md).
+[Jay configuration](../../modules/features/desktop/jay/default.nix) generates TOML from Nix action data. See [native control design](../memory/jay-book-native-design.md).
 
 Build the normal system and its schema check without activation:
 

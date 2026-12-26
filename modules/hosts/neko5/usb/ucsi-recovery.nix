@@ -35,4 +35,23 @@
       };
     };
   };
+
+  perSystem = {
+    lib,
+    pkgs,
+    system,
+    ...
+  }: {
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      # The fixture exercises boot/switch reconciliation and late hub bind,
+      # using the exact executable installed by the host module.
+      neko5-ucsi-recovery =
+        pkgs.runCommand "neko5-ucsi-recovery-test" {
+          nativeBuildInputs = [pkgs.python3];
+        } ''
+          python3 ${../../../../tests/hardware/ucsi-recovery.py} ${../../../../scripts/hardware/neko5-ucsi-recover.py}
+          touch "$out"
+        '';
+    };
+  };
 }

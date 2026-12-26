@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   flake.modules.nixos.iwd = {
     config,
     lib,
@@ -41,15 +41,19 @@
     };
   };
 
-  flake.modules.homeManager.iwd = {
-    config,
+  perSystem = {
     lib,
     pkgs,
+    system,
     ...
   }: {
-    config = lib.mkIf (config.local.features.iwd.enable && config.local.features.jay.enable && config.local.features.rofi.enable) {
-      home.packages = [pkgs.iwmenu];
-      local.jay.applicationShortcuts.logo-n = [(lib.getExe pkgs.iwmenu) "-l" "rofi"];
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      iwd-preservation = import ../../../tests/hardware/preservation-owner.nix {
+        inherit lib pkgs;
+        host = self.nixosConfigurations.neko5;
+        owner = "iwd";
+        path = "/var/lib/iwd";
+      };
     };
   };
 }

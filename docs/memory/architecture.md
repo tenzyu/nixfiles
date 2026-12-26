@@ -2,17 +2,29 @@
 
 ## Where a change belongs
 
-Choose by what would cause the code to change. The number of machines using it today does not decide ownership.
+[ADR 0005](../adr/0005-configuration-ownership.md) assigns a change to the
+subject whose retirement would remove it. Follow these examples when adding
+or removing a capability.
 
-| Decision | Owner | Example |
-| --- | --- | --- |
-| Which features, peers and overrides does this machine select? | [Host configuration](../../modules/hosts/neko5/configuration.nix) | SplitCast peer and disabled features |
-| What depends on this machine’s devices, disk, topology or deployment? | A named domain under that host | [USB policy](../../modules/hosts/neko5/usb/policy.nix), [network endpoints](../../modules/hosts/neko7/network/endpoints.nix) |
-| What happens whenever a capability is enabled? | [Feature](../../modules/features/) in its domain | [Jay](../../modules/features/desktop/jay.nix) |
-| What happens only when two capabilities meet? | The affected feature’s domain, in `integrations/` | [Jay’s cclip binding](../../modules/features/desktop/integrations/jay-cclip.nix) |
-| What runs inside an image or guest? | [Workload](../../modules/workloads/) | [Immich](../../modules/workloads/immich.nix) |
-| How do declarations become configurations? | [Framework](../../modules/framework/configurations.nix) | Account and Home Manager projection |
-| What proves the contract? | [Checks](../../modules/checks/) register tests. [Tests](../../tests/) hold standalone fixtures. | [Preservation check](../../modules/checks/preservation.nix) and [VM](../../tests/hardware/neko5-state-vm.nix) |
+| Change | Example |
+| --- | --- |
+| Machine selection and hardware | [neko5](../../modules/hosts/neko5/configuration.nix) and its [audio policy](../../modules/hosts/neko5/audio/) |
+| Remote build relationship | [Client](../../modules/hosts/neko5/nix/remote-builds.nix) and [restricted builder access](../../modules/hosts/neko7/nix/neko5.nix) |
+| Feature behavior and its checks | [Jay](../../modules/features/desktop/jay/default.nix) and [rendering checks](../../modules/features/desktop/jay/checks.nix) |
+| Adapter that writes another feature’s settings | [Jay clipboard binding](../../modules/features/desktop/jay/integrations/cclip.nix) and [Herdr clipboard fallback](../../modules/features/development/herdr/integrations/jay.nix) |
+| System persistence | [Service claim](../../modules/features/networking/iwd.nix), [inventory](../../modules/features/system/_preservation.nix), [mounts and recovery](../../modules/hosts/neko5/storage/persistent-root.nix) |
+| Guest and package releases | [Immich guest](../../modules/workloads/immich.nix) and [Aviary recipe](../../pkgs/aviary/package.nix) |
+| Configuration assembly | [Account and Home Manager projection](../../modules/framework/configurations.nix) |
+| Cross-owner guarantees | [Host policy](../../modules/checks/host-policy.nix), [Preservation](../../modules/checks/preservation.nix) and [recovery VM](../../tests/hardware/neko5-state-vm.nix) |
+
+### Feature entry points
+
+Use a single file for a small capability. A companion `<name>.checks.nix`
+can register its checks. When several modules need the same owner, group them
+in `<name>/` with the main declaration in `default.nix`. Discovery loads
+public files recursively, then loads `<name>/integrations/` after the base
+features. Explicitly order list entries when runtime behavior depends on
+their order. Keep branches for disabled features intact.
 
 ### Host entry points
 

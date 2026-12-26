@@ -6,7 +6,7 @@
     ...
   }: let
     jay = config.local.jay.package;
-    startJay = pkgs.writeShellScriptBin "start-jay" ((import ../../../lib/local-vt-guard.nix) "Jay"
+    startJay = pkgs.writeShellScriptBin "start-jay" ((import ../../../../lib/local-vt-guard.nix) "Jay"
       + ''
         export XDG_CURRENT_DESKTOP=jay
         export XDG_SESSION_DESKTOP=jay
@@ -36,7 +36,7 @@
       type = lib.types.package;
       default = pkgs.jay.overrideAttrs (old: {
         # CQ event waits are not necessarily storage I/O.
-        patches = (old.patches or []) ++ [../../../patches/jay/no-iowait.patch];
+        patches = (old.patches or []) ++ [../../../../patches/jay/no-iowait.patch];
       });
       description = "Jay compositor, portal, client commands and matching configuration schema.";
     };
@@ -72,7 +72,7 @@
     screenshot = pkgs.writeShellApplication {
       name = "jay-screenshot";
       runtimeInputs = [pkgs.still pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.coreutils];
-      text = builtins.readFile ../../../scripts/desktop/jay-screenshot.sh;
+      text = builtins.readFile ../../../../scripts/desktop/jay-screenshot.sh;
     };
     # Application scopes are optional and distinct from Jay's own session.
     appPrefix = config.local.app2unit.scope.argv;
@@ -82,7 +82,7 @@
       if osConfig == null
       then throw "Jay requires its NixOS session owner"
       else osConfig.local.jay.package;
-    composition = import ../../../lib/composition.nix {inherit lib;};
+    composition = import ../../../../lib/composition.nix {inherit lib;};
     exec = argv: {
       type = "exec";
       exec = argv;
@@ -152,7 +152,7 @@
     nativeScreenshot = pkgs.writeShellApplication {
       name = "jay-native-screenshot";
       runtimeInputs = [jayPackage pkgs.wl-clipboard pkgs.coreutils];
-      text = builtins.readFile ../../../scripts/desktop/jay-native-screenshot.sh;
+      text = builtins.readFile ../../../../scripts/desktop/jay-native-screenshot.sh;
     };
     lock = {
       type = "exec";
@@ -429,7 +429,7 @@
         };
         on-idle = "$lock";
       };
-    render = import ../../../lib/jay-toml.nix {inherit lib;};
+    render = import ../../../../lib/jay-toml.nix {inherit lib;};
   in {
     # Each integration contributes action data and owns its shortcut keys.
     options.local.jay = {

@@ -11,7 +11,7 @@ The declarative systemd unit owns T3; do not install a second T3 service.
 
 ## Automatic Headroom compression
 
-On neko7, [codex-headroom](../../modules/features/development/integrations/codex-headroom.nix)
+On neko7, [codex-headroom](../../modules/features/development/codex/integrations/headroom.nix)
 starts a loopback-only user service before T3. Use the usual Home Manager
 `codex` executable for the CLI and T3 app-server. Leave the private
 `model_providers.tenzyu.base_url` pointing at the existing codex-lb
@@ -51,7 +51,7 @@ This leaves the RTK hook and private provider settings intact.
 
 ## Codex RTK hook
 
-The [system hook](../../modules/features/development/integrations/codex-rtk.nix) runs for managed accounts with both Codex and RTK enabled. Verify a rewrite in the hook audit log. A hook listed by Codex proves registration only. Use `rtk bypass` to recover the original command output.
+The [system hook](../../modules/features/development/codex/integrations/rtk.nix) runs for managed accounts with both Codex and RTK enabled. Verify a rewrite in the hook audit log. A hook listed by Codex proves registration only. Use `rtk bypass` to recover the original command output.
 
 Codex and T3 retain user `~/.codex/config.toml`, unrelated hooks, trust
 records, authentication and provider state. NixOS does not write into shadow

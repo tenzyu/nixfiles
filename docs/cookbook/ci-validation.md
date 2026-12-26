@@ -9,7 +9,7 @@ just check framework.suites.features
 just check
 ~~~
 
-[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists exclusions and their reasons.
+[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Register feature checks beside the feature. Keep [host contracts](../../modules/checks/host-policy.nix) and the [cache producer](../../modules/checks/cache-producer.nix) separate from check selection. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists exclusions and their reasons.
 
 ## GitHub Actions
 

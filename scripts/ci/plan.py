@@ -24,6 +24,7 @@ def plan(paths):
             compute = True
         elif not path.startswith(("tests/framework/", "modules/hosts/neko5/", "modules/hosts/neko6/",
                                   "modules/features/desktop/", "modules/features/gaming/",
+                                  "modules/features/development/herdr/",
                                   "scripts/desktop/", "scripts/kernel/",
                                   "tests/desktop/", "tests/hardware/", "modules/checks/preservation.nix", "assets/steam-gaming/",
                                   "tools/operator/", "pkgs/")):

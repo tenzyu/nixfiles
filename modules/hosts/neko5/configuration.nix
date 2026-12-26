@@ -1,9 +1,12 @@
 {inputs, ...}: {
   imports = [
+    ./audio/pipewire.nix
+    ./audio/pipewire-osu-lazer.nix
     ./desktop/dbus-activation.nix
     ./desktop/gamescope.nix
     ./hardware-configuration.nix
     ./kernel/performance.nix
+    ./nix/remote-builds.nix
     ./storage/disk.nix
     ./usb/ucsi-recovery.nix
     ./usb/policy.nix

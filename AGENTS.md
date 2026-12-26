@@ -1,6 +1,6 @@
 # Working on nixfiles
 
-Start with [README](README.md), the relevant [runbook](docs/README.md), the native module and its consumers. Read [operational constraints](docs/memory/decisions.md) before changing persistent state or access.
+Start with [README](README.md), the relevant [runbook](docs/README.md), the [ownership decision](docs/adr/0005-configuration-ownership.md), the native module and its consumers. Read [operational constraints](docs/memory/decisions.md) before changing persistent state or access.
 
 - Preserve explicit selections, disabled alternatives and native priorities. Require only proven dependencies. Keep shared behavior with its feature or integration and host choices with the host. Retire an internal API only after migrating its consumers.
 - Run an approved repository command directly. Investigate internals when blocked.
@@ -15,5 +15,5 @@ Choose the language that owns the decision. Nix resolves declarations and build 
 | Rule | Verification |
 | --- | --- |
 | Derive the image menu and CI matrix from [workload declarations](modules/workloads/releases.nix). | `just images` and [verify-nixfiles](.agents/skills/verify-nixfiles/SKILL.md) compare the menu with the matrix. |
-| Keep cache build requests and expected outputs together. | [Cache producer](modules/checks/validation.nix) and its [failure tests](scripts/ci/test-produce-kernel.sh). |
+| Keep cache build requests and expected outputs together. | [Cache producer](modules/checks/cache-producer.nix) and its [failure tests](scripts/ci/test-produce-kernel.sh). |
 | Make commands discoverable and reject invalid choices before they start work. | `nix build --no-link .#checks.x86_64-linux.instance-recipes` |

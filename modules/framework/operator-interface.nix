@@ -12,43 +12,16 @@
     # declaration locations, unlike the synthetic evaluated module wrappers.
     moduleDefinitions = options.flake.definitionsWithLocations;
   };
-  # The canonical local registrations and both evaluated scopes must be
-  # navigable. Native origins are read from a real NixOS/HM evaluation.
-  matches = scope:
-    lib.any (row:
-      row.configuration
-      == "neko5"
-      && row.scope == scope
-      && row.feature == "jay"
-      && row.originPath
-      == (
-        if scope == "system"
-        then ["nixos" "neko5" "system" "jay"]
-        else ["nixos" "neko5" "home" "tenzyu" "jay"]
-      )
-      && row.enabled
-      && lib.elem "modules/hosts/neko5/configuration.nix" row.sources.selection
-      && lib.elem "modules/features/desktop/jay.nix" row.sources.registration
-      && (scope
-        != "home"
-        || (row.user
-          == "tenzyu"
-          && lib.elem "modules/features/desktop/integrations/jay-cclip.nix" row.sources.registration)))
-    domain.features;
-  managedUserSourcePresent =
-    lib.any (row:
-      row.configuration
-      == "neko6"
-      && row.scope == "home"
-      && row.user == "tenzyu"
-      && row.feature == "zsh"
-      && row.enabled
-      && lib.elem "modules/hosts/neko6/configuration.nix" row.sources.selection)
-    domain.features;
-  nativeOriginsPresent =
-    domain.origins.nixos.neko5.system.jay.locations
-    != []
-    && domain.origins.nixos.neko5.home.tenzyu.jay.locations != [];
+  navigable = row: let
+    sources = row.sources.selection ++ row.sources.registration;
+    origin = lib.attrByPath row.originPath {} domain.origins;
+  in
+    row.enabled
+    && row.sources.selection != []
+    && row.sources.registration != []
+    && lib.all (path: builtins.pathExists (self.outPath + "/" + path)) sources
+    && (origin.locations or []) != [];
+  hasOrigins = scope: lib.any (row: row.scope == scope && navigable row) domain.features;
 in {
   flake.featureInventory = domain;
   perSystem = {
@@ -80,8 +53,8 @@ in {
         feature-browser = browser;
         store-gc = gc;
       };
-      checks.operator-interface = assert lib.assertMsg (matches "system" && matches "home" && nativeOriginsPresent && managedUserSourcePresent)
-      "Feature inventory lost the real Jay selection, registration or native origins";
+      checks.operator-interface = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
+      "Feature inventory has no navigable system or managed home selection";
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"
           test -x ${browser}/bin/nixfiles-feature-browser

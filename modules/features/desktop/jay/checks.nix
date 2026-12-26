@@ -1,0 +1,89 @@
+{self, ...}: {
+  perSystem = {
+    lib,
+    pkgs,
+    system,
+    ...
+  }: let
+    hosts = self.nixosConfigurations;
+    primary = hosts.neko5.config;
+    hm = primary.home-manager.users.tenzyu;
+    desktop = (import ../../../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
+  in {
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      # Negative fixtures demand the rendered TOML itself, not just an
+      # assertion evaluated later when building a system.
+      jay-composition = let
+        renderWith = definitions:
+          (hosts.neko5.extendModules {
+            modules = [{home-manager.users.tenzyu.local.jay = definitions;}];
+          }).config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
+        rejects = definitions: !(builtins.tryEval (builtins.deepSeq (renderWith definitions) true)).success;
+        changed =
+          (hosts.neko5.extendModules {
+            modules = [
+              ({pkgs, ...}: {
+                local.jay.package = pkgs.jay.overrideAttrs (_: {name = "jay-selection-fixture";});
+              })
+            ];
+          }).config;
+        selected = changed.local.jay.package;
+        changedHome = changed.home-manager.users.tenzyu;
+        parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
+        renamed =
+          parse
+          (hosts.neko5.extendModules {
+            modules = [{networking.hostName = lib.mkForce "jay-identity-fixture";}];
+          }).config.home-manager.users.tenzyu;
+        outputIdentity =
+          renamed.actions.share-output-create.name
+          == "jay-identity-fixture-share"
+          && renamed.actions.share-output-remove.name == renamed.actions.share-output-create.name
+          && (lib.last renamed.outputs).match.connector == "VO-" + renamed.actions.share-output-create.name;
+        beforeKeys = (parse hm).shortcuts;
+        afterKeys = (parse changedHome).shortcuts;
+        findPackage = name: ps:
+          lib.findFirst (p: lib.getName p == name)
+          (throw "Missing package in Jay authority fixture: ${name}")
+          ps;
+        differs = name: old: new: (findPackage name old).drvPath != (findPackage name new).drvPath;
+        followsOwner =
+          selected.drvPath
+          != primary.local.jay.package.drvPath
+          && lib.any (p: p.drvPath == selected.drvPath) changed.xdg.portal.extraPortals
+          && lib.any (p: p.drvPath == selected.drvPath) changed.environment.systemPackages
+          && differs "start-jay" primary.environment.systemPackages changed.environment.systemPackages
+          && differs "jay-portal-dbus-activation" primary.services.dbus.packages changed.services.dbus.packages
+          && lib.all (name: differs name hm.home.packages changedHome.home.packages) ["cclip-picker" "jay-rofi-actions"]
+          && afterKeys.Print.exec.prog != beforeKeys.Print.exec.prog
+          && afterKeys.logo-shift-s.exec.prog == beforeKeys.logo-shift-s.exec.prog;
+      in
+        assert lib.assertMsg (rejects {applicationShortcuts.logo-Return = ["fixture-extra-argv"];})
+        "Two owners can concatenate application argv";
+        assert lib.assertMsg (rejects {shortcuts.logo-h = "focus-right";})
+        "An integration can replace a core shortcut";
+        assert lib.assertMsg followsOwner "Jay runtime consumers did not follow the selected package";
+        assert lib.assertMsg outputIdentity "Jay virtual output identities did not follow the host";
+          pkgs.runCommand "jay-composition" {} "touch $out";
+
+      jay-config-schema = let
+        python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
+        upstream = primary.local.jay.package.src;
+        # Schema validation reads argv as data; never realize application closures.
+        # Actual Home Manager configuration retains every store reference.
+        daily = pkgs.writeText "jay-neko5.toml" (builtins.unsafeDiscardStringContext desktop.jay);
+        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (builtins.unsafeDiscardStringContext desktop.jayIdleToml);
+      in
+        pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
+          python3 ${../../../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
+          touch "$out"
+        '';
+
+      jay-package = pkgs.runCommand "jay-package" {} ''
+        test -x ${lib.getExe primary.local.jay.package}
+        ${lib.getExe primary.local.jay.package} version
+        touch "$out"
+      '';
+    };
+  };
+}

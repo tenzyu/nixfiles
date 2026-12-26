@@ -8,7 +8,7 @@ Personal NixOS and Home Manager configuration.
 | neko6 | NixOS-WSL workstation | [neko6](modules/hosts/neko6/configuration.nix) |
 | neko7 | Remote builds, development and services | [neko7](modules/hosts/neko7/configuration.nix) |
 
-Host declarations select features. NixOS and Home Manager own option evaluation. Source does not establish which generation is running.
+[Configuration ownership](docs/adr/0005-configuration-ownership.md) explains where to make changes. Host declarations select features. NixOS and Home Manager own option evaluation. Source does not establish which generation is running.
 
 [Inspect the evaluated configuration](docs/cookbook/inspect.md) or [run checks](docs/cookbook/ci-validation.md).
 

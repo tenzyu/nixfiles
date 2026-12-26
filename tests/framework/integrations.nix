@@ -1,5 +1,5 @@
 {lib, ...}: let
-  integrationModule = (import ../../modules/features/desktop/integrations/parsec-hyprland.nix).flake.modules.homeManager.parsec;
+  integrationModule = (import ../../modules/features/desktop/hyprland-tenzyu/integrations/parsec.nix).flake.modules.homeManager.parsec;
   evaluate = parsec: hyprland:
     (lib.evalModules {
       modules = [

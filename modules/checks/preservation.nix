@@ -9,29 +9,32 @@
     system,
     ...
   }: let
-    inherit (self.nixosConfigurations) neko5 neko7;
-    owners = host: map (item: item.owner) (builtins.fromJSON host.config.environment.etc."preservation.json".text);
-    changed = neko5.extendModules {
-      modules = [
-        {
-          local.features = {
-            iwd.enable = lib.mkForce false;
-            bluetooth.enable = lib.mkForce true;
-            nix-remote-client.enable = lib.mkForce false;
-          };
-        }
-      ];
-    };
+    inherit (self.nixosConfigurations) neko5;
+    claims = host: builtins.fromJSON host.config.environment.etc."preservation.json".text;
+    probe = enabled:
+      neko5.extendModules {
+        modules = [
+          {
+            preservation.preserveAt.fixture = lib.mkIf enabled {
+              persistentStoragePath = "/persist";
+              directories = ["/var/lib/fixture"];
+              files = [
+                {
+                  file = "/etc/fixture";
+                  inInitrd = true;
+                }
+              ];
+            };
+          }
+        ];
+      };
+    added = lib.filter (item: item.owner == "fixture") (claims (probe true));
     guest = import ../../tests/hardware/neko5-state-vm.nix {inherit inputs;};
   in
     lib.mkIf (system == "x86_64-linux") {
       checks.preservation =
-        assert !neko7.config.preservation.enable;
-        assert builtins.elem "iwd" (owners neko5);
-        assert builtins.elem "nix-remote-client" (owners neko5);
-        assert !(builtins.elem "iwd" (owners changed));
-        assert !(builtins.elem "nix-remote-client" (owners changed));
-        assert builtins.elem "bluetooth" (owners changed);
+        assert claims (probe false) == claims neko5;
+        assert lib.sort builtins.lessThan (map (item: item.path) added) == ["/etc/fixture" "/var/lib/fixture"];
           pkgs.runCommand "preservation" {} ''
             cp ${../../tools/operator/persist.py} persist.py
             cp ${../../tools/operator/test-persist.py} test-persist.py
