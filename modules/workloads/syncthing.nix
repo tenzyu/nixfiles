@@ -47,6 +47,7 @@ in {
           nodes = {
             workload = {
               imports = [module];
+              documentation.enable = false;
               virtualisation.memorySize = 1024;
               virtualisation.cores = 2;
               environment.systemPackages = [pkgs.curl pkgs.jq pkgs.python3];
