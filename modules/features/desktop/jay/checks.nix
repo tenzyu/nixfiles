@@ -8,8 +8,34 @@
     hosts = self.nixosConfigurations;
     primary = hosts.neko5.config;
     hm = primary.home-manager.users.tenzyu;
+    package = import ../../../../tests/desktop/selected-package.nix {
+      inherit lib;
+      home = hm;
+    };
     desktop = (import ../../../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
   in {
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") (import ./_session.nix {
+      inherit lib desktop hm package;
+    });
+    patchedChecks = lib.optionalAttrs (system == "x86_64-linux") {
+      clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
+        test -x ${package "cclip-start"}/bin/cclip-start
+        test -x ${package "cclip-picker"}/bin/cclip-picker
+        touch "$out"
+      '';
+      application-scope-artifacts = pkgs.runCommand "application-scope-artifacts" {} ''
+        test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
+        test -x ${package "app2unit"}/bin/app2unit
+        test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
+        bash ${../../../../tests/desktop/app-cpu-weight.sh} ${../../../../scripts/desktop/app-cpu-weight.sh}
+        touch "$out"
+      '';
+      jay-package = pkgs.runCommand "jay-package" {} ''
+        test -x ${lib.getExe primary.local.jay.package}
+        ${lib.getExe primary.local.jay.package} version
+        touch "$out"
+      '';
+    };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       # Negative fixtures demand the rendered TOML itself, not just an
       # assertion evaluated later when building a system.
@@ -78,12 +104,6 @@
           python3 ${../../../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
           touch "$out"
         '';
-
-      jay-package = pkgs.runCommand "jay-package" {} ''
-        test -x ${lib.getExe primary.local.jay.package}
-        ${lib.getExe primary.local.jay.package} version
-        touch "$out"
-      '';
     };
   };
 }

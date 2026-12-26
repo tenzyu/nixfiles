@@ -12,9 +12,6 @@
     inherit (inputs.nixpkgs) lib;
     hosts = self.nixosConfigurations;
     desktop = (import ../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
-    # Parse only for inspection: fromTOML rejects derivation string contexts.
-    # The actual Home Manager file retains its runtime store references.
-    jay = builtins.fromTOML (builtins.unsafeDiscardStringContext desktop.jay);
     primary = hosts.neko5.config;
     kernelPkgs = hosts.neko5.pkgs.stable;
     server = hosts.neko7.config;
@@ -23,120 +20,11 @@
       lib.findFirst (p: lib.getName p == "neko5-usb-policy")
       (throw "Missing neko5 USB reliability policy")
       primary.environment.systemPackages;
-    keys = jay.shortcuts;
-    startup = map (action: action.exec) jay.on-graphics-initialized;
-    privileged = action: builtins.isAttrs action && (action.privileged or false);
-    # These are local integration contracts, not tests of upstream Jay.
-    startupContract =
-      builtins.length startup
-      == 3
-      && builtins.isList (builtins.elemAt startup 0)
-      && lib.hasSuffix "/bin/dbus-update-activation-environment" (builtins.head (builtins.elemAt startup 0))
-      && (builtins.elemAt startup 1)
-      == {
-        prog = "cclip-start";
-        args = [];
-        privileged = true;
-      }
-      && lib.hasSuffix "/bin/fcitx5" (builtins.elemAt startup 2).prog
-      && (builtins.elemAt startup 2).args == ["-r"]
-      && privileged (builtins.elemAt startup 2)
-      && !((builtins.elemAt startup 2) ? tag)
-      && keys.logo-ctrl-i.exec == builtins.elemAt startup 2
-      && builtins.length (builtins.filter privileged startup) == 2
-      && jay.clients
-      == [
-        {
-          match.tag = "nixfiles-lock";
-          capabilities = ["session-lock" "layer-shell"];
-        }
-      ];
-    shortcutPrivileges =
-      lib.attrNames (lib.filterAttrs (_: action:
-          builtins.isAttrs action && privileged (action.exec or null))
-        keys)
-      == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"];
-    workspaceContract =
-      jay.workspace-display-order
-      == "sorted"
-      && jay.actions.next-workspace == "$workspace-2"
-      && jay.actions.previous-workspace == "$workspace-10"
-      && keys.logo-Tab == "$next-workspace"
-      && keys.logo-shift-Tab == "$previous-workspace"
-      && lib.all (n: let
-        name = toString n;
-        key = toString (
-          if n == 10
-          then 0
-          else n
-        );
-        action = "$workspace-${name}";
-        next = toString (
-          if n == 10
-          then 1
-          else n + 1
-        );
-        prev = toString (
-          if n == 1
-          then 10
-          else n - 1
-        );
-      in
-        keys."logo-${key}"
-        == action
-        && keys."logo-shift-${key}"
-        == [
-          {
-            type = "move-to-workspace";
-            inherit name;
-          }
-          action
-        ]
-        && jay.actions."workspace-${name}"
-        == [
-          {
-            type = "show-workspace";
-            inherit name;
-          }
-          {
-            type = "define-action";
-            name = "next-workspace";
-            action = "$workspace-${next}";
-          }
-          {
-            type = "define-action";
-            name = "previous-workspace";
-            action = "$workspace-${prev}";
-          }
-        ]) (lib.range 1 10);
     packages = hm.home.packages;
     package = import ../../tests/desktop/selected-package.nix {
       inherit lib;
       home = hm;
     };
-    appPrefix = [
-      (builtins.unsafeDiscardStringContext (lib.getExe (package "app2unit")))
-      "-t"
-      "scope"
-      "-s"
-      "app.slice"
-      "-C"
-      "--"
-    ];
-    appCommandPrefix = lib.concatStringsSep " " appPrefix;
-    applicationScopes =
-      hm.local.features.app2unit.enable
-      && keys.logo-b.exec == (appPrefix ++ ["firefox"])
-      && keys.logo-o.exec == (appPrefix ++ ["osu-lazer"])
-      && lib.init keys.logo-Return.exec == appPrefix
-      && lib.hasSuffix "/bin/alacritty" (lib.last keys.logo-Return.exec)
-      && lib.all (
-        key:
-          lib.elem "-run-command" keys.${key}.exec
-          && lib.elem "${appCommandPrefix} {cmd}" keys.${key}.exec
-          && lib.elem "-run-shell-command" keys.${key}.exec
-          && lib.elem "${appCommandPrefix} {terminal} -e {cmd}" keys.${key}.exec
-      ) ["logo-space" "logo-r"];
     capturePlugin =
       lib.findFirst (p: lib.getName p == "splitcast-zero-obs")
       (throw "Missing Splitcast Zero OBS plugin on neko5")
@@ -154,7 +42,7 @@
         "desktopPackages"
       ]
       && lib.hasSuffix ".drv" p.drv;
-    checks = {
+    deployment = {
       host-evaluation =
         lib.all (host: lib.hasSuffix ".drv" host.config.system.build.toplevel.drvPath)
         (lib.attrValues hosts);
@@ -182,7 +70,6 @@
         && desktop.primary.resourcePolicy
         && desktop.probe.resourcePolicy;
       neko5-demand-driven = desktop.demandDriven;
-      neko5-jay-controls = desktop.jayControls;
       neko5-credential-and-audio-lifecycle =
         lib.all (
           host:
@@ -252,33 +139,6 @@
             else []
           ))
         (lib.attrNames hosts);
-      presentation =
-        jay.direct-scanout
-        && jay.tearing.mode == "variant3"
-        && (builtins.head jay.outputs).tearing.mode == "variant2"
-        && (builtins.head jay.outputs).match.connector == "eDP-1"
-        && (builtins.head jay.outputs).mode
-        == {
-          width = 1366;
-          height = 768;
-        }
-        && (builtins.head jay.outputs).scale == 1.0
-        && jay.vrr.mode == "never"
-        && !jay.xwayland.enabled;
-      clipboard-ime =
-        desktop.alacrittyOsc52
-        == "OnlyCopy"
-        && desktop.herdrReusesStock
-        && keys.logo-v.exec == ["cclip-picker"]
-        && lib.hasSuffix "/bin/fcitx5-remote" (builtins.head keys.logo-i.exec)
-        && keys.logo-ctrl-i.exec.privileged
-        && keys.logo-shift-s.exec.privileged
-        && keys.Print.exec.privileged
-        && builtins.tail keys.logo-i.exec == ["-t"]
-        && startupContract
-        && shortcutPrivileges;
-      workspace-cycle = workspaceContract;
-      application-scopes = applicationScopes && desktop.applicationScopeIsolation;
       capture-packages =
         lib.getVersion capturePlugin
         == lib.getVersion (package "osu-lazer-capture")
@@ -324,9 +184,15 @@
         && hm.xdg.desktopEntries.osu-lazer.mimeType == ["application/x-osu-beatmap" "application/x-osu-skin"]
         && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
     };
-    failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) checks);
+    failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) config.hostContracts);
   in {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
+    options.hostContracts = lib.mkOption {
+      type = lib.types.lazyAttrsOf lib.types.bool;
+      default = {};
+      description = "Named invariants evaluated together by host-policy.";
+    };
+    config.hostContracts = lib.optionalAttrs (system == "x86_64-linux") deployment;
+    config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       host-policy = assert lib.assertMsg (failures == []) ("Host contract violations: " + builtins.toJSON failures);
         pkgs.runCommand "host-policy" {} "touch $out";
 
@@ -371,22 +237,6 @@
           touch "$out"
         '';
 
-      # Each derivation owns its actual verification inputs. A change to a
-      # launcher must not build the independently released capture plugin.
-      # package-cclip/package-zex and local-package-selection already check
-      # the same selected package outputs.
-      clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
-        test -x ${package "cclip-start"}/bin/cclip-start
-        test -x ${package "cclip-picker"}/bin/cclip-picker
-        touch "$out"
-      '';
-      application-scope-artifacts = pkgs.runCommand "application-scope-artifacts" {} ''
-        test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
-        test -x ${package "app2unit"}/bin/app2unit
-        test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
-        bash ${../../tests/desktop/app-cpu-weight.sh} ${../../scripts/desktop/app-cpu-weight.sh}
-        touch "$out"
-      '';
       capture-artifacts = pkgs.runCommand "capture-artifacts" {} ''
         test -f ${capturePlugin}/lib/obs-plugins/splitcast-zero-obs.so
         test -x ${package "osu-lazer-capture"}/bin/osu-lazer-capture

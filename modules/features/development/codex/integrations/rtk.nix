@@ -97,8 +97,9 @@ in {
     system,
     ...
   }: {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      codex-rtk = let
+    deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
+      codex-rtk.reason = "Codex system hook VM integration";
+      codex-rtk.check = let
         host = self.nixosConfigurations.neko7;
         home = host.config.home-manager.users.tenzyu;
       in
@@ -111,7 +112,8 @@ in {
           codex = home.programs.codex.package;
           rtk = host.pkgs.llm-agents.rtk;
         };
-
+    };
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-rtk-artifacts = let
         host = self.nixosConfigurations.neko7.config;
         home = host.home-manager.users.tenzyu;

@@ -53,7 +53,7 @@ in {
         feature-browser = browser;
         store-gc = gc;
       };
-      checks.operator-interface = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
+      patchedChecks.operator-interface = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
       "Feature inventory has no navigable system or managed home selection";
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.gitMinimal pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"

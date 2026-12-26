@@ -34,6 +34,13 @@ from evaluated declarations. The machine owns physical mounts, recovery and
 account provisioning. A disabled service relinquishes its claim without
 deleting stored data. Guest storage and host storage are separate contracts.
 
+## Checks and startup requirements
+
+The owner supplies [check placement](../cookbook/ci-validation.md) with the
+derivation. Shared checks collect named host contracts without importing each
+feature. A service that preserves a directory owns the [boot requirements](0004-neko5-system-state.md)
+for individual credentials inside it. These checks do not add storage claims.
+
 ## Consequences
 
 A new machine has one configuration entry point. A new package supplies a

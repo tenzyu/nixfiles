@@ -23,7 +23,10 @@
     in {
       packages.${entry.image} = build.image;
       packages.${entry.guest} = build.system;
-      checks.${entry.check} = pkgs.testers.runNixOSTest (workload.test {inherit pkgs;} // {name = entry.check;});
+      deferredChecks.${entry.check} = {
+        reason = "${entry.name} workload VM";
+        check = pkgs.testers.runNixOSTest (workload.test {inherit pkgs;} // {name = entry.check;});
+      };
     };
   in {
     options.workloads = lib.mkOption {
@@ -38,7 +41,7 @@
     };
     config = {
       packages = lib.mkMerge (map (x: x.packages) builds);
-      checks = lib.mkMerge (map (x: x.checks) builds);
+      deferredChecks = lib.mkMerge (map (x: x.deferredChecks) builds);
       _module.args.workloadPlan = entries;
     };
   };

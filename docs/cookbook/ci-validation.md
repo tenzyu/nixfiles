@@ -9,7 +9,14 @@ just check framework.suites.features
 just check
 ~~~
 
-[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Register feature checks beside the feature. Keep [host contracts](../../modules/checks/host-policy.nix) and the [cache producer](../../modules/checks/cache-producer.nix) separate from check selection. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists exclusions and their reasons.
+[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Register feature checks beside the feature. Keep [host contracts](../../modules/checks/host-policy.nix) and the [cache producer](../../modules/checks/cache-producer.nix) separate from check selection. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists focused checks, the patched subset and deferred checks with their reasons.
+
+Use ordinary `perSystem.checks` for the default job. Register a check in
+`perSystem.patchedChecks` if it needs the import store. For a separate job,
+set `perSystem.deferredChecks.<name>.check` and its `reason` together. Both
+forms publish the same `checks.<system>.<name>` output. Use one form per check.
+For a named assertion about an evaluated machine, define a boolean under
+`perSystem.hostContracts`. The `host-policy` check reports failing names.
 
 ## GitHub Actions
 

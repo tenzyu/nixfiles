@@ -30,14 +30,6 @@ preservation: {
     depends = [volume];
     neededForBoot = true;
   };
-  byStage = builtins.partition (item: item.inInitrd) directories;
-  directoryArgs = entries: lib.escapeShellArgs (map (item: item.directory) entries);
-  required =
-    map (item: item.file) (builtins.filter (item: item.how == "bindmount") files)
-    ++ [config.sops.age.keyFile login]
-    ++ map (machine: machine.sshKey) (builtins.filter (machine: machine.sshKey != null) config.nix.buildMachines)
-    ++ lib.optional (groups ? nix-cache-client) config.systemd.services.selector4nix.unitConfig.ConditionPathExists
-    ++ lib.optional config.services.tailscale.enable "/var/lib/tailscale/tailscaled.state";
 in {
   imports = [
     (import ../../../features/system/_preservation.nix {inherit preservation login;})
@@ -75,7 +67,7 @@ in {
       Type = "oneshot";
       RemainAfterExit = true;
     };
-    script = ''
+    script = lib.mkBefore ''
       set -eu
       chmod 0700 /sysroot/root
       cd /sysroot${volume}
@@ -85,19 +77,6 @@ in {
       test -d nix/store
       test -d nix/var/nix/db
       test -d home/tenzyu
-      for dir in ${directoryArgs byStage.right}; do
-        test -d "persist$dir" && test ! -L "persist$dir" || exit 1
-      done
-      for dir in ${directoryArgs byStage.wrong}; do
-        test ! -L "persist$dir" || exit 1
-        test ! -e "persist$dir" || test -d "persist$dir" || exit 1
-      done
-      for file in ${lib.escapeShellArgs required}; do
-        test -f "persist$file" && test -s "persist$file" && test ! -L "persist$file" || exit 1
-      done
-      test "$(wc -c < persist/etc/machine-id)" -eq 33
-      read -r id < persist/etc/machine-id
-      [[ "$id" =~ ^[0-9a-f]{32}$ && "$id" != 00000000000000000000000000000000 ]]
       chmod 0700 persist
       chmod 1777 scratch
     '';

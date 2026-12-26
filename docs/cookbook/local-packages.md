@@ -13,6 +13,8 @@ its required `pkgs/NAME/test.nix` contract and the shared
 [package check builder](../../tests/packages/default.nix); no independent
 check manifest or host evaluation is needed. A missing test contract fails
 the aggregate rather than silently omitting the package.
+For a package that needs the patched CI import store, set `patched = true;`
+in its test contract, as in [operator-rom](../../pkgs/operator-rom/test.nix).
 
 Prefer nixpkgs when it contains the intended package. Otherwise
 prefer official release binaries or a substitutable upstream flake

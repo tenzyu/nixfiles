@@ -64,13 +64,15 @@
   }: let
     primary = self.nixosConfigurations.neko5.config;
   in {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      neko5-dbus-activation-contract =
+    deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-dbus-activation-contract.reason = "Full neko5 profile activation coverage (also required by the system build)";
+      neko5-dbus-activation-contract.check =
         lib.findFirst
         (p: p.name == "neko5-dbus-activation-contract")
         (throw "Missing neko5 D-Bus activation contract")
         primary.system.checks;
-
+    };
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-dbus-activation-fixtures =
         pkgs.runCommand "neko5-dbus-activation-fixtures" {
           nativeBuildInputs = [pkgs.python3];

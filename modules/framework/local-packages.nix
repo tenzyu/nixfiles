@@ -33,13 +33,10 @@ in {
     ...
   }: let
     packages = localPackages {inherit inputs' system;};
-  in {
-    inherit packages;
-    checks = lib.optionalAttrs (system == "x86_64-linux") (
-      import ../../tests/packages {
-        pkgs = inputs'.nixpkgs.legacyPackages;
-        inherit packages;
-      }
-    );
-  };
+  in
+    {inherit packages;}
+    // lib.optionalAttrs (system == "x86_64-linux") (import ../../tests/packages {
+      pkgs = inputs'.nixpkgs.legacyPackages;
+      inherit packages;
+    });
 }

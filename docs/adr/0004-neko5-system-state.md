@@ -21,6 +21,13 @@ the machine ID and checks both emergency mode and read-only rescue.
 The guest has no network interface. Its test passwords belong only to that
 image. Neither build changes the installed system.
 
+The initrd runs `check-state` before the bind mounts. The host prepares the
+backing directory with `mkBefore`. The shared inventory checks declared files,
+directories and machine identity. Services use `mkAfter` to call `require_file`
+for indispensable files inside preserved directories, such as the Tailscale
+identity. Paths are absolute within the persisted tree. A missing, empty or
+symlinked required file stops the boot.
+
 The host binds the backing volume's `nix`, `home`, `scratch` and
 `persist` directories from beneath `/root/volume`. Before any cutover,
 prepare the declared state offline with writers stopped. Copy ownership,

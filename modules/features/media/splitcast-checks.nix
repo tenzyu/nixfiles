@@ -4,8 +4,9 @@
     lib,
     ...
   }: {
-    checks = lib.optionalAttrs (inputs.splitcast.checks ? ${system}) {
-      splitcast-configs = inputs.splitcast.checks.${system}.configs;
+    deferredChecks = lib.optionalAttrs (inputs.splitcast.checks ? ${system}) {
+      splitcast-configs.reason = "Upstream SplitCast binary selfcheck and configuration validation (on demand)";
+      splitcast-configs.check = inputs.splitcast.checks.${system}.configs;
     };
   };
 }

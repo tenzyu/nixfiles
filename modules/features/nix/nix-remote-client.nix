@@ -16,6 +16,13 @@
         ];
       };
 
+      boot.initrd.systemd.services = lib.mkIf config.preservation.enable {
+        check-state.script = lib.mkAfter (
+          lib.concatMapStringsSep "\n" (machine:
+            lib.optionalString (machine.sshKey != null) "require_file ${lib.escapeShellArg machine.sshKey}")
+          config.nix.buildMachines
+        );
+      };
       nix.distributedBuilds = true;
       nix.settings.builders-use-substitutes = true;
     };

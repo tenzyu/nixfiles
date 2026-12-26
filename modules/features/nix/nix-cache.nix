@@ -131,6 +131,11 @@ in {
       })
     ];
     config = lib.mkIf config.local.features.nix-cache-client.enable {
+      boot.initrd.systemd.services = lib.mkIf config.preservation.enable {
+        check-state.script = lib.mkAfter ''
+          require_file ${lib.escapeShellArg enrollment}
+        '';
+      };
       preservation.preserveAt.nix-cache-client = lib.mkIf config.preservation.enable {
         persistentStoragePath = "/persist";
         directories = [
