@@ -182,7 +182,7 @@ top @ {
           && m.maxJobs == server.nix.settings.max-jobs)
         primary.nix.buildMachines;
       neko5-desktop =
-        desktop.onlyRecovery
+        desktop.recoveryLayouts
         && desktop.audioIsolated
         && desktop.presentationCcsScope
         && profilePasses desktop.primary

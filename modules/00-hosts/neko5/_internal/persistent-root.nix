@@ -59,7 +59,7 @@ in {
   fileSystems =
     lib.mapAttrs' (name: source: lib.nameValuePair "/${name}" (bind source)) sources
     // {
-      "/" = lib.mkForce {
+      "/" = {
         device = "tmpfs";
         fsType = "tmpfs";
         options = ["mode=0755" "size=512M"];

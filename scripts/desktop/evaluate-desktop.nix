@@ -344,10 +344,21 @@ in {
       && lib.elem "steam-gaming" comparison
       && lib.elem "game-scope" comparison
       && lib.all (name: f.nixosConfigurations.${name}.config.home-manager.users.tenzyu.local.features.xclip.enable) ["neko6" "neko7"];
-    onlyRecovery = lib.all (
-      host:
+    recoveryLayouts = lib.all (
+      host: let
+        rescue = host.specialisation.neko5-rescue.configuration;
+      in
         builtins.attrNames host.specialisation
-        == ["neko5-recovery"]
+        == ["neko5-recovery" "neko5-rescue"]
+        && host.preservation.enable
+        && host.fileSystems."/".fsType == "tmpfs"
+        && host.boot.tmp.cleanOnBoot
+        && !host.boot.tmp.useTmpfs
+        && host.fileSystems."/tmp".device == "/root/volume/scratch"
+        && !host.specialisation.neko5-rescue.inheritParentConfig
+        && rescue.fileSystems."/root/volume".device == host.fileSystems."/root/volume".device
+        && lib.elem "ro" rescue.fileSystems."/root/volume".options
+        && !rescue.services.openssh.enable
         && host.specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath
         != host.boot.kernelPackages.kernel.outPath
     ) [c probe];

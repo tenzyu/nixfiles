@@ -1,34 +1,38 @@
 # Keep neko5 system state on ext4 with Preservation
 
-**Opt-in VM trial.** The installed laptop keeps its current
-[ext4 root](../../modules/00-hosts/neko5/hardware-configuration.nix) until
-the trial passes and the operator approves migration. This decision covers
-neko5 only. It authorizes no data movement, activation or reboot.
+The [neko5 host](../../modules/00-hosts/neko5/hardware-configuration.nix)
+uses Preservation directly. The stock-kernel recovery variant shares
+the same mounts. Use the independent offline rescue entry for mount or
+identity failures.
 
-## Running the trial
+## Build and test
 
 On neko7, build from an isolated checkout of the reviewed revision.
 
 ```sh
-nix build --no-link --print-out-paths .#neko5-persistent
+nix build --no-link --print-out-paths .#nixosConfigurations.neko5.config.system.build.toplevel
 nix build --no-link --print-out-paths -L .#neko5-state-test
 ```
 
-The first output extends the desktop configuration. The second uses KVM
+The first output is the normal desktop system. The second uses KVM
 and a smaller NixOS guest with the same [mount and identity module](../../modules/00-hosts/neko5/_internal/persistent-root.nix).
 It creates disposable keys and an ext4 image inside the build sandbox.
 The guest has no network interface. Its test passwords belong only to that
 image. The 512 MiB root limit is provisional. Neither build changes the
-installed system. Normal `just switch` still selects the ext4 configuration.
-Do not activate either trial output on the laptop.
+installed system. Use `just switch` for ordinary updates after migration.
+Never live-switch between disk layouts. Stage the first boot separately
+and keep the previous generation as the default until the new mounts,
+credentials and network access have been verified. After migration the
+old ext4 root contains stale copies. Inspect it from rescue and reconcile
+state before attempting any rollback to that layout.
 
-The candidate binds the backing volume's `nix`, `home`, `scratch` and
+The host binds the backing volume's `nix`, `home`, `scratch` and
 `persist` directories from beneath `/root/volume`. Before any cutover,
 prepare the declared state offline with writers stopped. Copy ownership,
 ACLs and xattrs. Check the original machine ID and host fingerprints
 against the restored backup. Provision `persist/etc/login.yaml` with
 the SOPS key `tenzyu-password` containing the encrypted login hash.
-Test decryption with the host age identity. The candidate uses immutable
+Test decryption with the host age identity. The host uses immutable
 accounts. An unreadable or wrong hash can lock out local users even if
 the initrd sees a nonempty file.
 
@@ -40,6 +44,10 @@ on that volume. Keep the recovery credential offline. Select
 desktop or network services. The rescue system still depends on the ESP
 and the original Nix store. Verify an independent recovery medium and
 pin a known-good boot entry before retiring any generation.
+The separately installed `neko5-rescue.conf` uses files under
+`/boot/EFI/neko5-rescue` and the Nix GC root
+`/nix/var/nix/gcroots/neko5-rescue`. Check both when updating rescue.
+The generated specialisation follows the current generation independently.
 
 For an encrypted system-state archive, use a trusted recovery environment
 and a private empty directory on a separate volume. Verify the archive
@@ -57,7 +65,7 @@ Keep a separate home backup and a way to rebuild or restore the store.
 
 ## Storage and boot
 
-Trial a bounded tmpfs root with the systemd initrd and
+Use a bounded tmpfs root with the systemd initrd and
 [Preservation](https://nix-community.github.io/preservation/). Keep the
 existing ext4, swap and EFI partitions. Describe mounts with NixOS
 `fileSystems`. Mount ext4 once at a private backing path. Bind its existing
