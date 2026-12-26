@@ -24,8 +24,6 @@ Run `just check-ci` for the [PR check matrix](../../scripts/ci/test_plan.py). Th
 
 Dispatch [Nix validation](../../.github/workflows/nix-validation.yml) for the aggregate and MCP VM or [compute integration](../../.github/workflows/compute-host.yml) for workloads and platform VMs. Dispatch tests the selected ref. A PR tests the merge result. Before merging changes to privileges, migrations or service lifecycles, obtain the relevant integration evidence on the candidate. Record skipped checks separately. Use `just check-all` for all declared checks.
 
-When you set `cache_strict=true` in GitHub Actions, the workflow runs the signed SplitCast cache copy audit. The audit verifies the pinned outputs and closure in an isolated store. It does not test the live neko7 daemon. The source-owned substituter and signing key are scoped to the enabled consumer role. No external cache availability probe is an ordinary PR gate; `checks.x86_64-linux.splitcast-cache-cli` checks syntax, help and rejection of invalid arguments offline.
-
 ## Private CI binary cache
 
 On a push to main, the [trusted workflow](../../.github/workflows/neko5-kernel.yml)

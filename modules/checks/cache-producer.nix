@@ -60,20 +60,6 @@ top @ {self, ...}: {
           bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
           touch "$out"
         '';
-
-      splitcast-cache-cli = pkgs.runCommand "splitcast-cache-cli" {nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq pkgs.gnused pkgs.gnugrep];} ''
-        script=${../../scripts/ci/audit-splitcast-cache.sh}
-        bash -n "$script"
-        bash "$script" --help
-        status=0
-        bash "$script" --unknown-option || status=$?
-        test "$status" = 2
-        status=0
-        bash "$script" --strict extra || status=$?
-        test "$status" = 2
-        bash ${../../scripts/ci/test-splitcast-cache.sh} "$script"
-        touch "$out"
-      '';
     };
   };
 }
