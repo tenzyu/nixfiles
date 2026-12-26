@@ -14,6 +14,9 @@
     };
     desktop = (import ../../../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
   in {
+    cacheInputs = lib.optionalAttrs (system == "x86_64-linux" && primary.local.features.jay.enable) {
+      jay = primary.local.jay.package;
+    };
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") (import ./_session.nix {
       inherit lib desktop hm package;
     });
@@ -37,6 +40,25 @@
       '';
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
+      clipboard =
+        pkgs.runCommand "clipboard-integration" {
+          nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
+        } ''
+          mkdir desktop
+          cp ${../../../../scripts/desktop/cclip-picker.sh} desktop/cclip-picker.sh
+          cp ${../../../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
+          cp ${../../../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
+          cp ${../../../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
+          cp ${../../../../scripts/desktop/jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
+          cp ${../../../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
+          cp ${../../../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
+          chmod u+w desktop/test-clipboard-integration.py
+          # Fixture subprocesses use /bin/bash; the sandbox does not provide it.
+          substituteInPlace desktop/test-clipboard-integration.py --replace-fail /bin/bash ${pkgs.bash}/bin/bash
+          python3 desktop/test-clipboard-integration.py
+          touch "$out"
+        '';
+
       # Negative fixtures demand the rendered TOML itself, not just an
       # assertion evaluated later when building a system.
       jay-composition = let

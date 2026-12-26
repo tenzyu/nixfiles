@@ -40,4 +40,32 @@
       };
     };
   };
+
+  perSystem = {leafFixture, ...}: {
+    frameworkSuites.leaf.performance = let
+      inherit (leafFixture) os sysOff;
+      sysOn = os ["desktop-performance"] {};
+      sysOverride = os ["desktop-performance"] {
+        powerManagement.cpuFreqGovernor = "powersave";
+        zramSwap.algorithm = "zstd";
+      };
+    in {
+      expr = {
+        governor = sysOn.powerManagement.cpuFreqGovernor;
+        overrideGovernor = sysOverride.powerManagement.cpuFreqGovernor;
+        zram = sysOn.zramSwap.enable;
+        off = sysOff.zramSwap.enable;
+        algorithm = sysOn.zramSwap.algorithm;
+        overrideAlgorithm = sysOverride.zramSwap.algorithm;
+      };
+      expected = {
+        algorithm = "lz4";
+        governor = "performance";
+        off = false;
+        overrideAlgorithm = "zstd";
+        overrideGovernor = "powersave";
+        zram = true;
+      };
+    };
+  };
 }

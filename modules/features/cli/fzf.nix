@@ -26,4 +26,20 @@
       };
     };
   };
+
+  perSystem = {leafFixture, ...}: {
+    frameworkSuites.leaf.fzf = let
+      inherit (leafFixture) hm homeOff;
+      homeOn = hm ["fzf"] {};
+    in {
+      expr = {
+        on = homeOn.programs.fzf.enable;
+        off = homeOff.programs.fzf.enable;
+      };
+      expected = {
+        off = false;
+        on = true;
+      };
+    };
+  };
 }

@@ -1,4 +1,8 @@
 {
+  lib,
+  self,
+  ...
+}: {
   flake.modules.nixos.otd-access = {
     config,
     lib,
@@ -31,5 +35,10 @@
         })
       ];
     };
+  };
+
+  perSystem.frameworkSuites.configurations.testTabletBrowserRulesAreHostScoped = {
+    expr = lib.mapAttrs (_: host: builtins.any (pkg: lib.hasInfix "wacom-browser-udev-rules" (toString pkg)) host.config.services.udev.packages) self.nixosConfigurations;
+    expected = lib.mapAttrs (name: _: name == "neko5") self.nixosConfigurations;
   };
 }

@@ -1,4 +1,4 @@
-{...}: {
+{self, ...}: {
   flake.modules.homeManager.sysman = {
     config,
     lib,
@@ -37,6 +37,21 @@
         [modules.hwmon]
         interval = 30
       '';
+    };
+  };
+  perSystem = {
+    lib,
+    system,
+    ...
+  }: let
+    primary = self.nixosConfigurations.neko5.config;
+    hm = primary.home-manager.users.tenzyu;
+  in {
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+      sysman-integration =
+        (hm.systemd.user.services.sysmand.Install.WantedBy or [])
+        == []
+        && !(primary.systemd.services ? sysman-helper);
     };
   };
 }

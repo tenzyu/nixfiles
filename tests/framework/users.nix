@@ -6,7 +6,7 @@
   };
   projection = import ../../modules/framework/_configurations/users.nix {
     inherit lib usersLib;
-    nixosModules = {steam = {};};
+    nixosModules = {fixture-game = {};};
   };
   projectionConfig = disabled:
     (lib.evalModules {
@@ -16,7 +16,7 @@
             type = lib.types.attrsOf lib.types.anything;
             default = {};
           };
-          options.local.features.steam.enable = lib.mkOption {
+          options.local.features.fixture-game.enable = lib.mkOption {
             type = lib.types.bool;
             default = false;
           };
@@ -28,11 +28,11 @@
             {
               local.users.alice = {
                 enable = true;
-                features.steam.enable = true;
+                features.fixture-game.enable = true;
               };
             }
             (lib.mkIf disabled {
-              local.features.steam.enable = false;
+              local.features.fixture-game.enable = false;
             })
           ];
         })
@@ -65,7 +65,7 @@ in {
     evaluate = disabled: let
       cfg = projectionConfig disabled;
     in {
-      enabled = cfg.local.features.steam.enable;
+      enabled = cfg.local.features.fixture-game.enable;
       admitted = (builtins.tryEval (lib.asserts.checkAssertWarn cfg.assertions [] true)).success;
     };
   in {

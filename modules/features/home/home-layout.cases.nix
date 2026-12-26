@@ -1,0 +1,52 @@
+{
+  perSystem = {adapterFixture, ...}: let
+    inherit (adapterFixture) active;
+  in {
+    frameworkSuites.configurations.testNativeHomeRoutes = {
+      expr = let
+        user =
+          (active.extendModules {
+            modules = [
+              {
+                local.users.alice.features = {
+                  common.enable = true;
+                  home-layout.enable = true;
+                  firefox.enable = true;
+                  zsh.enable = true;
+                  android-mic.enable = true;
+                };
+                home-manager.users.alice = {
+                  xdg = {
+                    configHome = "/fixture/alice/settings";
+                    dataHome = "/fixture/alice/data";
+                    stateHome = "/fixture/alice/history";
+                  };
+                  home.sessionVariables.GOBIN = "/fixture/alice/go/custom-bin";
+                  home.sessionVariables.GOMODCACHE = "/fixture/alice/go/custom-mod";
+                };
+              }
+            ];
+          }).config.home-manager.users.alice;
+        vars = user.home.sessionVariables;
+      in {
+        inherit (vars) CODEX_HOME CLAUDE_CONFIG_DIR GOPATH ANDROID_USER_HOME;
+        firefox = user.programs.firefox.configPath;
+        zsh = user.programs.zsh.history.path;
+        goBinInPath = builtins.elem vars.GOBIN user.home.sessionPath;
+        codexService = user.systemd.user.sessionVariables.CODEX_HOME;
+        goService = user.systemd.user.sessionVariables.GOMODCACHE;
+      };
+      expected = {
+        CODEX_HOME = "/fixture/alice/data/codex";
+        CLAUDE_CONFIG_DIR = "/fixture/alice/settings/claude";
+        GOPATH = "/fixture/alice/data/go";
+        ANDROID_USER_HOME = "/fixture/alice/data/android";
+        firefox = "/fixture/alice/settings/mozilla/firefox";
+        zsh = "/fixture/alice/history/zsh/history";
+        goBinInPath = true;
+        codexService = "/fixture/alice/data/codex";
+        goService = "/fixture/alice/go/custom-mod";
+      };
+    };
+  };
+}

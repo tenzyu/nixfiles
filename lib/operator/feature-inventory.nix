@@ -8,7 +8,7 @@
 }: let
   root = toString flake.outPath + "/";
   localFile = file: let
-    clean = builtins.head (lib.splitString "#" (toString file));
+    clean = builtins.head (lib.splitString ", via option " (builtins.head (lib.splitString "#" (toString file))));
     relative = lib.removePrefix root clean;
   in
     if lib.hasPrefix root clean && lib.hasPrefix "modules/" relative

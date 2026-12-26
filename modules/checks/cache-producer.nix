@@ -9,7 +9,12 @@ top @ {self, ...}: {
     primary = self.nixosConfigurations.neko5.config;
     kernelPkgs = self.nixosConfigurations.neko5.pkgs.stable;
   in {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
+    options.cacheInputs = lib.mkOption {
+      type = lib.types.lazyAttrsOf lib.types.package;
+      default = {};
+      description = "Additional named outputs requested and published with the kernel.";
+    };
+    config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
         kernelPkgs.runCommandCC "ci-cache-producer" {
           nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.jq];
@@ -17,11 +22,13 @@ top @ {self, ...}: {
             kernel = primary.boot.kernelPackages.kernel;
             rom = config.packages.operator-rom;
             endpoints = top.config.networking.hosts.neko7.endpoints;
-            jobs = [
-              (lib.nameValuePair "rom" rom)
-              (lib.nameValuePair "jay" primary.local.jay.package)
-              (lib.nameValuePair "result" kernel)
-            ];
+            jobs =
+              [(lib.nameValuePair "rom" rom)]
+              ++ lib.mapAttrsToList (name: package:
+                assert lib.assertMsg (builtins.match "[a-z][a-z0-9-]*" name != null && !(lib.elem name ["rom" "result" "monitor" "kernel" "modules"])) "Invalid cache input: ${name}";
+                  lib.nameValuePair name package)
+              config.cacheInputs
+              ++ [(lib.nameValuePair "result" kernel)];
             targets = lib.listToAttrs jobs;
             kernelOutputs = {
               kernel = "out";

@@ -62,6 +62,7 @@
     system,
     ...
   }: let
+    hosts = self.nixosConfigurations;
     primary = self.nixosConfigurations.neko5.config;
   in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -71,6 +72,18 @@
         (p: p.name == "neko5-dbus-activation-contract")
         (throw "Missing neko5 D-Bus activation contract")
         primary.system.checks;
+    };
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-dbus-activation =
+        lib.all (host: let
+          c = hosts.${host}.config;
+          active = host == "neko5";
+        in
+          (lib.any (p: p.name == "neko5-dbus-activation-contract") c.system.checks) == active)
+        (lib.attrNames hosts)
+        && !lib.any (p: toString p == toString primary.system.path) primary.services.dbus.packages
+        && !(lib.elem "/share/dbus-1" primary.environment.pathsToLink)
+        && !(lib.elem "/etc/dbus-1" primary.environment.pathsToLink);
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-dbus-activation-fixtures =

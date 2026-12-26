@@ -1,4 +1,8 @@
 {
+  lib,
+  self,
+  ...
+}: {
   flake.modules.nixos.gamescope = {
     config,
     lib,
@@ -26,6 +30,28 @@
         enable = true;
         extraPortals = [pkgs.xdg-desktop-portal-gtk];
         config.gamescope.default = ["gtk"];
+      };
+    };
+  };
+
+  perSystem.frameworkSuites.native-policy = let
+    neko5 = self.nixosConfigurations.neko5;
+  in {
+    testGamescopeNativeRealtimePolicy = {
+      expr = let
+        host =
+          (neko5.extendModules {
+            modules = [self.lib.neko5GamescopeModule];
+          }).config;
+      in {
+        nativeCapability = host.security.wrappers.gamescope.capabilities;
+        nativeRt = lib.elem "--rt" host.programs.gamescope.args;
+        duplicateRt = lib.elem "--rt" host.programs.steam.gamescopeSession.args;
+      };
+      expected = {
+        nativeCapability = "cap_sys_nice+pie";
+        nativeRt = true;
+        duplicateRt = false;
       };
     };
   };

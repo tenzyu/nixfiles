@@ -1,4 +1,8 @@
 {
+  lib,
+  self,
+  ...
+}: {
   flake.modules.homeManager.waybar = {
     config,
     lib,
@@ -158,6 +162,31 @@
           #custom-lock { color: @lavender; border-radius: 0.7rem 0 0 0.7rem; }
           #custom-power { color: @red; border-radius: 0 0.7rem 0.7rem 0; margin-right: 0.6rem; }
         '';
+      };
+    };
+  };
+
+  perSystem.frameworkSuites.configurations = {
+    testWaybarDoesNotAdvertiseDisabledProviders = {
+      expr = let
+        hm =
+          (self.nixosConfigurations.neko5.extendModules {
+            modules = [{home-manager.users.tenzyu.local.features.waybar.enable = lib.mkForce true;}];
+          }).config.home-manager.users.tenzyu;
+        bar = lib.head hm.programs.waybar.settings;
+      in {
+        workspaces = bar.modules-left;
+        hasWorkspaceConfig = bar ? "hyprland/workspaces";
+        hasLock = lib.elem "custom/lock" bar.modules-right;
+        hasPower = lib.elem "custom/power" bar.modules-right;
+        backlight = bar.backlight.device;
+      };
+      expected = {
+        workspaces = [];
+        hasWorkspaceConfig = false;
+        hasLock = false;
+        hasPower = true;
+        backlight = "intel_backlight";
       };
     };
   };

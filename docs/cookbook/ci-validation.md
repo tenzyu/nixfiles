@@ -9,14 +9,14 @@ just check framework.suites.features
 just check
 ~~~
 
-[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Register feature checks beside the feature. Keep [host contracts](../../modules/checks/host-policy.nix) and the [cache producer](../../modules/checks/cache-producer.nix) separate from check selection. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists focused checks, the patched subset and deferred checks with their reasons.
+[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Keep shared cases here. Define feature cases in the owning module or an adjacent `*.cases.nix` file under `perSystem.frameworkSuites.<suite>.<case>`. Each case supplies `expr` and `expected`. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists focused checks, the patched subset and deferred checks with their reasons.
 
 Use ordinary `perSystem.checks` for the default job. Register a check in
 `perSystem.patchedChecks` if it needs the import store. For a separate job,
 set `perSystem.deferredChecks.<name>.check` and its `reason` together. Both
 forms publish the same `checks.<system>.<name>` output. Use one form per check.
 For a named assertion about an evaluated machine, define a boolean under
-`perSystem.hostContracts`. The `host-policy` check reports failing names.
+`perSystem.hostContracts` beside the host or feature that requires it. [Host policy](../../modules/checks/host-policy.nix) reports failing names. Register extra [cache producer](../../modules/checks/cache-producer.nix) outputs under `perSystem.cacheInputs.<name>` with the feature.
 
 ## GitHub Actions
 

@@ -49,12 +49,27 @@
     system,
     ...
   }: let
+    hosts = self.nixosConfigurations;
     primary = self.nixosConfigurations.neko5.config;
     usbPolicy =
       lib.findFirst (p: lib.getName p == "neko5-usb-policy")
       (throw "Missing neko5 USB reliability policy")
       primary.environment.systemPackages;
   in {
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-usb-policy =
+        lib.all (host: let
+          c = hosts.${host}.config;
+          enabled = host == "neko5";
+        in
+          (lib.elem "usbcore.autosuspend=-1" c.boot.kernelParams)
+          == enabled
+          && (c.systemd.services ? neko5-usb-policy) == enabled
+          && (lib.hasInfix "neko5-usb-policy" c.services.udev.extraRules) == enabled)
+        (lib.attrNames hosts)
+        && primary.systemd.services.neko5-usb-policy.serviceConfig.ExecStart
+        == "${lib.getExe usbPolicy} apply";
+    };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-usb-policy =
         pkgs.runCommand "neko5-usb-policy-test" {

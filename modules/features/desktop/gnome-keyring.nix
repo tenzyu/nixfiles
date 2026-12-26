@@ -16,4 +16,23 @@
       })
     ]);
   };
+
+  perSystem = {leafFixture, ...}: {
+    frameworkSuites.leaf.keyring = let
+      inherit (leafFixture) os sysOff;
+      sysOn = os ["gnome-keyring"] {};
+      sysGcrOff = os ["gnome-keyring"] {services.gnome.gcr-ssh-agent.enable = false;};
+    in {
+      expr = {
+        on = sysOn.services.gnome.gnome-keyring.enable;
+        off = sysOff.services.gnome.gnome-keyring.enable;
+        gcrOff = sysGcrOff.services.gnome.gcr-ssh-agent.enable;
+      };
+      expected = {
+        gcrOff = false;
+        off = false;
+        on = true;
+      };
+    };
+  };
 }

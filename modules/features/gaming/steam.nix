@@ -108,13 +108,7 @@ in {
   }: let
     host =
       (self.nixosConfigurations.neko5.extendModules {
-        modules = [
-          {
-            local.features.gamescope.enable = lib.mkForce true;
-            local.features.jay.enable = lib.mkForce false;
-            local.users.tenzyu.features.jay.enable = lib.mkForce false;
-          }
-        ];
+        modules = [self.lib.neko5GamescopeModule];
       }).config;
     launcher = name: let
       app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") host.home-manager.users.tenzyu.home.packages;

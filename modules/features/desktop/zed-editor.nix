@@ -267,4 +267,42 @@
       };
     };
   };
+
+  perSystem = {
+    adapterFixture,
+    lib,
+    ...
+  }: let
+    inherit (adapterFixture) active standaloneWith;
+    standalone = standaloneWith {local.features.zed-editor.enable = true;};
+  in {
+    frameworkSuites.configurations.testEditorUsesActualConfigurationScope = {
+      expr = let
+        embeddedEditor =
+          (active.extendModules {
+            modules = [
+              {
+                local.users.alice.features.zed-editor.enable = true;
+                users.users.alice.name = lib.mkForce "alice-login";
+                networking.hostName = lib.mkForce "physical-host-name";
+              }
+            ];
+          }).config.home-manager.users.alice;
+        editorOptions = home: home.programs.zed-editor.userSettings.lsp.nixd.settings.options;
+        standaloneOptions = editorOptions standalone;
+        embeddedOptions = editorOptions embeddedEditor;
+      in {
+        standaloneScope = lib.attrNames standaloneOptions;
+        standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
+        embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
+        embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
+      };
+      expected = {
+        standaloneScope = ["flake-parts" "standalone-home"];
+        standaloneTarget = true;
+        embeddedKey = true;
+        embeddedTarget = true;
+      };
+    };
+  };
 }

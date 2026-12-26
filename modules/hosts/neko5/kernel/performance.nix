@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   flake.modules.nixos.neko5-hardware = {
     config,
     lib,
@@ -281,6 +281,40 @@
           persistent = false;
         };
       };
+    };
+  };
+
+  perSystem = {
+    lib,
+    system,
+    ...
+  }: let
+    hosts = self.nixosConfigurations;
+    primary = hosts.neko5.config;
+    kernelPkgs = hosts.neko5.pkgs.stable;
+  in {
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-recovery-kernel = let
+        recovery = primary.specialisation.neko5-recovery.configuration.boot;
+        stock = kernelPkgs.linuxPackages_zen.kernel;
+      in
+        recovery.kernelPackages.kernel.drvPath
+        == stock.drvPath
+        && recovery.kernelPatches == []
+        && primary.boot.kernelPackages.kernel ? kcache
+        && primary.boot.kernelPackages.kernel.drvPath != stock.drvPath;
+      neko5-huc =
+        primary.hardware.enableRedistributableFirmware
+        && lib.all (host: let
+          guc = builtins.filter (lib.hasPrefix "i915.enable_guc=") hosts.${host}.config.boot.kernelParams;
+        in
+          guc
+          == (
+            if host == "neko5"
+            then ["i915.enable_guc=2"]
+            else []
+          ))
+        (lib.attrNames hosts);
     };
   };
 }

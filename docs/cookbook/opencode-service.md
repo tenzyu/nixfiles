@@ -2,7 +2,7 @@
 
 [Module](../../modules/features/development/opencode-neko7-service.nix) · [Host selection](../../modules/hosts/neko7/configuration.nix)
 
-[Service tests](../../tests/framework/leaf.nix) evaluate a renamed user and a custom state directory.
+[Service tests](../../modules/features/development/opencode-neko7-service.nix) evaluate a renamed user and a custom state directory.
 
 To deploy this optional service, configure the private environment and working directory, verify package and credentials, ensure port 4096 and the database are not owned by another process, test backup/restore and resource limits, then obtain approval before enabling the feature. Do not start multiple database writers. Never print EnvironmentFile contents or copy provider credentials into Git.
 

@@ -4,13 +4,14 @@
   ...
 }: {
   perSystem = {
+    config,
     pkgs,
     system,
     ...
   }: let
     inherit (inputs.nixpkgs) lib;
     suitesRoot = ../../tests/framework;
-    suites =
+    sharedSuites =
       lib.mapAttrs' (file: _:
         lib.nameValuePair (lib.removeSuffix ".nix" file)
         (import (suitesRoot + "/${file}") {
@@ -28,7 +29,7 @@
         assert lib.assertMsg (failures == [])
         ("Nix configuration regressions: " + builtins.toJSON (map (failure: name + "." + failure.name) failures));
           pkgs.runCommand ("framework-" + name) {} "touch $out")
-      suites
+      config.frameworkSuites
       // {
         module-layout =
           pkgs.runCommand "framework-module-layout" {
@@ -68,7 +69,21 @@
         '')
       self.nixosConfigurations;
   in {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
+    options.frameworkSuites = lib.mkOption {
+      type = lib.types.lazyAttrsOf (lib.types.lazyAttrsOf (lib.types.uniq lib.types.raw));
+      default = {};
+      description = "Behavioral cases grouped by the existing framework suite name.";
+    };
+    config._module.args.adapterFixture = import ../../tests/framework/fixtures/adapter.nix {
+      inherit lib;
+      flake = self;
+    };
+    config._module.args.leafFixture = import ../../tests/framework/fixtures/leaf.nix {
+      inherit lib;
+      flake = self;
+    };
+    config.frameworkSuites = sharedSuites;
+    config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       framework =
         (pkgs.linkFarm "framework-check" {
           suites = pkgs.linkFarm "framework-suites" suiteChecks;

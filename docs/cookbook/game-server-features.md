@@ -1,6 +1,6 @@
 # Individual game server features on neko7
 
-Check [host selections](../../modules/hosts/neko7/configuration.nix) and [evaluated effects](../../tests/framework/native-policy.nix). Installing the game CLI does not start a server. Disabling a game leaves its data on disk.
+Check [host selections](../../modules/hosts/neko7/configuration.nix) and [evaluated effects](../../modules/features/game-servers/commands.cases.nix). Installing the game CLI does not start a server. Disabling a game leaves its data on disk.
 
 The Minecraft workload is built as `.#neko7-minecraft-system` and deployed via the native per-container Nix profile. See [workload releases](workload-releases.md).
 

@@ -1,0 +1,52 @@
+{
+  lib,
+  self,
+  ...
+}: {
+  perSystem.frameworkSuites.configurations = {
+    testNeko5SteamProjectsFromUserSelection = {
+      expr = let
+        host = self.nixosConfigurations.neko5;
+        os = host.config;
+        withoutUser =
+          (host.extendModules {
+            modules = [{local.users.tenzyu.features.steam.enable = lib.mkForce false;}];
+          }).config;
+      in {
+        systemWithoutUserSelection = withoutUser.local.features.steam.enable;
+        userSelection = os.local.users.tenzyu.features.steam.enable;
+        systemFeature = os.local.features.steam.enable;
+        systemProgram = os.programs.steam.enable;
+        homeFeature = os.home-manager.users.tenzyu.local.features.steam.enable;
+      };
+      expected = {
+        systemWithoutUserSelection = false;
+        userSelection = true;
+        systemFeature = true;
+        systemProgram = true;
+        homeFeature = true;
+      };
+    };
+
+    testNeko5SteamDependencyRemainsSoftDefault = {
+      expr = let
+        host = self.nixosConfigurations.neko5;
+        off =
+          (host.extendModules {
+            modules = [{local.features.gaming-core.enable = false;}];
+          }).config;
+      in {
+        system = host.config.local.features.gaming-core.enable;
+        home = host.config.home-manager.users.tenzyu.local.features.gaming-core.enable;
+        hostHomeChoice = host.config.local.users.tenzyu.features.gaming-core.enable;
+        explicitSystemOff = off.local.features.gaming-core.enable;
+      };
+      expected = {
+        system = true;
+        home = true;
+        hostHomeChoice = null;
+        explicitSystemOff = false;
+      };
+    };
+  };
+}

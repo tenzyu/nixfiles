@@ -1,4 +1,8 @@
-{inputs, ...}: {
+{
+  inputs,
+  lib,
+  ...
+}: {
   flake.modules.homeManager.opencode-neko7-service = {
     config,
     lib,
@@ -41,6 +45,34 @@
           LimitNOFILE = 524288;
         };
         Install.WantedBy = ["default.target"];
+      };
+    };
+  };
+
+  perSystem = {leafFixture, ...}: {
+    frameworkSuites.leaf.opencodePaths = let
+      inherit (leafFixture) hm homeOff;
+      # The optional service is deliberately not started. Assert native
+      # path propagation on a renamed standalone user and absence when disabled.
+      renamed = hm ["opencode-neko7-service"] {
+        home.username = lib.mkForce "renamed";
+        home.homeDirectory = lib.mkForce "/fixture/renamed";
+        xdg.stateHome = "/fixture/state";
+      };
+      opencode = renamed.systemd.user.services.opencode-neko7-persistent.Service;
+    in {
+      expr = {
+        inherit (opencode) WorkingDirectory EnvironmentFile;
+        nativePath = lib.hasPrefix "PATH=/fixture/state/nix/profile/bin:/run/current-system/sw/bin:/fixture/renamed/.nix-profile/bin:" (builtins.head opencode.Environment);
+        loopback = lib.hasSuffix " serve --hostname 127.0.0.1 --port 4096" (builtins.head opencode.ExecStart);
+        disabled = !(homeOff.systemd.user.services ? opencode-neko7-persistent);
+      };
+      expected = {
+        WorkingDirectory = "/fixture/renamed/dev/tenzyudotcom";
+        EnvironmentFile = "/fixture/renamed/dev/opencode-mission-20261102/server.env";
+        nativePath = true;
+        loopback = true;
+        disabled = true;
       };
     };
   };
