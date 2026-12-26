@@ -105,11 +105,12 @@ Do not copy generated Home Manager links as durable data.
    `btrfs subvolume snapshot -r @root @root-blank`. Verify
    `btrfs property get -t s @root-blank ro` returns `ro=true`.
 3. Copy the entire stopped store and its database together with
-   `cp -a --reflink=always nix/. @nix/`. Copy the system state with
-   `cp -a --reflink=always persist/. @persist/`. Keep the originals and
-   the top-level rescue credential. Do not mount the old home or scratch.
+   `cp -a --reflink=auto nix/. @nix/`. Copy the system state with
+   `cp -a --reflink=auto persist/. @persist/`. Keep the originals and
+   the top-level rescue credential. Active journal files can reject reflinks,
+   so allow ordinary copies and check the exit status. Do not mount the old home or scratch.
 4. Stage the reviewed home paths in a private directory on `@persist`.
-   From the old home, use `cp -a --parents --reflink=always` with reviewed
+   From the old home, use `cp -a --parents --reflink=auto` with reviewed
    relative paths and the absolute staging directory. Preserve the user's
    numeric ownership and mode on the staging directory. Verify contents,
    ACLs, xattrs, SSH keys and the checkout. Publish the complete directory
