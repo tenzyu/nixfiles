@@ -1,9 +1,59 @@
 # Keep neko5 system state on ext4 with Preservation
 
-**Frozen design for a VM trial.** The installed laptop keeps its current
+**Opt-in VM trial.** The installed laptop keeps its current
 [ext4 root](../../modules/00-hosts/neko5/hardware-configuration.nix) until
 the trial passes and the operator approves migration. This decision covers
 neko5 only. It authorizes no data movement, activation or reboot.
+
+## Running the trial
+
+On neko7, build from an isolated checkout of the reviewed revision.
+
+```sh
+nix build --no-link --print-out-paths .#neko5-persistent
+nix build --no-link --print-out-paths -L .#neko5-state-test
+```
+
+The first output extends the desktop configuration. The second uses KVM
+and a smaller NixOS guest with the same [mount and identity module](../../modules/00-hosts/neko5/_internal/persistent-root.nix).
+It creates disposable keys and an ext4 image inside the build sandbox.
+The guest has no network interface. Its test passwords belong only to that
+image. The 512 MiB root limit is provisional. Neither build changes the
+installed system. Normal `just switch` still selects the ext4 configuration.
+Do not activate either trial output on the laptop.
+
+The candidate binds the backing volume's `nix`, `home`, `scratch` and
+`persist` directories from beneath `/root/volume`. Before any cutover,
+prepare the declared state offline with writers stopped. Copy ownership,
+ACLs and xattrs. Check the original machine ID and host fingerprints
+against the restored backup. Provision `persist/etc/login.yaml` with
+the SOPS key `tenzyu-password` containing the encrypted login hash.
+Test decryption with the host age identity. The candidate uses immutable
+accounts. An unreadable or wrong hash can lock out local users even if
+the initrd sees a nonempty file.
+
+The separate [rescue system](../../modules/00-hosts/neko5/_internal/rescue.nix)
+uses the stock kernel and a read-only mount of the original ext4 volume.
+Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
+on that volume. Keep the recovery credential offline. Select
+`neko5-rescue` in the boot menu to inspect `/root/volume` without starting
+desktop or network services. The rescue system still depends on the ESP
+and the original Nix store. Verify an independent recovery medium and
+pin a known-good boot entry before retiring any generation.
+
+For an encrypted system-state archive, use a trusted recovery environment
+and a private empty directory on a separate volume. Verify the archive
+digest against the recorded copy, then run the following in that directory.
+
+```sh
+set -o pipefail
+gpg --decrypt "$archive" | zstd -dc | tar --numeric-owner --acls --xattrs -xpf -
+```
+
+Inspect restored files before selectively restoring offline. The archive
+uses paths relative to the old root. It excludes home and the Nix store.
+Never replay a saved random seed or start two copies of a network identity.
+Keep a separate home backup and a way to rebuild or restore the store.
 
 ## Storage and boot
 
