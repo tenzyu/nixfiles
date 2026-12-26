@@ -13,7 +13,5 @@ echo "tenzyu-password: $hash" |
   sops encrypt --input-type yaml --output-type yaml --age "$(age-keygen -y "$key")" /dev/stdin > seed/persist/etc/login.yaml
 touch seed/scratch/obsolete
 truncate -s 6G state.img
-sed 's|^/||' "$1" > paths
-tar -c --owner=0 --group=0 -C seed . -C / -T "$PWD/paths" | mkfs.ext4 -q -F -d - state.img
-e2fsck -fn state.img
-btrfs-convert --uuid copy state.img
+xargs -a "$1" cp -a --parents -t seed
+fakeroot mkfs.btrfs -q --rootdir seed state.img

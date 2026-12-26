@@ -1,6 +1,7 @@
 {inputs, ...}: {
   configurations.nixos.neko5.module = {
     imports = [inputs.disko.nixosModules.disko];
+    boot.loader.systemd-boot.configurationLimit = 1;
 
     disko.devices.disk.system = {
       type = "disk";

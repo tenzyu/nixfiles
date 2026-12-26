@@ -48,7 +48,7 @@
             mkpasswd
             openssh
             btrfs-progs
-            e2fsprogs
+            fakeroot
             qemu_kvm
             (python3.withPackages (p: [p.pexpect]))
           ];

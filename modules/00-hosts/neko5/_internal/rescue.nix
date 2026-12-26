@@ -13,7 +13,7 @@
   networking.useNetworkd = false;
   nix.enable = false;
   documentation.enable = false;
-  environment.systemPackages = [pkgs.util-linux pkgs.btrfs-progs pkgs.e2fsprogs pkgs.gnupg pkgs.zstd];
+  environment.systemPackages = [pkgs.util-linux pkgs.btrfs-progs pkgs.gnupg pkgs.zstd];
   fileSystems = {
     "/" = {
       device = "tmpfs";

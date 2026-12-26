@@ -1,4 +1,4 @@
-"""Exercise an ext4 to Btrfs conversion, two boots and offline recovery."""
+"""Exercise two Btrfs boots, missing identity and offline recovery."""
 
 import os
 from pathlib import Path
@@ -48,7 +48,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
             "test $(cat /etc/machine-id) = 11111111111111111111111111111111",
             "test $(findmnt -no FSTYPE /) = tmpfs",
             "test $(findmnt -no FSTYPE /tmp) = btrfs",
-            "test -s /root/volume/ext2_saved/image",
+            'test "$(ls -A /root/volume | xargs)" = "home nix persist rescue scratch"',
             "findmnt -no OPTIONS /root/volume | grep -qw compress=zstd:1",
             "test $(stat -c %a /tmp) = 1777",
             "test $(stat -c %a /root) = 700",

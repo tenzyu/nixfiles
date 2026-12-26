@@ -2,7 +2,7 @@
 
 The [neko5 host](../../modules/00-hosts/neko5/persistent-root.nix)
 uses Preservation directly. The stock-kernel recovery variant shares
-the same mounts. Use the independent offline rescue entry for mount or
+the same mounts. Use the offline rescue entry for mount or
 identity failures.
 
 ## Build and test
@@ -16,16 +16,10 @@ nix build --no-link --print-out-paths -L .#neko5-state-test
 
 The first output is the normal desktop system. The second uses KVM
 and a smaller NixOS guest with the same [mount and identity module](../../modules/00-hosts/neko5/_internal/persistent-root.nix).
-It creates disposable keys, checks a synthetic ext4 image and converts it
-to Btrfs inside the build sandbox.
+The test creates a Btrfs image with disposable keys, boots twice, removes
+the machine ID and checks both emergency mode and read-only rescue.
 The guest has no network interface. Its test passwords belong only to that
-image. The 512 MiB root limit is provisional. Neither build changes the
-installed system. Use `just switch` for ordinary updates after migration.
-Never live-switch between disk layouts. Stage the first boot separately
-and keep the previous generation as the default until the new mounts,
-credentials and network access have been verified. After migration the
-old ext4 root contains stale copies. Inspect it from rescue and reconcile
-state before attempting any rollback to that layout.
+image. Neither build changes the installed system.
 
 The host binds the backing volume's `nix`, `home`, `scratch` and
 `persist` directories from beneath `/root/volume`. Before any cutover,
@@ -41,17 +35,15 @@ The separate [rescue system](../../modules/00-hosts/neko5/_internal/rescue.nix)
 uses the stock kernel and mounts the Btrfs top level read-only with log replay disabled.
 Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
 on that volume. Keep the recovery credential offline. Select
-the Btrfs rescue entry in the boot menu to inspect `/root/volume` without starting
-desktop or network services. The rescue system still depends on the ESP
-and the original Nix store. Verify an independent recovery medium and
-pin a known-good boot entry before retiring any generation.
-The separately installed `neko5-btrfs-rescue.conf` uses files under
-`/boot/EFI/neko5-btrfs` and the Nix GC root
-`/nix/var/nix/gcroots/neko5-btrfs-rescue`. Check both when updating rescue.
-Reserve the old `neko5-rescue.conf` and generations through 313 for ext4.
-While preserving the conversion rollback option, keep `ext2_saved/image`
-on the Btrfs top level and avoid running a balance.
-The generated specialisation follows the current generation independently.
+`NixOS (neko5-rescue)` in the boot menu to inspect `/root/volume` without
+starting desktop or network services. The rescue system has its own
+initrd but still depends on the ESP and the original Nix store.
+Keep independent recovery media for failures of either.
+
+The [disk configuration](../../modules/00-hosts/neko5/disk.nix) limits
+systemd-boot to the latest generation on the 487 MiB ESP. That generation
+includes normal, stock-kernel recovery and read-only rescue entries.
+The menu limit does not delete older Nix profiles or their store paths.
 
 For an encrypted system-state archive, use a trusted recovery environment
 and a private empty directory on a separate volume. Verify the archive
@@ -63,7 +55,7 @@ gpg --decrypt "$archive" | zstd -dc | tar --numeric-owner --acls --xattrs -xpf -
 ```
 
 Inspect restored files before selectively restoring offline. The archive
-uses paths relative to the old root. It excludes home and the Nix store.
+uses paths relative to the archived root. It excludes home and the Nix store.
 Never replay a saved random seed or start two copies of a network identity.
 Keep a separate home backup and a way to rebuild or restore the store.
 
@@ -93,19 +85,10 @@ the [cleanup rule](../cookbook/nix-store-clean.md) against the mounted
 directory. A switch must leave running jobs' files intact. Exclude scratch
 from backups and durable application state.
 
-The [Vimjoyer layout](https://vimjoyer.com/vid89-impermanent/disko/)
-combines tmpfs root with Btrfs. Keep existing paths on the converted
-volume. New writes use Zstd level 1. Reserve [Disko](https://github.com/nix-community/disko)
-for blank replacement disks.
-
-Before an [in-place conversion](https://btrfs.readthedocs.io/en/latest/btrfs-convert.html),
-verify separate encrypted backups of the data, home, store, ESP and
-partition table. Check the unmounted ext4 filesystem and preserve its
-UUID. Never run conversion from a normal boot or activation. Keep the
-old ext4 rescue entry alongside the Btrfs rescue entry during cutover.
-An ext4-only generation cannot boot directly from Btrfs. Do not balance
-the volume or remove `ext2_saved` while rollback is needed. Rolling back
-loses later writes. Back them up separately first.
+[Disko](../../modules/00-hosts/neko5/disk.nix) declares the GPT slots,
+partition boundaries and mount options for this SSD. Check the device,
+sector size and capacity before provisioning a blank replacement disk.
+The Btrfs directories share the same free space. New writes use Zstd level 1.
 
 ## Identity and access
 
@@ -123,13 +106,9 @@ loses later writes. Back them up separately first.
   Keep plaintext and literal hashes out of Nix expressions and the store.
   Rotate through the encrypted source. Local password edits on tmpfs
   disappear at reboot. Verify offline login and sudo with synthetic secrets.
-- Provide an independent rescue entry with the Btrfs mount logic
-  and local administrative access. Protect its closure and boot files from
-  GC and boot menu limits. The existing
-  [stock kernel specialisation](../../modules/00-hosts/neko5/performance.nix)
-  shares the root layout. Test rescue with a broken candidate initrd and
-  without a network. Keep one authoritative copy of mutable state. Prevent
-  rescue from starting writers against stale copies.
+- The [stock kernel specialisation](../../modules/00-hosts/neko5/performance.nix)
+  shares the normal root layout. Use it for kernel issues. Use read-only
+  rescue for storage and identity failures.
 
 Ordinary `just switch` keeps the running root. Stage changes to persistence
 mounts or boot layout for the next boot and reject live application of
@@ -153,29 +132,11 @@ profiles are gone, the former owner may be unknown. Review the contents
 and backups before confirming `just persist-clean /persist/PATH` for one
 exact `unclaimed` entry. The deletion is permanent.
 
-## Evidence required before migration
+## Verify after an update
 
-Use a disposable VM with the same converted Btrfs layout, systemd initrd and
-synthetic credentials. Compare against the current layout under the same
-workload. Record the revision, commands, results and missing checks per
-[validation](../cookbook/ci-validation.md).
-
-- Run two cold boots, ordinary switch, boot-only update and rollback.
-  Check that a sentinel in the disposable root survives switch and disappears
-  on reboot. Check persistent sentinels, ownership, private modes, local
-  login, machine and SSH identities, Home Manager links and store access.
-- Disable and re-enable one feature. Verify its state becomes unclaimed,
-  survives GC, and reappears intact. Exercise a file replaced by rename.
-- Exercise missing or malformed machine ID, unavailable age key, missing
-  backing mounts, full disk, tmpfs exhaustion, interrupted boot and rescue.
-  Test a large scratch write under `/tmp`. Verify Btrfs backing, survival
-  across switch, removal on reboot and survival of adjacent persistent data.
-- Compare idle and peak memory, swap, boot time and disk I/O with the
-  ext4 baseline under the same workload. Measure tmpfs usage separately
-  from reclaimable disk cache. Set the cap from peak usage with headroom.
-  Require no new resident process. If memory pressure, latency or recovery
-  is unacceptable, stop the rollout and reassess the layout.
-- Before cutover, inventory undeclared writes, test an independent backup
-  restore and verify the rescue entry on hardware with approval. Check
-  Wi-Fi, Tailscale identity, SSH, remote builds and the graphical session
-  on the laptop. Preserve the original layout until recovery is proven.
+After reboot, compare the selected and default entries in `bootctl list`
+with the system profile and `/run/booted-system`. Check `systemctl --failed`,
+`just persist`, Wi-Fi, Tailscale, SSH, remote builds and local login.
+Verify that a disposable file in each of `/` and `/tmp` survives a switch
+and disappears after reboot. Check that the machine ID, SSH fingerprints
+and files under `/home` and `/persist` survive both operations.
