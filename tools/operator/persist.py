@@ -53,11 +53,18 @@ def mount_paths():
 
     rows = [line.split() for line in Path("/proc/self/mountinfo").read_text().splitlines()]
     mounts = [r for r in rows if decode(r[4]) == ROOT]
-    if len(mounts) != 1 or decode(mounts[0][3]) != ROOT:
-        raise ValueError("Expected a dedicated /persist bind mount")
+    backing = Path("/@persist")
+    if len(mounts) != 1 or decode(mounts[0][3]) != backing:
+        raise ValueError("Expected @persist mounted at /persist")
     device = mounts[0][2]
-    return {decode(r[i]) for r in rows for i in (3, 4)
-            if (i == 4 or r[2] == device) and ROOT in decode(r[i]).parents}
+    paths = set()
+    for row in rows:
+        source, target = decode(row[3]), decode(row[4])
+        if ROOT in target.parents:
+            paths.add(target)
+        if row[2] == device and backing in source.parents:
+            paths.add(ROOT / source.relative_to(backing))
+    return paths
 
 
 def inventory(root, active, history, mounts, parents):
@@ -69,6 +76,9 @@ def inventory(root, active, history, mounts, parents):
             yield item, "active", active[item]
         elif item in history:
             yield item, "retained", ", ".join(sorted(history[item]))
+            for path, owner in active.items():
+                if item in path.parents and path.exists():
+                    yield path, "active", owner
         elif item in mounts:
             yield item, "blocked", "mounted"
         elif item in parents and not stat.S_ISDIR(mode):

@@ -1,7 +1,7 @@
-# Keep neko5 system state on Btrfs with Preservation
+# Keep neko5 system and home state on Btrfs with Preservation
 
 The [neko5 host](../../modules/hosts/neko5/configuration.nix)
-uses Preservation directly. The [system inventory](../../modules/features/system/_preservation.nix) collects the native claims described in [ADR 0005](0005-configuration-ownership.md). The stock-kernel recovery variant shares
+uses Preservation directly. The [inventory](../../modules/features/system/_preservation.nix) collects the native claims described in [ADR 0005](0005-configuration-ownership.md). The stock-kernel recovery variant shares
 the same mounts. Use the offline rescue entry for mount or
 identity failures.
 
@@ -15,24 +15,22 @@ nix build --no-link --print-out-paths -L .#neko5-state-test
 ```
 
 The first output is the normal desktop system. The second uses KVM
-and a smaller NixOS guest with the same [mount and identity module](../../modules/hosts/neko5/storage/persistent-root.nix).
+and a smaller NixOS guest with the same [mount and identity module](../../modules/hosts/neko5/storage/ephemeral-root.nix).
 The test creates a Btrfs image with disposable keys, boots twice, removes
 the machine ID and checks both emergency mode and read-only rescue.
 The guest has no network interface. Its test passwords belong only to that
 image. Neither build changes the installed system.
 
-The initrd runs `check-state` before the bind mounts. The host prepares the
-backing directory with `mkBefore`. The shared inventory checks declared files,
-directories and machine identity. Services use `mkAfter` to call `require_file`
-for indispensable files inside preserved directories, such as the Tailscale
-identity. Paths are absolute within the persisted tree. A missing, empty or
-symlinked required file stops the boot.
+The initrd checks the top level before mounting `/sysroot`. It requires
+the prepared store, home, empty read-only template and boot identities.
+Each service can require files beneath its preserved directory with
+`lib.mkAfter` and `require_file`. Only after these checks does the initrd
+replace `@root`. Never keep snapshots or durable subvolumes inside it.
 
-The host binds the backing volume's `nix`, `home`, `scratch` and
-`persist` directories from beneath `/root/volume`. Before any cutover,
+Before any cutover,
 prepare the declared state offline with writers stopped. Copy ownership,
 ACLs and xattrs. Check the original machine ID and host fingerprints
-against the restored backup. Provision `persist/etc/login.yaml` with
+against the restored backup. Provision `@persist/etc/login.yaml` with
 the SOPS key `tenzyu-password` containing the encrypted login hash.
 Test decryption with the host age identity. The host uses immutable
 accounts. An unreadable or wrong hash can lock out local users even if
@@ -68,34 +66,69 @@ Keep a separate home backup and a way to rebuild or restore the store.
 
 ## Storage and boot
 
-Use a bounded tmpfs root with the systemd initrd and
-[Preservation](https://nix-community.github.io/preservation/). Keep the
-existing data, swap and EFI partitions. Describe mounts with NixOS
-`fileSystems`. Mount the Btrfs top level once at a private backing path. Bind its existing
-`nix` and `home` directories to `/nix` and `/home`, a dedicated state
-directory to `/persist` and a separate scratch directory to `/tmp`.
-Keep the entire home tree under the [existing HOME policy](0003-home-layout-reuse-first.md).
-Keep `/boot` on the ESP. Restrict access to the backing tree so alternate
-paths cannot bypass store protection or expose old credentials.
+The [disk declaration](../../modules/hosts/neko5/storage/disk.nix) keeps the
+ESP and swap in place. All four Btrfs subvolumes share the data partition.
 
-Use native mount dependencies and `neededForBoot` for the backing volume,
-`/nix`, `/persist` and paths needed before activation. Ensure systemd can
-reach the store before preparing the root. Validate existing sources before
-bind mounts or tmpfiles can create substitutes. Missing storage, home or
-provisioned identities must stop boot and leave recovery available.
-Avoid root rotation, custom deletion scripts and an extra resident service.
+| Subvolume | Use |
+| --- | --- |
+| `@root` | Writable snapshot for `/`, including home and SSD-backed `/tmp`. Boot resets it. A live switch leaves it intact. |
+| `@root-blank` | Empty read-only snapshot made before installation. Never mounted during normal operation. |
+| `@nix` | Store, database and profiles mounted at `/nix` in the initrd. |
+| `@persist` | Early mount at `/persist`. Contains machine state, login material and selected home data. |
 
-Give coding agents SSD scratch space. Use a root-owned mode 1777 directory
-dedicated to `/tmp`, mounted before boot cleanup and before any writers.
-Keep `boot.tmp.useTmpfs = false` and `boot.tmp.cleanOnBoot = true`. Check
-the [cleanup rule](../cookbook/nix-store-clean.md) against the mounted
-directory. A switch must leave running jobs' files intact. Exclude scratch
-from backups and durable application state.
+Keep `boot.tmp.cleanOnBoot` enabled and `boot.tmp.useTmpfs` disabled.
+New writes use Zstd level 1. A reflink shares existing extents without
+recompressing them. The rescue entry mounts the top level read-only.
 
-[Disko](../../modules/hosts/neko5/storage/disk.nix) declares the GPT slots,
-partition boundaries and mount options for this SSD. Check the device,
-sector size and capacity before provisioning a blank replacement disk.
-The Btrfs directories share the same free space. New writes use Zstd level 1.
+### Fresh installation on a blank replacement
+
+Check the device, sector size and capacity first. Use disko only on a
+verified blank disk. The creation hook snapshots the empty root.
+Provision the credentials above, the declared state and the user's checkout
+before running `nixos-install --root /mnt --flake .#neko5`. Confirm the
+mounts under `/mnt` and keep recovery media until login works.
+
+### Existing SSD
+
+Never run the formatting steps on the installed disk. Use separate boot
+media, verified backups and a stopped system. Build the target and save its
+`etc/preservation.json` outside the source home first. Compare this list to
+the actual data, including hidden directories, custom library locations,
+symlinks and nested mounts. Resolve unknown personal paths with the owner.
+Do not copy generated Home Manager links as durable data.
+
+1. Mount Btrfs subvolid 5 privately. Confirm the original `nix`, `home`,
+   `persist`, `scratch` and `rescue` contents. Check free metadata and data
+   space. Stop on any existing destination or unexpected mount.
+2. Create sibling subvolumes with `btrfs subvolume create` for `@root`,
+   `@nix` and `@persist`. While `@root` is empty, run
+   `btrfs subvolume snapshot -r @root @root-blank`. Verify
+   `btrfs property get -t s @root-blank ro` returns `ro=true`.
+3. Copy the entire stopped store and its database together with
+   `cp -a --reflink=always nix/. @nix/`. Copy the system state with
+   `cp -a --reflink=always persist/. @persist/`. Keep the originals and
+   the top-level rescue credential. Do not mount the old home or scratch.
+4. Stage the reviewed home paths in a private directory on `@persist`.
+   From the old home, use `cp -a --parents --reflink=always` with reviewed
+   relative paths and the absolute staging directory. Preserve the user's
+   numeric ownership and mode on the staging directory. Verify contents,
+   ACLs, xattrs, SSH keys and the checkout. Publish the complete directory
+   by renaming it to the absent `@persist/home/tenzyu` on the same subvolume.
+   The initrd requires a nonempty `.nixfiles/flake.nix` in this tree.
+   Keep the original `home/tenzyu` untouched for recovery.
+5. Mount the new layout at `/mnt`, including the ESP at `/mnt/boot`.
+   An empty root cannot run `nixos-enter`. From the installation environment,
+   use `nixos-install --root /mnt --system "$system" --no-root-passwd`
+   with the reviewed system output available in the installer store.
+   This prepares the boot entry without switching the running system.
+   For subsequent layout updates from a running installation use `just boot`.
+   Never use `switch` for cutover.
+   The previous generation expects the old paths. Do not boot it against
+   the new layout or allow the two copies to diverge.
+
+Use the rescue entry to copy missing files from
+`/root/volume/home/tenzyu` to separate storage. Restore only after comparing
+both copies offline. Boot rollback does not merge data.
 
 ## Identity and access
 
@@ -111,7 +144,7 @@ The Btrfs directories share the same free space. New writes use Zstd level 1.
   password hash with [sops-nix](https://github.com/Mic92/sops-nix),
   `neededForUsers = true` and `users.users.tenzyu.hashedPasswordFile`.
   Keep plaintext and literal hashes out of Nix expressions and the store.
-  Rotate through the encrypted source. Local password edits on tmpfs
+  Rotate through the encrypted source. Local password edits on the disposable root
   disappear at reboot. Verify offline login and sudo with synthetic secrets.
 - The [stock kernel specialisation](../../modules/hosts/neko5/kernel/performance.nix)
   shares the normal root layout. Use it for kernel issues. Use read-only
@@ -122,7 +155,12 @@ mounts or boot layout for the next boot and reject live application of
 those changes before activation. A generation rollback selects code.
 It cannot restore mutable data.
 
-## Inspect and reclaim system state
+## Inspect and reclaim state
+
+Use `preserveAt.<feature>.users.<user>.directories` for home-relative paths.
+The private NixOS module `_home-state` collects these contributions only on
+hosts that import it. Review the evaluated inventory before moving data.
+Parent directories created by Preservation do not keep their other children.
 
 Use a feature name as the [Preservation](https://nix-community.github.io/preservation/configuration-options.html)
 `preserveAt` key with `persistentStoragePath = "/persist"`. Use the normal boot stage for service data that can start empty.
@@ -146,4 +184,4 @@ with the system profile and `/run/booted-system`. Check `systemctl --failed`,
 `just persist`, Wi-Fi, Tailscale, SSH, remote builds and local login.
 Verify that a disposable file in each of `/` and `/tmp` survives a switch
 and disappears after reboot. Check that the machine ID, SSH fingerprints
-and files under `/home` and `/persist` survive both operations.
+and declared home data survive both operations. An undeclared home file must disappear. Verify `findmnt -T /nix/store` and the other Btrfs mounts show Zstd.

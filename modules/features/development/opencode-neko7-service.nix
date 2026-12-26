@@ -49,12 +49,10 @@
     };
   };
 
-  perSystem = {leafFixture, ...}: {
-    frameworkSuites.leaf.opencodePaths = let
-      inherit (leafFixture) hm homeOff;
-      # The optional service is deliberately not started. Assert native
-      # path propagation on a renamed standalone user and absence when disabled.
-      renamed = hm ["opencode-neko7-service"] {
+  perSystem = {adapterFixture, ...}: {
+    frameworkSuites.configurations.testOpencodePaths = let
+      renamed = adapterFixture.standaloneWith {
+        local.features.opencode-neko7-service.enable = true;
         home.username = lib.mkForce "renamed";
         home.homeDirectory = lib.mkForce "/fixture/renamed";
         xdg.stateHome = "/fixture/state";
@@ -65,7 +63,7 @@
         inherit (opencode) WorkingDirectory EnvironmentFile;
         nativePath = lib.hasPrefix "PATH=/fixture/state/nix/profile/bin:/run/current-system/sw/bin:/fixture/renamed/.nix-profile/bin:" (builtins.head opencode.Environment);
         loopback = lib.hasSuffix " serve --hostname 127.0.0.1 --port 4096" (builtins.head opencode.ExecStart);
-        disabled = !(homeOff.systemd.user.services ? opencode-neko7-persistent);
+        disabled = !(adapterFixture.outputs.homeConfigurations.adapter-standalone.config.systemd.user.services ? opencode-neko7-persistent);
       };
       expected = {
         WorkingDirectory = "/fixture/renamed/dev/tenzyudotcom";

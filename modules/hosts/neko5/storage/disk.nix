@@ -1,5 +1,8 @@
 {inputs, ...}: {
-  configurations.nixos.neko5.module = {
+  configurations.nixos.neko5.module = {config, ...}: let
+    data = config.disko.devices.disk.system.content.partitions.root.content;
+    mountOptions = ["compress=zstd:1" "noatime"];
+  in {
     imports = [inputs.disko.nixosModules.disko];
     boot.loader.systemd-boot.configurationLimit = 1;
 
@@ -19,8 +22,29 @@
             type = "8300";
             content = {
               type = "btrfs";
-              mountpoint = "/root/volume";
-              mountOptions = ["subvolid=5" "compress=zstd:1" "noatime"];
+              subvolumes = {
+                "@root" = {
+                  mountpoint = "/";
+                  inherit mountOptions;
+                };
+                "@nix" = {
+                  mountpoint = "/nix";
+                  inherit mountOptions;
+                };
+                "@persist" = {
+                  mountpoint = "/persist";
+                  inherit mountOptions;
+                };
+              };
+              postCreateHook = ''
+                (
+                  top=$(mktemp -d)
+                  mount -t btrfs -o subvolid=5 "${data.device}" "$top"
+                  trap 'cd /; umount "$top"; rmdir "$top"' EXIT
+                  cd "$top"
+                  ${builtins.readFile ./root-blank.sh}
+                )
+              '';
             };
           };
           swap = {

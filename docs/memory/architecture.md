@@ -12,7 +12,7 @@ or removing a capability.
 | Remote build relationship | [Client](../../modules/hosts/neko5/nix/remote-builds.nix) and [restricted builder access](../../modules/hosts/neko7/nix/neko5.nix) |
 | Feature behavior and its checks | [Jay](../../modules/features/desktop/jay/default.nix) and [rendering checks](../../modules/features/desktop/jay/checks.nix) |
 | Adapter that writes another feature’s settings | [Jay clipboard binding](../../modules/features/desktop/jay/integrations/cclip.nix) and [Herdr clipboard fallback](../../modules/features/development/herdr/integrations/jay.nix) |
-| System persistence | [Service claim](../../modules/features/networking/iwd.nix), [inventory](../../modules/features/system/_preservation.nix), [mounts and recovery](../../modules/hosts/neko5/storage/persistent-root.nix) |
+| System and home persistence | [Personal files](../../modules/hosts/neko5/storage/home.nix), [application state](../../modules/features/desktop/firefox.nix), [Service claim](../../modules/features/networking/iwd.nix), [inventory](../../modules/features/system/_preservation.nix), [mounts and recovery](../../modules/hosts/neko5/storage/ephemeral-root.nix) |
 | Guest and package releases | [Immich guest](../../modules/workloads/immich.nix) and [Aviary recipe](../../pkgs/aviary/package.nix) |
 | Configuration assembly | [Account and Home Manager projection](../../modules/framework/configurations.nix) |
 | Cross-owner guarantees | [Host policy](../../modules/checks/host-policy.nix), [Preservation](../../modules/checks/preservation.nix) and [recovery VM](../../tests/hardware/neko5-state-vm.nix) |

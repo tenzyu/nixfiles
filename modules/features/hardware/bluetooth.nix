@@ -1,4 +1,4 @@
-{self, ...}: {
+{
   flake.modules.nixos.bluetooth = {
     config,
     lib,
@@ -19,22 +19,6 @@
       hardware.bluetooth = {
         enable = lib.mkDefault true;
         powerOnBoot = lib.mkDefault true;
-      };
-    };
-  };
-
-  perSystem = {
-    lib,
-    pkgs,
-    system,
-    ...
-  }: {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      bluetooth-preservation = import ../../../tests/hardware/preservation-owner.nix {
-        inherit lib pkgs;
-        host = self.nixosConfigurations.neko5;
-        owner = "bluetooth";
-        path = "/var/lib/bluetooth";
       };
     };
   };

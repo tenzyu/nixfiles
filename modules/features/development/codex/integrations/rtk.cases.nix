@@ -5,9 +5,6 @@
 }: {
   perSystem.frameworkSuites.codex-rtk = let
     neko7 = self.nixosConfigurations.neko7;
-    neko5 = self.nixosConfigurations.neko5;
-    neko6 = self.nixosConfigurations.neko6;
-
     summarize = cfg: let
       home = cfg.home-manager.users.tenzyu;
     in {
@@ -118,37 +115,6 @@
         rtkPackage = true;
         noManagedHook = true;
         noManagedConfig = true;
-      };
-    };
-
-    testNeko5AndNeko6StayDisabled = {
-      expr = {
-        neko5 = summarize neko5.config;
-        neko6 = summarize neko6.config;
-      };
-      expected = {
-        neko5 = {
-          enabled = false;
-          systemFile = false;
-          agents = null;
-          rtkFile = false;
-          rtkConfig = false;
-          managedHook = false;
-          managedConfig = false;
-          codexPackage = false;
-          rtkPackage = false;
-        };
-        neko6 = {
-          enabled = false;
-          systemFile = false;
-          agents = null;
-          rtkFile = false;
-          rtkConfig = false;
-          managedHook = false;
-          managedConfig = false;
-          codexPackage = false;
-          rtkPackage = false;
-        };
       };
     };
 

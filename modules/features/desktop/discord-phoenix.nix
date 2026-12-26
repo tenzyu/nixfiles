@@ -79,4 +79,17 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.discord-phoenix = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "discord-phoenix" config (_: _: {
+        directories = [".local/opt/discord-phoenix" ".config/discord-phoenix" ".local/share/discord-phoenix"];
+      });
+    };
+  };
 }

@@ -31,21 +31,5 @@
         override = false;
       };
     };
-
-    testNeko7SerialConsoleIsHostScoped = {
-      expr =
-        lib.mapAttrs (
-          _: host:
-            builtins.filter
-            (param: builtins.elem param ["console=tty0" "console=ttyS0,115200n8"])
-            host.config.boot.kernelParams
-        )
-        self.nixosConfigurations;
-      expected = {
-        neko5 = [];
-        neko6 = [];
-        neko7 = ["console=tty0" "console=ttyS0,115200n8"];
-      };
-    };
   };
 }

@@ -1,4 +1,8 @@
-{inputs, ...}: {
+{
+  inputs,
+  self,
+  ...
+}: {
   imports = [
     ./audio/pipewire.nix
     ./audio/pipewire-osu-lazer.nix
@@ -14,7 +18,11 @@
   ];
 
   configurations.nixos.neko5.module = {
-    imports = [(import ./storage/persistent-root.nix inputs.preservation)];
+    imports = [
+      (import ./storage/ephemeral-root.nix inputs.preservation)
+      self.modules.nixos._home-state
+      ./storage/home.nix
+    ];
 
     # This key permits the neko7 -> neko5 SSH path only.
     # Generic SSH enablement must not grant access to other hosts.

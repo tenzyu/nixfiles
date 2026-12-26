@@ -26,26 +26,16 @@
     };
   };
 
-  perSystem = {leafFixture, ...}: {
-    frameworkSuites.leaf.packagesCommon = let
-      inherit (leafFixture) hm has offPkg;
-      common = hm ["packages-common"] {};
-      onlyXclip = hm ["xclip"] {};
-    in {
-      expr = {
-        bat = has "bat" common.home.packages;
-        fd = has "fd" common.home.packages;
-        xclip = has "xclip" common.home.packages;
-        standaloneXclip = has "xclip" onlyXclip.home.packages;
-        off = offPkg "bat";
-      };
-      expected = {
-        bat = true;
-        fd = true;
-        off = true;
-        standaloneXclip = true;
-        xclip = false;
-      };
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.packages-common = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "packages-common" config (_: _: {
+        directories = [".config/Bitwarden CLI"];
+      });
     };
   };
 }

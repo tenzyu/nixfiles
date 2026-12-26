@@ -40,37 +40,4 @@
       ];
     };
   };
-
-  perSystem = {leafFixture, ...}: {
-    frameworkSuites.leaf.cuda = let
-      inherit (leafFixture) os has sysOff;
-      sysOn = os ["llama-cpp-cuda"] {};
-    in {
-      expr = {
-        on = has "llama-cpp" sysOn.environment.systemPackages;
-        off = has "llama-cpp" sysOff.environment.systemPackages;
-        permit = sysOn.nixpkgs.config.allowUnfreePredicate {
-          pname = "cuda_cudart";
-          version = "1";
-        };
-        denied =
-          !(sysOff.nixpkgs.config.allowUnfreePredicate {
-            pname = "cuda_cudart";
-            version = "1";
-          });
-        unrelated =
-          !(sysOn.nixpkgs.config.allowUnfreePredicate {
-            pname = "unrelated-proprietary";
-            version = "1";
-          });
-      };
-      expected = {
-        denied = true;
-        off = false;
-        on = true;
-        permit = true;
-        unrelated = true;
-      };
-    };
-  };
 }

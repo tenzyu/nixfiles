@@ -36,4 +36,17 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.neovim = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "neovim" config (_: _: {
+        directories = [".local/state/nvim"];
+      });
+    };
+  };
 }

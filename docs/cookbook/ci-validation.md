@@ -9,7 +9,7 @@ just check framework.suites.features
 just check
 ~~~
 
-[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Keep shared cases here. Define feature cases in the owning module or an adjacent `*.cases.nix` file under `perSystem.frameworkSuites.<suite>.<case>`. Each case supplies `expr` and `expected`. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists focused checks, the patched subset and deferred checks with their reasons.
+[Framework suites](../../tests/framework/) run together as `framework`, including file collision checks in disposable homes. Put fixtures in subdirectories. Use `perSystem.frameworkSuites.<suite>.<case>` beside the feature for interactions such as an override changing a generated service. Simple package selections and Preservation paths need only their declarations. The [aggregate](../../modules/checks/validation.nix) includes new checks by default. The plan lists focused checks, the patched subset and deferred checks with their reasons.
 
 Use ordinary `perSystem.checks` for the default job. Register a check in
 `perSystem.patchedChecks` if it needs the import store. For a separate job,

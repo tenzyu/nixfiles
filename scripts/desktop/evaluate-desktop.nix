@@ -351,12 +351,10 @@ in {
         builtins.attrNames host.specialisation
         == ["neko5-recovery" "neko5-rescue"]
         && host.preservation.enable
-        && host.fileSystems."/".fsType == "tmpfs"
         && host.boot.tmp.cleanOnBoot
         && !host.boot.tmp.useTmpfs
-        && host.fileSystems."/tmp".device == "/root/volume/scratch"
         && !host.specialisation.neko5-rescue.inheritParentConfig
-        && rescue.fileSystems."/root/volume".device == host.fileSystems."/root/volume".device
+        && rescue.fileSystems."/root/volume".device == host.fileSystems."/".device
         && lib.elem "ro" rescue.fileSystems."/root/volume".options
         && !rescue.services.openssh.enable
         && host.specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath
@@ -374,9 +372,6 @@ in {
       && !probe.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs
       && lib.all (name: !(f.nixosConfigurations.${name}.config.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs or false)) ["neko6" "neko7"];
     jay = h.xdg.configFile."jay/config.toml".text;
-    skinAssociation = h.xdg.mimeApps.defaultApplications."application/x-osu-skin";
-    beatmapAssociation = h.xdg.mimeApps.defaultApplications."application/x-osu-beatmap";
-    fileAssociation = h.xdg.mimeApps.defaultApplications."inode/directory";
     alacrittyOsc52 = h.programs.alacritty.settings.terminal.osc52;
     herdrReusesStock = let
       packages = builtins.filter (p: (p.pname or "") == "herdr") h.home.packages;

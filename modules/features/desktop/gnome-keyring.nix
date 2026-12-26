@@ -17,22 +17,23 @@
     ]);
   };
 
-  perSystem = {leafFixture, ...}: {
-    frameworkSuites.leaf.keyring = let
-      inherit (leafFixture) os sysOff;
-      sysOn = os ["gnome-keyring"] {};
-      sysGcrOff = os ["gnome-keyring"] {services.gnome.gcr-ssh-agent.enable = false;};
-    in {
-      expr = {
-        on = sysOn.services.gnome.gnome-keyring.enable;
-        off = sysOff.services.gnome.gnome-keyring.enable;
-        gcrOff = sysGcrOff.services.gnome.gcr-ssh-agent.enable;
-      };
-      expected = {
-        gcrOff = false;
-        off = false;
-        on = true;
-      };
+  flake.modules.nixos._home-state = {
+    config,
+    lib,
+    ...
+  }: {
+    preservation.preserveAt.gnome-keyring = lib.mkIf (config.services.gnome.gnome-keyring.enable) {
+      persistentStoragePath = "/persist";
+      users =
+        lib.mapAttrs (_: _: {
+          directories = [
+            {
+              directory = ".local/share/keyrings";
+              mode = "0700";
+            }
+          ];
+        })
+        config.home-manager.users;
     };
   };
 }

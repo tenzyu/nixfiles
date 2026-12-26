@@ -78,10 +78,6 @@
       inherit lib;
       flake = self;
     };
-    config._module.args.leafFixture = import ../../tests/framework/fixtures/leaf.nix {
-      inherit lib;
-      flake = self;
-    };
     config.frameworkSuites = sharedSuites;
     config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       framework =

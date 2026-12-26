@@ -18,4 +18,19 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    lib,
+    ...
+  }: {
+    preservation.preserveAt.pipewire = lib.mkIf (config.services.pipewire.enable && config.services.pipewire.wireplumber.enable) {
+      persistentStoragePath = "/persist";
+      users =
+        lib.mapAttrs (_: _: {
+          directories = [".local/state/wireplumber"];
+        })
+        config.home-manager.users;
+    };
+  };
 }

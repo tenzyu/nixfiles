@@ -14,4 +14,17 @@
       home.packages = [pkgs.discord];
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.discord = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "discord" config (_: _: {
+        directories = [".config/discord" ".config/Discord Key Storage"];
+      });
+    };
+  };
 }

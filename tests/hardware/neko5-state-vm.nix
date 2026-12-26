@@ -5,16 +5,41 @@
     inputs.sops-nix.nixosModules.sops
     inputs.preservation.nixosModules.default
     ../../modules/features/networking/_ssh-state.nix
-    ../../modules/features/security/_sops-nix-state.nix
-    (import ../../modules/hosts/neko5/storage/persistent-root.nix inputs.preservation)
-    ({pkgs, ...}: {
-      fileSystems."/root/volume" = {
-        device = "/dev/vda";
-        fsType = "btrfs";
-        options = ["subvolid=5" "compress=zstd:1" "noatime"];
+    ../../modules/hosts/neko5/storage/home.nix
+    (import ../../modules/hosts/neko5/storage/ephemeral-root.nix inputs.preservation)
+    ({
+      pkgs,
+      lib,
+      ...
+    }: {
+      # mkfs --rootdir runs as the sandbox user. Make the template inside the guest.
+      boot.initrd.systemd.services.check-state.script = lib.mkOrder 400 ''
+        if test -e provision; then
+          chown 0:0 @nix @persist
+          btrfs subvolume create @root
+          ${builtins.readFile ../../modules/hosts/neko5/storage/root-blank.sh}
+          dest=@persist/home/tenzyu/.local/share/example
+          mkdir -p "$dest"
+          cp --reflink=always home/tenzyu/kept "$dest/kept"
+          chown 1000:100 "$dest/kept"
+          rm provision
+        fi
+      '';
+
+      fileSystems = let
+        mount = name: {
+          device = "/dev/vda";
+          fsType = "btrfs";
+          options = ["subvol=@${name}" "compress=zstd:1" "noatime"];
+        };
+      in {
+        "/" = mount "root";
+        "/nix" = mount "nix";
+        "/persist" = mount "persist";
       };
       preservation.preserveAt.example = {
         persistentStoragePath = "/persist";
+        users.tenzyu.directories = [".local/share/example"];
         directories = [
           {
             directory = "/var/lib/example";
@@ -37,6 +62,7 @@
       ];
       users.users.tenzyu = {
         isNormalUser = true;
+        uid = 1000;
         extraGroups = ["wheel"];
       };
       sops.age.sshKeyPaths = [];

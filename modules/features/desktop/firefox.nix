@@ -43,4 +43,17 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.firefox = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "firefox" config (_: _: {
+        directories = [".config/mozilla/firefox"];
+      });
+    };
+  };
 }

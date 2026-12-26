@@ -123,4 +123,17 @@ in {
         touch "$out"
       '';
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.steam = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "steam" config (_: _: {
+        directories = [".local/share/Steam"];
+      });
+    };
+  };
 }

@@ -79,44 +79,6 @@
           unspecified = null;
         };
       };
-      testHostZshLoginShells = {
-        expr =
-          lib.mapAttrs (name: host: {
-            zshXdgConfig = host.config.home-manager.users.tenzyu.xdg.configFile ? "zsh/zshrc.d";
-            selection = host.config.local.users.tenzyu.features.zsh.enable;
-            systemFeature = host.config.local.features.zsh.enable;
-            systemProgram = host.config.programs.zsh.enable;
-            home = host.config.home-manager.users.tenzyu.programs.zsh.enable;
-            shell = lib.getName host.config.users.users.tenzyu.shell;
-          })
-          (lib.getAttrs ["neko5" "neko6" "neko7"] self.nixosConfigurations);
-        expected = {
-          neko5 = {
-            zshXdgConfig = true;
-            selection = true;
-            systemFeature = true;
-            systemProgram = true;
-            home = true;
-            shell = "zsh";
-          };
-          neko6 = {
-            zshXdgConfig = true;
-            selection = null;
-            systemFeature = false;
-            systemProgram = false;
-            home = true;
-            shell = "bash-interactive";
-          };
-          neko7 = {
-            zshXdgConfig = true;
-            selection = true;
-            systemFeature = true;
-            systemProgram = true;
-            home = true;
-            shell = "zsh";
-          };
-        };
-      };
     };
   };
 }

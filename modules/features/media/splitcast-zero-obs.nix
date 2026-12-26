@@ -23,4 +23,17 @@
       home.packages = [pkgs.osu-lazer-capture];
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.splitcast-zero-obs = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "splitcast-zero-obs" config (_: _: {
+        directories = [".local/share/splitcast-zero"];
+      });
+    };
+  };
 }

@@ -1,4 +1,4 @@
-{self, ...}: {
+{...}: {
   flake.modules.homeManager.sysman = {
     config,
     lib,
@@ -39,19 +39,17 @@
       '';
     };
   };
-  perSystem = {
-    lib,
-    system,
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
     ...
-  }: let
-    primary = self.nixosConfigurations.neko5.config;
-    hm = primary.home-manager.users.tenzyu;
-  in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
-      sysman-integration =
-        (hm.systemd.user.services.sysmand.Install.WantedBy or [])
-        == []
-        && !(primary.systemd.services ? sysman-helper);
+  }: {
+    preservation.preserveAt.sysman = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "sysman" config (_: _: {
+        directories = [".local/share/sysman"];
+      });
     };
   };
 }

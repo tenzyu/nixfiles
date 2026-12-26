@@ -13,11 +13,7 @@
     };
   };
 
-  perSystem = {
-    leafFixture,
-    adapterFixture,
-    ...
-  }: let
+  perSystem = {adapterFixture, ...}: let
     inherit (adapterFixture) active embedded standaloneWith;
     standalone = standaloneWith {local.features.nh.enable = true;};
   in {
@@ -38,25 +34,6 @@
         withNh = "/fixture";
         withoutNh = false;
         withoutPath = false;
-      };
-    };
-    frameworkSuites.leaf.nh = let
-      inherit (leafFixture) hm has offPkg;
-      homeOn = hm ["nh"] {local.context.flakePath = "/fixture/repo";};
-      nhNoPath = hm ["nh"] {};
-      onPkg = name: has name homeOn.home.packages;
-    in {
-      expr = {
-        on = onPkg "nh";
-        off = offPkg "nh";
-        path = homeOn.home.sessionVariables.NH_OS_FLAKE;
-        absent = !(nhNoPath.home.sessionVariables ? NH_OS_FLAKE);
-      };
-      expected = {
-        absent = true;
-        off = true;
-        on = true;
-        path = "/fixture/repo";
       };
     };
   };

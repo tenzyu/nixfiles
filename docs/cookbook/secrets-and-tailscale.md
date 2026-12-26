@@ -24,18 +24,18 @@ A host selecting the age identity does not provision any application credential.
 
 ## Provision and recover a host age identity
 
-The neko5 and neko7 feature declarations select the same local path,
-`/var/lib/sops-nix/key.txt`, with a **different** age identity on each
-machine. The parent directory is root-owned with mode `0700` and the key
+Use a different age identity on each machine. Set `key` to
+`/persist/var/lib/sops-nix/key.txt` on neko5 and `/var/lib/sops-nix/key.txt`
+on neko7. The parent directory is root-owned with mode `0700` and the key
 file is root-owned with mode `0600`. Store a verified copy of each
 identity in a separate Bitwarden Secure Note for recovery. Routine
 activation reads the local key and works offline. Rebuilds do not
 auto-generate a replacement identity.
 
 If a host has no identity, create the directory.
-As root with a restrictive umask, run `age-keygen -o /var/lib/sops-nix/key.txt`.
+As root with a restrictive umask, run `age-keygen -o "$key"`.
 Record only the recipient printed by
-`age-keygen -y /var/lib/sops-nix/key.txt` in the SOPS policy. Confirm a
+`age-keygen -y "$key"` in the SOPS policy. Confirm a
 Bitwarden restore derives the same public recipient and decrypts a
 fixture before depending on the backup. Back up the encrypted manifests
 as well. A replacement host can restore the saved age identity before

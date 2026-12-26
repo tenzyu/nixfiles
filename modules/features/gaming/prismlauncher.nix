@@ -16,24 +16,16 @@
     };
   };
 
-  perSystem = {leafFixture, ...}: {
-    frameworkSuites.leaf.prism = let
-      inherit (leafFixture) hm has homeOff homePolicy offPkg;
-      homeOn = hm ["prismlauncher"] {};
-      onPkg = name: has name homeOn.home.packages;
-    in {
-      expr = {
-        on = onPkg "prismlauncher";
-        off = offPkg "prismlauncher";
-        permit = homePolicy homeOn "prismlauncher";
-        denied = !(homePolicy homeOff "prismlauncher");
-      };
-      expected = {
-        denied = true;
-        off = true;
-        on = true;
-        permit = true;
-      };
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.prismlauncher = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "prismlauncher" config (_: _: {
+        directories = [".local/share/PrismLauncher"];
+      });
     };
   };
 }

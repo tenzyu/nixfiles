@@ -9,4 +9,17 @@
       home.packages = [pkgs.quiet-md];
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.quiet-md = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "quiet-md" config (_: _: {
+        directories = [".local/share/quiet-md"];
+      });
+    };
+  };
 }

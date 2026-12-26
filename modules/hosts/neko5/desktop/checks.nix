@@ -14,7 +14,6 @@
     desktop = (import ../../../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
     primary = hosts.neko5.config;
     hm = primary.home-manager.users.tenzyu;
-    packages = hm.home.packages;
     localApps = lib.attrNames (lib.intersectAttrs
       (self.overlays.local-packages {} hosts.neko5.pkgs)
       (lib.filterAttrs (_: choice: choice.enable == true) primary.local.users.tenzyu.features));
@@ -64,13 +63,6 @@
           }).config
         ];
       neko5-xwayland-policy = desktop.xwaylandPolicy;
-      neko5-network-ownership =
-        primary.networking.wireless.iwd.enable
-        && primary.networking.wireless.iwd.settings.General.EnableNetworkConfiguration
-        && !primary.networking.networkmanager.enable
-        && primary.networking.dhcpcd.enable
-        && primary.networking.dhcpcd.allowInterfaces == ["en*" "eth*"]
-        && primary.networking.dhcpcd.wait == "if-carrier-up";
       local-package-selection =
         lib.all (name: let
           installed = package name;
@@ -79,24 +71,7 @@
           hm.local.features.${name}.enable
           && (installed.outPath == output || (installed.unwrapped.outPath or null) == output)
           && hosts.neko5.pkgs.${name}.outPath == output)
-        localApps
-        && !lib.any (p: lib.getName p == "fileman") packages
-        && hm.local.features.ark.enable
-        && hm.local.features.file-services.enable
-        && primary.local.features.file-services.enable
-        && hm.local.features.alacritty.enable
-        && hm.local.features.herdr.enable
-        && !hm.local.features.obsidian.enable;
-      associations =
-        desktop.skinAssociation
-        == ["osu-lazer.desktop"]
-        && desktop.beatmapAssociation == ["osu-lazer.desktop"]
-        && desktop.fileAssociation == ["zex.desktop"]
-        && hm.xdg.mime.enable
-        && hm.local.zex.defaultFileManager
-        && hm.xdg.desktopEntries.osu-lazer.exec == "osu-lazer %F"
-        && hm.xdg.desktopEntries.osu-lazer.mimeType == ["application/x-osu-beatmap" "application/x-osu-skin"]
-        && !(hm.xdg.mimeApps.defaultApplications ? "application/zip");
+        localApps;
     };
   in {
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") deployment;

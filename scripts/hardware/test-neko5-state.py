@@ -30,9 +30,11 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
             vm.expect_exact("Password:")
             vm.sendline("recovery")
             vm.expect_exact("root@rescue")
-            vm.sendline("findmnt -no OPTIONS /root/volume | grep -qw ro && "
-                        "test ! -e /root/volume/persist/etc/machine-id && "
-                        "test -e /root/volume/home/tenzyu/kept && "
+            vm.sendline("findmnt -no OPTIONS -T /nix/store | grep -qw ro && "
+                        "test ! -e /root/volume/@persist/etc/machine-id && "
+                        "test $(cat /root/volume/home/tenzyu/kept) = original && "
+                        "cp /root/volume/home/tenzyu/kept /run/recovered && test $(cat /run/recovered) = original && "
+                        "test $(btrfs subvolume list -o /root/volume | wc -l) = 4 && "
                         "echo RESCUE_$(echo OK) && poweroff")
             vm.expect_exact("RESCUE_OK")
             vm.expect_exact("Power down")
@@ -43,13 +45,19 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
         vm.expect_exact("Password:")
         vm.sendline("login")
         vm.expect_exact("tenzyu@state-vm")
+        if second:
+            vm.sendline("test ! -e discard && test $(cat .local/share/example/kept) = saved && echo USER_$(echo OK)")
+        else:
+            vm.sendline("test $(cat .local/share/example/kept) = original && echo saved > .local/share/example/kept && echo temporary > discard && echo USER_$(echo OK)")
+        vm.expect_exact("USER_OK")
         checks = [
             "test $(id -u) = 0",
             "test $(cat /etc/machine-id) = 11111111111111111111111111111111",
-            "test $(findmnt -no FSTYPE /) = tmpfs",
-            "test $(findmnt -no FSTYPE /tmp) = btrfs",
-            'test "$(ls -A /root/volume | xargs)" = "home nix persist rescue scratch"',
-            "findmnt -no OPTIONS /root/volume | grep -qw compress=zstd:1",
+            "test $(findmnt -no FSTYPE /) = btrfs",
+            "test $(findmnt -no FSTYPE -T /tmp) = btrfs",
+            "test ! -e /home/tenzyu/kept",
+            "test /home/tenzyu/.local/share/example -ef /persist/home/tenzyu/.local/share/example",
+            "for dir in / /home/tenzyu /tmp /nix/store /persist; do findmnt -no OPTIONS -T $dir | grep -qw compress=zstd:1; done",
             "test $(stat -c %a /tmp) = 1777",
             "test $(stat -c %a /root) = 700",
             "test $(stat -c %a /persist) = 700",
@@ -59,7 +67,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
             "persist > /run/report",
             'grep -E "^active +login +.*/persist/etc/login.yaml" /run/report',
             'grep -E "^unclaimed +.*/persist/unused" /run/report',
-            "test ! -e /tmp/obsolete",
+            "test $(cat /home/tenzyu/.nixfiles/flake.nix) = staged",
             "test ! -e /transient",
             "test ! -e /tmp/load",
             "systemctl is-active sshd",
@@ -67,19 +75,22 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
             "df -B1 / /tmp",
         ]
         if second:
-            checks += ["test -e /home/tenzyu/kept", "test -e /persist/kept", "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cmp - /persist/fingerprint"]
+            checks += ["ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cmp - /persist/fingerprint"]
             checks.append("rm /persist/etc/machine-id")
         else:
             checks += [
-                "touch /transient /home/tenzyu/kept /persist/kept",
+                "touch /transient",
                 "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub > /persist/fingerprint",
                 "dd if=/dev/zero of=/tmp/load bs=1M count=600 status=none",
                 "df -B1 / /tmp",
-                "/run/current-system/bin/switch-to-configuration test",
+                "/run/current-system/bin/switch-to-configuration switch",
                 "test -e /transient && test -e /tmp/load || exit 1",
+                "test $(cat /home/tenzyu/discard) = temporary",
+                "test $(cat /home/tenzyu/.local/share/example/kept) = saved",
             ]
-        vm.sendline("echo login | sudo -S bash -ec '" + "; ".join(checks) + "; echo STATE_$(echo OK); poweroff'")
-        vm.expect_exact("STATE_OK")
+        vm.sendline("echo login | sudo -S bash -ec '" + "; ".join(checks) + "; echo STATE_$(echo OK); poweroff' || echo STATE_$(echo FAILED)")
+        if vm.expect_exact(["STATE_OK", "STATE_FAILED"]):
+            raise RuntimeError("Guest command failed")
         vm.expect_exact("Power down")
         vm.expect(pexpect.EOF)
     finally:
@@ -91,6 +102,7 @@ def main():
     with tempfile.TemporaryDirectory() as scratch:
         os.chdir(scratch)
         subprocess.run(["bash", sys.argv[2], sys.argv[3]], check=True)
+        boot(system, Path("unprepared.img"), sys.stdout, broken=True)
         disk = Path("state.img")
         boot(system, disk, sys.stdout)
         boot(system, disk, sys.stdout, second=True)

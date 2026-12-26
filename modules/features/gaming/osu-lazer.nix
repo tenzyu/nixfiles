@@ -68,4 +68,17 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.osu-lazer = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "osu-lazer" config (_: _: {
+        directories = [".local/share/osu"];
+      });
+    };
+  };
 }

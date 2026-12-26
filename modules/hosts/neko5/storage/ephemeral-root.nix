@@ -1,0 +1,104 @@
+preservation: {
+  config,
+  lib,
+  pkgs,
+  utils,
+  ...
+}: let
+  device = config.fileSystems."/".device;
+  deviceUnit = "${utils.escapeSystemdPath device}.device";
+  layout = builtins.hashString "sha256" (builtins.toJSON {
+    mounts = map (path: let
+      fs = config.fileSystems.${path};
+    in {
+      inherit path;
+      inherit (fs) device fsType options;
+    }) ["/" "/persist" "/nix"];
+    inherit (config.preservation) preserveAt;
+  });
+in {
+  imports = [
+    (import ../../../features/system/_preservation.nix {
+      inherit preservation;
+      credentials = {
+        login = config.sops.secrets.tenzyu-password.sopsFile;
+        sops-nix = config.sops.age.keyFile;
+      };
+    })
+  ];
+  specialisation.neko5-rescue = {
+    inheritParentConfig = false;
+    configuration = import ./rescue.nix {
+      inherit device;
+      modules = config.boot.initrd.availableKernelModules;
+      params = lib.filter (lib.hasPrefix "console=") config.boot.kernelParams;
+    };
+  };
+  boot.tmp = {
+    useTmpfs = false;
+    cleanOnBoot = true;
+  };
+  fileSystems."/persist".neededForBoot = true;
+  fileSystems."/nix".neededForBoot = true;
+  boot.initrd.systemd.initrdBin = [pkgs.btrfs-progs];
+  boot.initrd.systemd.services.check-state = {
+    before = ["sysroot.mount"];
+    requiredBy = ["sysroot.mount"];
+    requires = [deviceUnit];
+    after = [deviceUnit];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = lib.mkMerge [
+      (lib.mkOrder 300 ''
+        set -eu
+        mkdir -p /run/volume
+        mount -t btrfs -o subvolid=5,compress=zstd:1,noatime ${lib.escapeShellArg device} /run/volume
+        trap 'cd /; umount /run/volume' EXIT
+        cd /run/volume
+      '')
+      (lib.mkBefore ''
+        for dir in @root-blank @nix @persist; do
+          test ! -L "$dir"
+          btrfs subvolume show "$dir" >/dev/null
+        done
+        test "$(btrfs property get -t s @root-blank ro)" = ro=true
+        test "$(stat -c %u:%g:%a @root-blank)" = 0:0:755
+        entries=$(ls -A @root-blank)
+        test -z "$entries"
+        test -d @nix/store
+        test -d @nix/var/nix/db
+        chmod 0700 @persist
+        cd @persist
+      '')
+      (lib.mkOrder 2000 ''
+        cd /run/volume
+        test ! -L @root
+        if test -e @root; then
+          btrfs subvolume delete --recursive @root
+        fi
+        btrfs subvolume snapshot @root-blank @root
+      '')
+    ];
+  };
+  environment.etc."neko5-state-layout".text = layout;
+  system.preSwitchChecks.neko5State = ''
+    if [[ "$2" != boot && $(cat /etc/neko5-state-layout 2>/dev/null || true) != "${layout}" ]]; then
+      echo "Storage layout changed. Stage the boot entry and reboot." >&2
+      exit 1
+    fi
+  '';
+  sops = {
+    # The encrypted login file is provisioned on the disk, outside the flake.
+    validateSopsFiles = false;
+    age.keyFile = "/persist/var/lib/sops-nix/key.txt";
+    secrets.tenzyu-password = {
+      sopsFile = "/persist/etc/login.yaml";
+      neededForUsers = true;
+    };
+  };
+  users.mutableUsers = false;
+  users.users.tenzyu.hashedPasswordFile = config.sops.secrets.tenzyu-password.path;
+}

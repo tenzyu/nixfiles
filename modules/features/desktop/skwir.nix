@@ -53,4 +53,17 @@
         && !(hm.xdg.dataFile ? "dbus-1/services/org.freedesktop.impl.portal.desktop.skwir.service");
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.skwir = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "skwir" config (_: _: {
+        directories = [".config/skwir" ".local/state/skwir"];
+      });
+    };
+  };
 }

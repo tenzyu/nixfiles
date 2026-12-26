@@ -27,7 +27,7 @@
       options = ["ro" "rescue=nologreplay" "subvolid=5"];
     };
     "/nix/store" = {
-      device = "/root/volume/nix/store";
+      device = "/root/volume/@nix/store";
       fsType = "none";
       options = ["bind" "ro"];
       depends = ["/root/volume"];

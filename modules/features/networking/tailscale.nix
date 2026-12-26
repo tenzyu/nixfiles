@@ -10,7 +10,7 @@
       '';
     };
     services.tailscale.enable = lib.mkIf config.local.features.tailscale.enable true;
-    preservation.preserveAt.tailscale = lib.mkIf (config.local.features.tailscale.enable && config.preservation.enable) {
+    preservation.preserveAt.tailscale = lib.mkIf (config.preservation.enable && config.services.tailscale.enable) {
       persistentStoragePath = "/persist";
       directories = [
         {

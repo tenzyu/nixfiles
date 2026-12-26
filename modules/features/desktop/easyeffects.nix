@@ -11,4 +11,17 @@
       home.packages = [pkgs.easyeffects];
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.easyeffects = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "easyeffects" config (_: _: {
+        directories = [".config/easyeffects"];
+      });
+    };
+  };
 }

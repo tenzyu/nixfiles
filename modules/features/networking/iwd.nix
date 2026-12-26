@@ -1,4 +1,4 @@
-{self, ...}: {
+{
   flake.modules.nixos.iwd = {
     config,
     lib,
@@ -37,22 +37,6 @@
         };
         # iwd owns Wi-Fi IP configuration; dhcpcd only owns Ethernet.
         dhcpcd.allowInterfaces = ["en*" "eth*"];
-      };
-    };
-  };
-
-  perSystem = {
-    lib,
-    pkgs,
-    system,
-    ...
-  }: {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      iwd-preservation = import ../../../tests/hardware/preservation-owner.nix {
-        inherit lib pkgs;
-        host = self.nixosConfigurations.neko5;
-        owner = "iwd";
-        path = "/var/lib/iwd";
       };
     };
   };

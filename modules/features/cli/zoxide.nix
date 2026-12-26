@@ -10,4 +10,17 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.zoxide = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "zoxide" config (_: _: {
+        directories = [".local/share/zoxide"];
+      });
+    };
+  };
 }

@@ -118,19 +118,6 @@
     ) ["logo-space" "logo-r"];
 in {
   neko5-jay-controls = desktop.jayControls;
-  presentation =
-    jay.direct-scanout
-    && jay.tearing.mode == "variant3"
-    && (builtins.head jay.outputs).tearing.mode == "variant2"
-    && (builtins.head jay.outputs).match.connector == "eDP-1"
-    && (builtins.head jay.outputs).mode
-    == {
-      width = 1366;
-      height = 768;
-    }
-    && (builtins.head jay.outputs).scale == 1.0
-    && jay.vrr.mode == "never"
-    && !jay.xwayland.enabled;
   clipboard-ime =
     desktop.alacrittyOsc52
     == "OnlyCopy"

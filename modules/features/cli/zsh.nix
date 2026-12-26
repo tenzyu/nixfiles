@@ -107,4 +107,17 @@
       };
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.zsh = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "zsh" config (_: _: {
+        directories = [".local/state/zsh"];
+      });
+    };
+  };
 }

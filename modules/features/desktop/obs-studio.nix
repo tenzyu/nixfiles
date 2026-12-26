@@ -8,4 +8,17 @@
       programs.obs-studio.enable = true;
     };
   };
+
+  flake.modules.nixos._home-state = {
+    config,
+    helpers,
+    ...
+  }: {
+    preservation.preserveAt.obs-studio = {
+      persistentStoragePath = "/persist";
+      users = helpers.mapUsersWithFeature "obs-studio" config (_: _: {
+        directories = [".config/obs-studio"];
+      });
+    };
+  };
 }

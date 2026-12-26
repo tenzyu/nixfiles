@@ -1,21 +1,27 @@
 {
   preservation,
-  login ? null,
+  credentials,
 }: {
   config,
   lib,
   pkgs,
   ...
 }: let
-  inherit (preservation.lib {inherit lib;}) getAllDirectories getAllFiles;
+  inherit (preservation.lib {inherit lib;}) getAllDirectories getAllFiles onlyBindMounts onlySymLinks;
   groups = config.preservation.preserveAt;
-  directories = lib.concatMap getAllDirectories (builtins.attrValues groups);
-  files = lib.concatMap getAllFiles (builtins.attrValues groups);
-  byStage = builtins.partition (item: item.inInitrd) directories;
-  directoryArgs = entries: lib.escapeShellArgs (map (item: item.directory) entries);
+  directories = stage: group: let
+    entries = getAllDirectories group;
+  in
+    onlyBindMounts stage entries ++ onlySymLinks stage entries;
+  directoryArgs = stage:
+    lib.escapeShellArgs (map (item: item.directory)
+      (lib.concatMap (directories stage) (builtins.attrValues groups)));
   required =
-    map (item: item.file) (builtins.filter (item: item.how == "bindmount") files)
-    ++ lib.optional (login != null) login;
+    map (item: item.file) (lib.concatMap (group: let
+      files = getAllFiles group;
+    in
+      onlyBindMounts true files ++ onlyBindMounts false files) (builtins.attrValues groups))
+    ++ map (item: item.path) directFiles;
   claims =
     lib.concatMap (owner: let
       group = groups.${owner};
@@ -23,11 +29,14 @@
       map (item: {
         inherit owner;
         path = item.directory or item.file;
-      }) (getAllDirectories group ++ getAllFiles group)) (builtins.attrNames groups)
-    ++ lib.optional (login != null) {
-      owner = "login";
-      path = login;
-    };
+      }) (directories true group ++ directories false group ++ getAllFiles group)) (builtins.attrNames groups)
+    ++ directFiles;
+  directFiles =
+    lib.mapAttrsToList (owner: path: {
+      inherit owner;
+      path = lib.removePrefix "/persist" path;
+    })
+    credentials;
   early = directory: {
     inherit directory;
     inInitrd = true;
@@ -56,26 +65,26 @@ in {
   # The host supplies the backing directory before any bind mounts are started.
   boot.initrd.systemd.services.check-state.script = ''
     require_file() {
-      test -f "persist$1" && test -s "persist$1" && test ! -L "persist$1" || exit 1
+      test -f ".$1" && test -s ".$1" && test ! -L ".$1" || exit 1
     }
-    for dir in ${directoryArgs byStage.right}; do
-      test -d "persist$dir" && test ! -L "persist$dir" || exit 1
+    for dir in ${directoryArgs true}; do
+      test -d ".$dir" && test ! -L ".$dir" || exit 1
     done
-    for dir in ${directoryArgs byStage.wrong}; do
-      test ! -L "persist$dir" || exit 1
-      test ! -e "persist$dir" || test -d "persist$dir" || exit 1
+    for dir in ${directoryArgs false}; do
+      test ! -L ".$dir" || exit 1
+      test ! -e ".$dir" || test -d ".$dir" || exit 1
     done
     for file in ${lib.escapeShellArgs required}; do
       require_file "$file"
     done
-    test "$(wc -c < persist/etc/machine-id)" -eq 33
-    read -r id < persist/etc/machine-id
+    test "$(wc -c < ./etc/machine-id)" -eq 33
+    read -r id < ./etc/machine-id
     [[ "$id" =~ ^[0-9a-f]{32}$ && "$id" != 00000000000000000000000000000000 ]]
   '';
   assertions = [
     {
-      assertion = lib.all (group: group.persistentStoragePath == "/persist" && group.users == {}) (builtins.attrValues groups);
-      message = "System Preservation groups must use /persist and leave home to the home mount.";
+      assertion = lib.all (group: group.persistentStoragePath == "/persist") (builtins.attrValues groups);
+      message = "Preservation groups must use /persist.";
     }
     {
       assertion = lib.all (a: lib.count (b: a.path == b.path || lib.hasPrefix (a.path + "/") b.path) claims == 1) claims;
