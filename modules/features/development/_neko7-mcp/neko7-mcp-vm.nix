@@ -13,6 +13,7 @@ pkgs.testers.runNixOSTest {
       networking.nftables.enable = true;
       networking.firewall.enable = true;
       nix.package = nixPackage;
+      documentation.enable = false;
       virtualisation.memorySize = 4096;
       virtualisation.cores = 2;
       virtualisation.diskSize = 12288;
