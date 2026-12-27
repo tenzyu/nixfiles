@@ -43,7 +43,7 @@
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
         test -x ${package "app2unit"}/bin/app2unit
         test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
-        bash ${../../../../tests/desktop/app-cpu-weight.sh} ${../../../../scripts/desktop/app-cpu-weight.sh}
+        bash ${./test-app-cpu-weight.sh} ${./app-cpu-weight.sh}
         touch "$out"
       '';
       jay-package = pkgs.runCommand "jay-package" {} ''
@@ -53,22 +53,23 @@
       '';
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      clipboard =
+      clipboard = let
+        scripts = pkgs.linkFarm "clipboard-inputs" (map (path: {
+            name = baseNameOf path;
+            inherit path;
+          }) [
+            ./cclip-picker.sh
+            ../_cclip/cclip-start.sh
+            ../../development/herdr/integrations/herdr-wl-copy.sh
+            ./jay-screenshot.sh
+            ./jay-native-screenshot.sh
+            ./rofi-actions.sh
+          ]);
+      in
         pkgs.runCommand "clipboard-integration" {
           nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
         } ''
-          mkdir desktop
-          cp ${./cclip-picker.sh} desktop/cclip-picker.sh
-          cp ${../_cclip/cclip-start.sh} desktop/cclip-start.sh
-          cp ${../../development/herdr/integrations/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
-          cp ${./jay-screenshot.sh} desktop/jay-screenshot.sh
-          cp ${./jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
-          cp ${./rofi-actions.sh} desktop/rofi-actions.sh
-          cp ${../../../../tests/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
-          chmod u+w desktop/test-clipboard-integration.py
-          # Fixture subprocesses use /bin/bash; the sandbox does not provide it.
-          substituteInPlace desktop/test-clipboard-integration.py --replace-fail /bin/bash ${pkgs.bash}/bin/bash
-          python3 desktop/test-clipboard-integration.py
+          python3 ${../../../../tests/desktop/test-clipboard-integration.py} ${scripts}
           touch "$out"
         '';
 

@@ -3,12 +3,13 @@
 import fcntl
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-HERE = Path(__file__).resolve().parent
+SCRIPTS = Path(sys.argv.pop(1))
 
 
 class ClipboardIntegration(unittest.TestCase):
@@ -22,7 +23,7 @@ class ClipboardIntegration(unittest.TestCase):
                         FIXTURE=str(self.root))
         self.stub("wl-copy-real", "cat")
         self.shim = self.root / "shim"
-        self.shim.write_text((HERE / "herdr-wl-copy.sh").read_text()
+        self.shim.write_text((SCRIPTS / "herdr-wl-copy.sh").read_text()
                              .replace("@HERDR@", str(Path(sys.executable).resolve()))
                              .replace("@READLINK@", "readlink")
                              .replace("@WL_COPY@", str(self.root / "wl-copy-real")))
@@ -44,7 +45,7 @@ esac""")
 
     def stub(self, name, script):
         path = self.root / name
-        path.write_text("#!/bin/bash\n" + script + "\n")
+        path.write_text(f"#!{shutil.which('bash')}\n{script}\n")
         path.chmod(0o755)
 
     def shim_call(self, args, **env):
@@ -53,7 +54,7 @@ esac""")
 
     def picker(self, rows, **env):
         (self.root / "items").write_text(rows)
-        return subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-picker.sh")],
+        return subprocess.run(["bash", "-euo", "pipefail", str(SCRIPTS / "cclip-picker.sh")],
                               env=dict(self.env, **env), capture_output=True, text=True)
 
     def test_scoped_osc52_fallback(self):
@@ -91,13 +92,13 @@ esac""")
         directory.mkdir(parents=True)
         with (directory / "capture.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            result = subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-start.sh")],
+            result = subprocess.run(["bash", "-euo", "pipefail", str(SCRIPTS / "cclip-start.sh")],
                                     env=self.env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse((self.root / "daemon-args").exists())
 
     def test_private_daemon_directory(self):
-        result = subprocess.run(["bash", "-euo", "pipefail", str(HERE / "cclip-start.sh")],
+        result = subprocess.run(["bash", "-euo", "pipefail", str(SCRIPTS / "cclip-start.sh")],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "data" / "cclip").stat().st_mode & 0o777, 0o700)
@@ -127,7 +128,7 @@ printf "image"
         selection = self.root / "selection"
         selection.write_text("incumbent")
         def capture(mode, **env):
-            return subprocess.run(["bash", str(HERE / "jay-screenshot.sh"), mode],
+            return subprocess.run(["bash", str(SCRIPTS / "jay-screenshot.sh"), mode],
                                   env=dict(self.env, **env), capture_output=True)
         for env in ({"CANCEL": "1"}, {"EMPTY_SELECTION": "1"}):
             self.assertEqual(capture("area", **env).returncode, 0)
@@ -158,7 +159,7 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
         selection = self.root / "selection"
         selection.write_text("incumbent")
         def capture(**env):
-            return subprocess.run(["bash", str(HERE / "jay-native-screenshot.sh")],
+            return subprocess.run(["bash", str(SCRIPTS / "jay-native-screenshot.sh")],
                                   env=dict(self.env, **env), capture_output=True)
         for env in ({"CAPTURE_FAIL": "1"}, {"EMPTY_CAPTURE": "1"}):
             self.assertNotEqual(capture(**env).returncode, 0)
@@ -171,7 +172,7 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
 
     def test_launcher_modes(self):
         script = self.root / "actions.sh"
-        script.write_text("scope_prefix=()\n" + (HERE / "rofi-actions.sh").read_text())
+        script.write_text("scope_prefix=()\n" + (SCRIPTS / "rofi-actions.sh").read_text())
         checkout = self.root / "custom checkout"
         checkout.mkdir()
         self.env["NIXFILES_FLAKE_PATH"] = str(checkout)
@@ -199,7 +200,7 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
         self.stub("app2unit", 'printf "%s\\n" "$@" > "$FIXTURE/scoped-argv"')
         script = self.root / "actions.sh"
         script.write_text("scope_prefix=(app2unit -t scope -s app.slice -C --)\n"
-                          + (HERE / "rofi-actions.sh").read_text())
+                          + (SCRIPTS / "rofi-actions.sh").read_text())
         checkout = self.root / "checkout with spaces"
         checkout.mkdir()
         result = subprocess.run(["bash", "-euo", "pipefail", str(script), "custom"],

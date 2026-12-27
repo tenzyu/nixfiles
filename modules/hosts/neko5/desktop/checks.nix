@@ -78,12 +78,9 @@
         pkgs.runCommand "memory-snapshot-tests" {
           nativeBuildInputs = [pkgs.python3];
         } ''
-          cp ${../../../../scripts/desktop/memory-snapshot.py} memory-snapshot.py
-          cp ${../../../../scripts/desktop/test-memory-snapshot.py} test-memory-snapshot.py
-          cp ${../../../../scripts/desktop/capability_paths.py} capability_paths.py
-          cp ${../../../../scripts/desktop/test-capability-paths.py} test-capability-paths.py
-          python3 test-memory-snapshot.py
-          python3 test-capability-paths.py
+          for suite in ${../../../../scripts/desktop}/test-*.py; do
+            python3 -B "$suite"
+          done
           touch "$out"
         '';
     };

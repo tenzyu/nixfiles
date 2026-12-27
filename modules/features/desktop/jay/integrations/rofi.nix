@@ -18,7 +18,7 @@
         ''
           scope_slice=${lib.escapeShellArg scope.slice}
         ''
-        + builtins.readFile ../../../../../scripts/desktop/app-cpu-weight.sh;
+        + builtins.readFile ../app-cpu-weight.sh;
     };
     rofiActions = pkgs.writeShellApplication {
       name = "jay-rofi-actions";
