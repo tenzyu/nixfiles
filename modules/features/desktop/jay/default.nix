@@ -63,6 +63,7 @@
   };
 
   flake.modules.homeManager.jay = {
+    helpers,
     config,
     osConfig ? null,
     lib,
@@ -82,7 +83,7 @@
       if osConfig == null
       then throw "Jay requires its NixOS session owner"
       else osConfig.local.jay.package;
-    composition = import ../../../../lib/composition.nix {inherit lib;};
+    inherit (helpers) composition;
     exec = argv: {
       type = "exec";
       exec = argv;

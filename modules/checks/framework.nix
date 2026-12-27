@@ -41,32 +41,34 @@
           '';
       };
     homeCollisions =
-      lib.mapAttrs (name: host: let
-        environment = host.config.systemd.services.home-manager-tenzyu.environment;
-        probe = host.config.home-manager.users.tenzyu.home.activation.checkLinkTargets.data;
-      in
-        pkgs.runCommand "home-collisions-${name}"
-        (lib.filterAttrs (key: _: lib.hasPrefix "HOME_MANAGER_BACKUP_" key) environment)
-        ''
-          export HOME="$TMPDIR/home"
-          newGenPath="$TMPDIR/generation"
-          mkdir -p "$HOME" "$newGenPath/home-files"
-          echo managed > "$newGenPath/home-files/example"
-          echo local > "$HOME/example"
-          (
-            ${probe}
-          )
-          backup="$HOME/example.$HOME_MANAGER_BACKUP_EXT"
-          echo original > "$backup"
-          if (
-            ${probe}
-          ); then
-            exit 1
-          fi
-          test "$(cat "$HOME/example")" = local
-          test "$(cat "$backup")" = original
-          touch "$out"
-        '')
+      lib.mapAttrs (name: host:
+        pkgs.linkFarm "home-collisions-${name}" (lib.mapAttrs (user: home: let
+            environment = host.config.systemd.services."home-manager-${user}".environment;
+            probe = home.home.activation.checkLinkTargets.data;
+          in
+            pkgs.runCommand "home-collisions-${name}-${user}"
+            (lib.filterAttrs (key: _: lib.hasPrefix "HOME_MANAGER_BACKUP_" key) environment)
+            ''
+              export HOME="$TMPDIR/home"
+              newGenPath="$TMPDIR/generation"
+              mkdir -p "$HOME" "$newGenPath/home-files"
+              echo managed > "$newGenPath/home-files/example"
+              echo local > "$HOME/example"
+              (
+                ${probe}
+              )
+              backup="$HOME/example.$HOME_MANAGER_BACKUP_EXT"
+              echo original > "$backup"
+              if (
+                ${probe}
+              ); then
+                exit 1
+              fi
+              test "$(cat "$HOME/example")" = local
+              test "$(cat "$backup")" = original
+              touch "$out"
+            '')
+          host.config.home-manager.users))
       self.nixosConfigurations;
   in {
     options.frameworkSuites = lib.mkOption {

@@ -34,6 +34,28 @@
     unrelatedAllowed = false;
   };
 in {
+  testPublicFeatureOrigins = let
+    probe =
+      (fixture.extendModules {
+        modules = [
+          {
+            flake.modules.nixos._private-probe = throw "private module imported";
+            flake.modules.nixos.origin-probe.environment.variables.NIXFILES_PROBE = "ok";
+          }
+        ];
+      }).config.flake.nixosConfigurations.adapter-active;
+  in {
+    expr = {
+      value = probe.config.environment.variables.NIXFILES_PROBE;
+      private = probe.config.local.features ? _private-probe;
+      origin = lib.any (lib.hasInfix "flake.modules.nixos.origin-probe") probe.options.environment.variables.files;
+    };
+    expected = {
+      value = "ok";
+      private = false;
+      origin = true;
+    };
+  };
   testNativeStateVersionScopes = {
     expr = {
       system = active.config.system.stateVersion;

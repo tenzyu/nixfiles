@@ -4,47 +4,35 @@
   inputs,
   ...
 }: let
-  fpConfig = config;
-
-  modulesLib = import ./_configurations/modules.nix {inherit lib;};
-  featuresLib = import ../../lib/features.nix {inherit lib;};
-  usersLib = import ../../lib/users.nix {
-    inherit lib;
-    features = featuresLib;
+  features = import ../../lib/features.nix {inherit lib;};
+  users = import ../../lib/users.nix {inherit lib features;};
+  helpers = {
+    inherit (features) featureEnabled enabledFeatureNames;
+    inherit (users) usersWithFeature userNamesWithFeature mapUsersWithFeature;
+    composition = import ../../lib/composition.nix {inherit lib;};
   };
 
-  nixosModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.nixos or {});
-  homeModules = modulesLib.publicModuleAttrs (fpConfig.flake.modules.homeManager or {});
-
-  nixosFeatureNames = lib.attrNames nixosModules;
-  homeFeatureNames = lib.attrNames homeModules;
-
-  helpers = fpConfig.flake.lib.helpers;
-
-  nixosModuleList = lib.mapAttrsToList (modulesLib.tagModule "nixos") nixosModules;
-  homeModuleList = lib.mapAttrsToList (modulesLib.tagModule "homeManager") homeModules;
-
-  optionsMaterializers = import ./_configurations/options.nix {
-    inherit lib nixosFeatureNames homeFeatureNames featuresLib;
+  # One public module set drives option names, imports and package policy.
+  public = lib.filterAttrs (name: _: !(lib.hasPrefix "_" name));
+  system = public config.flake.modules.nixos;
+  home = public config.flake.modules.homeManager;
+  schema = import ./_configurations/options.nix {
+    inherit lib features;
+    nixosFeatureNames = lib.attrNames system;
+    homeFeatureNames = lib.attrNames home;
+  };
+  policy = import ./_configurations/policies.nix {
+    inherit lib features;
+    registered = lib.attrNames (system // home);
+    registry = config.flake.local.featurePolicies;
+  };
+  managedUsers = import ./_configurations/users.nix {
+    inherit features users;
+    nixosModules = system;
+    sharedModules = [schema.homeBaseModule] ++ lib.attrValues home;
   };
 
-  policyMaterializers = import ./_configurations/policies.nix {
-    inherit lib fpConfig;
-  };
-
-  userMaterializers = import ./_configurations/users.nix {
-    inherit lib nixosModules usersLib;
-  };
-
-  embeddedHome = import ./_configurations/home-manager.nix {
-    inherit homeModuleList;
-    inherit (optionsMaterializers) homeBaseModule;
-
-    inherit (featuresLib) compactFeatureSet;
-    inherit (usersLib) enabledUsers;
-  };
-
-  nixosOverlays = fpConfig.flake.lib.nixfilesOverlays;
+  nixosOverlays = config.flake.lib.nixfilesOverlays;
   # Keep attrsOf/submodule so editor tooling can descend into concrete host and user options.
   configurationOptions = moduleType:
     lib.mkOption {
@@ -63,9 +51,11 @@
       default = {};
     };
 in {
+  config.flake.lib.helpers = helpers;
+  options.flake.local.featurePolicies = policy.option;
   options.configurations = {
-    nixos = configurationOptions optionsMaterializers.nixosConfigurationModuleType;
-    homeManager = configurationOptions optionsMaterializers.homeConfigurationModuleType;
+    nixos = configurationOptions schema.nixosConfigurationModuleType;
+    homeManager = configurationOptions schema.homeConfigurationModuleType;
   };
 
   config.flake.nixosConfigurations =
@@ -83,24 +73,20 @@ in {
             [
               inputs.home-manager.nixosModules.home-manager
               inputs.preservation.nixosModules.default
-              userMaterializers.userSeededNixosFeaturesModule
-              policyMaterializers.nixosPolicyMaterializerModule
-              userMaterializers.nixosUserAccountsModule
+              policy.nixos
+              (managedUsers name)
               {
                 nixpkgs.overlays = nixosOverlays;
-              }
-              (embeddedHome name)
-              {
                 networking.hostName = lib.mkDefault name;
               }
             ]
-            ++ nixosModuleList
+            ++ lib.attrValues system
             ++ [
               cfg.module
             ];
         }
     )
-    fpConfig.configurations.nixos;
+    config.configurations.nixos;
 
   config.flake.homeConfigurations =
     lib.mapAttrs
@@ -123,14 +109,14 @@ in {
 
           modules =
             [
-              optionsMaterializers.homeDefaultsModule
-              policyMaterializers.homePolicyMaterializerModule
+              schema.homeDefaultsModule
+              policy.homeManager
             ]
-            ++ homeModuleList
+            ++ lib.attrValues home
             ++ [
               cfg.module
             ];
         }
     )
-    fpConfig.configurations.homeManager;
+    config.configurations.homeManager;
 }

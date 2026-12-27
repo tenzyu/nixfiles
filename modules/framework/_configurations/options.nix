@@ -2,7 +2,7 @@
   lib,
   nixosFeatureNames,
   homeFeatureNames,
-  featuresLib,
+  features,
 }: let
   inherit (lib) mkOption types;
 
@@ -26,7 +26,7 @@
 
   nixosOptions = {
     inherit context;
-    features = featuresLib.actualFeatureOptions nixosFeatureNames;
+    features = features.actualFeatureOptions nixosFeatureNames;
 
     users = mkOption {
       default = {};
@@ -46,7 +46,7 @@
             default = {};
             description = "Native Home Manager module for this managed user.";
           };
-          features = featuresLib.selectionOptions homeFeatureNames;
+          features = features.selectionOptions homeFeatureNames;
         };
       });
     };
@@ -61,7 +61,7 @@
     options.local = {
       user = homeUser;
       inherit context;
-      features = featuresLib.actualFeatureOptions homeFeatureNames;
+      features = features.actualFeatureOptions homeFeatureNames;
     };
   };
   homeDefaultsModule = {
