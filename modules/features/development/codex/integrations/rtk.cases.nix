@@ -57,6 +57,7 @@
             configurations.nixos.codex-rtk-priority.module = {
               system.stateVersion = "26.11";
               local.features.codex-rtk.enable = lib.mkDefault false;
+              home-manager.users.alice.home.sessionVariables.CODEX_HOME = "/home/alice/.local/share/codex";
               local.users.alice.features = {
                 codex.enable = true;
                 rtk.enable = true;
@@ -228,8 +229,8 @@
       expr = {
         enabled = priorityFixture.local.features.codex-rtk.enable;
         systemFile = priorityFixture.environment.etc ? "codex/config.toml";
-        agents = priorityFixture.home-manager.users.alice.home.file ? ".codex/AGENTS.md";
-        rtkFile = priorityFixture.home-manager.users.alice.home.file ? ".codex/RTK.md";
+        agents = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/AGENTS.md";
+        rtkFile = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/RTK.md";
       };
       expected = {
         enabled = true;
@@ -258,11 +259,11 @@
 
     testCompetingSystemConfigSurfacesConflict = {
       expr = {
-        linked = priorityFixture.home-manager.users.alice.home.file.".codex/AGENTS.md".text;
+        linked = priorityFixture.home-manager.users.alice.home.file.".local/share/codex/AGENTS.md".text;
         conflict = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
       };
       expected = {
-        linked = "@/home/alice/.codex/RTK.md\n";
+        linked = "@/home/alice/.local/share/codex/RTK.md\n";
         conflict = false;
       };
     };

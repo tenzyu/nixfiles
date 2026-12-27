@@ -7,11 +7,6 @@
     (home.local.features.codex.enable or false)
     && (home.local.features.rtk.enable or false);
 
-  relativeToHome = homeDir: path:
-    assert lib.assertMsg (lib.hasPrefix "${homeDir}/" path)
-    "codex-rtk: CODEX_HOME ${path} must be under ${homeDir}";
-      lib.removePrefix "${homeDir}/" path;
-
   guardedHook = pkgs: names:
     assert names != [];
       pkgs.writeShellScript "codex-rtk-hook" ''
@@ -76,9 +71,7 @@ in {
     pkgs,
     ...
   }: let
-    homeDir = config.home.homeDirectory;
-    codexHome = config.home.sessionVariables.CODEX_HOME or "${homeDir}/.codex";
-    codexRel = relativeToHome homeDir codexHome;
+    codex = import ../_home.nix lib config;
     rtkConfig = config.xdg.configFile."rtk/config.toml".source;
     enabled =
       osConfig
@@ -87,8 +80,8 @@ in {
       && eligible config;
   in {
     config = lib.mkIf enabled {
-      home.file."${codexRel}/AGENTS.md".text = "@${codexHome}/RTK.md\n";
-      home.file."${codexRel}/RTK.md".source = instructions pkgs rtkConfig;
+      home.file."${codex.relative}/AGENTS.md".text = "@${codex.path}/RTK.md\n";
+      home.file."${codex.relative}/RTK.md".source = instructions pkgs rtkConfig;
     };
   };
 
@@ -96,35 +89,29 @@ in {
     pkgs,
     system,
     ...
-  }: {
+  }: let
+    host = self.nixosConfigurations.neko7;
+    home = host.config.home-manager.users.tenzyu;
+    codex = import ../_home.nix lib home;
+    systemConfig = host.config.environment.etc."codex/config.toml".source;
+    rtkMd = home.home.file."${codex.relative}/RTK.md".source;
+    agentsText = home.home.file."${codex.relative}/AGENTS.md".text;
+  in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-rtk.reason = "Codex system hook VM integration";
-      codex-rtk.check = let
-        host = self.nixosConfigurations.neko7;
-        home = host.config.home-manager.users.tenzyu;
-      in
-        import ./_codex-rtk-vm.nix {
-          inherit pkgs;
-          systemConfig = host.config.environment.etc."codex/config.toml".source;
-          rtkConfig = home.xdg.configFile."rtk/config.toml".source;
-          rtkMd = home.home.file.".codex/RTK.md".source;
-          agentsText = home.home.file.".codex/AGENTS.md".text;
-          codex = home.programs.codex.package;
-          rtk = host.pkgs.llm-agents.rtk;
-        };
+      codex-rtk.check = import ./_codex-rtk-vm.nix {
+        inherit pkgs systemConfig rtkMd agentsText;
+        rtkConfig = home.xdg.configFile."rtk/config.toml".source;
+        codex = home.programs.codex.package;
+        rtk = host.pkgs.llm-agents.rtk;
+      };
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      codex-rtk-artifacts = let
-        host = self.nixosConfigurations.neko7.config;
-        home = host.home-manager.users.tenzyu;
-        systemConfig = host.environment.etc."codex/config.toml".source;
-        rtkMd = home.home.file.".codex/RTK.md".source;
-        expectedAgents = home.home.file.".codex/AGENTS.md".text;
-        homeDir = home.home.homeDirectory;
-      in
+      codex-rtk-artifacts =
         pkgs.runCommand "check-codex-rtk-artifacts" {
           nativeBuildInputs = [pkgs.python3];
-          inherit systemConfig rtkMd expectedAgents homeDir;
+          inherit systemConfig rtkMd agentsText;
+          codexHome = codex.path;
         } ''
           python3 - <<'PY'
           import json
@@ -152,8 +139,8 @@ in {
           )
           assert (outsider.returncode, outsider.stdout) == (0, ""), outsider
           assert os.path.getsize(os.environ["rtkMd"]) > 0
-          expected = "@" + os.environ["homeDir"] + "/.codex/RTK.md\n"
-          assert expected.strip() in os.environ["expectedAgents"].splitlines()
+          expected = "@" + os.environ["codexHome"] + "/RTK.md"
+          assert expected in os.environ["agentsText"].splitlines()
           PY
           touch "$out"
         '';

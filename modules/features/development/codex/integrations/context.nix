@@ -1,8 +1,7 @@
 {lib, ...}: {
   flake.modules.homeManager.codex = {config, ...}: let
     features = config.local.features;
-    dir = config.home.homeDirectory;
-    codex = config.home.sessionVariables.CODEX_HOME or "${dir}/.codex";
+    codex = import ../_home.nix lib config;
     guide =
       lib.optionalString (features.code-context-engine.enable or false) ''
         For unfamiliar behavior in a trusted Git checkout, run `cce-search "question"` once, then read the matching lines. It indexes tracked working files locally. Use exact search for identifiers, untracked files or incomplete results. Check deleted names against the base revision.
@@ -12,13 +11,7 @@
       '';
   in {
     config = lib.mkIf (features.codex.enable && guide != "") {
-      assertions = [
-        {
-          assertion = lib.hasPrefix "${dir}/" codex;
-          message = "Codex instructions require CODEX_HOME under the user's home.";
-        }
-      ];
-      home.file."${lib.removePrefix "${dir}/" codex}/AGENTS.md".text = lib.mkAfter guide;
+      home.file."${codex.relative}/AGENTS.md".text = lib.mkAfter guide;
     };
   };
 }
