@@ -4,7 +4,7 @@
   osConfig,
   ...
 }: {
-  programs.waybar.settings = lib.mkIf (config.local.features.waybar.enable && osConfig.local.features.neko5-hardware.enable) {
+  programs.waybar.settings = lib.mkIf (config.programs.waybar.enable && osConfig.local.features.neko5-hardware.enable) {
     main.backlight.device = "intel_backlight";
   };
 
