@@ -25,8 +25,6 @@
     ...
   }: let
     editor = config.home.sessionVariables.EDITOR or null;
-    hasGitUI = config.local.features.gitui.enable;
-    hasGitTools = config.local.features.git-tools.enable;
     wifiCommand =
       if osConfig == null
       then
@@ -79,12 +77,6 @@
             vi = editor;
             vim = editor;
             n = editor;
-          }
-          // lib.optionalAttrs (hasGitUI || hasGitTools) {
-            lg =
-              if hasGitUI
-              then "gitui"
-              else "lazygit";
           }
           // lib.optionalAttrs config.programs.fastfetch.enable {nf = "fastfetch";}
           // lib.optionalAttrs config.programs.tmux.enable {
