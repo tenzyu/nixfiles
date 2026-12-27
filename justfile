@@ -185,13 +185,13 @@ impact feature:
 search question:
     @tool=$(nix build --no-link --print-out-paths .#code-context-engine); "$tool/bin/cce-search" "$1"
 
-# Render evaluated features and Preservation owners in a private directory.
+# Explore all checkout files or trace a feature to definitions, inputs and state.
 [group('Inspection')]
 graph feature="":
     #!/usr/bin/env bash
     set -euo pipefail
-    file=$(python3 -B tools/operator/inspect_config.py graph "${1:-}")
-    tool=$(nix build --no-link --print-out-paths .#graphify)
+    tool=$(nix build --no-link --print-out-paths .#feature-graph)
+    file=$("$tool/bin/python3" -B tools/operator/inspect_config.py graph "${1:-}")
     "$tool/bin/graphify" export html --graph "$file" >&2
     test -s "${file%.json}.html"
     echo "${file%.json}.html"

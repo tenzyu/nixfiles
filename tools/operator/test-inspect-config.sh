@@ -34,19 +34,31 @@ cat > flake.nix <<'NIX'
   };
 }
 NIX
-echo 'local.features.receiver.enable' > radio.nix
+echo '{ local.features.receiver.enable = true; source = ./assets; }' > radio.nix
 echo 'local.features.radio.enable' > host.nix
 echo 'local.features.radio-tools.enable' > unrelated.nix
+mkdir -p tests assets
+echo radio > tests/receiver.ts
+echo radio > assets/theme.toml
+echo 'unreferenced' > assets/LICENSE
 git add .
 git commit -qm baseline
+graph=$(python3 -B tools/operator/inspect_config.py graph)
+git ls-files | sort > expected
+jq -r '.nodes[] | select(.community_name == "file") | .source_file' "$graph" | sort > actual
+diff -u expected actual
 graph=$(python3 -B tools/operator/inspect_config.py graph radio)
 jq -e 'any(.links[]; .relation == "preserves" and .target == "claim:fixture:/persist/var/lib/radio")' "$graph"
+jq -e 'any(.links[]; .source == "file:radio.nix" and .target == "directory:assets") and
+       any(.links[]; .source == "directory:assets" and .target == "file:assets/theme.toml")' "$graph"
 just impact radio > report
 grep -F 'fixture/system  on' report
 grep -F 'effective  effective.nix' report
 grep -F 'radio-preservation' report
 grep -F 'receiver' report
 grep -F 'host.nix:1' report
+grep -F 'tests/receiver.ts:1' report
+grep -F 'assets/theme.toml:1' report
 if grep -F 'unrelated.nix' report; then exit 1; fi
 if just impact unknown; then exit 1; fi
 sed -i 's/before.drv/after.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix

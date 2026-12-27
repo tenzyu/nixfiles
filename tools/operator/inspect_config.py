@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
+
+from feature_graph import scope
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -45,10 +46,6 @@ def hosts(ref, *, builds=False):
     return evaluate(ref, "nixosConfigurations", projection)
 
 
-def scope(row):
-    return "/".join(filter(None, [row["configuration"], row["scope"], row["user"]]))
-
-
 def snapshot(ref):
     data = {}
     for name, host in hosts(ref, builds=True).items():
@@ -82,9 +79,12 @@ def references(name, registered):
     match = re.compile(rf"(?<!{token}){re.escape(name)}(?!{token})")
     option = re.compile(r"\b(?:local\.)?features\.([a-zA-Z0-9_'-]+)\.enable\b")
     candidates = set()
-    files = run("git", "ls-files", "-z", "--", "*.nix", "*.sh", "*.py", "*.yml",
-                "*.yaml", "*.md", "justfile", "*/justfile")
-    for path in sorted(filter(None, files.split("\0"))):
+    matches = subprocess.run(
+        ["git", "grep", "-IlzF", "-e", name, "--"], cwd=ROOT, stdout=subprocess.PIPE, text=True,
+    )
+    if matches.returncode != 1:
+        matches.check_returncode()
+    for path in sorted(registered | set(filter(None, matches.stdout.split("\0")))):
         source = ROOT / path
         if source.is_symlink() or not source.is_file():
             continue
@@ -122,10 +122,15 @@ def claims_for(name, current, previous):
         print("  No matching owner. Other owner names and guest storage are outside this query.")
 
 
+def feature_rows(name):
+    projection = f"({FEATURE}) {json.dumps(name)}" if name else "i: i.features"
+    return evaluate(".", "featureInventory", projection)
+
+
 def inspect(name, retire, base):
     prior = revision(base) if base else None
     try:
-        rows = evaluate(".", "featureInventory", f"({FEATURE}) {json.dumps(name)}")
+        rows = feature_rows(name)
     except subprocess.CalledProcessError:
         if retire:
             print("Evaluation failed. Tracked references only, storage status unknown:")
@@ -168,49 +173,6 @@ def inspect(name, retire, base):
         print("No files, generations or persistent data were removed.")
 
 
-def graph(name):
-    projection = f"({FEATURE}) {json.dumps(name)}" if name else "i: i.features"
-    rows = evaluate(".", "featureInventory", projection)
-    if not rows:
-        raise ValueError(f"Unknown feature: {name}")
-    nodes, links = {}, set()
-
-    def node(kind, label):
-        key = f"{kind}:{label}"
-        nodes[key] = dict(id=key, label=label, file_type="code",
-                          source_file=label if kind == "file" else "",
-                          community=["scope", "feature", "file", "claim"].index(kind),
-                          community_name=kind)
-        return key
-
-    for row in rows:
-        if not (name or row["enabled"] or row["sources"]["selection"]):
-            continue
-        feature = node("feature", row["feature"])
-        owner = node("scope", scope(row))
-        links.add((owner, "enables" if row["enabled"] else "disables", feature))
-        for path in row["sources"]["registration"]:
-            links.add((node("file", path), "registers", feature))
-        for path in row["sources"]["selection"]:
-            links.add((node("file", path), "selects", feature))
-        for path in row.get("effective", []):
-            links.add((node("file", path), "defines", feature))
-    for host, state in hosts(".").items():
-        for claim in state["claims"]:
-            if not name or claim["owner"] == name:
-                path = node("claim", host + ":/persist" + claim["path"])
-                links.add((node("feature", claim["owner"]), "preserves", path))
-
-    output = Path(tempfile.mkdtemp(prefix="nixfiles-graph-")) / "graph.json"
-    output.write_text(json.dumps(dict(
-        directed=True, multigraph=True, graph={"schema_version": 1},
-        nodes=list(nodes.values()),
-        links=[dict(source=a, relation=r, target=b, confidence="EXTRACTED")
-               for a, r, b in sorted(links)],
-    )))
-    print(output)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -228,7 +190,12 @@ def main():
         if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_'-]*", args.feature):
             parser.error("expected a feature name")
     if args.command == "graph":
-        graph(args.feature)
+        from feature_graph import render
+
+        rows = feature_rows(args.feature)
+        if args.feature and not rows:
+            parser.error(f"Unknown feature: {args.feature}")
+        print(render(ROOT, args.feature, rows, hosts(".")))
     elif args.command == "diff-config":
         diff_config(args.base, args.target)
     else:

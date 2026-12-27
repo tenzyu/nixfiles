@@ -58,10 +58,14 @@ Keep sensitive inputs out of the checkout. The private index under
 `$XDG_CACHE_HOME/cce-search` (default `~/.cache/cce-search`) contains source
 text. Check exact names, untracked files and deletions separately with Git.
 
-Run `just graph` for the overview or `just graph zoxide` for one feature with
-its effective definition sites. Open the printed HTML offline. The adjacent
-`graph.json` supports `graphify explain zoxide --graph /path/to/graph.json`.
-Both files are private snapshots. Regenerate after edits. The overview omits
-unselected defaults. Edges describe selections and persistence, not every
-possible caller. Use `just impact`, `just retire` and `just diff-config`
-to check a change against its base.
+Start with `just graph zoxide` to follow one feature from host selections
+to registration, definitions, source inputs and persisted state. Nearby files
+are candidates marked `colocated`. The Nix parser follows literal paths.
+Directory references point to the directory. They do not imply that every
+child is imported.
+
+Use `just graph` for the whole tree. It includes tracked files and the names
+of local files, including ignored ones. Keep the output private. Open the
+printed HTML offline or query its sibling with
+`graphify explain zoxide --graph /path/to/graph.json`. Regenerate after edits.
+Check dynamic references with `just impact`, `just retire` and `just diff-config`.
