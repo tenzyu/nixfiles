@@ -5,6 +5,7 @@
   fetchurl,
   linkFarm,
   gitMinimal,
+  coreutils,
 }: let
   python = inputs.nixpkgs-stable.legacyPackages.${stdenv.hostPlatform.system}.python3Packages;
   model = linkFarm "bge-small-en-v1.5" (lib.mapAttrs (name: hash:
@@ -72,6 +73,8 @@ in
     postInstall = ''
       substitute ${./search.py} "$out/bin/cce-search" \
         --replace-fail '@git@' '${lib.getExe gitMinimal}' \
+        --replace-fail '@site@' "$out/${python.python.sitePackages}" \
+        --replace-fail '@cp@' '${coreutils}/bin/cp' \
         --replace-fail '@cce@' "$out/bin/cce"
       sed -i '1i#!${python.python.interpreter} -I' "$out/bin/cce-search"
       chmod +x "$out/bin/cce-search"
