@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     lib,
     pkgs,
@@ -29,7 +25,6 @@
         ];
       };
     added = lib.filter (item: item.owner == "fixture") (claims (probe true));
-    guest = import ../../tests/hardware/neko5-state-vm.nix {inherit inputs;};
   in
     lib.mkIf (system == "x86_64-linux") {
       checks.preservation =
@@ -40,22 +35,5 @@
             cp ${../../tools/operator/test-persist.py} test-persist.py
             ${pkgs.python3}/bin/python3 test-persist.py > "$out"
           '';
-      packages.neko5-state-test =
-        pkgs.runCommand "neko5-state-test" {
-          requiredSystemFeatures = ["kvm"];
-          nativeBuildInputs = with pkgs; [
-            age
-            sops
-            mkpasswd
-            openssh
-            btrfs-progs
-            fakeroot
-            qemu_kvm
-            (python3.withPackages (p: [p.pexpect]))
-          ];
-        } ''
-          python3 ${../../scripts/hardware/test-neko5-state.py} ${guest} ${../../scripts/hardware/neko5-state-image.sh} ${pkgs.closureInfo {rootPaths = [guest];}}/store-paths
-          touch "$out"
-        '';
     };
 }

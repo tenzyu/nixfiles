@@ -74,7 +74,6 @@ def diff_config(base, target):
 
 
 def references(name, registered):
-    # Include the full Nix identifier alphabet so jay never matches jay-tools.
     token = r"[a-zA-Z0-9_'-]"
     match = re.compile(rf"(?<!{token}){re.escape(name)}(?!{token})")
     option = re.compile(r"\b(?:local\.)?features\.([a-zA-Z0-9_'-]+)\.enable\b")

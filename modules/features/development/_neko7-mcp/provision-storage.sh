@@ -4,7 +4,7 @@ set -Eeuo pipefail
 trap 'rc=$?; printf "FAIL: line %s (exit %s): %s\n" "$LINENO" "$rc" "$BASH_COMMAND" >&2; exit "$rc"' ERR
 umask 077
 [[ $EUID == 0 && $# == 1 && $1 == --allocate-100GiB ]] || {
-  echo 'Usage: sudo bash scripts/provision-neko7-mcp-storage.sh --allocate-100GiB' >&2
+  echo "Usage: sudo bash $0 --allocate-100GiB" >&2
   exit 2
 }
 image=/var/lib/neko7-mcp-storage.img

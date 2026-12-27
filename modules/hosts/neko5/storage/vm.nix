@@ -4,9 +4,9 @@
   modules = [
     inputs.sops-nix.nixosModules.sops
     inputs.preservation.nixosModules.default
-    ../../modules/features/networking/_ssh-state.nix
-    ../../modules/hosts/neko5/storage/home.nix
-    (import ../../modules/hosts/neko5/storage/ephemeral-root.nix inputs.preservation)
+    ../../../features/networking/_ssh-state.nix
+    ./home.nix
+    (import ./ephemeral-root.nix inputs.preservation)
     ({
       pkgs,
       lib,
@@ -17,7 +17,7 @@
         if test -e provision; then
           chown 0:0 @nix @persist
           btrfs subvolume create @root
-          ${builtins.readFile ../../modules/hosts/neko5/storage/root-blank.sh}
+          ${builtins.readFile ./root-blank.sh}
           dest=@persist/home/tenzyu/.local/share/example
           mkdir -p "$dest"
           cp --reflink=always home/tenzyu/kept "$dest/kept"

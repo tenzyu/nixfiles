@@ -62,7 +62,7 @@ in {
         pkgs.runCommand "t3-serve-contract" {
           nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
         } ''
-          cp ${../../scripts/test-t3code-tailnet.sh} test.sh
+          cp ${../features/networking/_t3code-tailnet/test-restore.sh} test.sh
           chmod u+w test.sh
           substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
           bash test.sh ${pkgs.writeText "t3-serve-restore" (route baseline)} ${endpoints.t3code.url}

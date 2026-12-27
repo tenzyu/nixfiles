@@ -15,7 +15,7 @@ or removing a capability.
 | System and home persistence | [Personal files](../../modules/hosts/neko5/storage/home.nix), [application state](../../modules/features/desktop/firefox.nix), [Service claim](../../modules/features/networking/iwd.nix), [inventory](../../modules/features/system/_preservation.nix), [mounts and recovery](../../modules/hosts/neko5/storage/ephemeral-root.nix) |
 | Guest and package releases | [Immich guest](../../modules/workloads/immich.nix) and [Aviary recipe](../../pkgs/aviary/package.nix) |
 | Configuration assembly | [Account and Home Manager projection](../../modules/framework/configurations.nix) |
-| Cross-owner guarantees | [Host policy](../../modules/checks/host-policy.nix), [Preservation](../../modules/checks/preservation.nix) and [recovery VM](../../tests/hardware/neko5-state-vm.nix) |
+| Cross-owner guarantees | [Host policy](../../modules/checks/host-policy.nix), [Preservation](../../modules/checks/preservation.nix) and [recovery VM](../../modules/hosts/neko5/storage/vm.nix) |
 
 ### Feature entry points
 

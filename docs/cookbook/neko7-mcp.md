@@ -25,14 +25,14 @@ Cloudflare の Portal は `mcp.tenzyu.com`。Cloudflare が route、Access polic
 Dashboard の Tunnel UUID に対応する JSON を登録する。既存の bearer は保持する。資格情報は Git や Nix store に入れない。
 
     sudo systemctl stop neko7-mcp-tunnel
-    nix shell nixpkgs#jq nixpkgs#openssl -c bash -c 'sudo env PATH="$PATH" bash scripts/provision-neko7-mcp.sh "$1" "$2"' _ "$HOME/.cloudflared/<UUID>.json" "<UUID>"
+    nix shell nixpkgs#jq nixpkgs#openssl -c bash -c 'sudo env PATH="$PATH" bash modules/features/development/_neko7-mcp/provision.sh "$1" "$2"' _ "$HOME/.cloudflared/<UUID>.json" "<UUID>"
 
 専用 Storage Image が未作成の場合のみ、空き容量を確認して 100 GiB を確保する。
 既存の MCP データはコピーし、旧ディレクトリは残す。
 既存の image に対して再実行しない。
 
     sudo systemctl stop neko7-mcp
-    nix shell nixpkgs#e2fsprogs nixpkgs#rsync nixpkgs#util-linux nixpkgs#procps -c bash -c 'sudo env PATH="$PATH" bash scripts/provision-neko7-mcp-storage.sh --allocate-100GiB'
+    nix shell nixpkgs#e2fsprogs nixpkgs#rsync nixpkgs#util-linux nixpkgs#procps -c bash -c 'sudo env PATH="$PATH" bash modules/features/development/_neko7-mcp/provision-storage.sh --allocate-100GiB'
 
 Cloudflare Gateway の Proxy を有効にし、Gateway Network Policy で
 `10.254.0.1:18788/TCP` 宛の MCP Portal traffic のみ許可し、他を拒否する。

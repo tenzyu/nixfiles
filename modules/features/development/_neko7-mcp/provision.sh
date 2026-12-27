@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 if [[ $# != 2 || $EUID != 0 ]]; then
-  echo "Usage: sudo bash scripts/provision-neko7-mcp.sh /path/to/tunnel.json DASHBOARD_UUID" >&2
+  echo "Usage: sudo bash $0 /path/to/tunnel.json DASHBOARD_UUID" >&2
   exit 2
 fi
 source=$1

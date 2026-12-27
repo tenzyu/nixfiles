@@ -12,6 +12,7 @@
     ./hardware-configuration.nix
     ./kernel/performance.nix
     ./nix/remote-builds.nix
+    ./storage/checks.nix
     ./storage/disk.nix
     ./usb/ucsi-recovery.nix
     ./usb/policy.nix
