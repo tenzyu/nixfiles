@@ -37,7 +37,7 @@
                 "api.alsa.period-size" = 128;
                 "api.alsa.period-num" = 3;
                 # Why: after RTKit repaired both client data-loops, the
-                # H0 trial retained Q64 with zero observed ERR across 299
+                # zero headroom retained Q64 with zero observed ERR across 299
                 # valid playback samples, including Discord VC and video.
                 # Do not pay another 1.333 ms of nominal headroom for an
                 # RT privilege failure. On recurrence, diagnose before tuning.

@@ -7,11 +7,10 @@ The packaged [Nix grammar](https://github.com/nix-community/tree-sitter-nix)
 splits bindings for search. Syntax alone cannot determine the result of
 module imports, overrides or host selections.
 
-Use evaluated Nix feature selections and Preservation ownership for refactors.
-[Graphify](https://github.com/Graphify-Labs/graphify) renders this projection
-offline. Its source scanner skipped Nix files in the trial. A separate
-[review graph](https://github.com/tirth8205/code-review-graph) missed known
-callers, so reviews start with the Git diff and check both revisions directly.
+Use Git for file discovery and Tree-sitter for literal Nix inputs. Add the
+evaluated feature selections and Preservation ownership. [Graphify](https://github.com/Graphify-Labs/graphify)
+renders this projection offline. Review the Git diff and both revisions for
+dynamic callers.
 
 Home Manager adds guidance to Codex when each tool is enabled. Keep RTK and
 Headroom on the existing output path. Run discovery on demand per checkout.

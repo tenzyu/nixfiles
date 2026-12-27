@@ -12,7 +12,7 @@
       # Only an explicitly started collector; no root helper.
       systemd.user.services.sysmand = {
         Unit = {
-          Description = "Sysman trial metrics collector";
+          Description = "Sysman metrics collector";
           PartOf = ["graphical-session.target"];
         };
         Service = {
