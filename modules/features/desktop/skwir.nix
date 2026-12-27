@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{inputs, ...}: {
   flake.modules.homeManager.skwir = {
     config,
     lib,
@@ -27,16 +23,12 @@
     };
   };
   perSystem = {
+    desktopFixture,
     lib,
     system,
     ...
   }: let
-    primary = self.nixosConfigurations.neko5.config;
-    hm = primary.home-manager.users.tenzyu;
-    package = import ../../../tests/desktop/selected-package.nix {
-      inherit lib;
-      home = hm;
-    };
+    inherit (desktopFixture) package;
   in {
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
       skwir-version = let

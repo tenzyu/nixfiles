@@ -1,13 +1,26 @@
-{
-  self,
-  lib,
-  ...
-}: {
-  perSystem = {system, ...}: let
-    daily = self.nixosConfigurations.neko5.config;
-    gamescope = self.lib.neko5Gamescope;
+{lib, ...}: {
+  perSystem = {
+    desktopFixture,
+    system,
+    ...
+  }: let
+    inherit (desktopFixture) host user;
+    daily = host.config;
+    gamescope =
+      (host.extendModules {
+        modules = [
+          {
+            local.features.jay.enable = lib.mkForce false;
+            local.features.gamescope.enable = true;
+            local.users.${user} = {
+              features.jay.enable = lib.mkForce false;
+              homeModule.local.osuLazer.disableIntelCcs = lib.mkForce false;
+            };
+          }
+        ];
+      }).config;
     session = c: let
-      home = c.home-manager.users.tenzyu;
+      home = c.home-manager.users.${user};
     in {
       inherit (c.networking) hostName;
       inherit (c.system) stateVersion;
@@ -23,25 +36,14 @@
       (map (p: p.name or "") host.environment.systemPackages);
   in
     lib.mkIf (system == "x86_64-linux") {
+      _module.args.gamescopeFixture = gamescope;
       packages.neko5-gamescope = gamescope.system.build.toplevel;
       hostContracts.neko5-gamescope =
         launchers daily
         == ["start-jay"]
         && launchers gamescope == ["start-gamescope"]
         && session daily == session gamescope
-        && daily.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs
-        && !gamescope.home-manager.users.tenzyu.local.osuLazer.disableIntelCcs;
+        && daily.home-manager.users.${user}.local.osuLazer.disableIntelCcs
+        && !gamescope.home-manager.users.${user}.local.osuLazer.disableIntelCcs;
     };
-
-  flake.lib.neko5Gamescope =
-    (self.nixosConfigurations.neko5.extendModules {
-      modules = [
-        {
-          local.features.jay.enable = lib.mkForce false;
-          local.users.tenzyu.features.jay.enable = lib.mkForce false;
-          local.features.gamescope.enable = true;
-          local.users.tenzyu.homeModule.local.osuLazer.disableIntelCcs = lib.mkForce false;
-        }
-      ];
-    }).config;
 }

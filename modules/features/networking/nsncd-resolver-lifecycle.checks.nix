@@ -1,13 +1,14 @@
-{self, ...}: {
+{
   perSystem = {
+    desktopFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
-    inherit (self.nixosConfigurations) neko5;
+    inherit (desktopFixture) host;
     resolver = enabled:
-      (neko5.extendModules {
+      (host.extendModules {
         modules = [{local.features.nsncd-resolver-lifecycle.enable = lib.mkForce enabled;}];
       }).config.environment.etc."resolvconf.conf".text;
   in {

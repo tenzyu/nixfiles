@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: let
+{inputs, ...}: let
   steamPackage = pkgs:
     pkgs.steam.override {
       extraEnv = {
@@ -102,13 +98,15 @@ in {
     };
   };
   perSystem = {
+    desktopFixture,
+    gamescopeFixture,
     pkgs,
     lib,
     ...
   }: let
-    host = self.lib.neko5Gamescope;
+    home = gamescopeFixture.home-manager.users.${desktopFixture.user};
     launcher = name: let
-      app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") host.home-manager.users.tenzyu.home.packages;
+      app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") home.home.packages;
     in
       pkgs.writeText name app.text;
   in {

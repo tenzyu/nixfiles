@@ -125,7 +125,7 @@
       enable = true;
       accountModule.extraGroups = ["wheel"];
       homeModule = {
-        imports = [./desktop/home-activation.nix ./kernel/module-history.nix];
+        imports = [./desktop/home.nix ./kernel/module-history.nix];
         services.splitcast.settings.peer.ssh_host = "neko7";
         home.stateVersion = "26.11";
         # Only explicit output links should pin completed builds on this laptop.

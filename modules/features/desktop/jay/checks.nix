@@ -1,23 +1,21 @@
-{self, ...}: {
+{
   perSystem = {
+    desktopFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
-    hosts = self.nixosConfigurations;
-    primary = hosts.neko5.config;
-    hm = primary.home-manager.users.tenzyu;
-    package = import ../../../../tests/desktop/selected-package.nix {
-      inherit lib;
-      home = hm;
-    };
+    inherit (desktopFixture) host user hm package;
+    primary = host.config;
     toml = home: builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text;
     parse = home: builtins.fromTOML (toml home);
     withHome = settings:
-      (hosts.neko5.extendModules {
-        modules = [{home-manager.users.tenzyu = settings;}];
-      }).config.home-manager.users.tenzyu;
+      (host.extendModules {
+        modules = [{home-manager.users.${user} = settings;}];
+      }).config.home-manager.users.${
+        user
+      };
     idleHome = withHome {local.jay.idleLockMinutes = 10;};
   in {
     cacheInputs = lib.optionalAttrs (system == "x86_64-linux" && primary.local.features.jay.enable) {
@@ -79,7 +77,7 @@
         renderWith = definitions: toml (withHome {local.jay = definitions;});
         rejects = definitions: !(builtins.tryEval (builtins.deepSeq (renderWith definitions) true)).success;
         changed =
-          (hosts.neko5.extendModules {
+          (host.extendModules {
             modules = [
               ({pkgs, ...}: {
                 local.jay.package = pkgs.jay.overrideAttrs (_: {name = "jay-selection-fixture";});
@@ -87,12 +85,14 @@
             ];
           }).config;
         selected = changed.local.jay.package;
-        changedHome = changed.home-manager.users.tenzyu;
+        changedHome = changed.home-manager.users.${user};
         renamed =
           parse
-          (hosts.neko5.extendModules {
+          (host.extendModules {
             modules = [{networking.hostName = lib.mkForce "jay-identity-fixture";}];
-          }).config.home-manager.users.tenzyu;
+          }).config.home-manager.users.${
+            user
+          };
         outputIdentity =
           renamed.actions.share-output-create.name
           == "jay-identity-fixture-share"
@@ -129,7 +129,7 @@
         upstream = primary.local.jay.package.src;
         # Schema validation reads argv as data; never realize application closures.
         # Actual Home Manager configuration retains every store reference.
-        daily = pkgs.writeText "jay-neko5.toml" (toml hm);
+        daily = pkgs.writeText "jay-desktop.toml" (toml hm);
         idle = pkgs.writeText "jay-idle-lock-fixture.toml" (toml idleHome);
       in
         pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''

@@ -1,15 +1,18 @@
-{self, ...}: {
+{
   perSystem = {
+    desktopFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
-    inherit (self.nixosConfigurations) neko5;
+    inherit (desktopFixture) host user;
     fzf =
-      (neko5.extendModules {
-        modules = [{home-manager.users.tenzyu.local.features.fzf.enable = lib.mkForce true;}];
-      }).config.home-manager.users.tenzyu.programs.fzf;
+      (host.extendModules {
+        modules = [{home-manager.users.${user}.local.features.fzf.enable = lib.mkForce true;}];
+      }).config.home-manager.users.${
+        user
+      }.programs.fzf;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       fzf-search = pkgs.runCommand "fzf-search" {nativeBuildInputs = [pkgs.diffutils];} ''

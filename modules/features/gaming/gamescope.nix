@@ -1,8 +1,4 @@
-{
-  lib,
-  self,
-  ...
-}: {
+{lib, ...}: {
   flake.modules.nixos.gamescope = {
     config,
     lib,
@@ -34,19 +30,19 @@
     };
   };
 
-  perSystem.frameworkSuites.native-policy = {
-    testGamescopeNativeRealtimePolicy = {
-      expr = let
-        host = self.lib.neko5Gamescope;
-      in {
-        nativeCapability = host.security.wrappers.gamescope.capabilities;
-        nativeRt = lib.elem "--rt" host.programs.gamescope.args;
-        duplicateRt = lib.elem "--rt" host.programs.steam.gamescopeSession.args;
-      };
-      expected = {
-        nativeCapability = "cap_sys_nice+pie";
-        nativeRt = true;
-        duplicateRt = false;
+  perSystem = {gamescopeFixture, ...}: {
+    frameworkSuites.native-policy = {
+      testGamescopeNativeRealtimePolicy = {
+        expr = {
+          nativeCapability = gamescopeFixture.security.wrappers.gamescope.capabilities;
+          nativeRt = lib.elem "--rt" gamescopeFixture.programs.gamescope.args;
+          duplicateRt = lib.elem "--rt" gamescopeFixture.programs.steam.gamescopeSession.args;
+        };
+        expected = {
+          nativeCapability = "cap_sys_nice+pie";
+          nativeRt = true;
+          duplicateRt = false;
+        };
       };
     };
   };

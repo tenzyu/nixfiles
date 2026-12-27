@@ -10,17 +10,18 @@
     ...
   }: let
     inherit (inputs.nixpkgs) lib;
-    hosts = self.nixosConfigurations;
-    primary = hosts.neko5.config;
-    hm = primary.home-manager.users.tenzyu;
+    host = self.nixosConfigurations.neko5;
+    user = "tenzyu";
+    hm = host.config.home-manager.users.${user};
+    package = name:
+      lib.findFirst (p: lib.getName p == name)
+      (throw "Missing selected desktop package: ${name}")
+      hm.home.packages;
     localApps = lib.attrNames (lib.intersectAttrs
-      (self.overlays.local-packages {} hosts.neko5.pkgs)
-      (lib.filterAttrs (_: choice: choice.enable == true) primary.local.users.tenzyu.features));
-    package = import ../../../../tests/desktop/selected-package.nix {
-      inherit lib;
-      home = hm;
-    };
+      (self.overlays.local-packages {} host.pkgs)
+      (lib.filterAttrs (_: choice: choice.enable == true) host.config.local.users.${user}.features));
   in {
+    _module.args.desktopFixture = {inherit host user hm package;};
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
       local-package-selection =
         lib.all (name: let
@@ -29,7 +30,7 @@
         in
           hm.local.features.${name}.enable
           && (installed.outPath == output || (installed.unwrapped.outPath or null) == output)
-          && hosts.neko5.pkgs.${name}.outPath == output)
+          && host.pkgs.${name}.outPath == output)
         localApps;
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {

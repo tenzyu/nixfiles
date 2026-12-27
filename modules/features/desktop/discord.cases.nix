@@ -1,53 +1,52 @@
-{
-  lib,
-  self,
-  ...
-}: {
-  perSystem.frameworkSuites.native-policy = let
-    neko5 = self.nixosConfigurations.neko5;
-    isInstalled = name: packages: lib.any (pkg: lib.getName pkg == name) packages;
+{lib, ...}: {
+  perSystem = {desktopFixture, ...}: let
+    inherit (desktopFixture) host user;
   in {
-    # A home-only capability must not create a system feature that can
-    # authorize its unfree package independently of the user's selection.
-    testHomeOnlyPackageAdmission = {
-      expr = let
-        disabled =
-          (neko5.extendModules {
-            modules = [{local.users.tenzyu.features.discord.enable = lib.mkForce false;}];
-          }).config;
-        systemOnly =
-          (neko5.extendModules {
-            modules = [
-              {
-                local.users.tenzyu.features.discord.enable = lib.mkForce false;
-                local.features.discord.enable = true;
-              }
-            ];
-          }).config;
-        observe = host: {
-          enabled = host.home-manager.users.tenzyu.local.features.discord.enable;
-          admitted = host.nixpkgs.config.allowUnfreePredicate {pname = "discord";};
-          installed = isInstalled "discord" host.home-manager.users.tenzyu.home.packages;
+    frameworkSuites.native-policy = let
+      isInstalled = name: packages: lib.any (pkg: lib.getName pkg == name) packages;
+    in {
+      # A home-only capability must not create a system feature that can
+      # authorize its unfree package independently of the user's selection.
+      testHomeOnlyPackageAdmission = {
+        expr = let
+          disabled =
+            (host.extendModules {
+              modules = [{local.users.${user}.features.discord.enable = lib.mkForce false;}];
+            }).config;
+          systemOnly =
+            (host.extendModules {
+              modules = [
+                {
+                  local.users.${user}.features.discord.enable = lib.mkForce false;
+                  local.features.discord.enable = true;
+                }
+              ];
+            }).config;
+          observe = os: {
+            enabled = os.home-manager.users.${user}.local.features.discord.enable;
+            admitted = os.nixpkgs.config.allowUnfreePredicate {pname = "discord";};
+            installed = isInstalled "discord" os.home-manager.users.${user}.home.packages;
+          };
+        in {
+          registeredSystem = host.options.local.features ? discord;
+          enabled = observe host.config;
+          disabled = observe disabled;
+          systemOnlyAccepted = (builtins.tryEval (builtins.deepSeq systemOnly.local.features true)).success;
         };
-      in {
-        registeredSystem = neko5.options.local.features ? discord;
-        enabled = observe neko5.config;
-        disabled = observe disabled;
-        systemOnlyAccepted = (builtins.tryEval (builtins.deepSeq systemOnly.local.features true)).success;
-      };
-      expected = {
-        registeredSystem = false;
-        enabled = {
-          enabled = true;
-          admitted = true;
-          installed = true;
+        expected = {
+          registeredSystem = false;
+          enabled = {
+            enabled = true;
+            admitted = true;
+            installed = true;
+          };
+          disabled = {
+            enabled = false;
+            admitted = false;
+            installed = false;
+          };
+          systemOnlyAccepted = false;
         };
-        disabled = {
-          enabled = false;
-          admitted = false;
-          installed = false;
-        };
-        systemOnlyAccepted = false;
       };
     };
   };

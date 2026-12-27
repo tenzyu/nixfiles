@@ -1,70 +1,69 @@
-{
-  lib,
-  self,
-  ...
-}: {
-  perSystem.frameworkSuites.native-policy = let
-    neko5 = self.nixosConfigurations.neko5;
-    isInstalled = name: packages: lib.any (pkg: lib.getName pkg == name) packages;
-    parsecState = host: let
-      home = host.home-manager.users.tenzyu;
-    in {
-      enabled = home.local.features.parsec.enable;
-      actor = home.home.username;
-      activationUser = host.systemd.services.home-manager-tenzyu.serviceConfig.User;
-      homeDirectory = home.home.homeDirectory;
-      configAfter = home.home.activation ? parsecConfig;
-      mappingAfter = home.home.activation ? parsecTouchpadGpmap;
-      launcher = isInstalled "parsec-xwayland" home.home.packages;
-      desktopEntry = home.xdg.desktopEntries ? parsec-xwayland;
-      userUnit = home.systemd.user.services ? parsec;
-    };
+{lib, ...}: {
+  perSystem = {desktopFixture, ...}: let
+    inherit (desktopFixture) host user;
   in {
-    testParsecLauncherFollowsEmbeddedHomeManagerSelection = {
-      expr = let
-        enabledHost =
-          (neko5.extendModules {
-            modules = [{local.users.tenzyu.features.parsec.enable = lib.mkForce true;}];
-          }).config;
-        disabled =
-          (neko5.extendModules {
-            modules = [
-              {
-                local.users.tenzyu.features.parsec.enable = lib.mkForce false;
-                home-manager.users.tenzyu.local.features.parsec.enable = lib.mkDefault true;
-              }
-            ];
-          }).config;
+    frameworkSuites.native-policy = let
+      isInstalled = name: packages: lib.any (pkg: lib.getName pkg == name) packages;
+      parsecState = os: let
+        home = os.home-manager.users.${user};
       in {
-        enabled = parsecState enabledHost;
-        disabled = parsecState disabled;
+        enabled = home.local.features.parsec.enable;
+        actor = home.home.username;
+        activationUser = os.systemd.services."home-manager-${user}".serviceConfig.User;
+        homeDirectory = home.home.homeDirectory;
+        configAfter = home.home.activation ? parsecConfig;
+        mappingAfter = home.home.activation ? parsecTouchpadGpmap;
+        launcher = isInstalled "parsec-xwayland" home.home.packages;
+        desktopEntry = home.xdg.desktopEntries ? parsec-xwayland;
+        userUnit = home.systemd.user.services ? parsec;
       };
-      expected = let
-        common = {
-          actor = "tenzyu";
-          activationUser = "tenzyu";
-          homeDirectory = "/home/tenzyu";
-          userUnit = false;
+    in {
+      testParsecLauncherFollowsEmbeddedHomeManagerSelection = {
+        expr = let
+          enabledHost =
+            (host.extendModules {
+              modules = [{local.users.${user}.features.parsec.enable = lib.mkForce true;}];
+            }).config;
+          disabled =
+            (host.extendModules {
+              modules = [
+                {
+                  local.users.${user}.features.parsec.enable = lib.mkForce false;
+                  home-manager.users.${user}.local.features.parsec.enable = lib.mkDefault true;
+                }
+              ];
+            }).config;
+        in {
+          enabled = parsecState enabledHost;
+          disabled = parsecState disabled;
         };
-      in {
-        enabled =
-          common
-          // {
-            enabled = true;
-            configAfter = false;
-            mappingAfter = false;
-            launcher = true;
-            desktopEntry = true;
+        expected = let
+          common = {
+            actor = user;
+            activationUser = user;
+            homeDirectory = desktopFixture.hm.home.homeDirectory;
+            userUnit = false;
           };
-        disabled =
-          common
-          // {
-            enabled = false;
-            configAfter = false;
-            mappingAfter = false;
-            launcher = false;
-            desktopEntry = false;
-          };
+        in {
+          enabled =
+            common
+            // {
+              enabled = true;
+              configAfter = false;
+              mappingAfter = false;
+              launcher = true;
+              desktopEntry = true;
+            };
+          disabled =
+            common
+            // {
+              enabled = false;
+              configAfter = false;
+              mappingAfter = false;
+              launcher = false;
+              desktopEntry = false;
+            };
+        };
       };
     };
   };

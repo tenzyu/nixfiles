@@ -1,15 +1,12 @@
-{self, ...}: {
+{
   perSystem = {
+    desktopFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
-    hosts = self.nixosConfigurations;
-    package = import ../../../tests/desktop/selected-package.nix {
-      inherit lib;
-      home = self.nixosConfigurations.neko5.config.home-manager.users.tenzyu;
-    };
+    inherit (desktopFixture) host package;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       # Exercise the actual launcher with a stand-in media process; Phoenix
@@ -22,7 +19,7 @@
         unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0 GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_SYSTEM_PATH_1_0 GST_PLUGIN_SCANNER GST_PLUGIN_SCANNER_1_0
         app="$HOME/.local/opt/discord-phoenix/bin/discord-phoenix"
         mkdir -p "$(dirname "$app")" "$XDG_CACHE_HOME"
-        ${lib.getBin hosts.neko5.pkgs.ffmpeg-headless}/bin/ffmpeg -hide_banner -loglevel error \
+        ${lib.getBin host.pkgs.ffmpeg-headless}/bin/ffmpeg -hide_banner -loglevel error \
           -f lavfi -i testsrc2=size=64x64:rate=10 -f lavfi -i sine=frequency=440:sample_rate=44100 \
           -t 1 -c:v libx264 -pix_fmt yuv420p -c:a aac -y "$TMPDIR/sample.mp4"
         cat > "$app" <<'EOF'
@@ -39,7 +36,7 @@
             assert any(os.path.isfile(os.path.join(p, soname))
                        for p in os.environ["NIX_LD_LIBRARY_PATH"].split(":")), soname
         PY
-        gst=${lib.getBin hosts.neko5.pkgs.gst_all_1.gstreamer}/bin
+        gst=${lib.getBin host.pkgs.gst_all_1.gstreamer}/bin
         for element in filesrc queue fakesink appsrc appsink playbin decodebin qtdemux h264parse aacparse avdec_h264 avdec_aac vp8dec vp9dec; do
           "$gst/gst-inspect-1.0" "$element" > /dev/null
         done
