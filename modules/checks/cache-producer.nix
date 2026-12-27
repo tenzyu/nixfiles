@@ -17,7 +17,7 @@ top @ {self, ...}: {
     config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
         kernelPkgs.runCommandCC "ci-cache-producer" {
-          nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.jq];
+          nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.jq kernelPkgs.util-linux];
           passthru = let
             kernel = primary.boot.kernelPackages.kernel;
             rom = config.packages.operator-rom;
@@ -56,6 +56,7 @@ top @ {self, ...}: {
           python3 -B ${../../scripts/kernel}/test.py
           python3 -B ${../../scripts/kernel}/test_proposal.py
           bash ${../../scripts/kernel}/test-generation.sh
+          bash ${../../scripts/kernel}/test-bench.sh
           python3 -B ${../../scripts/ci}/test_kernel_hook.py
           bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
           touch "$out"
