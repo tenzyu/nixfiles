@@ -22,13 +22,7 @@
     if grep -E 'private.nix|external.nix|token.nix' ../result; then exit 1; fi
     git mv sample.nix renamed.nix
     echo '{ newFeature = true; }' > renamed.nix
-    "$root/bin/cce-search" newFeature > ../result &
-    first=$!
-    "$root/bin/cce-search" renamed > ../parallel
-    wait "$first"
-    grep -F renamed.nix ../parallel
-    grep -F renamed.nix ../result
-    if grep -F sample.nix ../result; then exit 1; fi
+    ${pkgs.python3}/bin/python3 ${./test-search.py} "$root/bin/cce-search"
     cd ../../b/project
     git init -q
     echo 'let isolated = true; in isolated' > second.nix
