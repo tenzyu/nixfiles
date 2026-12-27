@@ -2,6 +2,7 @@
   nativeBuildInputs = [pkgs.gitMinimal];
   script = ''
     export HOME="$TMPDIR"
+    export XDG_CACHE_HOME="$TMPDIR/cache"
     mkdir -p a/project b/project
     cd a/project
     git init -q

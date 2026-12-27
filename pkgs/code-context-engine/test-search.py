@@ -7,8 +7,7 @@ import sys
 import time
 
 app = sys.argv[1]
-cache = Path.cwd() / "cache"
-os.environ["XDG_CACHE_HOME"] = str(cache)
+cache = Path(os.environ["XDG_CACHE_HOME"])
 source = Path("renamed.nix")
 
 
