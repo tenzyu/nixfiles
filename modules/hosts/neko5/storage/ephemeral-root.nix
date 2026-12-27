@@ -85,7 +85,7 @@ in {
   };
   environment.etc."neko5-state-layout".text = layout;
   system.preSwitchChecks.neko5State = ''
-    if [[ "$2" != boot && $(cat /etc/neko5-state-layout 2>/dev/null || true) != "${layout}" ]]; then
+    if [[ "$2" != boot && $(</etc/neko5-state-layout) != "${layout}" ]]; then
       echo "Storage layout changed. Stage the boot entry and reboot." >&2
       exit 1
     fi

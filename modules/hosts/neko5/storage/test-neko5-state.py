@@ -83,7 +83,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
                 "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub > /persist/fingerprint",
                 "dd if=/dev/zero of=/tmp/load bs=1M count=600 status=none",
                 "df -B1 / /tmp",
-                "/run/current-system/bin/switch-to-configuration switch",
+                "PATH=/nonexistent /run/current-system/bin/switch-to-configuration switch",
                 "test -e /transient && test -e /tmp/load || exit 1",
                 "test $(cat /home/tenzyu/discard) = temporary",
                 "test $(cat /home/tenzyu/.local/share/example/kept) = saved",
