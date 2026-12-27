@@ -1,8 +1,8 @@
 # Verify Minecraft backups
 
-`just check game-backup-minecraft` runs [the backup fixtures](../../../tests/minecraft-backup/) with inert managers and an isolated restore directory.
+`just check game-backup-minecraft` runs [the backup fixtures](../../../modules/features/game-servers/_commands/minecraft-backup/tests/) with inert managers and an isolated restore directory.
 The same packaged fixture can use the real `setpriv` by
-building `(import ./tests/minecraft-backup/fixture.nix { inherit pkgs; root = fixturePath;
+building `(import ./modules/features/game-servers/_commands/minecraft-backup/tests/fixture.nix { inherit pkgs; root = fixturePath;
 mockIdentity = false; }).runner` and running it in a private user and
 mount namespace with UID/GID 0 and 27009 mapped and a fresh tmpfs at
 `fixturePath`. It still uses inert managers.

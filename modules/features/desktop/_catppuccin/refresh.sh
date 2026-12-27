@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+dest=$(cd "$(dirname "$0")" && pwd)
 cd "$(git rev-parse --show-toplevel)"
-dest=assets/catppuccin
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 

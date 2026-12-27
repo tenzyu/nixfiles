@@ -19,7 +19,7 @@
         nativeBuildInputs = [pkgs.python3];
         providers = map toString config.services.dbus.packages;
       } ''
-        python3 ${../../../../scripts/hardware/check-dbus-activation.py} ${legacyProfile} $providers
+        python3 ${./check-dbus-activation.py} ${legacyProfile} $providers
         touch "$out"
       '';
   in {
@@ -83,7 +83,7 @@
         pkgs.runCommand "neko5-dbus-activation-fixtures" {
           nativeBuildInputs = [pkgs.python3];
         } ''
-          python3 ${../../../../tests/hardware/dbus-activation.py} ${../../../../scripts/hardware/check-dbus-activation.py}
+          python3 ${./test-dbus-activation.py} ${./check-dbus-activation.py}
           touch "$out"
         '';
     };

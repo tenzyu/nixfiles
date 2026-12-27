@@ -18,7 +18,7 @@ pkgs.testers.runNixOSTest {
       virtualisation.cores = 2;
       virtualisation.diskSize = 12288;
       environment.systemPackages = [pkgs.e2fsprogs pkgs.util-linux pkgs.jq pkgs.procps pkgs.python3];
-      environment.etc."neko7-origin-test.py".source = ../../../../scripts/test-neko7-mcp-lifecycle.py;
+      environment.etc."neko7-origin-test.py".source = ./test-neko7-mcp-lifecycle.py;
       system.stateVersion = "26.11";
     };
   };

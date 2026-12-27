@@ -11,7 +11,7 @@
       name = "neko5-ucsi-recover";
       runtimeInputs = [pkgs.python3 pkgs.systemd];
       text = ''
-        exec python3 ${../../../../scripts/hardware/neko5-ucsi-recover.py} "$@"
+        exec python3 ${./neko5-ucsi-recover.py} "$@"
       '';
     };
   in {
@@ -49,7 +49,7 @@
         pkgs.runCommand "neko5-ucsi-recovery-test" {
           nativeBuildInputs = [pkgs.python3];
         } ''
-          python3 ${../../../../tests/hardware/ucsi-recovery.py} ${../../../../scripts/hardware/neko5-ucsi-recover.py}
+          python3 ${./test-ucsi-recovery.py} ${./neko5-ucsi-recover.py}
           touch "$out"
         '';
     };

@@ -36,7 +36,7 @@
       type = lib.types.package;
       default = pkgs.jay.overrideAttrs (old: {
         # CQ event waits are not necessarily storage I/O.
-        patches = (old.patches or []) ++ [../../../../patches/jay/no-iowait.patch];
+        patches = (old.patches or []) ++ [./no-iowait.patch];
       });
       description = "Jay compositor, portal, client commands and matching configuration schema.";
     };
@@ -72,7 +72,7 @@
     screenshot = pkgs.writeShellApplication {
       name = "jay-screenshot";
       runtimeInputs = [pkgs.still pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.coreutils];
-      text = builtins.readFile ../../../../scripts/desktop/jay-screenshot.sh;
+      text = builtins.readFile ./jay-screenshot.sh;
     };
     # Application scopes are optional and distinct from Jay's own session.
     appPrefix = config.local.app2unit.scope.argv;
@@ -152,7 +152,7 @@
     nativeScreenshot = pkgs.writeShellApplication {
       name = "jay-native-screenshot";
       runtimeInputs = [jayPackage pkgs.wl-clipboard pkgs.coreutils];
-      text = builtins.readFile ../../../../scripts/desktop/jay-native-screenshot.sh;
+      text = builtins.readFile ./jay-native-screenshot.sh;
     };
     lock = {
       type = "exec";
@@ -429,7 +429,7 @@
         };
         on-idle = "$lock";
       };
-    render = import ../../../../lib/jay-toml.nix {inherit lib;};
+    render = import ./_toml.nix {inherit lib;};
   in {
     # Each integration contributes action data and owns its shortcut keys.
     options.local.jay = {

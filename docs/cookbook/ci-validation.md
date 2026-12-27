@@ -135,8 +135,8 @@ package outputs. Evaluation reads these source files instead of realizing theme
 derivations. Other Catppuccin sources retain their upstream identities.
 
 After updating the Catppuccin input or its internal nixpkgs input, run
-`bash scripts/desktop/refresh-catppuccin-assets.sh` on x86_64-linux and review
-and stage `assets/catppuccin/` together with `flake.lock`. The module rejects
+`bash modules/features/desktop/_catppuccin/refresh.sh` on x86_64-linux and review
+and stage `modules/features/desktop/_catppuccin/` together with `flake.lock`. The module rejects
 a snapshot whose source hashes do not match the lock. The refresh may compile
 Whiskers once; normal evaluation does not run the refresh. The ordinary
 validation gate forbids import from derivation, not normal build dependencies.

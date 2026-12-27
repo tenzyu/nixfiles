@@ -37,7 +37,7 @@ in {
       pkgs.runCommand "check-rtk-rewrites" {
         nativeBuildInputs = [pkgs.python3 inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.rtk];
       } ''
-        python3 ${../../../assets/rtk/test_rewrites.py} ${(pkgs.formats.toml {}).generate "rtk.toml" settings}
+        python3 ${./_rtk/test_rewrites.py} ${(pkgs.formats.toml {}).generate "rtk.toml" settings}
         touch "$out"
       '';
   };

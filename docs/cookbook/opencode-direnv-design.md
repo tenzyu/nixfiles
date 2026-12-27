@@ -2,7 +2,7 @@
 
 ## Execution path
 
-[Shell integration tests](../../assets/opencode/direnv.test.ts) exercise the environment of individual commands.
+[Shell integration tests](../../modules/features/development/_opencode-direnv/direnv.test.ts) exercise the environment of individual commands.
 
 Direnv finds the nearest `.envrc` from the invocation's working directory. The plugin requires its status to be `Allowed`. An explicitly denied file also blocks the invocation because direnv's export command treats `Denied` as a successful no-op. JSON `null` values become unset variables. If the environment fails to load, the plugin rejects the shell invocation instead of running the command with missing tools.
 

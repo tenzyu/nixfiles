@@ -58,13 +58,13 @@
           nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
         } ''
           mkdir desktop
-          cp ${../../../../scripts/desktop/cclip-picker.sh} desktop/cclip-picker.sh
-          cp ${../../../../scripts/desktop/cclip-start.sh} desktop/cclip-start.sh
-          cp ${../../../../scripts/desktop/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
-          cp ${../../../../scripts/desktop/jay-screenshot.sh} desktop/jay-screenshot.sh
-          cp ${../../../../scripts/desktop/jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
-          cp ${../../../../scripts/desktop/rofi-actions.sh} desktop/rofi-actions.sh
-          cp ${../../../../scripts/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
+          cp ${./cclip-picker.sh} desktop/cclip-picker.sh
+          cp ${../_cclip/cclip-start.sh} desktop/cclip-start.sh
+          cp ${../../development/herdr/integrations/herdr-wl-copy.sh} desktop/herdr-wl-copy.sh
+          cp ${./jay-screenshot.sh} desktop/jay-screenshot.sh
+          cp ${./jay-native-screenshot.sh} desktop/jay-native-screenshot.sh
+          cp ${./rofi-actions.sh} desktop/rofi-actions.sh
+          cp ${../../../../tests/desktop/test-clipboard-integration.py} desktop/test-clipboard-integration.py
           chmod u+w desktop/test-clipboard-integration.py
           # Fixture subprocesses use /bin/bash; the sandbox does not provide it.
           substituteInPlace desktop/test-clipboard-integration.py --replace-fail /bin/bash ${pkgs.bash}/bin/bash
@@ -132,7 +132,7 @@
         idle = pkgs.writeText "jay-idle-lock-fixture.toml" (toml idleHome);
       in
         pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
-          python3 ${../../../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
+          python3 ${./test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
           touch "$out"
         '';
     };

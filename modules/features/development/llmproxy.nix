@@ -6,7 +6,7 @@
   }: {
     config = lib.mkIf config.local.features.llmproxy.enable {
       xdg.configFile."llmproxy" = {
-        source = ../../../assets/llmproxy;
+        source = ./_llmproxy/llmproxy;
         recursive = true;
       };
     };

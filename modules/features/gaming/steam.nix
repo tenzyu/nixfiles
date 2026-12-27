@@ -87,7 +87,7 @@ in {
           (pkgs.writeShellApplication {
             name = "steam-gaming";
             runtimeInputs = [pkgs.gamemode] ++ lib.optional (osConfig == null) pkgs.gamescope;
-            text = builtins.readFile ../../../assets/steam-gaming/launch.sh;
+            text = builtins.readFile ./_steam/launch.sh;
           })
         ]
         ++ lib.optionals (osConfig == null) [(steamPackage pkgs)];
@@ -119,7 +119,7 @@ in {
       pkgs.runCommand "steam-gaming-launch-tests" {
         nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.diffutils];
       } ''
-        ${pkgs.bash}/bin/bash ${../../../assets/steam-gaming/test-launch.sh} ${launcher "steam-gaming"} ${launcher "game-scope"}
+        ${pkgs.bash}/bin/bash ${./_steam/test-launch.sh} ${launcher "steam-gaming"} ${launcher "game-scope"}
         touch "$out"
       '';
   };

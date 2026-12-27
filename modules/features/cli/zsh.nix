@@ -40,7 +40,7 @@
       else null;
   in {
     config = lib.mkIf config.local.features.zsh.enable {
-      xdg.configFile."zsh/zshrc.d".source = ../../../assets/zshrc;
+      xdg.configFile."zsh/zshrc.d".source = ./_zsh/zshrc;
 
       programs.zsh = {
         enable = true;

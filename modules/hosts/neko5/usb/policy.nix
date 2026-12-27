@@ -9,7 +9,7 @@
     policy = pkgs.writeShellApplication {
       name = "neko5-usb-policy";
       runtimeInputs = [pkgs.coreutils];
-      text = builtins.readFile ../../../../scripts/hardware/neko5-usb-policy.sh;
+      text = builtins.readFile ./neko5-usb-policy.sh;
     };
   in {
     config = lib.mkIf config.local.features.neko5-hardware.enable {
@@ -68,7 +68,7 @@
         pkgs.runCommand "neko5-usb-policy-test" {
           nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.systemd];
         } ''
-          bash ${../../../../tests/hardware/neko5-usb-policy.sh} ${lib.getExe usbPolicy}
+          bash ${./test-neko5-usb-policy.sh} ${lib.getExe usbPolicy}
           udevadm verify --resolve-names=late --no-style ${pkgs.writeText "99-neko5-usb-policy.rules" primary.services.udev.extraRules}
           touch "$out"
         '';

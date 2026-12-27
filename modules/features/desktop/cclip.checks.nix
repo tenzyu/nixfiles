@@ -15,7 +15,7 @@
         pkgs.runCommand "cclip-ext-data-control" {
           nativeBuildInputs = [pkgs.python3];
         } ''
-          python3 ${../../../scripts/desktop/test-cclip-data-control.py} ${package "cclip"}/bin
+          python3 ${./_cclip/test-cclip-data-control.py} ${package "cclip"}/bin
           touch "$out"
         '';
     };

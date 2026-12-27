@@ -1,6 +1,6 @@
 let
   packagedPlugin = pkgs:
-    pkgs.replaceVars ../../../assets/opencode/direnv.ts {
+    pkgs.replaceVars ./_opencode-direnv/direnv.ts {
       direnv = pkgs.lib.getExe pkgs.direnv;
     };
 in {
@@ -25,7 +25,7 @@ in {
         nativeBuildInputs = [pkgs.bun pkgs.direnv];
       } ''
         cp ${packagedPlugin pkgs} direnv.ts
-        cp ${../../../assets/opencode/direnv.test.ts} direnv.test.ts
+        cp ${./_opencode-direnv/direnv.test.ts} direnv.test.ts
         bun test direnv.test.ts
         touch "$out"
       '';

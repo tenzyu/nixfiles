@@ -35,7 +35,7 @@
           )}
           scope_prefix=(${lib.escapeShellArgs scope.argv})
         ''
-        + builtins.readFile ../../../../../scripts/desktop/rofi-actions.sh;
+        + builtins.readFile ../rofi-actions.sh;
     };
     # Keep stock Rofi modes and D-Bus activation. Scope command launches
     # through app2unit without replacing desktop entries or app binaries.

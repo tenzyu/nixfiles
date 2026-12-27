@@ -17,7 +17,7 @@
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-mcp-measurement = pkgs.runCommand "neko7-mcp-measurement" {nativeBuildInputs = [pkgs.python3];} ''
-        python3 ${../../../scripts/test-measure-neko7-mcp.py} ${../../../scripts/measure-neko7-mcp.py}
+        python3 ${./_neko7-mcp/test-measure-neko7-mcp.py} ${./_neko7-mcp/measure-neko7-mcp.py}
         touch "$out"
       '';
     };

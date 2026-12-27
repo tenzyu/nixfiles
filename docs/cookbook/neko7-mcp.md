@@ -102,7 +102,7 @@ MCP 内では読み取り専用の評価を行う。ビルド、独立したネ�
 
 Host を停止せず、管理者が private origin へ直接接続する。Bearer を引数やログに展開しない。
 
-    sudo nix shell nixpkgs#python3 -c python3 scripts/test-neko7-mcp-lifecycle.py \
+    sudo nix shell nixpkgs#python3 -c python3 modules/features/development/_neko7-mcp/test-neko7-mcp-lifecycle.py \
       --endpoint http://10.254.0.1:18788/mcp \
       --bearer-file /var/lib/neko7-mcp-credentials/bearer \
       --count 100 --parallel 4 --output /tmp/neko7-origin-baseline.json
