@@ -1,6 +1,6 @@
 # Private shell safety operations
 
-Source `pkgs.callPackage ./assets/safety/shell {}` in a dedicated Bash subshell.
+Source `pkgs.callPackage ./lib/safety-shell {}` in a dedicated Bash subshell.
 
 Before entering the subshell, the caller authorizes the actor, root, and final leaf. The root must be an existing canonical absolute directory owned by the effective UID, with no group or other write permission. The caller must establish that the root, its ancestors, the pre-provisioned regular `.safety.lock`, and the stage entry remain trusted throughout the operation. Use a local Linux filesystem with working `flock`, hard links and file and directory fsync. The stage and final occupy the same directory. If the library detects a parent move or stage substitution, it refuses the operation or reports `OutcomeUnknown`. A pathname check followed by another operation cannot protect against a writer that can change the namespace between those steps.
 
@@ -28,4 +28,4 @@ This example assumes approval, selection of the fixed root and leaf, and synchro
 
 `Denied` uses 64, `Unsupported` uses 69, and `Conflict` uses 73. The native adapter reports errno and uses 74 for known I/O failures or 75 for an ambiguous link outcome. A parent flush error reports `OutcomeUnknown` and returns the flush status. Unexpected link status and interruption while linking or flushing also produce `OutcomeUnknown`. The adapter preserves the observed failure status. A failure before link leaves no new final. If the outcome is unknown, the handler retains the stage. Inspect the actual final and stage before any retry. A failed cleanup, a kill or an interruption before the stage handle was acquired can also leave a stage. Inventory leftovers by inspection. Before you retry, do not delete entries by the stage prefix or remove a final entry.
 
-The [fixture contract](../../../fixtures/contracts/safety-shell.md) records what the Nix check exercises.
+The [fixture contract](fixtures.md) records what the Nix check exercises.

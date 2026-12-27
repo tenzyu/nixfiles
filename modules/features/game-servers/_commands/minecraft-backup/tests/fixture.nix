@@ -17,19 +17,15 @@
     pkgs.writeShellScript "minecraft-fixture-${role}" ''
       exec ${pkgs.python3}/bin/python3 -I ${./test-mocks.py} ${role} ${pkgs.lib.escapeShellArg root} ${pkgs.lib.escapeShellArg program} "$@"
     '';
-  native = mock "native" "${../../../../../../assets/safety/shell/native.py}";
+  native = mock "native" "${../../../../../../lib/safety-shell/native.py}";
   nativeScript = pkgs.writeText "minecraft-test-native.py" ''
     import os, sys
     os.execv("${native}", ["${native}", *sys.argv[1:]])
   '';
-  safety = pkgs.replaceVars ../../../../../../assets/safety/shell/operations.sh {
-    inherit (pkgs) coreutils python3 util-linux;
-    native = nativeScript;
-  };
   operator = pkgs.callPackage ../. {
     inherit policy;
     fixture = {
-      inherit mockIdentity safety;
+      inherit mockIdentity nativeScript;
       boundary = root;
       container = mock "container" "";
       hostSystemctl = mock "host" "";
