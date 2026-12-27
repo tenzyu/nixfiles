@@ -1,8 +1,16 @@
 set -euo pipefail
 export CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
+if [[ $target == bench ]]; then
+    mkdir -p "$base"
+    work=$(mktemp -d "$base/bench.XXXXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+else
+    work="$base/daily"
+    mkdir -p "$work"
+    exec 9>"$work/lock"
+    flock -n 9 || { echo "Busy: $work" >&2; exit 1; }
+fi
 mkdir -p "$work/obj"
-exec 9>"$work/lock"
-flock -n 9 || { echo "Busy: $work" >&2; exit 1; }
 if [[ $target != bench && -n ${seed:-} ]]; then
     decoded=$(mktemp -d "$work/seed.XXXXXXXX")
     trap 'rm -rf -- "$decoded"' EXIT
@@ -22,12 +30,10 @@ case $target in
     *) echo 'Use sched, full or bench' >&2; exit 2 ;;
 esac
 targets=(kernel/sched/alt_core.o mm/{page_alloc,mmap,mprotect,memfd}.o)
-bench=$(mktemp -d "$work/bench.XXXXXXXX")
-trap 'rm -rf -- "$bench"' EXIT
-previous="$bench/missing"
+previous="$work/missing"
 for pass in cold warm next; do
-    export CCACHE_DIR="$bench/$pass"
-    source scripts/kernel/generation.sh "$bench/$pass-objects" "$previous" python3 scripts/kernel/seed.py
+    export CCACHE_DIR="$work/$pass"
+    source scripts/kernel/generation.sh "$work/$pass-objects" "$previous" python3 scripts/kernel/seed.py
     for target in "${targets[@]}"; do rm -f "$work/obj/$target"; done
     export CCACHE_STATSLOG="$work/$pass.log"
     : > "$CCACHE_STATSLOG"
@@ -37,8 +43,8 @@ for pass in cold warm next; do
     if [[ $pass != cold ]]; then
         ccache --print-stats | awk '$1 == "remote_storage_hit" && $2 > 0 { hit = 1 } END { exit !hit }'
     fi
-    previous="$bench/$pass-packed"
-    python3 scripts/kernel/seed.py pack "$bench/$pass-objects" "$previous"
+    previous="$work/$pass-packed"
+    python3 scripts/kernel/seed.py pack "$work/$pass-objects" "$previous"
     sha256sum "${targets[@]/#/$work/obj/}" > "$work/$pass.sha"
 done
 diff -u "$work/cold.sha" "$work/warm.sha"

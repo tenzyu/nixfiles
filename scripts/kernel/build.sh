@@ -38,7 +38,7 @@ else
     echo "No kernel seed available. Using local ccache." >&2
 fi
 base="${XDG_CACHE_HOME:-$HOME/.cache}/nixfiles/kernel/${src##*/}"
-export work="$base/daily" CCACHE_DIR="$base/ccache"
+export base CCACHE_DIR="$base/ccache"
 exec nix-shell -I nixpkgs="$(nix eval --raw .#nixosConfigurations.neko5.pkgs.path)" \
     -p gcc gnumake binutils flex bison perl bc openssl elfutils pkg-config ccache python3 util-linux pahole kmod zstd xz zlib \
     --run 'bash scripts/kernel/kbuild.sh'

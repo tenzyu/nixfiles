@@ -666,7 +666,8 @@ for retention, diagnostics and rollback.
 On neko7, `just kernel lab sched` builds the scheduler and
 `just kernel lab full` builds an experimental image and modules.
 `just kernel lab bench` times five objects across three empty local caches,
-requires hits on each seed handoff and compares hashes.
+requires hits on each seed handoff and compares hashes. Each run removes its
+private object tree and logs on exit. Keep the machine idle for comparable timings.
 The sched and full targets request the selected seed with compilation disabled and keep their
 own cache under `$XDG_CACHE_HOME/nixfiles/kernel`. The lab uses the pinned
 source without Nix packaging patches. Compiler flags and paths affect reuse.
