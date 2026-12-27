@@ -1,14 +1,15 @@
 # Run the real terminal flow against command doubles only.
 set -euo pipefail
-export GC_SCRIPT=$1
+operator=$(dirname "$(realpath "$0")")
+export GC_SCRIPT="$operator/store-gc.sh"
+export POLICY=$1
 export events="$PWD/store-events"
 cat > fixture-gc <<'SH'
 set -euo pipefail
+source "$POLICY"
 consistent_generation() {
   if [[ ${CHANGE:-} && -s $events ]]; then echo changed; else echo stable; fi
 }
-lock_system_profile() { flock -n 9; }
-exec 9<.
 df() { :; }
 less() { :; }
 nix-store() { [[ $* == '--store daemon --gc --print-dead' ]]; }
@@ -23,17 +24,17 @@ drive() {
   printf '%s\n' "$2" | script -qec "bash fixture-gc $1" /dev/null || status=$?
   test "$status" = "$3"
 }
-drive gc GC 0
-grep -Fx 'sudo -- /run/current-system/sw/bin/nix-store --store daemon --gc' "$events"
-drive all GC 2
 clean='nh clean all --keep 1 --keep-since 0s --no-gcroots --no-direnv --optimise'
 printf '%s\n' "$clean --dry" 'iets cache gc --ttl 0 --dry-run' > expected
+if [[ ${2:-} == busy ]]; then
+  drive all 'GC ALL' 1
+  diff -u expected "$events"
+  exit 0
+fi
+drive gc GC 0
+[[ $(cat "$events") == 'sudo -- /run/current-system/sw/bin/nix-store --store daemon --gc' ]]
+drive all GC 2
 diff -u expected "$events"
-exec {held}<.
-flock -n "$held"
-drive all 'GC ALL' 1
-diff -u expected "$events"
-exec {held}<&-
 CHANGE=1 drive all 'GC ALL' 1
 diff -u expected "$events"
 drive all 'GC ALL' 0

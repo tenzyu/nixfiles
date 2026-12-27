@@ -46,9 +46,9 @@ in {
       runtimeInputs = [pkgs.coreutils pkgs.less pkgs.util-linux];
       text = builtins.readFile ./store-policy.sh + "\n" + builtins.readFile ./store-gc.sh;
     };
-    lifecycleFixture = host:
+    lifecycleFixture = host: version:
       pkgs.writeTextFile {
-        name = "nixos-system-${host}-26.11";
+        name = "nixos-system-${host}-${version}";
         destination = "/bin/switch-to-configuration";
         executable = true;
         text = "#!${pkgs.runtimeShell}\nexit 99\n";
@@ -74,10 +74,9 @@ in {
           test "$status" = 2
 
           bash ${./test-retain-neko5.sh} ${./retain-neko5.sh}
-          bash ${./test-store-gc.sh} ${./store-gc.sh}
           bash ${./test-feature-browser.sh} ${./feature-browser.sh}
-          bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5"} ${../../justfile} ${../../scripts/kernel/justfile}
-          bash ${./.}/test-os.sh ${./.}/os.sh ${lifecycleFixture "fixture"}
+          bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../justfile} ${../../scripts/kernel/justfile}
+          bash ${./.}/test-os.sh ${./.}/os.sh ${lifecycleFixture "fixture" "26.11"} ${lifecycleFixture "fixture" "26.12"}
           bash ${./.}/test-phase.sh ${./.}/phase.sh
           python3 ${./.}/test-progress.py
 

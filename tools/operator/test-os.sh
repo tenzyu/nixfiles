@@ -4,6 +4,8 @@ set -euo pipefail
 export TERM=dumb
 script=$(realpath "$1")
 export OUT=$2
+other=$3
+[[ $OUT != "$other" ]]
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
@@ -77,6 +79,10 @@ echo "nh $2" >> "$FIXTURE/events"
 if [[ ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} ]]; then
   [[ $4 == --no-rom && $5 == --offline ]] || exit 67
 fi
+if [[ -n ${NH_BARRIER:-} ]]; then
+  echo "$3" > "$NH_BARRIER"
+  read -r < "$NH_BARRIER.release"
+fi
 printf "> Building NixOS configuration\n"
 if [[ ${TTY_PROMPT:-0} == 1 ]]; then
   printf "fixture authentication: " >/dev/tty
@@ -101,17 +107,15 @@ fi
 cat > tools/operator/remote-realise.sh <<'REMOTE'
 remote_realise() (
 set -euo pipefail
-echo "remote $*" >> "$FIXTURE/events"
-if [[ $1 == --plan ]]; then
-  echo '{"fixture":true}'
-  exit 0
-fi
-[[ $* == "--iets $TARGET" || $* == "$TARGET" ]] || exit 65
+echo "remote $1 $2 $3" >> "$FIXTURE/events"
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 66
-ln -sfn "$OUT" "$result_dir/result"
+ln -sfn "$OUT" "$4"
 echo "${WRONG_OUT:-$OUT}"
 )
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then remote_realise "$@"; fi
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  echo "remote $*" >> "$FIXTURE/events"
+  echo '{"fixture":true}'
+fi
 REMOTE
 
 run() { bash tools/operator/os.sh "$@"; }
@@ -173,20 +177,20 @@ fail build --profile
 test ! -e "$FIXTURE/events"
 reset
 REMOTE=1 run build
-expect "remote --iets $TARGET" valid
+expect "remote $TARGET iets out" valid
 reset
 REMOTE=1 run switch
-expect "remote --iets $TARGET" valid 'nh switch'
+expect "remote $TARGET iets out" valid 'nh switch'
 reset
 REMOTE=1 run boot nix
-expect "remote $TARGET" valid 'nh boot'
+expect "remote $TARGET nix out" valid 'nh boot'
 reset
 ln -s "$OUT" result
 FAIL_BUILD=1 fail switch
 expect iets
 reset
 REMOTE=1 FAIL_BUILD=1 fail switch
-expect "remote --iets $TARGET"
+expect "remote $TARGET iets out"
 reset
 WRONG_OUT=/nix/store/wrong fail switch
 expect iets
@@ -259,19 +263,26 @@ test "$status" = 42
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/failed")" in *"Full NH transcript:"*"Starting [systemd-run]"*"error: fixture activation failed"*) ;; *) exit 77 ;; esac
 case "$(cat "$FIXTURE/failed")" in *"switch complete"*) exit 78 ;; esac
-# Two builds must reach realisation together, with independent GC roots.
 reset
-for id in a b; do mkfifo "$scratch/$id" "$scratch/$id.release"; done
-BARRIER="$scratch/a" run build > /dev/null & first=$!
-BARRIER="$scratch/b" run build > /dev/null & second=$!
+for id in a b nh; do mkfifo "$scratch/$id" "$scratch/$id.release"; done
+BARRIER="$scratch/a" NH_BARRIER="$scratch/nh" timeout 30 bash tools/operator/os.sh switch > /dev/null & first=$!
+BARRIER="$scratch/b" OUT="$other" timeout 30 bash tools/operator/os.sh build > "$scratch/b.out" & second=$!
 first_link=$(timeout 20 head -n1 "$scratch/a")
 second_link=$(timeout 20 head -n1 "$scratch/b")
 [[ $first_link != "$second_link" ]]
+echo go > "$scratch/a.release"
+nh_output=$(timeout 20 head -n1 "$scratch/nh")
+[[ $(readlink result) == "$OUT" ]]
 echo go > "$scratch/b.release"
 wait "$second"
-echo go > "$scratch/a.release"
+[[ $(cat "$scratch/b.out") == "$other" && $(readlink result) == "$other" ]]
+[[ $nh_output == "$OUT" && $(readlink "$first_link") == "$OUT" && ! -L $second_link ]]
+gc_test=$(dirname "$script")/test-store-gc.sh
+bash "$gc_test" "$PWD/tools/operator/store-policy.sh" busy
+echo go > "$scratch/nh.release"
 wait "$first"
-[[ $(readlink result) == "$OUT" && ! -L $first_link && ! -L $second_link ]]
+[[ $(readlink result) == "$other" && ! -L $first_link ]]
+bash "$gc_test" "$PWD/tools/operator/store-policy.sh"
 
 # Another checkout owns activation, but independent builds can finish.
 reset

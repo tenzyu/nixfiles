@@ -6,8 +6,8 @@ begin_result() {
 }
 
 verify_result() {
-  [[ $(readlink -e "$result_dir/result") == "$1" ]] || die 'Result link differs from build output.'
-  nix-store --store daemon --check-validity "$1"
+  [[ $(readlink -e "$1") == "$2" ]] || die 'Result link differs from build output.'
+  nix-store --store daemon --check-validity "$2"
 }
 
 # Only publication of the latest verified result is checkout-wide.

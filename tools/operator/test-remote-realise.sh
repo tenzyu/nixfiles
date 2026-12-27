@@ -192,12 +192,15 @@ esac'
 reset() { rm -f events valid result seeded; }
 expect() { printf '%s\n' "$@" > expected; cmp expected events; }
 fail() { if bash "$script" "$@" > out; then echo 'unexpected success' >&2; exit 1; fi; }
+touch result
 bash "$script" --plan .#fixture | jq -e --arg drv "$DRV" --arg out "$OUT" '.drv == $drv and .out == $out' >/dev/null
 expect plan
+[[ -f result && ! -L result ]]
 reset
 bash "$script" .#fixture > out
 expect plan auth-check remote auth-check import root
 test "$(cat out)" = "$OUT"
+[[ $(readlink result) == "$OUT" ]]
 rm events
 bash "$script" .#fixture > out
 expect plan root

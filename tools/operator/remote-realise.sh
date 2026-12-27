@@ -1,35 +1,11 @@
-# Realise one output on the configured SSH-NG store, then import its closure.
+# Without a private output link, return the plan and skip realisation.
 remote_realise() (
   set -euo pipefail
-  source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
-  source "$(dirname -- "${BASH_SOURCE[0]}")/result.sh"
-  usage() {
-    echo 'Usage: bash tools/operator/remote-realise.sh [--plan] [--iets] INSTALLABLE [OUTPUT=out]' >&2
-    exit 2
-  }
-  die() { echo "$*" >&2; exit 1; }
-  plan_only=false
-  evaluator=nix
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --plan) plan_only=true; shift ;;
-      --iets) evaluator=iets; shift ;;
-      --*) usage ;;
-      *) break ;;
-    esac
-  done
-  (( $# == 1 || $# == 2 )) || usage
-  target=$1
-  output=${2:-out}
-  [[ $target != -* && $output =~ ^[a-zA-Z0-9_+-]+$ ]] || usage
-  [[ $target != *'^'* ]] || die 'Select the output with the second argument.'
-  local standalone=false
-  if [[ ${BASH_SOURCE[0]} == "$0" ]]; then standalone=true; fi
-  if "$standalone" && ! "$plan_only"; then begin_result; fi
+  local target=$1 evaluator=$2 output=$3 link=${4:-}
 
   # Use only the native system's existing one-machine policy. No new key or
   # trust configuration, and no implicit selection among different builders.
-  if ! "$plan_only"; then
+  if [[ -n $link ]]; then
     mapfile -t machines < <(grep -vE '^[[:space:]]*(#|$)' /etc/nix/machines)
     (( ${#machines[@]} == 1 )) || die 'Expected one configured remote builder.'
     read -r peer systems key jobs speed features required hostkey extra <<< "${machines[0]}"
@@ -80,7 +56,7 @@ remote_realise() (
       | select(.drv | test("^/nix/store/[0-9a-z]{32}-[^/]+[.]drv$"))
       | select(.out | test("^/nix/store/[0-9a-z]{32}-[^/]+$"))')
   if [[ -z ${NIXFILES_UI_FD:-} ]]; then elapsed evaluation; fi
-  if "$plan_only"; then
+  if [[ -z $link ]]; then
     jq . <<< "$plan"
     exit 0
   fi
@@ -177,9 +153,8 @@ remote_realise() (
     fi
   fi
   phase_event start root "Register result GC root"
-  phase_run "local-root" nix build --store daemon --offline --out-link "$result_dir/result" "$out" >&2
-  verify_result "$out"
-  if "$standalone"; then publish_result "$out"; fi
+  phase_run "local-root" nix build --store daemon --offline --out-link "$link" "$out" >&2
+  verify_result "$link" "$out"
   if [[ $actual && $1 == .#nixosConfigurations.neko5.config.system.build.toplevel && $output == out ]]; then
     if ! timeout 10s sudo -n -- /run/current-system/sw/bin/ssh -nT -oBatchMode=yes \
       -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes -oClearAllForwardings=yes -oControlPath=none \
@@ -191,5 +166,35 @@ remote_realise() (
   printf '%s\n' "$out"
 )
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  remote_realise "$@"
+  set -euo pipefail
+  source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
+  source "$(dirname -- "${BASH_SOURCE[0]}")/result.sh"
+  usage() {
+    echo 'Usage: bash tools/operator/remote-realise.sh [--plan] [--iets] INSTALLABLE [OUTPUT=out]' >&2
+    exit 2
+  }
+  die() { echo "$*" >&2; exit 1; }
+  plan_only=false
+  evaluator=nix
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --plan) plan_only=true; shift ;;
+      --iets) evaluator=iets; shift ;;
+      --*) usage ;;
+      *) break ;;
+    esac
+  done
+  (( $# == 1 || $# == 2 )) || usage
+  target=$1
+  output=${2:-out}
+  [[ $target != -* && $output =~ ^[a-zA-Z0-9_+-]+$ ]] || usage
+  [[ $target != *'^'* ]] || die 'Select the output with the second argument.'
+  if "$plan_only"; then
+    remote_realise "$target" "$evaluator" "$output"
+  else
+    begin_result
+    out=$(remote_realise "$target" "$evaluator" "$output" "$result_dir/result")
+    publish_result "$out"
+    printf '%s\n' "$out"
+  fi
 fi

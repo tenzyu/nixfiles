@@ -88,7 +88,7 @@ else
 fi
 if "$remote"; then
   source tools/operator/remote-realise.sh
-  out=$(remote_realise "${flags[@]}" "$target")
+  out=$(remote_realise "$target" "$evaluator" out "$result_dir/result")
 elif [[ $evaluator == iets ]]; then
   phase_event start local "Evaluate and realise with iets"
   timing_flags=()
@@ -103,7 +103,7 @@ fi
 # Never activate a stale result, a different host, or a non-system output.
 [[ $out =~ ^/nix/store/[0-9a-z]{32}-nixos-system-$host-[^/[:space:]]+$ ]] ||
   die 'Build did not return exactly one local system output.'
-verify_result "$out"
+verify_result "$result_dir/result" "$out"
 [[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
 if ! "$remote"; then phase_event done local "Output verified"; fi
 if [[ $action != build ]]; then
