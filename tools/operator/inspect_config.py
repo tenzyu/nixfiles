@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HOSTS = (ROOT / "lib/operator/inspect-hosts.nix").read_text()
@@ -166,6 +167,49 @@ def inspect(name, retire, base):
         print("No files, generations or persistent data were removed.")
 
 
+def graph(name):
+    projection = f"({FEATURE}) {json.dumps(name)}" if name else "i: i.features"
+    rows = evaluate(".", "featureInventory", projection)
+    if not rows:
+        raise ValueError(f"Unknown feature: {name}")
+    nodes, links = {}, set()
+
+    def node(kind, label):
+        key = f"{kind}:{label}"
+        nodes[key] = dict(id=key, label=label, file_type="code",
+                          source_file=label if kind == "file" else "",
+                          community=["scope", "feature", "file", "claim"].index(kind),
+                          community_name=kind)
+        return key
+
+    for row in rows:
+        if not (name or row["enabled"] or row["sources"]["selection"]):
+            continue
+        feature = node("feature", row["feature"])
+        owner = node("scope", scope(row))
+        links.add((owner, "enables" if row["enabled"] else "disables", feature))
+        for path in row["sources"]["registration"]:
+            links.add((node("file", path), "registers", feature))
+        for path in row["sources"]["selection"]:
+            links.add((node("file", path), "selects", feature))
+        for path in row.get("effective", []):
+            links.add((node("file", path), "defines", feature))
+    for host, state in hosts(".").items():
+        for claim in state["claims"]:
+            if not name or claim["owner"] == name:
+                path = node("claim", host + ":/persist" + claim["path"])
+                links.add((node("feature", claim["owner"]), "preserves", path))
+
+    output = Path(tempfile.mkdtemp(prefix="nixfiles-graph-")) / "graph.json"
+    output.write_text(json.dumps(dict(
+        directed=True, multigraph=True, graph={"schema_version": 1},
+        nodes=list(nodes.values()),
+        links=[dict(source=a, relation=r, target=b, confidence="EXTRACTED")
+               for a, r, b in sorted(links)],
+    )))
+    print(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -174,15 +218,19 @@ def main():
         sub.add_argument("feature")
         if command == "retire":
             sub.add_argument("base", nargs="?")
+    commands.add_parser("graph").add_argument("feature", nargs="?")
     diff = commands.add_parser("diff-config")
     diff.add_argument("base", nargs="?", default="HEAD")
     diff.add_argument("target", nargs="?", default="WORKTREE")
     args = parser.parse_args()
-    if args.command == "diff-config":
-        diff_config(args.base, args.target)
-    else:
+    if hasattr(args, "feature") and (args.command != "graph" or args.feature):
         if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_'-]*", args.feature):
             parser.error("expected a feature name")
+    if args.command == "graph":
+        graph(args.feature)
+    elif args.command == "diff-config":
+        diff_config(args.base, args.target)
+    else:
         inspect(args.feature, args.command == "retire", getattr(args, "base", None))
 
 

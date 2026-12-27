@@ -46,3 +46,22 @@ must expose the feature inventory. Nix sees Git-tracked files, including new
 files added to the index. A successful comparison exits zero even with changes.
 
 See the [focused validation commands](ci-validation.md). No command here activates a host or moves data. `nixos-rebuild test` activates units and is not an inspection command. Stop on evaluation, build or permission failure.
+
+## Search and map a checkout
+
+Run `just search "SSH host key persistence"` in a trusted checkout. The first
+index can take several minutes. Subsequent searches refresh changed files.
+Prefer English terms and identifiers with the bundled English embedding model.
+Search covers selected tracked source and Markdown files up to 1 MiB, including
+working edits. Symlinks, secrets directories and .env names are skipped.
+Keep sensitive inputs out of the checkout. The private index under
+`$XDG_CACHE_HOME/cce-search` (default `~/.cache/cce-search`) contains source
+text. Check exact names, untracked files and deletions separately with Git.
+
+Run `just graph` for the overview or `just graph zoxide` for one feature with
+its effective definition sites. Open the printed HTML offline. The adjacent
+`graph.json` supports `graphify explain zoxide --graph /path/to/graph.json`.
+Both files are private snapshots. Regenerate after edits. The overview omits
+unselected defaults. Edges describe selections and persistence, not every
+possible caller. Use `just impact`, `just retire` and `just diff-config`
+to check a change against its base.

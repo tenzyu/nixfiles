@@ -39,6 +39,8 @@ echo 'local.features.radio.enable' > host.nix
 echo 'local.features.radio-tools.enable' > unrelated.nix
 git add .
 git commit -qm baseline
+graph=$(python3 -B tools/operator/inspect_config.py graph radio)
+jq -e 'any(.links[]; .relation == "preserves" and .target == "claim:fixture:/persist/var/lib/radio")' "$graph"
 just impact radio > report
 grep -F 'fixture/system  on' report
 grep -F 'effective  effective.nix' report
@@ -48,6 +50,8 @@ grep -F 'host.nix:1' report
 if grep -F 'unrelated.nix' report; then exit 1; fi
 if just impact unknown; then exit 1; fi
 sed -i 's/before.drv/after.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
+graph=$(python3 -B tools/operator/inspect_config.py graph radio)
+jq -e 'any(.links[]; .relation == "disables") and all(.links[]; .relation != "preserves")' "$graph"
 just diff-config > changes
 grep -F 'system/fixture  before.drv -> after.drv' changes
 grep -F 'feature/fixture/system/radio  on -> off' changes

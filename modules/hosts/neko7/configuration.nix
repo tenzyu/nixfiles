@@ -129,6 +129,8 @@
         rtk.enable = true;
         opencode-direnv.enable = true;
         codex.enable = true;
+        code-context-engine.enable = true;
+        graphify.enable = true;
         codex-headroom.enable = true;
         t3code-neko7.enable = true;
       };

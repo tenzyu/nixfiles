@@ -180,6 +180,22 @@ feature-data path="features":
 impact feature:
     @python3 -B tools/operator/inspect_config.py impact "$@"
 
+# Search trusted tracked sources locally with CCE.
+[group('Inspection')]
+search question:
+    @tool=$(nix build --no-link --print-out-paths .#code-context-engine); "$tool/bin/cce-search" "$1"
+
+# Render evaluated features and Preservation owners in a private directory.
+[group('Inspection')]
+graph feature="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    file=$(python3 -B tools/operator/inspect_config.py graph "${1:-}")
+    tool=$(nix build --no-link --print-out-paths .#graphify)
+    "$tool/bin/graphify" export html --graph "$file" >&2
+    test -s "${file%.json}.html"
+    echo "${file%.json}.html"
+
 # Compare evaluated configurations at Git revisions or WORKTREE.
 [group('Inspection')]
 diff-config base="HEAD" target="WORKTREE":

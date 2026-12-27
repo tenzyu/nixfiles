@@ -153,7 +153,7 @@ in {
           assert (outsider.returncode, outsider.stdout) == (0, ""), outsider
           assert os.path.getsize(os.environ["rtkMd"]) > 0
           expected = "@" + os.environ["homeDir"] + "/.codex/RTK.md\n"
-          assert os.environ["expectedAgents"] == expected, os.environ["expectedAgents"]
+          assert expected.strip() in os.environ["expectedAgents"].splitlines()
           PY
           touch "$out"
         '';

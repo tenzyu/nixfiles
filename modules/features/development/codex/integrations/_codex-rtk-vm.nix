@@ -185,7 +185,7 @@ in
       ...
     }: {
       system.stateVersion = "26.11";
-      environment.systemPackages = [codex rtk python pkgs.git pkgs.coreutils];
+      environment.systemPackages = [codex rtk pkgs.git pkgs.coreutils];
       environment.etc."codex/config.toml".source = systemConfig;
       environment.etc."codex-rtk/rtk-config.toml".source = rtkConfig;
       environment.etc."codex-rtk/AGENTS.md".text = agentsText;
@@ -233,7 +233,7 @@ in
       """))
 
       agents = machine.succeed("cat /home/tenzyu/.codex/AGENTS.md").strip()
-      assert agents == "@/home/tenzyu/.codex/RTK.md", repr(agents)
+      assert "@/home/tenzyu/.codex/RTK.md" in agents.splitlines(), repr(agents)
       assert machine.succeed("readlink -f /home/tenzyu/.codex/RTK.md").strip() == "${rtkMd}"
       rtk_md = machine.succeed("cat /home/tenzyu/.codex/RTK.md")
       for needle in ("rtk-owned", "# Command output", "rtk bypass"):
@@ -358,7 +358,8 @@ in
       count = machine.succeed("cat /run/codex-rtk-mock/count").strip()
       assert count == "2", count
       first_request = machine.succeed("cat /run/codex-rtk-mock/request-0.json")
-      assert "@/home/tenzyu/.codex/RTK.md" in first_request, first_request[:500]
+      for line in agents.splitlines():
+          assert json.dumps(line, ensure_ascii=False)[1:-1] in first_request, line
       second_request = json.loads(machine.succeed("cat /run/codex-rtk-mock/request-1.json"))
       outputs = [
           item["output"]

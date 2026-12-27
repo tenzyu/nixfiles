@@ -10,7 +10,10 @@
     in {
       enabled = cfg.local.features.codex-rtk.enable;
       systemFile = cfg.environment.etc ? "codex/config.toml";
-      agents = home.home.file.".codex/AGENTS.md".text or null;
+      agents = let
+        text = home.home.file.".codex/AGENTS.md".text or "";
+      in
+        lib.elem "@/home/tenzyu/.codex/RTK.md" (lib.splitString "\n" text);
       rtkFile = home.home.file ? ".codex/RTK.md";
       rtkConfig = home.xdg.configFile ? "rtk/config.toml";
       managedHook = home.home.file ? ".codex/hooks.json";
@@ -108,7 +111,7 @@
       expected = {
         enabled = true;
         systemFile = true;
-        agents = "@/home/tenzyu/.codex/RTK.md\n";
+        agents = true;
         rtkFile = true;
         rtkConfig = true;
         codexPackage = true;
@@ -123,7 +126,7 @@
       expected = {
         enabled = false;
         systemFile = false;
-        agents = null;
+        agents = false;
         rtkFile = false;
         rtkConfig = true;
         managedHook = false;
@@ -143,7 +146,7 @@
       expected = {
         enabled = true;
         systemFile = false;
-        agents = null;
+        agents = false;
         rtkFile = false;
         rtkConfig = false;
         managedHook = false;
@@ -191,7 +194,7 @@
         codexOnly = {
           enabled = true;
           systemFile = false;
-          agents = null;
+          agents = false;
           rtkFile = false;
           codexPackage = true;
           rtkPackage = false;
@@ -199,7 +202,7 @@
         rtkOnly = {
           enabled = true;
           systemFile = false;
-          agents = null;
+          agents = false;
           rtkFile = false;
           codexPackage = false;
           rtkPackage = true;

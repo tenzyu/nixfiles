@@ -5,6 +5,7 @@
 | Task | Guide |
 | --- | --- |
 | Locate features, native options and generations | [Inspect](cookbook/inspect.md) |
+| Choose agent context tools on neko7 | [Agent context](adr/0006-agent-context.md) |
 | Change configuration | [Change a host](cookbook/change-host.md) |
 | Verify locally and in CI | [Validation](cookbook/ci-validation.md) |
 | Nix profiles and GC | [Just commands](cookbook/operator-interface.md), [store cleanup](cookbook/nix-store-clean.md) |

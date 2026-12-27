@@ -1,0 +1,73 @@
+--- a/src/context_engine/indexer/pipeline.py
++++ b/src/context_engine/indexer/pipeline.py
+@@ -106,6 +106,7 @@
+ # Known extension → language mapping for tree-sitter and chunk metadata.
+ # Files with unlisted extensions are still indexed as "plaintext".
+ _LANGUAGE_MAP = {
++    ".nix": "nix",
+     ".py": "python",
+     ".js": "javascript",
+     ".ts": "typescript",
+--- a/src/context_engine/indexer/chunker.py
++++ b/src/context_engine/indexer/chunker.py
+@@ -2,6 +2,8 @@
+ import hashlib
+ import threading
+
++import tree_sitter_nix as tsnix
++import tree_sitter_tsx as tstsx
+ import tree_sitter_python as tspython
+ import tree_sitter_javascript as tsjavascript
+ import tree_sitter_typescript as tstypescript
+@@ -46,11 +48,12 @@
+
+
+ _LANGUAGES = {
++    "nix": Language(tsnix.language()),
+     "python": Language(tspython.language()),
+     "javascript": Language(tsjavascript.language()),
+-    "typescript": Language(tstypescript.language_typescript()),
+-    "tsx": Language(tstypescript.language_tsx()),
+-    "php": Language(tsphp.language_php()),
++    "typescript": Language(tstypescript.language()),
++    "tsx": Language(tstsx.language()),
++    "php": Language(tsphp.language()),
+     "go": Language(tsgo.language()),
+     "rust": Language(tsrust.language()),
+     "java": Language(tsjava.language()),
+@@ -93,10 +96,35 @@
+         # multi-byte character (emoji, CJK, accents).
+         src_bytes = source.encode("utf-8")
+         tree = parser.parse(src_bytes)
++        if language == "nix" and not tree.root_node.has_error:
++            return self._nix_chunks(tree.root_node, source, file_path)
+         chunks = []
+         self._walk(tree.root_node, src_bytes, file_path, language, chunks)
+         if not chunks:
+             return [self._fallback_chunk(source, file_path, language)]
++        return chunks
++
++    def _nix_chunks(self, root, source, file_path):
++        # Split at bindings, retaining the module arguments, comments and gaps.
++        # Descend into large wrappers without indexing their contents twice.
++        def starts(node):
++            if node.type in ("binding", "inherit", "inherit_from"):
++                yield node.start_point.row
++                if node.end_point.row - node.start_point.row < 32:
++                    return
++            for child in node.named_children:
++                yield from starts(child)
++
++        lines = source.splitlines(keepends=True)
++        offsets = sorted({0, *starts(root), len(lines)})
++        chunks = []
++        for start, stop in zip(offsets, offsets[1:]):
++            content = "".join(lines[start:stop])
++            if content.strip():
++                ident = hashlib.sha256(f"{file_path}:{start}:{stop}".encode()).hexdigest()[:16]
++                chunks.append(Chunk(id=ident, content=content, chunk_type=ChunkType.MODULE,
++                                    file_path=file_path, start_line=start + 1, end_line=stop,
++                                    language="nix"))
+         return chunks
+
+     def _walk(self, node, src_bytes, file_path, language, chunks):
