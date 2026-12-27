@@ -18,8 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       checks: ${{ steps.select.outputs.checks }}
-      mcp: ${{ steps.select.outputs.mcp }}
-      compute: ${{ steps.select.outputs.compute }}
+      integrations: ${{ steps.select.outputs.integrations }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -48,13 +47,13 @@ jobs:
 
   compute:
     needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.compute == 'true'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.integrations == 'true'
     uses: ./.github/workflows/compute-host.yml
 
   stateful:
     name: MCP lifecycle VM
     needs: plan
-    if: needs.plan.outputs.mcp == 'true'
+    if: needs.plan.outputs.integrations == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

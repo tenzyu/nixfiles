@@ -30,27 +30,20 @@ class Admission(unittest.TestCase):
             cwd=cwd or self.root, text=True,
             env={**os.environ, "GITHUB_REPOSITORY": repo, "GITHUB_REF": "refs/heads/" + branch})
         fields = dict(line.split("=", 1) for line in output.splitlines())
-        return set(fields["checks"].split()), fields["mcp"], fields["compute"]
+        return set(fields["checks"].split()), fields["integrations"]
 
     def test_pull_request(self):
         framework = {"framework", "composition-diagnostics", "formatting", "docs"}
         for files, expected in [
-            (["docs/line\nbreak.md"], ({"docs"}, "false", "false")),
-            (["README.md", "tests/framework/users.nix"], (framework, "false", "false")),
-            (["tests/framework/test-composition-diagnostics.sh"], (framework, "false", "false")),
-            (["tests/framework/fixtures/composition-diagnostics.nix"], (framework, "false", "false")),
-            (["modules/features/gaming/steam.nix"], ({"validation"}, "false", "false")),
-            (["modules/features/development/herdr/integrations/jay.nix"], ({"validation"}, "false", "false")),
-            (["modules/features/desktop/jay/integrations/cclip.nix"], ({"validation"}, "false", "false")),
-            (["modules/features/development/_neko7-mcp/neko7-mcp-http.mjs"], ({"validation"}, "true", "false")),
-            (["scripts/test-measure-neko7-mcp.py"], ({"validation"}, "true", "false")),
-            (["modules/workloads/immich.nix"], ({"validation"}, "false", "true")),
-            (["modules/checks/compute-host.nix"], ({"validation"}, "false", "true")),
-            (["modules/workloads/immich.nix", "modules/features/development/neko7-mcp.nix"],
-             ({"validation"}, "true", "true")),
-            (["flake.lock"], ({"validation"}, "true", "true")),
-            (["new/domain.md"], ({"validation"}, "true", "true")),
-            ([], ({"validation"}, "true", "true")),
+            (["docs/line\nbreak.md"], ({"docs"}, "false")),
+            (["README.md", "tests/framework/users.nix"], (framework, "false")),
+            (["modules/features/desktop/_catppuccin/source.json"], ({"validation"}, "true")),
+            (["pkgs/operator-rom/host-telemetry.patch"], ({"validation"}, "true")),
+            (["modules/features/game-servers/_commands/minecraft-backup/tests/fixture.nix"],
+             ({"validation"}, "true")),
+            (["flake.lock"], ({"validation"}, "true")),
+            (["new/domain.md"], ({"validation"}, "true")),
+            ([], ({"validation"}, "true")),
         ]:
             with self.subTest(files=files):
                 for filename in files:
@@ -61,19 +54,19 @@ class Admission(unittest.TestCase):
                 self.assertEqual(self.selected(), expected)
 
     def test_only_production_main_push_has_a_separate_patched_job(self):
-        self.assertEqual(self.selected("push", branch="main"), ({"validation.standard"}, "true", "true"))
+        self.assertEqual(self.selected("push", branch="main"), ({"validation.standard"}, "true"))
         for event, repo, branch in [
             ("push", "fork/nixfiles", "main"),
             ("push", "tenzyu/nixfiles", "develop"),
             ("workflow_dispatch", "tenzyu/nixfiles", "main"),
         ]:
             with self.subTest(event=event, repo=repo, branch=branch):
-                self.assertEqual(self.selected(event, repo=repo, branch=branch), ({"validation"}, "true", "true"))
+                self.assertEqual(self.selected(event, repo=repo, branch=branch), ({"validation"}, "true"))
 
     def test_move_into_docs_keeps_source_checks(self):
         self.git("mv", "flake.nix", "README.md")
         self.commit("rename")
-        self.assertEqual(self.selected(), ({"validation"}, "true", "true"))
+        self.assertEqual(self.selected(), ({"validation"}, "true"))
 
     def test_shallow_merge_uses_first_parent_only_for_pull_requests(self):
         self.git("checkout", "-qb", "topic")
@@ -85,9 +78,9 @@ class Admission(unittest.TestCase):
         self.git("merge", "--no-ff", "topic", "-m", "merge")
         with tempfile.TemporaryDirectory() as checkout:
             self.git("clone", "-q", "--depth=2", self.root.as_uri(), checkout)
-            self.assertEqual(self.selected(cwd=checkout), ({"docs"}, "false", "false"))
+            self.assertEqual(self.selected(cwd=checkout), ({"docs"}, "false"))
             for event in ("push", "workflow_dispatch"):
-                self.assertEqual(self.selected(event, checkout), ({"validation"}, "true", "true"))
+                self.assertEqual(self.selected(event, checkout), ({"validation"}, "true"))
 
 
 if __name__ == "__main__":
