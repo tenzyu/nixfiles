@@ -4,7 +4,7 @@
   self,
   ...
 }: let
-  domain = (import ../../lib/operator/feature-inventory.nix {inherit lib;}) {
+  domain = (import ./feature-inventory.nix {inherit lib;}) {
     flake = self;
     hostDefinitions = options.configurations.nixos.definitionsWithLocations;
     homeDefinitions = options.configurations.homeManager.definitionsWithLocations;
@@ -23,6 +23,7 @@
     && (origin.locations or []) != [];
   hasOrigins = scope: lib.any (row: row.scope == scope && navigable row) domain.features;
 in {
+  imports = [./instance-recipes.nix];
   flake.featureInventory = domain;
   perSystem = {
     pkgs,
@@ -33,12 +34,12 @@ in {
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
-      text = builtins.readFile ../../tools/operator/feature-browser.sh;
+      text = builtins.readFile ./feature-browser.sh;
     };
     gc = pkgs.writeShellApplication {
       name = "nixfiles-store-gc";
       runtimeInputs = [pkgs.coreutils pkgs.less];
-      text = builtins.readFile ../../lib/operator/store-policy.sh + "\n" + builtins.readFile ../../tools/operator/store-gc.sh;
+      text = builtins.readFile ./store-policy.sh + "\n" + builtins.readFile ./store-gc.sh;
     };
     lifecycleFixture = host:
       pkgs.writeTextFile {
@@ -62,16 +63,16 @@ in {
           ${gc}/bin/nixfiles-store-gc </dev/null || status=$?
           test "$status" = 2
 
-          bash ${../../tools/operator/test-retain-neko5.sh} ${../../tools/operator/retain-neko5.sh}
-          bash ${../../tools/operator/test-store-gc.sh} ${../../tools/operator/store-gc.sh}
-          bash ${../../tools/operator/test-feature-browser.sh} ${../../tools/operator/feature-browser.sh}
-          bash ${../../tools/operator}/test-remote-realise.sh ${../../tools/operator}/remote-realise.sh ${lifecycleFixture "neko5"} ${../../justfile} ${../../scripts/kernel/justfile}
-          bash ${../../tools/operator}/test-os.sh ${../../tools/operator}/os.sh ${lifecycleFixture "fixture"}
-          bash ${../../tools/operator}/test-phase.sh ${../../tools/operator}/phase.sh
-          python3 ${../../tools/operator}/test-progress.py
+          bash ${./test-retain-neko5.sh} ${./retain-neko5.sh}
+          bash ${./test-store-gc.sh} ${./store-gc.sh}
+          bash ${./test-feature-browser.sh} ${./feature-browser.sh}
+          bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5"} ${../../justfile} ${../../scripts/kernel/justfile}
+          bash ${./.}/test-os.sh ${./.}/os.sh ${lifecycleFixture "fixture"}
+          bash ${./.}/test-phase.sh ${./.}/phase.sh
+          python3 ${./.}/test-progress.py
 
           # Admission checks never contact the host daemon.
-          source ${../../lib/operator/store-policy.sh}
+          source ${./store-policy.sh}
           mkdir generation-a generation-b
           ln -s "$PWD/generation-a" current
           ln -s "$PWD/generation-a" booted

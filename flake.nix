@@ -3,7 +3,7 @@
 
   outputs = inputs:
     inputs.flake-parts.lib.mkFlake {inherit inputs;} {
-      imports = [./modules];
+      imports = [./modules ./tools/operator];
     };
 
   inputs = {

@@ -8,9 +8,10 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[2]
-HOSTS = (ROOT / "lib/operator/inspect-hosts.nix").read_text()
-FEATURE = (ROOT / "lib/operator/inspect-feature.nix").read_text()
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+HOSTS = (HERE / "inspect-hosts.nix").read_text()
+FEATURE = (HERE / "inspect-feature.nix").read_text()
 
 
 def run(*args):

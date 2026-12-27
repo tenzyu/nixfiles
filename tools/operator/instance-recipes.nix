@@ -50,18 +50,16 @@
         done
         just --dry-run update
         just --dry-run update nixpkgs home-manager
-        bash ${../../tools/operator/test-update.sh} ${../../tools/operator/update.sh}
+        bash ${./test-update.sh} ${./update.sh}
         just --dry-run build
         just --dry-run switch nix
         just --dry-run boot
         just --dry-run plan
         just --dry-run lab fixture
         just --dry-run lab-stop fixture
-        mkdir -p lib/operator tools/operator
-        cp ${../../lib/operator/inspect-hosts.nix} lib/operator/inspect-hosts.nix
-        cp ${../../lib/operator/inspect-feature.nix} lib/operator/inspect-feature.nix
-        cp ${../../tools/operator/inspect_config.py} tools/operator/inspect_config.py
-        bash ${../../tools/operator/test-inspect-config.sh}
+        mkdir -p tools
+        cp -r ${./.} tools/operator
+        bash ${./test-inspect-config.sh}
         touch "$out"
       '';
   };

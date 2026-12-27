@@ -121,10 +121,9 @@ Incus inventory retains the existing explicit privilege boundary.
 
 ## Design boundaries
 
-Feature inventory and source identity are the Nixfiles supporting subdomain
-(lib/operator/feature-inventory.nix); GC admission is the local operator
-policy (lib/operator/store-policy.sh). UI adapters under tools/operator
-compose native commands without duplicating their algorithms. Add a recipe instead
+[Operator tools](../../tools/operator/) own the feature inventory, GC policy,
+CLI adapters and their checks. Nix resolves definitions and package inputs.
+Scripts handle interaction and runtime failures. Add a recipe instead
 of a new parser when a native command already covers a use case. Prefer a
 packaged upstream UI when it satisfies the same safety contract.
 Only the explicit all mode delegates generation pruning to NH. Project roots remain under operator control.
