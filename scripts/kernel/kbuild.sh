@@ -3,9 +3,11 @@ export CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
 if [[ $target == bench ]]; then
     mkdir -p "$base"
     work=$(mktemp -d "$base/bench.XXXXXXXX")
+    export CCACHE_DIR="$work/prepare-cache"
     trap 'rm -rf -- "$work"' EXIT
 else
     work="$base/daily"
+    export CCACHE_DIR="$base/ccache"
     mkdir -p "$work"
     exec 9>"$work/lock"
     flock -n 9 || { echo "Busy: $work" >&2; exit 1; }
