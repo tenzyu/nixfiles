@@ -59,6 +59,11 @@
     config.local.operatorFeatureOrigins = nativeOrigins options.local.features;
   };
 
+  hosts =
+    lib.mapAttrs (_: host:
+      host.extendModules {modules = [{home-manager.sharedModules = [homeProbe];}];})
+    flake.nixosConfigurations;
+
   rowsFor = {
     configuration,
     user,
@@ -116,7 +121,7 @@
             originPrefix = ["nixos" configuration "home" user];
           })
         config.home-manager.users))
-    flake.nixosConfigurations;
+    hosts;
 
   standaloneRows =
     lib.mapAttrsToList (configuration: home:
@@ -142,12 +147,9 @@ in {
     nixos =
       lib.mapAttrs (_: host: {
         system = nativeOrigins host.options.local.features;
-        home = let
-          probed = host.extendModules {modules = [{home-manager.sharedModules = [homeProbe];}];};
-        in
-          lib.mapAttrs (_: home: home.local.operatorFeatureOrigins) probed.config.home-manager.users;
+        home = lib.mapAttrs (_: home: home.local.operatorFeatureOrigins) host.config.home-manager.users;
       })
-      flake.nixosConfigurations;
+      hosts;
     standalone = lib.mapAttrs (_: home: nativeOrigins home.options.local.features) flake.homeConfigurations;
   };
 }
