@@ -1,5 +1,5 @@
-{config, ...}: let
-  endpoints = config.networking.hosts.neko7.endpoints;
+{computeNetwork, ...}: let
+  inherit (computeNetwork) endpoints;
 in {
   flake.modules.nixos.platform-observability = {
     config,

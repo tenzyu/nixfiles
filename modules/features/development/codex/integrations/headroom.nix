@@ -1,5 +1,5 @@
-{config, ...}: let
-  inherit (config.networking.hosts.neko7.endpoints) headroom codex-lb;
+{computeNetwork, ...}: let
+  inherit (computeNetwork.endpoints) headroom codex-lb;
   upstream = "${codex-lb.url}/backend-api/codex";
 in {
   flake.modules.homeManager.codex-headroom = {

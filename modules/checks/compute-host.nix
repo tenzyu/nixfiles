@@ -1,5 +1,5 @@
 {
-  config,
+  computeNetwork,
   inputs,
   self,
   ...
@@ -29,7 +29,7 @@
       compute-host-container.reason = "Compute host container integration VM";
       compute-host-container.check = import ./_compute-host/compute-host-test.nix {
         inherit inputs self system;
-        api = config.networking.hosts.neko7.endpoints.incus-api;
+        api = computeNetwork.endpoints.incus-api;
         vm = false;
       };
     };

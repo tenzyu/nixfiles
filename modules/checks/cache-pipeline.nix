@@ -1,5 +1,5 @@
 {
-  config,
+  computeNetwork,
   self,
   ...
 }: {
@@ -15,7 +15,7 @@
     shared = (builtins.fromJSON (builtins.readFile ../features/nix/shared-caches.json)).numtide;
     listenerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
-    cache = config.networking.hosts.neko7.endpoints.nix-cache;
+    cache = computeNetwork.endpoints.nix-cache;
     proxy = selector.settings.server;
     harmonia = server.services.harmonia.cache;
     tailnet = server.services.tailscale.interfaceName;

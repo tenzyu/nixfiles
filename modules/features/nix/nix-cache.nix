@@ -1,9 +1,9 @@
 {
   inputs,
-  config,
+  computeNetwork,
   ...
 }: let
-  endpoint = config.networking.hosts.neko7.endpoints.nix-cache;
+  endpoint = computeNetwork.endpoints.nix-cache;
   serverUrl = "${endpoint.url}/";
   serverPriority = 90;
   keyName = "neko7-cache-1";

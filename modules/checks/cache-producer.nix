@@ -1,4 +1,8 @@
-top @ {self, ...}: {
+{
+  self,
+  computeNetwork,
+  ...
+}: {
   perSystem = {
     pkgs,
     lib,
@@ -21,7 +25,7 @@ top @ {self, ...}: {
           passthru = let
             kernel = primary.boot.kernelPackages.kernel;
             rom = config.packages.operator-rom;
-            endpoints = top.config.networking.hosts.neko7.endpoints;
+            inherit (computeNetwork) endpoints;
             jobs =
               [(lib.nameValuePair "rom" rom)]
               ++ lib.mapAttrsToList (name: package:

@@ -1,5 +1,5 @@
-{config, ...}: let
-  links = config.networking.hosts.neko7.links;
+{computeNetwork, ...}: let
+  inherit (computeNetwork) links;
 in {
   perSystem = {
     computeFixture,

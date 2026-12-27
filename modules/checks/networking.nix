@@ -1,11 +1,11 @@
 {
-  config,
+  computeNetwork,
   inputs,
   self,
   lib,
   ...
 }: let
-  endpoints = config.networking.hosts.neko7.endpoints;
+  inherit (computeNetwork) endpoints;
   candidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
     imports = [../.];
     networking.hosts.neko7.endpoints.t3code.port = lib.mkForce 4373;

@@ -1,9 +1,9 @@
 {
   inputs,
-  config,
+  computeNetwork,
   ...
 }: let
-  endpoint = config.networking.hosts.neko7.endpoints.t3code;
+  endpoint = computeNetwork.endpoints.t3code;
 in {
   perSystem = {
     system,

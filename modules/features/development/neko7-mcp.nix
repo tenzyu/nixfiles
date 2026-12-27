@@ -1,10 +1,8 @@
 {
   inputs,
-  config,
+  computeNetwork,
   ...
-}: let
-  network = config.networking.hosts.neko7;
-in {
+}: {
   flake.modules.nixos.neko7-mcp = {
     config,
     lib,
@@ -20,8 +18,8 @@ in {
     uid = 29871;
     tunnelUid = 29872;
     endpointName = "neko7-mcp-private-interface";
-    endpoint = network.endpoints.mcp;
-    inherit (network.interfaces.mcp) interface hostname prefixLength;
+    endpoint = computeNetwork.endpoints.mcp;
+    inherit (computeNetwork.interfaces.mcp) interface hostname prefixLength;
     inherit (endpoint) address port;
     origin = "${endpoint.url}/mcp";
     restrictedIPv4 = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4";

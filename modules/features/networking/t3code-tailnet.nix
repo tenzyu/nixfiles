@@ -1,5 +1,5 @@
-{config, ...}: let
-  route = config.networking.hosts.neko7.tailnetHttpsRoutes.t3code;
+{computeNetwork, ...}: let
+  route = computeNetwork.tailnetHttpsRoutes.t3code;
 in {
   flake.modules.nixos.t3code-tailnet = {
     config,

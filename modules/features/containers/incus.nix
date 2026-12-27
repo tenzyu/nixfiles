@@ -1,14 +1,12 @@
-{config, ...}: let
-  network = config.networking.hosts.neko7;
-in {
+{computeNetwork, ...}: {
   flake.modules.nixos.incus = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    production = network.bridges.incus-production;
-    lab = network.bridges.incus-lab;
+    production = computeNetwork.bridges.incus-production;
+    lab = computeNetwork.bridges.incus-lab;
     # Separate operator-owned services from disposable agent environments.
     # Incus owns instance state; NixOS owns only the substrate and bootstrap.
     bridge = name: address: {
@@ -59,7 +57,7 @@ in {
         ui.enable = true;
         softDaemonRestart = true;
         preseed = {
-          config."core.https_address" = network.endpoints.incus-api.authority;
+          config."core.https_address" = computeNetwork.endpoints.incus-api.authority;
           storage_pools = [
             {
               name = "default";

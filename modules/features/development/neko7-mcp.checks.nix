@@ -1,18 +1,17 @@
 {self, ...}: {
   perSystem = {
+    computeFixture,
     lib,
     pkgs,
     system,
     ...
-  }: let
-    server = self.nixosConfigurations.neko7.config;
-  in {
+  }: {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-mcp-vm.reason = "MCP backend and storage lifecycle VM";
       neko7-mcp-vm.check = import ./_neko7-mcp/neko7-mcp-vm.nix {
         inherit pkgs;
         module = self.modules.nixos.neko7-mcp;
-        nixPackage = server.nix.package;
+        nixPackage = computeFixture.host.config.nix.package;
       };
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {

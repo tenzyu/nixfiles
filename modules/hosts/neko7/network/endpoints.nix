@@ -1,4 +1,6 @@
-{...}: {
+{config, ...}: {
+  _module.args.computeNetwork = config.networking.hosts.neko7;
+
   networking.hosts.neko7 = {
     interfaces.mcp = {
       interface = "mcp0";

@@ -1,10 +1,10 @@
 {
   inputs,
   self,
-  config,
+  computeNetwork,
   ...
 }: let
-  links = config.networking.hosts.neko7.links;
+  inherit (computeNetwork) links;
   spec =
     (import ./_specs.nix links).minecraft
     // {

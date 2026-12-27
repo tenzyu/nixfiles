@@ -1,5 +1,5 @@
-{config, ...}: let
-  links = config.networking.hosts.neko7.links;
+{computeNetwork, ...}: let
+  inherit (computeNetwork) links;
 in {
   flake.local.featurePolicies.game-ark.unfree = import ./_steam-unfree.nix;
   flake.modules.nixos.game-ark = {

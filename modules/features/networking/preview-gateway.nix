@@ -1,6 +1,5 @@
-{config, ...}: let
-  network = config.networking.hosts.neko7;
-  endpoint = network.endpoints.preview-gateway;
+{computeNetwork, ...}: let
+  endpoint = computeNetwork.endpoints.preview-gateway;
 in {
   flake.modules.nixos.preview-gateway = {
     config,
@@ -8,7 +7,7 @@ in {
     pkgs,
     ...
   }: let
-    lab = network.bridges.incus-lab;
+    lab = computeNetwork.bridges.incus-lab;
     cfg = pkgs.writeText "preview-gateway.json" (builtins.toJSON {
       admin = {
         listen = "unix//run/neko7-preview/admin.sock|0600";
