@@ -42,7 +42,7 @@ Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
 on that volume. Keep the recovery credential offline. Select
 `NixOS (neko5-rescue)` in the boot menu to inspect `/root/volume` without
 starting desktop or network services. The rescue system has its own
-initrd but still depends on the ESP and the original Nix store.
+initrd but still depends on the ESP and `@nix/store`.
 Keep independent recovery media for failures of either.
 
 The [disk configuration](../../modules/hosts/neko5/storage/disk.nix) limits
@@ -67,7 +67,7 @@ Keep a separate home backup and a way to rebuild or restore the store.
 ## Storage and boot
 
 The [disk declaration](../../modules/hosts/neko5/storage/disk.nix) keeps the
-ESP and swap in place. All four Btrfs subvolumes share the data partition.
+ESP and swap in place. These sibling subvolumes share the data partition.
 
 | Subvolume | Use |
 | --- | --- |
@@ -88,48 +88,27 @@ Provision the credentials above, the declared state and the user's checkout
 before running `nixos-install --root /mnt --flake .#neko5`. Confirm the
 mounts under `/mnt` and keep recovery media until login works.
 
-### Existing SSD
+### Recover files on the installed SSD
 
-Never run the formatting steps on the installed disk. Use separate boot
-media, verified backups and a stopped system. Build the target and save its
-`etc/preservation.json` outside the source home first. Compare this list to
-the actual data, including hidden directories, custom library locations,
-symlinks and nested mounts. Resolve unknown personal paths with the owner.
-Do not copy generated Home Manager links as durable data.
+Do not run disko on the installed disk. Boot `neko5-rescue` and inspect
+the Btrfs top level at `/root/volume`. The retained `home/tenzyu`, `nix`,
+`persist` and `scratch` belong to the previous layout. Leave them intact.
+The current rescue entry still needs `rescue/password.hash`.
 
-1. Mount Btrfs subvolid 5 privately. Confirm the original `nix`, `home`,
-   `persist`, `scratch` and `rescue` contents. Check free metadata and data
-   space. Stop on any existing destination or unexpected mount.
-2. Create sibling subvolumes with `btrfs subvolume create` for `@root`,
-   `@nix` and `@persist`. While `@root` is empty, run
-   `btrfs subvolume snapshot -r @root @root-blank`. Verify
-   `btrfs property get -t s @root-blank ro` returns `ro=true`.
-3. Copy the entire stopped store and its database together with
-   `cp -a --reflink=auto nix/. @nix/`. Copy the system state with
-   `cp -a --reflink=auto persist/. @persist/`. Keep the originals and
-   the top-level rescue credential. Active journal files can reject reflinks,
-   so allow ordinary copies and check the exit status. Do not mount the old home or scratch.
-4. Stage the reviewed home paths in a private directory on `@persist`.
-   From the old home, use `cp -a --parents --reflink=auto` with reviewed
-   relative paths and the absolute staging directory. Preserve the user's
-   numeric ownership and mode on the staging directory. Verify contents,
-   ACLs, xattrs, SSH keys and the checkout. Publish the complete directory
-   by renaming it to the absent `@persist/home/tenzyu` on the same subvolume.
-   The initrd requires a nonempty `.nixfiles/flake.nix` in this tree.
-   Keep the original `home/tenzyu` untouched for recovery.
-5. Mount the new layout at `/mnt`, including the ESP at `/mnt/boot`.
-   An empty root cannot run `nixos-enter`. From the installation environment,
-   use `nixos-install --root /mnt --system "$system" --no-root-passwd`
-   with the reviewed system output available in the installer store.
-   This prepares the boot entry without switching the running system.
-   For subsequent layout updates from a running installation use `just boot`.
-   Never use `switch` for cutover.
-   The previous generation expects the old paths. Do not boot it against
-   the new layout or allow the two copies to diverge.
+Copy missing files from `/root/volume/home/tenzyu` to separate storage.
+Compare both versions offline with writers stopped. Check hidden paths,
+symlinks and nested mounts against the target system's `etc/preservation.json`.
+Confirm personal paths with the owner. Restore only selected data to
+`@persist/home/tenzyu`, preserving numeric ownership, modes, ACLs and xattrs.
+Omit generated Home Manager links. The initrd requires a nonempty
+`@persist/home/tenzyu/.nixfiles/flake.nix`.
 
-Use the rescue entry to copy missing files from
-`/root/volume/home/tenzyu` to separate storage. Restore only after comparing
-both copies offline. Boot rollback does not merge data.
+If the root is empty, use independent installation media. Mount the current
+layout under `/mnt`, including the ESP at `/mnt/boot`. With the reviewed
+system available in the installer store, run
+`nixos-install --root /mnt --system "$system" --no-root-passwd`.
+Keep each store with its own database and matching boot entry.
+Booting an old layout can diverge from current data.
 
 ## Identity and access
 
@@ -151,10 +130,8 @@ both copies offline. Boot rollback does not merge data.
   shares the normal root layout. Use it for kernel issues. Use read-only
   rescue for storage and identity failures.
 
-Ordinary `just switch` keeps the running root. Stage changes to persistence
-mounts or boot layout for the next boot and reject live application of
-those changes before activation. A generation rollback selects code.
-It cannot restore mutable data.
+Use `just boot` and reboot for mount or persistence changes. A generation
+rollback selects code. It cannot restore mutable data.
 
 ## Inspect and reclaim state
 
@@ -168,8 +145,7 @@ Use a feature name as the [Preservation](https://nix-community.github.io/preserv
 Preseed directories selected for early boot. Check mode, parent permissions, first access and atomic replacement by the writer.
 For key recovery follow [secrets and recovery](../cookbook/secrets-and-tailscale.md).
 
-After a layout change, use `just boot` and reboot. Disabling a feature
-stops mounting its data. Neither boot nor `just store-clean all` deletes it.
+Disabling a feature stops mounting its data. Neither boot nor `just store-clean all` deletes it.
 
 Run `just persist` on neko5. A retained owner includes the generation number.
 Keep rollback generations until their data is no longer needed. Older

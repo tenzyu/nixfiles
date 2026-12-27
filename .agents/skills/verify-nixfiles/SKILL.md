@@ -17,22 +17,14 @@ rev=$(git rev-parse HEAD)
 
 Each invocation creates a private local clone, checks out the commit and runs the CLI directly. Uncommitted edits are excluded. No server starts.
 
-## Doctor
+Run `"$v" --help` and select the affected drives at the same revision.
+Use `images` with `fixture` for workload discovery and `ci` with `validation`
+for [CI changes](../../../docs/cookbook/ci-validation.md). Listing recipes
+does not exercise builds. A cached result covers only that derivation.
 
-Require `PASS`. The helper checks the revision and runs `just --list` before each drive. Stop if the listing lacks `images` or the `kernel` module.
+Use reviewed recipes. Commands retain host access and may populate the Nix
+store. Do not activate systems, operate services or publish refs.
 
-## Drive
-
-Choose the affected entries in the [feature map](features/README.md). For example, run `"$v" images "$rev"`. Use only reviewed recipes. The clone isolates files, but commands still have host access. Nix may fetch inputs and populate the store.
-
-## Evidence
-
-Keep the printed `/tmp/verify-nixfiles.*` directory. Report the revision, command, stdout, stderr, exit code and skipped checks. Require the mapped result, an empty Git `status` including ignored files and the helper's `PASS` file. A command can exit zero and fail an assertion. Copy proof before temporary files expire.
-
-## Cleanup
-
-The helper removes its own clone on success or failure. Confirm no scratch directory remains under the printed path. Keep the evidence files. No activation, service operations or ref publication belong in this workflow.
-
-## Helpers
-
-`verify FEATURE [REVISION]` defaults to HEAD. Run `"$v" --help` for accepted features.
+Require the helper's `PASS`. Keep the printed evidence directory and report
+the revision, commands, results and skipped integration checks. Copy evidence
+before temporary files expire.

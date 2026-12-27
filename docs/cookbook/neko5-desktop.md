@@ -2,8 +2,12 @@
 
 Jay is the daily desktop. Gamescope is a separate native DRM research
 output, built only on request. Hyprland remains selectable in
-source but disabled on neko5. Both configurations preserve HOME, kernel, Mesa/i915,
-official osu! package, HID, audio, thermal, network and SSH policy.
+source but disabled on neko5. Both reset the home at boot and restore declared data.
+
+The ESP normally lists one generation. For rollback, stage a reviewed
+revision compatible with the current storage layout using `just boot` and
+reboot. Use `neko5-recovery` for kernel failures and
+[read-only rescue](../adr/0004-neko5-system-state.md) for storage or identity failures.
 
 The workstation selects desktop tools, OBS Studio, and EasyEffects independently.
 
@@ -39,7 +43,7 @@ NVMe disks select Kyber when available and retain the kernel latency defaults.
 
 The 5 µs CPU latency request applies system-wide, including on battery. It can
 increase idle power. Stop `neko5-cpu-latency.service` to release it until the
-next start. Boot the previous generation to roll back the whole policy.
+next start.
 
 After booting the daily profile, verify the running kernel, every policy and the effective global
 latency in microseconds. Other clients can request a tighter bound.
@@ -93,8 +97,7 @@ available U1/U2 status, not just port permission. If the check reports drift,
 unintended hub/child disconnect counts over comparable multi-hour workloads,
 excluding manual unplug and sleep. Disconnects despite verified policy
 require physical/link/firmware diagnosis rather than automatic USB resets.
-Rollback by booting the previous NixOS generation (a switch alone does not
-restore already-written sysfs values). Expect increased idle power and
+Reboot after rollback to restore sysfs values. Expect increased idle power and
 potential thermal impact; keep CPU/GPU and thermal protection policy intact.
 
 ## D-Bus activation ownership
@@ -122,8 +125,7 @@ build check; the small fixture test runs in the standard validation suite.
 The contract covers NixOS-managed service directories, not independently
 installed user/XDG service files. Reboot after switching, then compare
 `journalctl -b -t dbus-broker-launch` and verify portal, IME, Wi-Fi, RTKit,
-GameMode and Secret Service behavior. Roll back via the previous generation
-if a regression is observed.
+GameMode and Secret Service behavior.
 
 ## UCSI recovery (no custom kernel)
 
@@ -157,8 +159,8 @@ Enable it with USB-C cables disconnected and test after reboot; enabling
 the service in a live switch may start it. No periodic worker remains.
 The timeout bounds observations, not time spent in kernel sysfs writes.
 Remove the opt-in if USB-C charging or video will be used. If recovery
-fails, reboot using the previous generation or inspect the driver binding;
-do not increase retry counts indefinitely. The unrelated USB-A SuperSpeed
+fails, inspect the driver binding or roll back and reboot.
+Do not increase retry counts indefinitely. The unrelated USB-A SuperSpeed
 hub failure is outside this recovery's scope.
 
 ## Build, enter and recover
@@ -176,7 +178,7 @@ For the research profile, explicitly build `just realise neko5-gamescope`.
 After inspection, an operator can stage that result with
 `sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f result)"`
 and `sudo /nix/var/nix/profiles/system/bin/switch-to-configuration boot`.
-Retain the previous normal generation and reboot into it after the experiment.
+After the experiment, stage the normal profile again and reboot.
 Do not switch during a session. After reboot, log in on a local text VT.
 Run `start-jay` on normal neko5 or `start-gamescope` on the research generation.
 `start-gamescope` launches osu! directly. No nested compositor or shared launcher. Gamescope exits with the
@@ -186,7 +188,7 @@ desktop workspaces or promised screen sharing.
 
 To recover, open another VT with **Ctrl+Alt+F2** or connect over SSH.
 Save your work before you run `loginctl terminate-session SESSION_ID`.
-Never terminate the SSH session. Reboot to the previous known-good generation if necessary.
+Never terminate the SSH session. Roll back if necessary.
 Rollback does not reverse mutable data. Manual locking is configured; automatic idle locking is not.
 Do not rely on locking until local PAM, lock/unlock and recovery are verified.
 
@@ -251,7 +253,7 @@ just closure-audit > closure.json
 just closure-why
 ```
 
-Compare unique store paths and NAR sizes between realized generations; shared paths are counted once. NAR size is neither resident memory nor physical disk blocks freed by GC. The evaluated direct-package policy is checked in host-policy; actual transitive runtime references require the realized closure.
+Compare unique store paths and NAR sizes between realized generations; shared paths are counted once. NAR size is neither resident memory nor physical disk blocks freed by GC. Inspect the realized closure for transitive runtime dependencies.
 
 ## Application scopes and on-demand CPU weight
 
@@ -354,8 +356,7 @@ iHD driver (or use already available FFmpeg):
 Then start Phoenix with a viewer and verify H264, encoderIsHardware=true,
 and increasing framesEncoded and packetsSent. Compare osu! presentation
 and OBS behaviour against the previous generation. If firmware loading
-fails or presentation regresses, boot the previous generation from
-systemd-boot; do not force GuC submission or modify CCS.
+fails or presentation regresses, roll back and reboot. Do not force GuC submission or modify CCS.
 
 ## Twitch chat and stream information
 
@@ -440,8 +441,8 @@ fullscreen map, native mode, OpenGL and Limit8x. Verify ordinary desktop,
 other fullscreen clients, Discord/IME, audio and thermal behaviour; variant2
 can attempt unsupported async flips and fall back to sync. Reject material
 regressions, EINVAL loops for osu!, or loss of Direct Scanout. Restore
-`tearingMode = null` and `disableIntelCcs = false` together (or use the
-previous generation) and relaunch/reload; for immediate session rollback use
+`tearingMode = null` and `disableIntelCcs = false` together and relaunch.
+For immediate session rollback use
 `jay randr output eDP-1 tearing set-mode variant3` and restart osu! without
 `noccs` using the prior launcher. Do not disable synchronization or change
 kernel parameters. Host activation is not implied by Git or CI.
@@ -469,10 +470,6 @@ ssh neko5 'python3 /home/tenzyu/.nixfiles/scripts/desktop/memory-snapshot.py'
 Use actual checkout path. PSS covers readable processes only; distinguish
 effective used (MemTotal − MemAvailable) from non-cache residual.
 Do not drop caches or manipulate watermarks. Gamescope has no equivalent empty desktop idle state. Compare against a matched baseline.
-
-CI checks both profiles, parsed TOML, audio and identity invariants,
-selected package builds and offline routing. It does not prove KMS,
-physical latency, audio, IME, permission delivery, memory or host acceptance.
 
 ## Demand-driven desktop
 
@@ -545,7 +542,7 @@ Network and file services are shared by the daily and Gamescope configurations. 
   MIME, menus, Zex, Ark, udisks2 and the existing GTK FileChooser remain.
   Verify file opening, osu beatmap/skin associations, removable media,
   chooser recent files, trash and any remote URI usage during acceptance.
-  If any required capability regresses, boot the previous known-good generation.
+  If any required capability regresses, roll back and reboot.
 
 Static host-policy
 assertions and successful derivation evaluation are not physical UX,

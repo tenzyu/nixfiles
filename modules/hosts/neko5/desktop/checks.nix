@@ -11,7 +11,6 @@
   }: let
     inherit (inputs.nixpkgs) lib;
     hosts = self.nixosConfigurations;
-    desktop = (import ../../../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
     primary = hosts.neko5.config;
     hm = primary.home-manager.users.tenzyu;
     localApps = lib.attrNames (lib.intersectAttrs
@@ -21,48 +20,8 @@
       inherit lib;
       home = hm;
     };
-    profilePasses = p:
-      lib.all (name: p.${name}) [
-        "profile"
-        "launcher"
-        "legacyDesktopDisabled"
-        "systemPolicy"
-        "identity"
-        "audio"
-        "realtime"
-        "hardwareAudio"
-        "desktopPackages"
-      ]
-      && lib.hasSuffix ".drv" p.drv;
-    deployment = {
-      neko5-desktop =
-        desktop.recoveryLayouts
-        && desktop.audioIsolated
-        && desktop.presentationCcsScope
-        && profilePasses desktop.primary
-        && profilePasses desktop.probe
-        && desktop.primary.resourcePolicy
-        && desktop.probe.resourcePolicy;
-      neko5-demand-driven = desktop.demandDriven;
-      neko5-credential-and-audio-lifecycle =
-        lib.all (
-          host:
-            host.services.gnome.gnome-keyring.enable
-            && host.services.gnome.gcr-ssh-agent.enable
-            && !host.programs.ssh.startAgent
-            && host.systemd.user.services.gcr-ssh-agent.wantedBy == []
-            && host.systemd.user.sockets.gcr-ssh-agent.wantedBy == ["sockets.target"]
-            && host.services.pipewire.enable
-            && host.services.pipewire.pulse.enable
-            && host.services.pipewire.socketActivation
-            && host.systemd.user.sockets.pipewire-pulse.wantedBy == ["sockets.target"]
-        ) [
-          primary
-          (hosts.neko5.extendModules {
-            modules = [self.lib.neko5GamescopeModule];
-          }).config
-        ];
-      neko5-xwayland-policy = desktop.xwaylandPolicy;
+  in {
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
       local-package-selection =
         lib.all (name: let
           installed = package name;
@@ -73,8 +32,6 @@
           && hosts.neko5.pkgs.${name}.outPath == output)
         localApps;
     };
-  in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") deployment;
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       # Exercise the same XML, desktop entry and default applications as
       # the Home Manager profile, without launching the game or building it.

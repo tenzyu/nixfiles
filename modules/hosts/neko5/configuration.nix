@@ -170,7 +170,6 @@
         mako.enable = true;
         wlogout.enable = true;
         hyprpaper.enable = false;
-        # Select capability owners independently, not the legacy desktop bundle.
         desktop-tools.enable = true;
         obs-studio.enable = true;
         splitcast-zero-obs.enable = true;

@@ -12,14 +12,27 @@
       inherit lib;
       home = hm;
     };
-    desktop = (import ../../../../scripts/desktop/evaluate-desktop.nix {flake = self;}).result;
+    toml = home: builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text;
+    parse = home: builtins.fromTOML (toml home);
+    withHome = settings:
+      (hosts.neko5.extendModules {
+        modules = [{home-manager.users.tenzyu = settings;}];
+      }).config.home-manager.users.tenzyu;
+    idleHome = withHome {local.jay.idleLockMinutes = 10;};
   in {
     cacheInputs = lib.optionalAttrs (system == "x86_64-linux" && primary.local.features.jay.enable) {
       jay = primary.local.jay.package;
     };
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") (import ./_session.nix {
-      inherit lib desktop hm package;
-    });
+    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+      jay-session = import ./_session.nix {
+        inherit lib;
+        daily = parse hm;
+        inherit (hm.local.jay) applicationShortcuts;
+        prefix = hm.local.app2unit.scope.argv;
+        idle = parse idleHome;
+        unscoped = parse (withHome {local.features.app2unit.enable = lib.mkForce false;});
+      };
+    };
     patchedChecks = lib.optionalAttrs (system == "x86_64-linux") {
       clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
         test -x ${package "cclip-start"}/bin/cclip-start
@@ -62,10 +75,7 @@
       # Negative fixtures demand the rendered TOML itself, not just an
       # assertion evaluated later when building a system.
       jay-composition = let
-        renderWith = definitions:
-          (hosts.neko5.extendModules {
-            modules = [{home-manager.users.tenzyu.local.jay = definitions;}];
-          }).config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text;
+        renderWith = definitions: toml (withHome {local.jay = definitions;});
         rejects = definitions: !(builtins.tryEval (builtins.deepSeq (renderWith definitions) true)).success;
         changed =
           (hosts.neko5.extendModules {
@@ -77,7 +87,6 @@
           }).config;
         selected = changed.local.jay.package;
         changedHome = changed.home-manager.users.tenzyu;
-        parse = home: builtins.fromTOML (builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text);
         renamed =
           parse
           (hosts.neko5.extendModules {
@@ -119,8 +128,8 @@
         upstream = primary.local.jay.package.src;
         # Schema validation reads argv as data; never realize application closures.
         # Actual Home Manager configuration retains every store reference.
-        daily = pkgs.writeText "jay-neko5.toml" (builtins.unsafeDiscardStringContext desktop.jay);
-        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (builtins.unsafeDiscardStringContext desktop.jayIdleToml);
+        daily = pkgs.writeText "jay-neko5.toml" (toml hm);
+        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (toml idleHome);
       in
         pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
           python3 ${../../../../scripts/desktop/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}

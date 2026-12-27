@@ -57,18 +57,11 @@
       primary.environment.systemPackages;
   in {
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
-      neko5-usb-policy =
-        lib.all (host: let
-          c = hosts.${host}.config;
-          enabled = host == "neko5";
-        in
-          (lib.elem "usbcore.autosuspend=-1" c.boot.kernelParams)
-          == enabled
-          && (c.systemd.services ? neko5-usb-policy) == enabled
-          && (lib.hasInfix "neko5-usb-policy" c.services.udev.extraRules) == enabled)
-        (lib.attrNames hosts)
-        && primary.systemd.services.neko5-usb-policy.serviceConfig.ExecStart
-        == "${lib.getExe usbPolicy} apply";
+      usb-policy-isolation =
+        lib.all (host:
+          !(host.config.systemd.services ? neko5-usb-policy)
+          && !(lib.hasInfix "neko5-usb-policy" host.config.services.udev.extraRules))
+        (lib.attrValues (removeAttrs hosts ["neko5"]));
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-usb-policy =

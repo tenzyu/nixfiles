@@ -11,9 +11,3 @@ Start with [README](README.md), the relevant [runbook](docs/README.md), the [own
 ## Shared decisions
 
 Choose the language that owns the decision. Nix resolves declarations and build targets. Scripts handle runtime events and failures. When both need a value, export it once and test a change through both consumers.
-
-| Rule | Verification |
-| --- | --- |
-| Derive the image menu and CI matrix from [workload declarations](modules/workloads/releases.nix). | `just images` and [verify-nixfiles](.agents/skills/verify-nixfiles/SKILL.md) compare the menu with the matrix. |
-| Keep cache build requests and expected outputs together. | [Cache producer](modules/checks/cache-producer.nix) and its [failure tests](scripts/ci/test-produce-kernel.sh). |
-| Make commands discoverable and reject invalid choices before they start work. | `nix build --no-link .#checks.x86_64-linux.instance-recipes` |

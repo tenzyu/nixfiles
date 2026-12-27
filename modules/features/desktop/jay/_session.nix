@@ -1,135 +1,54 @@
 {
   lib,
-  desktop,
-  hm,
-  package,
+  daily,
+  applicationShortcuts,
+  prefix,
+  idle,
+  unscoped,
 }: let
-  # Parse only for inspection: fromTOML rejects derivation string contexts.
-  # The actual Home Manager file retains its runtime store references.
-  jay = builtins.fromTOML (builtins.unsafeDiscardStringContext desktop.jay);
-  keys = jay.shortcuts;
-  startup = map (action: action.exec) jay.on-graphics-initialized;
-  privileged = action: builtins.isAttrs action && (action.privileged or false);
-  # These are local integration contracts, not tests of upstream Jay.
-  startupContract =
-    builtins.length startup
-    == 3
-    && builtins.isList (builtins.elemAt startup 0)
-    && lib.hasSuffix "/bin/dbus-update-activation-environment" (builtins.head (builtins.elemAt startup 0))
-    && (builtins.elemAt startup 1)
-    == {
-      prog = "cclip-start";
-      args = [];
-      privileged = true;
+  keys = daily.shortcuts;
+  startup = map (action: action.exec) daily.on-graphics-initialized;
+  privileged = command: builtins.isAttrs command && (command.privileged or false);
+  lock = daily.actions.lock.exec;
+  # Follow the emitted workspace references through both wraparound edges.
+  follow = key: direction: let
+    actions = daily.actions.${lib.removePrefix "$" keys.${key}};
+  in
+    (lib.findFirst (a: a.type == "define-action" && a.name == direction) null actions).action;
+  rofi = key: let
+    scoped = keys.${key}.exec;
+    plain = unscoped.shortcuts.${key}.exec;
+    command = lib.escapeShellArgs prefix;
+  in
+    lib.elem "${command} {cmd}" scoped
+    && lib.elem "${command} {terminal} -e {cmd}" scoped
+    && !(lib.elem "-run-command" plain)
+    && !(lib.elem "-run-shell-command" plain);
+in
+  follow "logo-0" "next-workspace"
+  == keys.logo-1
+  && follow "logo-1" "previous-workspace" == keys.logo-0
+  && follow "logo-1" "next-workspace" == keys.logo-2
+  && lib.hasSuffix "/bin/app2unit" (builtins.head prefix)
+  && lib.all (key:
+    unscoped.shortcuts.${key}.exec
+    == applicationShortcuts.${key}
+    && keys.${key}.exec == prefix ++ applicationShortcuts.${key})
+  (lib.attrNames applicationShortcuts)
+  && lib.all rofi ["logo-space" "logo-r"]
+  && lib.elem keys.logo-ctrl-i.exec startup
+  && lib.length (lib.filter privileged startup) == 2
+  && lib.attrNames (lib.filterAttrs (_: action: privileged (action.exec or null)) keys)
+  == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"]
+  && !privileged lock
+  && lib.hasSuffix "/bin/swaylock" lock.prog
+  && daily.clients
+  == [
+    {
+      match.tag = lock.tag;
+      capabilities = ["session-lock" "layer-shell"];
     }
-    && lib.hasSuffix "/bin/fcitx5" (builtins.elemAt startup 2).prog
-    && (builtins.elemAt startup 2).args == ["-r"]
-    && privileged (builtins.elemAt startup 2)
-    && !((builtins.elemAt startup 2) ? tag)
-    && keys.logo-ctrl-i.exec == builtins.elemAt startup 2
-    && builtins.length (builtins.filter privileged startup) == 2
-    && jay.clients
-    == [
-      {
-        match.tag = "nixfiles-lock";
-        capabilities = ["session-lock" "layer-shell"];
-      }
-    ];
-  shortcutPrivileges =
-    lib.attrNames (lib.filterAttrs (_: action:
-        builtins.isAttrs action && privileged (action.exec or null))
-      keys)
-    == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"];
-  workspaceContract =
-    jay.workspace-display-order
-    == "sorted"
-    && jay.actions.next-workspace == "$workspace-2"
-    && jay.actions.previous-workspace == "$workspace-10"
-    && keys.logo-Tab == "$next-workspace"
-    && keys.logo-shift-Tab == "$previous-workspace"
-    && lib.all (n: let
-      name = toString n;
-      key = toString (
-        if n == 10
-        then 0
-        else n
-      );
-      action = "$workspace-${name}";
-      next = toString (
-        if n == 10
-        then 1
-        else n + 1
-      );
-      prev = toString (
-        if n == 1
-        then 10
-        else n - 1
-      );
-    in
-      keys."logo-${key}"
-      == action
-      && keys."logo-shift-${key}"
-      == [
-        {
-          type = "move-to-workspace";
-          inherit name;
-        }
-        action
-      ]
-      && jay.actions."workspace-${name}"
-      == [
-        {
-          type = "show-workspace";
-          inherit name;
-        }
-        {
-          type = "define-action";
-          name = "next-workspace";
-          action = "$workspace-${next}";
-        }
-        {
-          type = "define-action";
-          name = "previous-workspace";
-          action = "$workspace-${prev}";
-        }
-      ]) (lib.range 1 10);
-  appPrefix = [
-    (builtins.unsafeDiscardStringContext (lib.getExe (package "app2unit")))
-    "-t"
-    "scope"
-    "-s"
-    "app.slice"
-    "-C"
-    "--"
-  ];
-  appCommandPrefix = lib.concatStringsSep " " appPrefix;
-  applicationScopes =
-    hm.local.features.app2unit.enable
-    && keys.logo-b.exec == (appPrefix ++ ["firefox"])
-    && keys.logo-o.exec == (appPrefix ++ ["osu-lazer"])
-    && lib.init keys.logo-Return.exec == appPrefix
-    && lib.hasSuffix "/bin/alacritty" (lib.last keys.logo-Return.exec)
-    && lib.all (
-      key:
-        lib.elem "-run-command" keys.${key}.exec
-        && lib.elem "${appCommandPrefix} {cmd}" keys.${key}.exec
-        && lib.elem "-run-shell-command" keys.${key}.exec
-        && lib.elem "${appCommandPrefix} {terminal} -e {cmd}" keys.${key}.exec
-    ) ["logo-space" "logo-r"];
-in {
-  neko5-jay-controls = desktop.jayControls;
-  clipboard-ime =
-    desktop.alacrittyOsc52
-    == "OnlyCopy"
-    && desktop.herdrReusesStock
-    && keys.logo-v.exec == ["cclip-picker"]
-    && lib.hasSuffix "/bin/fcitx5-remote" (builtins.head keys.logo-i.exec)
-    && keys.logo-ctrl-i.exec.privileged
-    && keys.logo-shift-s.exec.privileged
-    && keys.Print.exec.privileged
-    && builtins.tail keys.logo-i.exec == ["-t"]
-    && startupContract
-    && shortcutPrivileges;
-  workspace-cycle = workspaceContract;
-  application-scopes = applicationScopes && desktop.applicationScopeIsolation;
-}
+  ]
+  && idle.on-idle == "$lock"
+  && idle.idle.minutes == 10
+  && builtins.removeAttrs idle ["on-idle" "idle"] == daily

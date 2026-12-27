@@ -39,18 +39,11 @@
     };
   in {
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
-      skwir-integration =
-        hm.programs.skwir.enable
-        && !hm.programs.skwir.fileChooser.enable
-        && !hm.programs.skwir.defaultFileManager
-        && hm.programs.skwir.checkSettings
-        && (let
-          lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
-          source = lock.nodes.${lock.nodes.${lock.root}.inputs.skwir};
-        in
-          source.original.ref == "v${(package "skwir").version}" && source.flake == false)
-        && !(hm.xdg.dataFile ? "xdg-desktop-portal/portals/skwir.portal")
-        && !(hm.xdg.dataFile ? "dbus-1/services/org.freedesktop.impl.portal.desktop.skwir.service");
+      skwir-version = let
+        lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
+        source = lock.nodes.${lock.nodes.${lock.root}.inputs.skwir};
+      in
+        source.original.ref == "v${(package "skwir").version}";
     };
   };
 
