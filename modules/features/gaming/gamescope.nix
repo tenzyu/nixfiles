@@ -34,15 +34,10 @@
     };
   };
 
-  perSystem.frameworkSuites.native-policy = let
-    neko5 = self.nixosConfigurations.neko5;
-  in {
+  perSystem.frameworkSuites.native-policy = {
     testGamescopeNativeRealtimePolicy = {
       expr = let
-        host =
-          (neko5.extendModules {
-            modules = [self.lib.neko5GamescopeModule];
-          }).config;
+        host = self.lib.neko5Gamescope;
       in {
         nativeCapability = host.security.wrappers.gamescope.capabilities;
         nativeRt = lib.elem "--rt" host.programs.gamescope.args;

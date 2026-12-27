@@ -106,10 +106,7 @@ in {
     lib,
     ...
   }: let
-    host =
-      (self.nixosConfigurations.neko5.extendModules {
-        modules = [self.lib.neko5GamescopeModule];
-      }).config;
+    host = self.lib.neko5Gamescope;
     launcher = name: let
       app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") host.home-manager.users.tenzyu.home.packages;
     in
