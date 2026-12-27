@@ -20,7 +20,7 @@ For a named assertion about an evaluated machine, define a boolean under
 
 ## GitHub Actions
 
-Run `just check-ci` for the [PR check matrix](../../scripts/ci/test_plan.py). The [planner](../../scripts/ci/plan.py) uses both sides of a rename. Only documentation-only and framework-test-only PRs skip integration workflows. All other PRs and pushes to main and develop run both integrations, so relocating a feature cannot silently drop VM coverage.
+Run `just check-ci` for the [PR check matrix](../../scripts/ci/test_plan.py). The [planner](../../scripts/ci/plan.py) uses both sides of a rename. PRs confined to documentation and framework tests skip integration workflows. All other PRs and pushes to main and develop run both integrations, so relocating a feature cannot silently drop VM coverage.
 
 Dispatch [Nix validation](../../.github/workflows/nix-validation.yml) for the aggregate and MCP VM or [compute integration](../../.github/workflows/compute-host.yml) for workloads and platform VMs. Dispatch tests the selected ref. A PR tests the merge result. Before merging changes to privileges, migrations or service lifecycles, obtain the relevant integration evidence on the candidate. Record skipped checks separately. Use `just check-all` for all declared checks.
 

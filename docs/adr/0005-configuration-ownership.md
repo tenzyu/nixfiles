@@ -47,6 +47,6 @@ A new machine has one configuration entry point. A new package supplies a
 recipe and a test before a consumer selects it. A removed feature takes its
 own checks with it. Shared tests exercise the contract with controlled inputs
 or evaluated selections. Keep explicit machine expectations where the machine
-itself is under test. Update path-sensitive CI routing and source navigation
-with their consumers. A Git revert restores declarations only. Follow the
+itself is under test. Moving a feature requires no CI path registration.
+[Operator tools](../../tools/operator/) own inspection and its checks. A Git revert restores declarations only. Follow the
 [storage recovery procedure](0004-neko5-system-state.md) for persistent state.
