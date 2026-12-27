@@ -1,5 +1,6 @@
 """Join evaluated feature ownership with files and literal Nix inputs."""
 
+from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
@@ -39,19 +40,32 @@ def inputs(root, tracked, directories, seeds):
                 continue
             target = os.path.normpath(os.path.join(os.path.dirname(source), value))
             if target in tracked:
-                yield source, "file", target
+                yield source, "references", "file", target
                 if target.endswith(".nix"):
                     pending.add(target)
             elif target in directories:
-                yield source, "directory", target
-                # Nix keeps the directory as a store input even when a script names one file.
-                suffix = expr.parent.next_sibling
-                if expr.parent.type == "interpolation" and suffix and suffix.type == "string_fragment":
-                    match = re.match(r"/([\w./+-]+)(?=$|[\s\"';)])", os.fsdecode(suffix.text))
-                    if match:
-                        child = os.path.join(target, match[1])
-                        if child in tracked:
-                            yield source, "file", child
+                yield source, "references", "directory", target
+                for relation, child in named_inputs(expr, target, tracked):
+                    yield source, relation, "file", child
+
+
+def named_inputs(expr, directory, tracked):
+    suffix = expr.parent.next_sibling
+    if expr.parent.type != "interpolation" or not suffix or suffix.type != "string_fragment":
+        return
+    text = os.fsdecode(suffix.text)
+    match = re.match(r"/([\w./+*-]+)(?=$|[\s\"';)])", text)
+    if not match or (match.end() == len(text) and suffix.next_named_sibling):
+        return
+    child = os.path.normpath(os.path.join(directory, match[1]))
+    if child in tracked:
+        yield "references", child
+    elif "*" in child:
+        folder, pattern = os.path.split(child)
+        for candidate in tracked:
+            parent, name = os.path.split(candidate)
+            if parent == folder and fnmatchcase(name, pattern):
+                yield "matches", candidate
 
 
 def render(root, name, rows, inventory):
@@ -98,8 +112,8 @@ def render(root, name, rows, inventory):
             links.add((node("file", path), "colocated", node("feature", name)))
 
     folders = set()
-    for source, kind, target in inputs(root, tracked, directories, seeds if name else tracked):
-        links.add((node("file", source), "references", node(kind, target)))
+    for source, relation, kind, target in inputs(root, tracked, directories, seeds if name else tracked):
+        links.add((node("file", source), relation, node(kind, target)))
         if kind == "directory":
             folders.add(target)
 
@@ -123,7 +137,7 @@ def render(root, name, rows, inventory):
     output.write_text(json.dumps(dict(
         directed=True, multigraph=True, graph={"schema_version": 1},
         nodes=list(nodes.values()),
-        links=[dict(source=a, relation=r, target=b, confidence="INFERRED" if r == "colocated" else "EXTRACTED")
+        links=[dict(source=a, relation=r, target=b, confidence="INFERRED" if r in {"colocated", "matches"} else "EXTRACTED")
                for a, r, b in sorted(links)],
     )))
     return output

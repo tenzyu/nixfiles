@@ -36,12 +36,13 @@ cat > flake.nix <<'NIX'
   };
 }
 NIX
-echo '{ local.features.receiver.enable = true; source = ./assets; theme = "${./assets}/theme.toml"; }' > radio.nix
+echo '{ local.features.receiver.enable = true; source = ./assets; theme = "${./assets}/theme.toml"; tests = "${./assets}/test-*.sh"; }' > radio.nix
 echo 'local.features.radio.enable' > host.nix
 echo 'local.features.radio-tools.enable' > unrelated.nix
 mkdir -p tests assets
 echo radio > tests/receiver.ts
 echo radio > assets/theme.toml
+echo true > assets/test-radio.sh
 echo 'unreferenced' > assets/LICENSE
 git add .
 git commit -qm baseline
@@ -53,6 +54,7 @@ graph=$(python3 -B tools/operator/inspect_config.py graph radio)
 jq -e 'any(.links[]; .relation == "preserves" and .target == "claim:fixture:/persist/var/lib/radio")' "$graph"
 jq -e 'any(.links[]; .source == "file:radio.nix" and .target == "directory:assets") and
        any(.links[]; .source == "file:radio.nix" and .target == "file:assets/theme.toml") and
+       any(.links[]; .source == "file:radio.nix" and .relation == "matches" and .target == "file:assets/test-radio.sh") and
        all(.links[]; .source != "file:radio.nix" or .target != "file:assets/LICENSE")' "$graph"
 just impact radio > report
 grep -F 'fixture/system  on' report

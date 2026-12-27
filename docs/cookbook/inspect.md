@@ -68,7 +68,8 @@ to registration, definitions, source inputs and persisted state. Nearby files
 are candidates marked `colocated`. The Nix parser follows literal paths.
 For a literal path such as `${./assets}/theme.toml`, the graph records both
 the directory and the named file. A directory alone does not imply that
-every child is imported. Globs and dynamic paths may be missing.
+every child is imported. Simple filename globs produce inferred `matches` edges.
+Dynamic paths may be missing.
 
 Use `just graph` for the whole tree. It includes tracked files and the names
 of local files, including ignored ones. Keep the output private. Open the
