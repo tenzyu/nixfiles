@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -43,6 +44,14 @@ def inputs(root, tracked, directories, seeds):
                     pending.add(target)
             elif target in directories:
                 yield source, "directory", target
+                # Nix keeps the directory as a store input even when a script names one file.
+                suffix = expr.parent.next_sibling
+                if expr.parent.type == "interpolation" and suffix and suffix.type == "string_fragment":
+                    match = re.match(r"/([\w./+-]+)(?=$|[\s\"';)])", os.fsdecode(suffix.text))
+                    if match:
+                        child = os.path.join(target, match[1])
+                        if child in tracked:
+                            yield source, "file", child
 
 
 def render(root, name, rows, inventory):

@@ -66,8 +66,9 @@ discarded with the copy. Check exact names, untracked files and deletions separa
 Start with `just graph zoxide` to follow one feature from host selections
 to registration, definitions, source inputs and persisted state. Nearby files
 are candidates marked `colocated`. The Nix parser follows literal paths.
-Directory references point to the directory. They do not imply that every
-child is imported.
+For a literal path such as `${./assets}/theme.toml`, the graph records both
+the directory and the named file. A directory alone does not imply that
+every child is imported. Globs and dynamic paths may be missing.
 
 Use `just graph` for the whole tree. It includes tracked files and the names
 of local files, including ignored ones. Keep the output private. Open the
