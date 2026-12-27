@@ -53,10 +53,8 @@ top @ {self, ...}: {
             };
           };
         } ''
-          python3 -B ${../../scripts/kernel}/test.py
-          python3 -B ${../../scripts/kernel}/test_proposal.py
-          bash ${../../scripts/kernel}/test-generation.sh
-          bash ${../../scripts/kernel}/test-bench.sh
+          for test in ${../../scripts/kernel}/test*.py; do python3 -B "$test"; done
+          for test in ${../../scripts/kernel}/test-*.sh; do bash "$test"; done
           python3 -B ${../../scripts/ci}/test_kernel_hook.py
           bash ${../../scripts/ci/test-produce-kernel.sh} ${../../scripts/ci/produce-kernel.sh}
           touch "$out"

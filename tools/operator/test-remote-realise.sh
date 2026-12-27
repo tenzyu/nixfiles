@@ -21,8 +21,8 @@ stub() {
 export JAY=/nix/store/33333333333333333333333333333333-jay-1.15.1
 export K=/nix/store/55555555555555555555555555555555-linux-zen-7.3.8
 export ASSET=/nix/store/44444444444444444444444444444444-asset
-mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,store-policy.sh,result.sh,remote-realise.sh,recovery.py,progress.py,telemetry.py,switch_profile.py} tools/operator/
+mkdir -p tools
+cp -R --no-preserve=mode "$OPERATOR_DIR" tools/operator
 script=$PWD/tools/operator/remote-realise.sh
 mkdir "$FIXTURE/profiles"
 sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" tools/operator/store-policy.sh

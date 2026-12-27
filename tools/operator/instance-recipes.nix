@@ -11,8 +11,8 @@
         nativeBuildInputs = [pkgs.gitMinimal pkgs.gnused pkgs.gnugrep pkgs.just pkgs.bash pkgs.coreutils config.packages.feature-graph pkgs.nix pkgs.jq pkgs.diffutils];
       } ''
         cp ${../../justfile} justfile
-        mkdir -p scripts/kernel
-        cp ${../../scripts/kernel}/{justfile,proposal.py,build.sh,warm.sh} scripts/kernel/
+        mkdir scripts
+        cp -r ${../../scripts/kernel} scripts/kernel
         just > default-help
         just --list > all-recipes
         diff -u all-recipes default-help
