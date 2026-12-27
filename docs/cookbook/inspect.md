@@ -42,7 +42,9 @@ just diff-config main WORKTREE
 The comparison covers system and managed Home Manager derivation paths,
 feature selections and Preservation claims. A changed derivation identifies
 a changed build recipe. It does not establish a runtime change. Both revisions
-must expose the feature inventory. Nix sees Git-tracked files, including new
+must expose the feature inventory through flake-parts’ `debug.flake`. Two refs
+that resolve to the same commit share one evaluation. `WORKTREE` stays separate
+from Git revisions even when the checkout is clean. Nix sees Git-tracked files, including new
 files added to the index. A successful comparison exits zero even with changes.
 
 See the [focused validation commands](ci-validation.md). No command here activates a host or moves data. `nixos-rebuild test` activates units and is not an inspection command. Stop on evaluation, build or permission failure.

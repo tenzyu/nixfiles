@@ -26,42 +26,36 @@ def revision(ref):
     return f"git+{ROOT.as_uri()}?rev={sha}&allRefs=1"
 
 
-def evaluate(ref, output, projection):
+def evaluate(ref, projection):
     return json.loads(run(
         "nix", "eval", "--json", "--no-update-lock-file",
         "--option", "allow-import-from-derivation", "false",
-        f"{ref}#{output}", "--apply", projection,
+        f"{ref}#debug.flake", "--apply", projection,
     ))
 
 
-def features(ref):
-    return evaluate(ref, "featureInventory.features",
-                    "map (row: { inherit (row) configuration scope user feature enabled; })")
-
-
-def hosts(ref, *, builds=False):
-    projection = HOSTS
-    if not builds:
-        projection = f"hosts: builtins.mapAttrs (_: h: {{ inherit (h) claims; }}) (({HOSTS}) hosts)"
-    return evaluate(ref, "nixosConfigurations", projection)
-
-
 def snapshot(ref):
+    result = evaluate(ref, f"""flake: {{
+      hosts = ({HOSTS}) flake.nixosConfigurations;
+      features = map (row: {{ inherit (row) configuration scope user feature enabled; }})
+        flake.featureInventory.features;
+    }}""")
     data = {}
-    for name, host in hosts(ref, builds=True).items():
+    for name, host in result["hosts"].items():
         data[f"system/{name}"] = host["system"]
         for user, drv in host["homes"].items():
             data[f"home/{name}/{user}"] = drv
         for item in host["claims"]:
             data[f"persist/{name}{item['path']}"] = item["owner"]
-    for row in features(ref):
+    for row in result["features"]:
         data[f"feature/{scope(row)}/{row['feature']}"] = "on" if row["enabled"] else "off"
     return data
 
 
 def diff_config(base, target):
     left, right = revision(base), revision(target)
-    before, after = snapshot(left), snapshot(right)
+    before = snapshot(left)
+    after = before if left == right else snapshot(right)
     print(f"{base} -> {target}")
     changes = 0
     for key in sorted(before.keys() | after.keys()):
@@ -105,8 +99,8 @@ def claims_for(name, current, previous):
     print("Preservation declarations (matching owner, no disk inspection)")
     found = False
     for host in sorted(current.keys() | previous.keys()):
-        now = current.get(host, {}).get("claims", [])
-        old = previous.get(host, {}).get("claims", [])
+        now = current.get(host, [])
+        old = previous.get(host, [])
         paths = {item["path"] for item in now + old if item["owner"] == name}
         for path in sorted(paths):
             found = True
@@ -121,24 +115,27 @@ def claims_for(name, current, previous):
         print("  No matching owner. Other owner names and guest storage are outside this query.")
 
 
-def feature_rows(name):
-    projection = f"({FEATURE}) {json.dumps(name)}" if name else "i: i.features"
-    return evaluate(".", "featureInventory", projection)
+def feature_data(name, *, graph=False):
+    return evaluate(".", f"({FEATURE}) {json.dumps(name or None)} {json.dumps(graph)}")
 
 
 def inspect(name, retire, base):
     prior = revision(base) if base else None
     try:
-        rows = feature_rows(name)
+        result = feature_data(name)
+        previous = {}
+        if prior == ".":
+            previous = result["claims"]
+        elif prior:
+            previous = evaluate(prior, f"f: builtins.mapAttrs (_: h: h.claims) (({HOSTS}) f.nixosConfigurations)")
     except subprocess.CalledProcessError:
         if retire:
             print("Evaluation failed. Tracked references only, storage status unknown:")
             references(name, set())
         raise
+    rows = result["rows"]
     if not rows and not retire:
         raise ValueError(f"Unknown feature: {name}")
-    inventory = hosts(".")
-    previous = hosts(prior) if prior else {}
     registered = {file for row in rows for file in row["sources"]["registration"]}
     print(f"{name} — {'retirement report (read only)' if retire else 'impact'}")
     print("Effective selections (including disabled scopes)")
@@ -153,13 +150,13 @@ def inspect(name, retire, base):
     print("Registration sources (conditional modules included)")
     for path in sorted(registered):
         print(f"  {path}")
-    checks = evaluate(".", "checks.x86_64-linux", "builtins.attrNames")
+    checks = result["checks"]
     print("Check name matches (candidates)")
     matches = [key for key in checks if re.search(rf"(^|-){re.escape(name)}(-|$)", key)]
     print("  " + (", ".join(matches) or "none"))
     if prior:
         print(f"Previous claims from {base}")
-    claims_for(name, inventory, previous)
+    claims_for(name, result["claims"], previous)
     print("Other tracked references (text matches, including comments and tests)")
     references(name, registered)
     if retire:
@@ -191,10 +188,11 @@ def main():
     if args.command == "graph":
         from feature_graph import render
 
-        rows = feature_rows(args.feature)
+        result = feature_data(args.feature, graph=True)
+        rows = result["rows"]
         if args.feature and not rows:
             parser.error(f"Unknown feature: {args.feature}")
-        print(render(ROOT, args.feature, rows, hosts(".")))
+        print(render(ROOT, args.feature, rows, result["claims"]))
     elif args.command == "diff-config":
         diff_config(args.base, args.target)
     else:

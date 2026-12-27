@@ -68,8 +68,8 @@ def render(root, name, rows, inventory):
             links.add((node("file", path), "selects", feature))
         for path in row.get("effective", []):
             links.add((node("file", path), "defines", feature))
-    for host, state in inventory.items():
-        for claim in state["claims"]:
+    for host, claims in inventory.items():
+        for claim in claims:
             if not name or claim["owner"] == name:
                 path = node("claim", host + ":/persist" + claim["path"])
                 links.add((node("feature", claim["owner"]), "preserves", path))

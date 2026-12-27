@@ -5,7 +5,8 @@ git config user.name fixture
 git config user.email fixture@example.invalid
 cat > flake.nix <<'NIX'
 {
-  outputs = _: {
+  outputs = {self}: {
+    debug.flake = self.outputs;
     checks.x86_64-linux.radio-preservation = {};
     nixosConfigurations.fixture.config = {
       system.build.toplevel.drvPath = "before.drv";
@@ -15,6 +16,7 @@ cat > flake.nix <<'NIX'
       ];
     };
     featureInventory = {
+      claims.fixture = builtins.fromJSON self.nixosConfigurations.fixture.config.environment.etc."preservation.json".text;
       origins.fixture.radio.files = ["effective.nix"];
       features = [
         {
@@ -71,4 +73,7 @@ grep -F 'persist/fixture/var/lib/radio  radio -> receiver' changes
 just retire radio HEAD > report
 grep -F 'fixture /persist/var/lib/radio  current or overlapping: receiver' report
 grep -F 'Enabled in: none' report
-just diff-config HEAD HEAD | grep -F 'No changes'
+just diff-config HEAD "$(git rev-parse HEAD)" | grep -F 'No changes'
+sed -i 's/checks.x86_64-linux.radio-preservation = {}/checks = throw "checks forced"/;s/"after.drv"/throw "build forced"/' flake.nix
+python3 -B tools/operator/inspect_config.py graph radio > /dev/null
+if just diff-config WORKTREE WORKTREE; then exit 1; fi
