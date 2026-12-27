@@ -1,8 +1,4 @@
-{
-  lib,
-  self,
-  ...
-}: let
+{lib, ...}: let
   eligible = home:
     (home.local.features.codex.enable or false)
     && (home.local.features.rtk.enable or false);
@@ -86,12 +82,13 @@ in {
   };
 
   perSystem = {
+    computeFixture,
     pkgs,
     system,
     ...
   }: let
-    host = self.nixosConfigurations.neko7;
-    home = host.config.home-manager.users.tenzyu;
+    host = computeFixture.host;
+    home = host.config.home-manager.users.${computeFixture.user};
     codex = import ../_home.nix lib home;
     systemConfig = host.config.environment.etc."codex/config.toml".source;
     rtkMd = home.home.file."${codex.relative}/RTK.md".source;
@@ -135,7 +132,7 @@ in {
           })
           outsider = subprocess.run(
               [command], input=payload, text=True, capture_output=True,
-              env=dict(os.environ, USER="tenzyu", LOGNAME="tenzyu"),
+              env=dict(os.environ, USER=${builtins.toJSON computeFixture.user}, LOGNAME=${builtins.toJSON computeFixture.user}),
           )
           assert (outsider.returncode, outsider.stdout) == (0, ""), outsider
           assert os.path.getsize(os.environ["rtkMd"]) > 0

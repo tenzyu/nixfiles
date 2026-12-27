@@ -1,4 +1,9 @@
-{...}: {
+{self, ...}: {
+  perSystem._module.args.computeFixture = {
+    host = self.nixosConfigurations.neko7;
+    user = "tenzyu";
+  };
+
   imports = [
     ./hardware-configuration.nix
     ./kernel/producer.nix

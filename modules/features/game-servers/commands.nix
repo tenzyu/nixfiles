@@ -1,11 +1,8 @@
-{
-  config,
-  self,
-  ...
-}: let
+{config, ...}: let
   links = config.networking.hosts.neko7.links;
 in {
   perSystem = {
+    computeFixture,
     pkgs,
     lib,
     system,
@@ -15,8 +12,8 @@ in {
       game-server-cli = let
         game =
           lib.findFirst (pkg: lib.getName pkg == "game")
-          (throw "game CLI is not installed on neko7")
-          self.nixosConfigurations.neko7.config.environment.systemPackages;
+          (throw "game CLI is not installed on the compute host")
+          computeFixture.host.config.environment.systemPackages;
       in
         pkgs.runCommand "game-cli-admission" {nativeBuildInputs = [game pkgs.gnugrep];} ''
           game status ark | grep -F 'disabled in configuration'

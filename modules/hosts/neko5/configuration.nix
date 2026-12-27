@@ -1,5 +1,6 @@
 {
   inputs,
+  lib,
   self,
   ...
 }: {
@@ -17,6 +18,14 @@
     ./usb/ucsi-recovery.nix
     ./usb/policy.nix
   ];
+
+  perSystem.frameworkSuites.configurations.testSshAccessKeysAreScopedToTheirTargetHost = {
+    expr = lib.attrNames (lib.filterAttrs (_: host:
+        lib.any (key: lib.hasSuffix "neko7-to-neko5" key)
+        (host.config.users.users.tenzyu.openssh.authorizedKeys.keys or []))
+      self.nixosConfigurations);
+    expected = ["neko5"];
+  };
 
   configurations.nixos.neko5.module = {
     imports = [

@@ -1,8 +1,4 @@
-{
-  config,
-  self,
-  ...
-}: let
+{config, ...}: let
   inherit (config.networking.hosts.neko7.endpoints) headroom codex-lb;
   upstream = "${codex-lb.url}/backend-api/codex";
 in {
@@ -72,22 +68,23 @@ in {
   };
 
   perSystem = {
+    computeFixture,
     pkgs,
     lib,
     system,
     ...
   }: let
-    host = self.nixosConfigurations.neko7.extendModules {
+    host = computeFixture.host.extendModules {
       modules = [
         {
-          home-manager.users.tenzyu.local.features = {
+          home-manager.users.${computeFixture.user}.local.features = {
             codex.enable = lib.mkForce true;
             codex-headroom.enable = lib.mkForce true;
           };
         }
       ];
     };
-    home = host.config.home-manager.users.tenzyu;
+    home = host.config.home-manager.users.${computeFixture.user};
     service = home.systemd.user.services.headroom.Service;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {

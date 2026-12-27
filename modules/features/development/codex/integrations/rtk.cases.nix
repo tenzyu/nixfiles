@@ -3,268 +3,272 @@
   self,
   ...
 }: {
-  perSystem.frameworkSuites.codex-rtk = let
-    neko7 = self.nixosConfigurations.neko7;
-    summarize = cfg: let
-      home = cfg.home-manager.users.tenzyu;
+  perSystem = {computeFixture, ...}: {
+    frameworkSuites.codex-rtk = let
+      inherit (computeFixture) user;
+      summarize = cfg: let
+        home = cfg.home-manager.users.${user};
+      in {
+        enabled = cfg.local.features.codex-rtk.enable;
+        systemFile = cfg.environment.etc ? "codex/config.toml";
+        agents = let
+          text = home.home.file.".codex/AGENTS.md".text or "";
+        in
+          lib.elem "@${home.home.homeDirectory}/.codex/RTK.md" (lib.splitString "\n" text);
+        rtkFile = home.home.file ? ".codex/RTK.md";
+        rtkConfig = home.xdg.configFile ? "rtk/config.toml";
+        managedHook = home.home.file ? ".codex/hooks.json";
+        managedConfig = home.home.file ? ".codex/config.toml";
+        codexPackage = lib.any (p: lib.getName p == "codex") home.home.packages;
+        rtkPackage = lib.any (p: lib.getName p == "rtk") home.home.packages;
+      };
+
+      extend = modules: (computeFixture.host.extendModules {inherit modules;}).config;
+
+      splitFixture =
+        (self.debug.extendModules {
+          modules = [
+            {
+              configurations.nixos.codex-rtk-split.module = {
+                system.stateVersion = "26.11";
+                local.features.codex-rtk.enable = true;
+                local.users = {
+                  codexonly = {
+                    features = {
+                      codex.enable = true;
+                      rtk.enable = false;
+                    };
+                  };
+                  rtkonly = {
+                    features = {
+                      codex.enable = false;
+                      rtk.enable = true;
+                    };
+                  };
+                };
+              };
+            }
+          ];
+        }).config.flake.nixosConfigurations.codex-rtk-split.config;
+
+      priorityFixture =
+        (self.debug.extendModules {
+          modules = [
+            {
+              configurations.nixos.codex-rtk-priority.module = {
+                system.stateVersion = "26.11";
+                local.features.codex-rtk.enable = lib.mkDefault false;
+                home-manager.users.alice.home.sessionVariables.CODEX_HOME = "/home/alice/.local/share/codex";
+                local.users.alice.features = {
+                  codex.enable = true;
+                  rtk.enable = true;
+                };
+              };
+            }
+            {
+              configurations.nixos.codex-rtk-priority.module.local.features.codex-rtk.enable = lib.mkForce true;
+            }
+          ];
+        }).config.flake.nixosConfigurations.codex-rtk-priority.config;
+
+      standaloneFixture =
+        (self.debug.extendModules {
+          modules = [
+            {
+              configurations.homeManager.codex-rtk-standalone.module = {
+                home = {
+                  username = "alice";
+                  homeDirectory = "/home/alice";
+                  stateVersion = "26.11";
+                };
+                local.features = {
+                  codex.enable = true;
+                  rtk.enable = true;
+                };
+              };
+            }
+          ];
+        }).config.flake.homeConfigurations.codex-rtk-standalone.config;
+
+      conflictFixture = extend [
+        {environment.etc."codex/config.toml".text = "fixture";}
+      ];
+
+      summaryOf = cfg: {
+        enabled = cfg.local.features.codex-rtk.enable;
+        systemFile = cfg.environment.etc ? "codex/config.toml";
+        agents =
+          lib.mapAttrs (_: home: home.home.file ? ".codex/AGENTS.md")
+          cfg.home-manager.users;
+      };
     in {
-      enabled = cfg.local.features.codex-rtk.enable;
-      systemFile = cfg.environment.etc ? "codex/config.toml";
-      agents = let
-        text = home.home.file.".codex/AGENTS.md".text or "";
-      in
-        lib.elem "@/home/tenzyu/.codex/RTK.md" (lib.splitString "\n" text);
-      rtkFile = home.home.file ? ".codex/RTK.md";
-      rtkConfig = home.xdg.configFile ? "rtk/config.toml";
-      managedHook = home.home.file ? ".codex/hooks.json";
-      managedConfig = home.home.file ? ".codex/config.toml";
-      codexPackage = lib.any (p: lib.getName p == "codex") home.home.packages;
-      rtkPackage = lib.any (p: lib.getName p == "rtk") home.home.packages;
-    };
-
-    extend = modules: (neko7.extendModules {inherit modules;}).config;
-
-    splitFixture =
-      (self.debug.extendModules {
-        modules = [
-          {
-            configurations.nixos.codex-rtk-split.module = {
-              system.stateVersion = "26.11";
-              local.features.codex-rtk.enable = true;
-              local.users = {
-                codexonly = {
-                  features = {
-                    codex.enable = true;
-                    rtk.enable = false;
-                  };
-                };
-                rtkonly = {
-                  features = {
-                    codex.enable = false;
-                    rtk.enable = true;
-                  };
-                };
-              };
-            };
-          }
-        ];
-      }).config.flake.nixosConfigurations.codex-rtk-split.config;
-
-    priorityFixture =
-      (self.debug.extendModules {
-        modules = [
-          {
-            configurations.nixos.codex-rtk-priority.module = {
-              system.stateVersion = "26.11";
-              local.features.codex-rtk.enable = lib.mkDefault false;
-              home-manager.users.alice.home.sessionVariables.CODEX_HOME = "/home/alice/.local/share/codex";
-              local.users.alice.features = {
-                codex.enable = true;
-                rtk.enable = true;
-              };
-            };
-          }
-          {
-            configurations.nixos.codex-rtk-priority.module.local.features.codex-rtk.enable = lib.mkForce true;
-          }
-        ];
-      }).config.flake.nixosConfigurations.codex-rtk-priority.config;
-
-    standaloneFixture =
-      (self.debug.extendModules {
-        modules = [
-          {
-            configurations.homeManager.codex-rtk-standalone.module = {
-              home = {
-                username = "alice";
-                homeDirectory = "/home/alice";
-                stateVersion = "26.11";
-              };
-              local.features = {
-                codex.enable = true;
-                rtk.enable = true;
-              };
-            };
-          }
-        ];
-      }).config.flake.homeConfigurations.codex-rtk-standalone.config;
-
-    conflictFixture = extend [
-      {environment.etc."codex/config.toml".text = "fixture";}
-    ];
-
-    summaryOf = cfg: {
-      enabled = cfg.local.features.codex-rtk.enable;
-      systemFile = cfg.environment.etc ? "codex/config.toml";
-      agents =
-        lib.mapAttrs (_: home: home.home.file ? ".codex/AGENTS.md")
-        cfg.home-manager.users;
-    };
-  in {
-    testNeko7EnablesCodexRtk = {
-      expr = let
-        observed = summarize neko7.config;
-      in {
-        inherit (observed) enabled systemFile agents rtkFile rtkConfig codexPackage rtkPackage;
-        noManagedHook = !observed.managedHook;
-        noManagedConfig = !observed.managedConfig;
-      };
-      expected = {
-        enabled = true;
-        systemFile = true;
-        agents = true;
-        rtkFile = true;
-        rtkConfig = true;
-        codexPackage = true;
-        rtkPackage = true;
-        noManagedHook = true;
-        noManagedConfig = true;
-      };
-    };
-
-    testHostPriorityDisablesIntegration = {
-      expr = summarize (extend [{local.features.codex-rtk.enable = lib.mkForce false;}]);
-      expected = {
-        enabled = false;
-        systemFile = false;
-        agents = false;
-        rtkFile = false;
-        rtkConfig = true;
-        managedHook = false;
-        managedConfig = false;
-        codexPackage = true;
-        rtkPackage = true;
-      };
-    };
-
-    testNoEligibleUserDisablesIntegration = {
-      expr = summarize (extend [
-        {
-          home-manager.users.tenzyu.local.features.codex.enable = lib.mkForce false;
-          home-manager.users.tenzyu.local.features.rtk.enable = lib.mkForce false;
-        }
-      ]);
-      expected = {
-        enabled = true;
-        systemFile = false;
-        agents = false;
-        rtkFile = false;
-        rtkConfig = false;
-        managedHook = false;
-        managedConfig = false;
-        codexPackage = false;
-        rtkPackage = false;
-      };
-    };
-
-    testSplitSelectionIsNotEligible = {
-      expr = let
-        codexOnly = summarize (extend [
-          {home-manager.users.tenzyu.local.features.rtk.enable = lib.mkForce false;}
-        ]);
-        rtkOnly = summarize (extend [
-          {home-manager.users.tenzyu.local.features.codex.enable = lib.mkForce false;}
-        ]);
-        split = summaryOf splitFixture;
-      in {
-        codexOnly = {
-          inherit (codexOnly) enabled systemFile agents rtkFile codexPackage rtkPackage;
+      testComputeHostEnablesCodexRtk = {
+        expr = let
+          observed = summarize computeFixture.host.config;
+        in {
+          inherit (observed) enabled systemFile agents rtkFile rtkConfig codexPackage rtkPackage;
+          noManagedHook = !observed.managedHook;
+          noManagedConfig = !observed.managedConfig;
         };
-        rtkOnly = {
-          inherit (rtkOnly) enabled systemFile agents rtkFile codexPackage rtkPackage;
-        };
-        split = {
-          inherit (split) enabled systemFile;
-          codexonly = let
-            features = splitFixture.home-manager.users.codexonly.local.features;
-          in {
-            codex = features.codex.enable;
-            rtk = features.rtk.enable;
-          };
-          rtkonly = let
-            features = splitFixture.home-manager.users.rtkonly.local.features;
-          in {
-            codex = features.codex.enable;
-            rtk = features.rtk.enable;
-          };
-          codexonlyAgents = split.agents.codexonly;
-          rtkonlyAgents = split.agents.rtkonly;
-        };
-      };
-      expected = {
-        codexOnly = {
+        expected = {
           enabled = true;
-          systemFile = false;
-          agents = false;
-          rtkFile = false;
+          systemFile = true;
+          agents = true;
+          rtkFile = true;
+          rtkConfig = true;
           codexPackage = true;
-          rtkPackage = false;
+          rtkPackage = true;
+          noManagedHook = true;
+          noManagedConfig = true;
         };
-        rtkOnly = {
-          enabled = true;
+      };
+
+      testHostPriorityDisablesIntegration = {
+        expr = summarize (extend [{local.features.codex-rtk.enable = lib.mkForce false;}]);
+        expected = {
+          enabled = false;
           systemFile = false;
           agents = false;
           rtkFile = false;
-          codexPackage = false;
+          rtkConfig = true;
+          managedHook = false;
+          managedConfig = false;
+          codexPackage = true;
           rtkPackage = true;
         };
-        split = {
+      };
+
+      testNoEligibleUserDisablesIntegration = {
+        expr = summarize (extend [
+          {
+            home-manager.users.${user}.local.features = {
+              codex.enable = lib.mkForce false;
+              rtk.enable = lib.mkForce false;
+            };
+          }
+        ]);
+        expected = {
           enabled = true;
           systemFile = false;
-          codexonly = {
-            codex = true;
-            rtk = false;
-          };
-          rtkonly = {
-            codex = false;
-            rtk = true;
-          };
-          codexonlyAgents = false;
-          rtkonlyAgents = false;
+          agents = false;
+          rtkFile = false;
+          rtkConfig = false;
+          managedHook = false;
+          managedConfig = false;
+          codexPackage = false;
+          rtkPackage = false;
         };
       };
-    };
 
-    testNativePriorityOverrideWins = {
-      expr = {
-        enabled = priorityFixture.local.features.codex-rtk.enable;
-        systemFile = priorityFixture.environment.etc ? "codex/config.toml";
-        agents = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/AGENTS.md";
-        rtkFile = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/RTK.md";
+      testSplitSelectionIsNotEligible = {
+        expr = let
+          codexOnly = summarize (extend [
+            {home-manager.users.${user}.local.features.rtk.enable = lib.mkForce false;}
+          ]);
+          rtkOnly = summarize (extend [
+            {home-manager.users.${user}.local.features.codex.enable = lib.mkForce false;}
+          ]);
+          split = summaryOf splitFixture;
+        in {
+          codexOnly = {
+            inherit (codexOnly) enabled systemFile agents rtkFile codexPackage rtkPackage;
+          };
+          rtkOnly = {
+            inherit (rtkOnly) enabled systemFile agents rtkFile codexPackage rtkPackage;
+          };
+          split = {
+            inherit (split) enabled systemFile;
+            codexonly = let
+              features = splitFixture.home-manager.users.codexonly.local.features;
+            in {
+              codex = features.codex.enable;
+              rtk = features.rtk.enable;
+            };
+            rtkonly = let
+              features = splitFixture.home-manager.users.rtkonly.local.features;
+            in {
+              codex = features.codex.enable;
+              rtk = features.rtk.enable;
+            };
+            codexonlyAgents = split.agents.codexonly;
+            rtkonlyAgents = split.agents.rtkonly;
+          };
+        };
+        expected = {
+          codexOnly = {
+            enabled = true;
+            systemFile = false;
+            agents = false;
+            rtkFile = false;
+            codexPackage = true;
+            rtkPackage = false;
+          };
+          rtkOnly = {
+            enabled = true;
+            systemFile = false;
+            agents = false;
+            rtkFile = false;
+            codexPackage = false;
+            rtkPackage = true;
+          };
+          split = {
+            enabled = true;
+            systemFile = false;
+            codexonly = {
+              codex = true;
+              rtk = false;
+            };
+            rtkonly = {
+              codex = false;
+              rtk = true;
+            };
+            codexonlyAgents = false;
+            rtkonlyAgents = false;
+          };
+        };
       };
-      expected = {
-        enabled = true;
-        systemFile = true;
-        agents = true;
-        rtkFile = true;
-      };
-    };
 
-    testStandaloneHomeManagerHasNoSystemGrant = {
-      expr = {
-        codex = standaloneFixture.local.features.codex.enable;
-        rtk = standaloneFixture.local.features.rtk.enable;
-        agents = standaloneFixture.home.file ? ".codex/AGENTS.md";
-        rtkFile = standaloneFixture.home.file ? ".codex/RTK.md";
-        rtkConfig = standaloneFixture.xdg.configFile ? "rtk/config.toml";
+      testNativePriorityOverrideWins = {
+        expr = {
+          enabled = priorityFixture.local.features.codex-rtk.enable;
+          systemFile = priorityFixture.environment.etc ? "codex/config.toml";
+          agents = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/AGENTS.md";
+          rtkFile = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/RTK.md";
+        };
+        expected = {
+          enabled = true;
+          systemFile = true;
+          agents = true;
+          rtkFile = true;
+        };
       };
-      expected = {
-        codex = true;
-        rtk = true;
-        agents = false;
-        rtkFile = false;
-        rtkConfig = true;
-      };
-    };
 
-    testCompetingSystemConfigSurfacesConflict = {
-      expr = {
-        linked = priorityFixture.home-manager.users.alice.home.file.".local/share/codex/AGENTS.md".text;
-        conflict = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
+      testStandaloneHomeManagerHasNoSystemGrant = {
+        expr = {
+          codex = standaloneFixture.local.features.codex.enable;
+          rtk = standaloneFixture.local.features.rtk.enable;
+          agents = standaloneFixture.home.file ? ".codex/AGENTS.md";
+          rtkFile = standaloneFixture.home.file ? ".codex/RTK.md";
+          rtkConfig = standaloneFixture.xdg.configFile ? "rtk/config.toml";
+        };
+        expected = {
+          codex = true;
+          rtk = true;
+          agents = false;
+          rtkFile = false;
+          rtkConfig = true;
+        };
       };
-      expected = {
-        linked = "@/home/alice/.local/share/codex/RTK.md\n";
-        conflict = false;
+
+      testCompetingSystemConfigSurfacesConflict = {
+        expr = {
+          linked = priorityFixture.home-manager.users.alice.home.file.".local/share/codex/AGENTS.md".text;
+          conflict = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
+        };
+        expected = {
+          linked = "@/home/alice/.local/share/codex/RTK.md\n";
+          conflict = false;
+        };
       };
     };
   };
