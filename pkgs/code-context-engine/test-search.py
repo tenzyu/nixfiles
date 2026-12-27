@@ -1,10 +1,10 @@
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
 
 app = sys.argv[1]
 cache = Path.cwd() / "cache"
@@ -22,12 +22,13 @@ def paused_search(query):
             for pid in children.read_text().split():
                 try:
                     args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
-                    if b"search" in args:
-                        os.kill(int(pid), signal.SIGSTOP)
-                        yield process
-                        return
+                    if b"search" not in args:
+                        continue
+                    os.kill(int(pid), signal.SIGSTOP)
                 except (FileNotFoundError, ProcessLookupError):
                     continue
+                yield process
+                return
             time.sleep(0.01)
         raise AssertionError("search did not reach the query phase")
     finally:

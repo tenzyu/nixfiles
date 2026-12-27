@@ -59,8 +59,9 @@ working edits. Symlinks, secrets directories and .env names are skipped.
 Keep sensitive inputs out of the checkout. The private index under
 `$XDG_CACHE_HOME/cce-search` (default `~/.cache/cce-search`) contains source
 text. Each checkout has one incremental index writer. Searches use private
-copies of the source and index, with copy-on-write where available. Query
-statistics are discarded with the copy. Check exact names, untracked files and deletions separately with Git.
+copies of the source and index, with copy-on-write where available. The next
+search reclaims abandoned copies after an interruption. Query statistics are
+discarded with the copy. Check exact names, untracked files and deletions separately with Git.
 
 Start with `just graph zoxide` to follow one feature from host selections
 to registration, definitions, source inputs and persisted state. Nearby files
