@@ -59,7 +59,7 @@ if [[ $action == plan ]]; then
 fi
 
 source tools/operator/result.sh
-lock_result
+begin_result
 if [[ $action != build ]]; then
   command -v nh >/dev/null || die 'NH is required for activation.'
 fi
@@ -93,11 +93,11 @@ elif [[ $evaluator == iets ]]; then
   phase_event start local "Evaluate and realise with iets"
   timing_flags=()
   if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then timing_flags+=(--timings); fi
-  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format "$log_format" "${timing_flags[@]}" --out-link result "$target")
+  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format "$log_format" "${timing_flags[@]}" --out-link "$result_dir/result" "$target")
 else
   phase_event start local "Evaluate and realise with Nix"
   out=$(phase_run "local-realisation (nix)" nix build --store daemon --log-format "$log_format" --no-update-lock-file --no-write-lock-file \
-    --print-out-paths --out-link result "$target")
+    --print-out-paths --out-link "$result_dir/result" "$target")
 fi
 
 # Never activate a stale result, a different host, or a non-system output.
@@ -106,6 +106,11 @@ fi
 verify_result "$out"
 [[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
 if ! "$remote"; then phase_event done local "Output verified"; fi
+if [[ $action != build ]]; then
+  source tools/operator/store-policy.sh
+  lock_system_profile
+fi
+publish_result "$out"
 if [[ $action == build ]]; then
   printf '%s\n' "$out"
 else
@@ -116,7 +121,8 @@ else
   # clear terminal lines. A terminal alone is not a reason to disable it.
   if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
     if [[ -z ${NIXFILES_PROFILE_EVENTS:-} ]]; then
-      exec nh os "$action" "$out"
+      nh os "$action" "$out"
+      exit 0
     fi
     phase_event start activation "NH · sudo may prompt"
     nh os "$action" "$out"
@@ -137,8 +143,7 @@ else
     nh_args+=(--diff never)
     printf '> No package changes (same system closure)\n' >&2
   fi
-  log=$(mktemp)
-  trap 'rm -f -- "$log"' EXIT
+  log="$result_dir/activation.log"
   if nh os "$action" "$out" "${nh_args[@]}" 2>&1 | tee "$log" | awk '
     { plain = $0; gsub(/\033\[[0-9;]*m/, "", plain) }
     plain == "> Building NixOS configuration" { next }

@@ -22,8 +22,10 @@ export JAY=/nix/store/33333333333333333333333333333333-jay-1.15.1
 export K=/nix/store/55555555555555555555555555555555-linux-zen-7.3.8
 export ASSET=/nix/store/44444444444444444444444444444444-asset
 mkdir -p tools/operator
-cp "$OPERATOR_DIR"/{os.sh,phase.sh,result.sh,remote-realise.sh,recovery.py,progress.py,telemetry.py,switch_profile.py} tools/operator/
+cp "$OPERATOR_DIR"/{os.sh,phase.sh,store-policy.sh,result.sh,remote-realise.sh,recovery.py,progress.py,telemetry.py,switch_profile.py} tools/operator/
 script=$PWD/tools/operator/remote-realise.sh
+mkdir "$FIXTURE/profiles"
+sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" tools/operator/store-policy.sh
 stub grep '
 [[ $* == "-vE ^[[:space:]]*(#|$) /etc/nix/machines" ]] || exit 60
 echo "ssh-ng://nixbuilder@neko7 x86_64-linux /root/.ssh/neko7-nixbuilder 4 1 big-parallel - -"
@@ -52,7 +54,7 @@ case "$1 $2" in
   "build --store")
     echo root >> "$FIXTURE/events"
     [[ $* == *"--store daemon --offline --out-link"* && $* == *"$OUT"* && -f "$FIXTURE/valid" ]] || exit 62
-    ln -sfn "$OUT" result ;;
+    ln -sfn "$OUT" "${@: -2:1}" ;;
   *) exit 63 ;;
 esac'
 stub iets '
@@ -64,6 +66,11 @@ if [[ ${JOB_ERROR:-0} == 1 ]]; then echo "{\"error\":\"fixture failure\"}"; exit
 printf "{\"attr\":\"\",\"drvPath\":\"%s\"}\n" "$DRV"
 if [[ ${EXTRA_JOB:-0} == 1 ]]; then echo "{}"; fi'
 stub nix-store '
+if [[ $3 == --realise ]]; then
+  [[ $* == "--store daemon --realise $OUT --add-root $PWD/result --indirect" ]] || exit 70
+  ln -sfn "$OUT" "$6"
+  exit
+fi
 if [[ $1 == -qR ]]; then
   if [[ ${DENIED:-0} == 1 ]]; then echo "$ASSET.drv"; fi
   exit 0
@@ -81,8 +88,8 @@ if [[ $1 == -e && $2 == /run/current-system && ${CURRENT_SAME:-0} == 1 ]]; then
   echo "$OUT"
   exit 0
 fi
-if [[ $1 == -e && $2 == result && -L result ]]; then
-  exec '"$(type -P readlink)"' result
+if [[ $1 == -e && $2 == */result && -L $2 ]]; then
+  exec '"$(type -P readlink)"' "$2"
 fi
 exec '"$(type -P readlink)"' "$@"'
 stub ssh 'exit 77'
@@ -257,8 +264,8 @@ case "$*" in
   *) exit 60 ;;
 esac'
 stub nh '
-exec {contender}<.
-if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
+exec {contender}<"$FIXTURE/profiles"
+if flock -n "$contender"; then echo "Activation escaped host lock" >&2; exit 68; fi
 echo nh >> "$FIXTURE/events"
 if [[ ${CURRENT_SAME:-0} == 1 ]]; then
   [[ $* == "os switch $OUT --no-rom --offline --diff never" ]] || exit 99
@@ -374,14 +381,16 @@ expect instantiate plan auth-check remote auth-check import root retain nh
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
 expect instantiate plan auth-check remote
-# Both routes must reject contention before work; plan is read-only.
+# While another checkout activates, remote builds and plans still work.
 reset
-exec {held}<.
+exec {held}<"$FIXTURE/profiles"
 flock -n "$held"
-fail .#fixture
-test ! -e events
+bash "$script" .#fixture > out
+expect plan auth-check remote auth-check import root
+reset
 if bash tools/operator/os.sh switch > out; then exit 1; fi
-test ! -e events
+test ! -L result
+reset
 bash "$script" --plan .#fixture > out
 expect plan
 exec {held}<&-

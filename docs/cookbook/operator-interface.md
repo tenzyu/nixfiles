@@ -9,6 +9,15 @@ just plan
 just build
 ~~~
 
+Each build keeps a private GC root through verification and activation.
+The checkout’s `result` points to the last published output. Another build
+can replace it, so use the exact path printed by your build. Keep a separate
+GC root for work that must outlive subsequent builds.
+
+Switch, boot and generation pruning share the host’s system profile lock
+across checkouts. A conflict stops the operation before it changes the
+profile. Direct NH and Nix commands outside these adapters do not take this lock.
+
 ## Live build observation
 
 The native stderr journal is the exact source of diagnostic and HTTP transfer
@@ -133,5 +142,5 @@ Validation:
 just check operator-interface
 ~~~
 The check evaluates real feature source metadata and both NixOS/HM scopes,
-builds the shell entry points, verifies just recipes, tests exclusive result ownership across both realization entrypoints and tests GC admission without performing GC. Interactive editor/TUI and actual daemon behavior
+builds the shell entry points, verifies just recipes, tests concurrent builds and host-wide profile exclusion and tests GC admission without performing GC. Interactive editor/TUI and actual daemon behavior
 remain operator acceptance, not implied by a successful derivation.

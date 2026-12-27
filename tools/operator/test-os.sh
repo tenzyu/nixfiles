@@ -8,6 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/repo/tools/operator" "$scratch/bin"
 cp "$script" "$scratch/repo/tools/operator/os.sh"
+cp "$(dirname "$script")/store-policy.sh" "$scratch/repo/tools/operator/"
 cp "$(dirname "$script")/phase.sh" "$(dirname "$script")/result.sh" "$(dirname "$script")/progress.py" "$(dirname "$script")/telemetry.py" "$(dirname "$script")/switch_profile.py" "$scratch/repo/tools/operator/"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
@@ -17,22 +18,29 @@ stub() {
   chmod +x "$scratch/bin/$1"
 }
 stub hostname '[[ $* == -s ]] && echo fixture'
+mkdir "$FIXTURE/profiles"
+sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" tools/operator/store-policy.sh
 stub grep '
 [[ $* == "-qvE ^[[:space:]]*(#|$) /etc/nix/machines" ]] || exit 60
 [[ ${REMOTE:-0} == 1 ]]
 '
 stub iets '
+link=${@: -2:1}
 echo iets >> "$FIXTURE/events"
 if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then
-  [[ $* == "build --builder daemon --log-format bar --timings --out-link result $TARGET" ]] || exit 61
+  [[ $* == "build --builder daemon --log-format bar --timings --out-link $link $TARGET" ]] || exit 61
 elif [[ -n ${NIXFILES_UI_FD:-} ]]; then
-  [[ $* == "build --builder daemon --log-format internal-json --out-link result $TARGET" ]] || exit 61
+  [[ $* == "build --builder daemon --log-format internal-json --out-link $link $TARGET" ]] || exit 61
 else
-  [[ $* == "build --builder daemon --log-format bar --out-link result $TARGET" ]] || exit 61
+  [[ $* == "build --builder daemon --log-format bar --out-link $link $TARGET" ]] || exit 61
 fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 62
+if [[ -n ${BARRIER:-} ]]; then
+  echo "$link" > "$BARRIER"
+  read -r < "$BARRIER.release"
+fi
 if [[ -n ${BUILD_DELAY:-} ]]; then sleep "$BUILD_DELAY"; fi
-ln -sfn "$OUT" result
+ln -sfn "$OUT" "$link"
 echo "${WRONG_OUT:-$OUT}"
 '
 stub nix '
@@ -43,21 +51,27 @@ if [[ $1 == shell ]]; then
   export PATH="$BOOTSTRAP_FULL_PATH"
   exec bash tools/operator/os.sh switch iets
 fi
+link=${@: -2:1}
 echo nix >> "$FIXTURE/events"
 format=bar
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
-[[ $* == "build --store daemon --log-format $format --no-update-lock-file --no-write-lock-file --print-out-paths --out-link result $TARGET" ]] || exit 63
+[[ $* == "build --store daemon --log-format $format --no-update-lock-file --no-write-lock-file --print-out-paths --out-link $link $TARGET" ]] || exit 63
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 64
-ln -sfn "$OUT" result
+ln -sfn "$OUT" "$link"
 echo "${WRONG_OUT:-$OUT}"
 '
 stub nix-store '
+if [[ $3 == --realise ]]; then
+  [[ $* == "--store daemon --realise $OUT --add-root $PWD/result --indirect" ]] || exit 70
+  ln -sfn "$OUT" "$6"
+  exit
+fi
 echo valid >> "$FIXTURE/events"
 [[ $* == "--store daemon --check-validity $OUT" && ${INVALID:-0} == 0 ]]
 '
 stub nh '
-exec {contender}<.
-if flock -n "$contender"; then echo "Activation escaped result ownership" >&2; exit 68; fi
+exec {contender}<"$FIXTURE/profiles"
+if flock -n "$contender"; then echo "Activation escaped host lock" >&2; exit 68; fi
 echo "nh $2" >> "$FIXTURE/events"
 [[ $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
 if [[ ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} ]]; then
@@ -94,7 +108,7 @@ if [[ $1 == --plan ]]; then
 fi
 [[ $* == "--iets $TARGET" || $* == "$TARGET" ]] || exit 65
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 66
-ln -sfn "$OUT" result
+ln -sfn "$OUT" "$result_dir/result"
 echo "${WRONG_OUT:-$OUT}"
 )
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then remote_realise "$@"; fi
@@ -245,19 +259,31 @@ test "$status" = 42
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/failed")" in *"Full NH transcript:"*"Starting [systemd-run]"*"error: fixture activation failed"*) ;; *) exit 77 ;; esac
 case "$(cat "$FIXTURE/failed")" in *"switch complete"*) exit 78 ;; esac
-# One lock for both local realization and activation. A rejected concurrent
-# operation must not reach a build, result write, or NH.
+# Two builds must reach realisation together, with independent GC roots.
 reset
-exec {held}<.
+for id in a b; do mkfifo "$scratch/$id" "$scratch/$id.release"; done
+BARRIER="$scratch/a" run build > /dev/null & first=$!
+BARRIER="$scratch/b" run build > /dev/null & second=$!
+first_link=$(timeout 20 head -n1 "$scratch/a")
+second_link=$(timeout 20 head -n1 "$scratch/b")
+[[ $first_link != "$second_link" ]]
+echo go > "$scratch/b.release"
+wait "$second"
+echo go > "$scratch/a.release"
+wait "$first"
+[[ $(readlink result) == "$OUT" && ! -L $first_link && ! -L $second_link ]]
+
+# Another checkout owns activation, but independent builds can finish.
+reset
+exec {held}<"$FIXTURE/profiles"
 flock -n "$held"
 fail switch
-test ! -e "$FIXTURE/events"
-exec {held}<&-
-run build
 expect iets valid
 reset
-result_lock_fd=1 fail build
-test ! -e "$FIXTURE/events"
+run build
+expect iets valid
+exec {held}<&-
+reset
 # A signal to the renderer alone must close the next-stage admission
 # channel and reap its adapter, even when the build is still in flight.
 python3 - <<'CANCEL'

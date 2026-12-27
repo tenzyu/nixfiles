@@ -43,7 +43,7 @@ in {
     };
     gc = pkgs.writeShellApplication {
       name = "nixfiles-store-gc";
-      runtimeInputs = [pkgs.coreutils pkgs.less];
+      runtimeInputs = [pkgs.coreutils pkgs.less pkgs.util-linux];
       text = builtins.readFile ./store-policy.sh + "\n" + builtins.readFile ./store-gc.sh;
     };
     lifecycleFixture = host:

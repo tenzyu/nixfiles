@@ -1,7 +1,6 @@
 # Realise one output on the configured SSH-NG store, then import its closure.
 remote_realise() (
   set -euo pipefail
-  # The same descriptor may already be held by the OS adapter.
   source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
   source "$(dirname -- "${BASH_SOURCE[0]}")/result.sh"
   usage() {
@@ -24,7 +23,9 @@ remote_realise() (
   output=${2:-out}
   [[ $target != -* && $output =~ ^[a-zA-Z0-9_+-]+$ ]] || usage
   [[ $target != *'^'* ]] || die 'Select the output with the second argument.'
-  if ! "$plan_only"; then lock_result; fi
+  local standalone=false
+  if [[ ${BASH_SOURCE[0]} == "$0" ]]; then standalone=true; fi
+  if "$standalone" && ! "$plan_only"; then begin_result; fi
 
   # Use only the native system's existing one-machine policy. No new key or
   # trust configuration, and no implicit selection among different builders.
@@ -176,8 +177,9 @@ remote_realise() (
     fi
   fi
   phase_event start root "Register result GC root"
-  phase_run "local-root" nix build --store daemon --offline --out-link "$PWD/result" "$out" >&2
+  phase_run "local-root" nix build --store daemon --offline --out-link "$result_dir/result" "$out" >&2
   verify_result "$out"
+  if "$standalone"; then publish_result "$out"; fi
   if [[ $actual && $1 == .#nixosConfigurations.neko5.config.system.build.toplevel && $output == out ]]; then
     if ! timeout 10s sudo -n -- /run/current-system/sw/bin/ssh -nT -oBatchMode=yes \
       -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes -oClearAllForwardings=yes -oControlPath=none \

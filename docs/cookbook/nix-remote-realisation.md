@@ -47,8 +47,8 @@ without pinning every build input. A failed activation does not roll it back.
 The [restricted command](nix-trust-boundary.md) requires the updated neko7
 configuration. A retention warning leaves the verified local result usable.
 After an approved builder switch, check `sudo readlink /var/lib/nixbuilder/neko5`
-on neko7 after the next remote system build. Compare it with `readlink -e result`
-on neko5. The request only sends the store path. No closure upload is needed.
+on neko7 after the next remote system build. Compare it with the exact output
+printed by the corresponding build on neko5. The request only sends the store path. No closure upload is needed.
 
 ### Remote host telemetry
 

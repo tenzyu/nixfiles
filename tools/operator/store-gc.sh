@@ -32,6 +32,7 @@ less -F "$preview"
 printf 'This snapshot precedes any cleanup. Type %s exactly: ' "$confirmation"
 IFS= read -r answer
 [[ "$answer" == "$confirmation" ]] || { echo 'Cancelled; no GC performed.'; exit 2; }
+if [[ $mode == all ]]; then lock_system_profile; fi
 # Recheck after deliberation. Nix itself re-evaluates liveness at execution.
 [[ "$(consistent_generation "$current" "$booted" "$profile")" == "$generation" ]] || {
   echo 'Generation changed; inspect again.' >&2; exit 1;

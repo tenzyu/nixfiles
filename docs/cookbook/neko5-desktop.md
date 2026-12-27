@@ -174,9 +174,9 @@ just build
 
 Verify the build, required checks and unchanged application paths. Obtain operator approval.
 Use `just boot` to stage the normal profile.
-For the research profile, explicitly build `just realise neko5-gamescope`.
+For the research profile, capture `system=$(just realise neko5-gamescope)` and inspect `"$system"`.
 After inspection, an operator can stage that result with
-`sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f result)"`
+`sudo nix-env -p /nix/var/nix/profiles/system --set "$system"`
 and `sudo /nix/var/nix/profiles/system/bin/switch-to-configuration boot`.
 After the experiment, stage the normal profile again and reboot.
 Do not switch during a session. After reboot, log in on a local text VT.

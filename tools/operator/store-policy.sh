@@ -1,3 +1,12 @@
+# The directory inode survives system generation replacements.
+lock_system_profile() {
+  exec {profile_fd}</nix/var/nix/profiles
+  flock -n "$profile_fd" || {
+    echo 'Another operator owns the system profile.' >&2
+    exit 1
+  }
+}
+
 # Supporting subdomain: operator admission, never store reachability.
 # All three symlinks must exist and identify the same generation.
 consistent_generation() {
