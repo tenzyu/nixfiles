@@ -20,13 +20,11 @@
               | .tool_input.command | strings
             ' <<< "$payload" 2>/dev/null) || cmd=
             reason=
-            if [[ $cmd == *"/nix/store/"*"/nix/store/"* ]]; then
+            if [[ $cmd == *"/nix/store/"*"/nix/store/"* || $cmd == *cat* && ( $cmd == *.log* || $cmd == *.jsonl* ) ]]; then
               reason=$(${commandPolicy pkgs} <<< "$cmd") || reason=
             fi
             if [[ -n $reason ]]; then
               ${lib.getExe pkgs.jq} -n --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
-            elif [[ $cmd =~ ^cat[[:blank:]]+(--[[:blank:]]+)?[[:alnum:]_./+-]+[.](log|jsonl)$ ]]; then
-              echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Select log lines with rg -n or tail -n 40. For byte-exact input use a file argument or redirection."}}'
             elif [[ $cmd == "rg ." || $cmd == 'rg ".*"' || $cmd == "grep -R . ." || $cmd == "grep -r . ." ]]; then
               echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Scope the search to an identifier or path. Use rg --files for names."}}'
             else
@@ -169,6 +167,15 @@ in {
           assert not decision(f"echo '{assignments}'")
           assert not decision(f"nix derivation show {store}-git.drv {store}-delta.drv")
           assert not decision('G=$(nix build --no-link --print-out-paths .#git); "$G/bin/git" st')
+          assert "Select log lines" in decision('cd $P; cat integration.log; ls integration')
+          assert "Select log lines" in decision('cat "$d/doctor.log"; tail -9 "$d/parity.log"')
+          assert "Select log lines" in decision('just check docs || cat -- "$d/events.jsonl"')
+          assert not decision('cat "$d/doctor.log" | tail -12; git status')
+          assert not decision('cat build.log > copy')
+          assert not decision('(cat build.log) > copy')
+          assert not decision('cat build.log$extension')
+          assert not decision('printf "%s" "cat output.log"')
+          assert not decision('echo "$(cat output.log)" | head -3')
           assert os.path.getsize(os.environ["rtkMd"]) > 0
           expected = "@" + os.environ["codexHome"] + "/RTK.md"
           assert expected in os.environ["agentsText"].splitlines()
