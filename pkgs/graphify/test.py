@@ -102,3 +102,19 @@ assert ignored == {row for row in expected if row[0] not in ("script", "data.mod
 assert all(not path.endswith(("run.sh", "data.txt", "later.nix")) for _, path, _ in nodes)
 (project / ".gitignore").unlink()
 assert update() == added
+
+(project / "main.nix").write_text("""\
+{ lib, ... }:
+let cfg.one = 1; cfg.two = 2;
+in {
+  chosen = cfg.one;
+  imports = lib.optionals true [ ./later.nix ];
+  data = { imports = [ ./later.nix ]; };
+}
+""")
+edges, _ = update()
+assert edges == {
+    ("chosen", "uses", ("cfg.one", "L2"), "EXTRACTED", "L4"),
+    ("imports", "imports_from", "project/later.nix", "INFERRED", "L5"),
+    ("data.imports", "references", "project/later.nix", "EXTRACTED", "L6"),
+}, edges
