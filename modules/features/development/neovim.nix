@@ -1,39 +1,86 @@
-{inputs, ...}: {
-  flake.modules.homeManager.neovim = {
+{
+  inputs,
+  self,
+  ...
+}: let
+  defaultTheme = {flavour = "mocha";};
+in {
+  flake.wrappers.neovim = {
     config,
     lib,
     pkgs,
+    wlib,
+    ...
+  }: let
+    lazyvim = import ./_neovim/lazyvim.nix {
+      inherit lib pkgs;
+      inherit (inputs) lazyvim;
+      inherit (config.settings) catppuccin;
+    };
+  in {
+    imports = [wlib.wrapperModules.neovim];
+
+    options.settings.catppuccin = lib.mkOption {
+      type = lib.types.nullOr (lib.types.attrsOf lib.types.anything);
+      default = defaultTheme;
+    };
+
+    config = {
+      drv = {
+        pname = "neovim";
+        name = "neovim-${config.package.version}";
+      };
+      settings = {
+        aliases = ["vi" "vim"];
+        config_directory = lazyvim.configDir;
+      };
+      hosts.ruby.nvim-host.enable = false;
+      runtimePkgs =
+        [pkgs.nixd pkgs.alejandra]
+        ++ lib.optional (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.wayland) pkgs.wl-clipboard
+        ++ lazyvim.tools;
+    };
+  };
+
+  flake.modules.homeManager.neovim = {
+    config,
+    helpers,
+    lib,
+    pkgs,
+    ...
+  }: let
+    theme =
+      if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && config.catppuccin.nvim.enable
+      then removeAttrs config.catppuccin.nvim.settings ["compile_path"]
+      else null;
+    package =
+      if theme == defaultTheme
+      then self.packages.${pkgs.stdenv.hostPlatform.system}.neovim
+      else
+        self.wrappers.neovim.wrap {
+          inherit pkgs;
+          settings.catppuccin = theme;
+        };
+  in {
+    config = lib.mkIf config.local.features.neovim.enable {
+      home.packages = [package];
+      home.sessionVariables = {
+        EDITOR = "nvim";
+        VISUAL = "nvim";
+        MANPAGER = lib.mkDefault "nvim +Man!";
+      };
+    };
+  };
+
+  perSystem = {
+    pkgs,
+    self',
     ...
   }: {
-    imports = [inputs.lazyvim.homeManagerModules.default];
-
-    config = lib.mkIf config.local.features.neovim.enable {
-      home.sessionVariables.MANPAGER = lib.mkDefault "nvim +Man!";
-      programs.neovim = {
-        enable = true;
-        defaultEditor = true;
-        viAlias = true;
-        vimAlias = true;
-      };
-
-      programs.lazyvim = {
-        enable = true;
-
-        extras = {
-          lang.nix.enable = true;
-
-          lang.typescript = {
-            enable = true;
-            installDependencies = false;
-            installRuntimeDependencies = false;
-          };
-        };
-
-        extraPackages = with pkgs; [
-          nixd
-          alejandra
-        ];
-      };
+    checks.neovim = import ./_neovim/check.nix {
+      inherit pkgs;
+      inherit (self'.packages) neovim;
+      wrapper = self.wrappers.neovim;
     };
   };
 
