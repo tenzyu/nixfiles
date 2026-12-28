@@ -8,7 +8,7 @@
     postPatch =
       (old.postPatch or "")
       + ''
-        install -Dm644 ${./operator.rs} rom/src/cli/operator.rs
+        install -Dm644 ${./operator.rs} rom/src/types/operator.rs
       '';
   });
 in

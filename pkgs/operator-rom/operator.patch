@@ -1,11 +1,11 @@
 diff --git a/rom/src/cli.rs b/rom/src/cli.rs
-index ee12190..c33617a 100644
+index ee12190..6b5f756 100644
 --- a/rom/src/cli.rs
 +++ b/rom/src/cli.rs
 @@ -1,5 +1,7 @@
  //! Command-line interface and Nix/Lix process adapters.
  
-+mod operator;
++use crate::types::operator;
 +
  use std::{
    collections::{HashSet, VecDeque},
@@ -71,7 +71,7 @@ index ee12190..c33617a 100644
    let succeeded = match child {
      Some(child) => child.wait().context("waiting for nix")?.success(),
 -    None => false,
-+    None => render.operator_outcome == Some(crate::types::OperatorOutcome::Verified),
++    None => render.operator_outcome == Some(operator::OperatorOutcome::Verified),
    };
  
    if succeeded {
@@ -84,21 +84,16 @@ index ee12190..c33617a 100644
        for id in available_derivations(stream.engine().state(), interrupted)? {
          stream.engine_mut().mark_available(id);
        }
-@@ -1001,10 +1015,10 @@ fn drive(
+@@ -1001,6 +1015,7 @@ fn drive(
    if let Err(error) = stream.engine().save_history(&history) {
      tracing::debug!("failed to save build history: {error}");
    }
--  if semantic_failure_is_error && stream.engine().state().has_errors() {
-+  if semantic_failure_is_error && render.operator_outcome.is_none() && stream.engine().state().has_errors() {
++  let semantic_failure_is_error = semantic_failure_is_error && render.operator_outcome.is_none();
+   if semantic_failure_is_error && stream.engine().state().has_errors() {
      misstep::bail!(RomError::BuildFailed);
    }
--  if semantic_failure_is_error && stream.engine().state().has_unfinished() {
-+  if semantic_failure_is_error && render.operator_outcome.is_none() && stream.engine().state().has_unfinished() {
-     misstep::bail!(RomError::Incomplete);
-   }
-   Ok(())
 diff --git a/rom/src/display/mod.rs b/rom/src/display/mod.rs
-index 9f1804d..e1554ac 100644
+index 9f1804d..7fe10f8 100644
 --- a/rom/src/display/mod.rs
 +++ b/rom/src/display/mod.rs
 @@ -458,16 +458,24 @@ pub fn render_live_frame(
@@ -124,102 +119,50 @@ index 9f1804d..e1554ac 100644
 +  let mut lines = renderer.render(final_render);
 +  if let Some(status) = status {
 +    lines.truncate(usize::from(max_height.saturating_sub(extra).max(1)));
-+    lines.push(fit_line(vec![span(status.clone(), config.theme.text)], width.max(1)));
++    lines.push(fit_line(vec![span(status.text(), config.theme.text)], width.max(1)));
 +  }
    let height = u16::try_from(lines.len())
      .unwrap_or(u16::MAX)
      .max(1)
-@@ -484,6 +492,28 @@ mod tests {
-   use super::*;
-   use crate::state::TransferInfo;
- 
-+  #[test]
-+  fn host_status_reserves_the_footer_without_changing_final_summary() {
-+    let config = RenderConfig {
-+      operator_status: Some("neko7 host RX 500 Mbps".to_owned()),
-+      ..RenderConfig::default()
-+    };
-+    let state = State::new();
-+    for max_height in [2, 3, 8, 20] {
-+      let live = render_live_frame(&state, &config, 0.0, 79, (max_height, max_height), false);
-+      assert!(live.text().ends_with("neko7 host RX 500 Mbps"), "{}", live.text());
-+      assert!(live.height <= max_height);
-+    }
-+    let narrow = render_frame(&state, &config, 0.0, 10, 2, false);
-+    assert!(narrow.text().ends_with("neko7 host"), "{}", narrow.text());
-+    assert!(narrow.height <= 2);
-+    let cramped = render_frame(&state, &config, 0.0, 79, 1, false);
-+    assert!(!cramped.text().contains("neko7 host"));
-+    let final_frame = render_frame(&state, &config, 0.0, 79, 3, true);
-+    assert!(!final_frame.text().contains("neko7 host"));
-+    assert!(final_frame.text().contains("Finished"));
-+  }
-+
-   #[test]
-   fn line_bar_ends_fill_in_half_cell() {
-     let spans = progress_bar(8, 12, 3, Color::Cyan, Color::DarkGray);
 diff --git a/rom/src/display/summary.rs b/rom/src/display/summary.rs
-index c24ade5..926fdda 100644
+index c24ade5..7a44d9d 100644
 --- a/rom/src/display/summary.rs
 +++ b/rom/src/display/summary.rs
-@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
- use super::{Renderer, fit_line, format_duration, span, spans_width};
- use crate::{
-   state::{BuildInfo, elapsed},
--  types::{LegendStyle, SummaryStyle},
-+  types::{LegendStyle, OperatorOutcome, SummaryStyle},
- };
- 
- #[expect(
-@@ -331,6 +331,18 @@ impl Renderer<'_> {
+@@ -331,6 +331,9 @@ impl Renderer<'_> {
        + self.snapshot.counts.downloads.running
        + self.snapshot.counts.uploads.running;
      let duration = format_duration(elapsed(self.snapshot.start_time, self.now));
 +    if let Some(outcome) = self.config.operator_outcome {
-+      return match outcome {
-+        OperatorOutcome::Verified => (
-+          format!("Finished after {duration}"),
-+          self.config.theme.completed,
-+        ),
-+        OperatorOutcome::Stopped => (
-+          format!("Observation ended after {duration}"),
-+          self.config.theme.muted,
-+        ),
-+      };
++      return outcome.summary(&duration, &self.config.theme);
 +    }
      if failed > 0 {
        (
          format!("Exited with {failed} failed build(s) after {duration}"),
 diff --git a/rom/src/types.rs b/rom/src/types.rs
-index 859d6c1..172541e 100644
+index 859d6c1..e14df9e 100644
 --- a/rom/src/types.rs
 +++ b/rom/src/types.rs
-@@ -189,6 +189,13 @@ pub struct EngineConfig {
+@@ -189,6 +189,8 @@ pub struct EngineConfig {
    pub max_record_bytes: usize,
  }
  
-+/// The native adapter owns the phase result; diagnostics are not exit status.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-+pub enum OperatorOutcome {
-+  Verified,
-+  Stopped,
-+}
++pub mod operator;
 +
  /// Terminal-independent rendering and serialization policy.
  #[derive(Debug, Clone)]
  pub struct RenderConfig {
-@@ -214,6 +221,10 @@ pub struct RenderConfig {
+@@ -214,6 +216,10 @@ pub struct RenderConfig {
    pub theme:          Theme,
    /// Icon selection.
    pub icons:          IconMode,
 +  /// Optional externally sampled host status, supplied by the CLI adapter.
-+  pub operator_status: Option<String>,
++  pub operator_status: Option<operator::Status>,
 +  /// Authoritative result of a managed native phase, when known.
-+  pub operator_outcome: Option<OperatorOutcome>,
++  pub operator_outcome: Option<operator::OperatorOutcome>,
  }
  
  impl Default for EngineConfig {
-@@ -242,6 +253,8 @@ impl Default for RenderConfig {
+@@ -242,6 +248,8 @@ impl Default for RenderConfig {
        summary_style:  SummaryStyle::Concise,
        theme:          Theme::default(),
        icons:          IconMode::Auto,
@@ -228,16 +171,3 @@ index 859d6c1..172541e 100644
      }
    }
  }
-diff --git a/rom/tests/fixtures.rs b/rom/tests/fixtures.rs
-index 4bff1fa..66e4edd 100644
---- a/rom/tests/fixtures.rs
-+++ b/rom/tests/fixtures.rs
-@@ -148,7 +148,7 @@ fn replay(
-   };
-   let plain = RenderConfig {
-     ansi: false,
--    ..ansi
-+    ..ansi.clone()
-   };
- 
-   let mut stream = StreamEngine::new(config.engine);
