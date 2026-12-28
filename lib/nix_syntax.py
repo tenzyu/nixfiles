@@ -1,12 +1,13 @@
 """Static Nix facts. Paths are POSIX names relative to the scanned project."""
+
+import posixpath
+import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
-import posixpath
-import re
 
-from tree_sitter import Language, Parser
 import tree_sitter_nix
+from tree_sitter import Language, Parser
 
 
 @dataclass(frozen=True)
@@ -45,27 +46,52 @@ def _outer(node):
     return node
 
 
+def _module_imports(node):
+    if node.type != "binding":
+        return False
+    attr = node.child_by_field_name("attrpath")
+    if not attr or attr.text != b"imports":
+        return False
+    container = node.parent.parent
+    if container.type not in ("attrset_expression", "rec_attrset_expression"):
+        return False
+    expr = _outer(container)
+    while expr.parent.type in ("let_expression", "function_expression"):
+        if expr.parent.child_by_field_name("body") != expr:
+            return False
+        expr = _outer(expr.parent)
+    return expr.parent.type == "source_code"
+
+
 def _path_kind(node, scope):
-    parent = _outer(node).parent
-    if parent.type == "apply_expression":
+    expr = _outer(node)
+    in_list = expr.parent.type == "list_expression"
+    if in_list:
+        expr = _outer(expr.parent)
+    parent = expr.parent
+    if (
+        parent.type == "apply_expression"
+        and parent.child_by_field_name("argument") == expr
+    ):
         fn = _unwrap(parent.child_by_field_name("function"))
-        if fn and fn.text in (b"import", b"builtins.import") and fn.text.split(b".")[0].decode() not in scope:
-            return "import"
-        if fn and fn.text in (b"callPackage", b"pkgs.callPackage"):
-            return "module"
-        if not fn or fn.type != "apply_expression":
+        if not fn:
             return "reference"
+        if not in_list:
+            if (
+                fn.text in (b"import", b"builtins.import")
+                and fn.text.split(b".")[0].decode() not in scope
+            ):
+                return "import"
+            if fn.text in (b"callPackage", b"pkgs.callPackage"):
+                return "module"
         head = _unwrap(fn.child_by_field_name("function"))
-        if not head or head.text not in (b"lib.optional", b"lib.optionals"):
+        if head and head.text == (b"lib.optionals" if in_list else b"lib.optional"):
+            parent = _outer(parent).parent
+        else:
             return "reference"
-        parent = _outer(parent).parent
-    elif parent.type == "list_expression":
-        parent = _outer(parent).parent
-    else:
+    elif not in_list:
         return "reference"
-    if parent.type == "binding" and parent.child_by_field_name("attrpath").text == b"imports":
-        return "module"
-    return "reference"
+    return "module" if _module_imports(parent) else "reference"
 
 
 def _paths(node, owner, scope):
@@ -82,30 +108,87 @@ def _paths(node, owner, scope):
     match = re.match(r"/([\w./+*-]+)(?=$|[\s\"';)])", text)
     if match and not (match.end() == len(text) and suffix.next_named_sibling):
         child = match[1]
-        yield Input(owner, line, path + "/" + child, "glob" if "*" in child else "reference")
+        yield Input(
+            owner, line, path + "/" + child, "glob" if "*" in child else "reference"
+        )
+
+
+def _locals(node):
+    # let and rec introduce all siblings before their values are read.
+    local = {}
+    group = next((n for n in node.named_children if n.type == "binding_set"), None)
+    if not group:
+        return local
+    for binding in group.named_children:
+        if binding.type == "inherit_from":
+            attrs = binding.child_by_field_name("attrs")
+            if attrs:
+                for name in attrs.children_by_field_name("attr"):
+                    local[name.text.decode()] = None
+        attr = binding.child_by_field_name("attrpath")
+        parts = attr.children_by_field_name("attr") if attr else []
+        if parts:
+            paths = local.setdefault(parts[0].text.decode(), {})
+            if paths is not None and b"${" not in attr.text:
+                paths[tuple(part.text for part in parts[1:])] = binding.start_byte
+    return local
 
 
 def analyze(source: bytes, *, parser=None) -> Facts:
-    root = (parser or Parser(Language(tree_sitter_nix.language()))).parse(source).root_node
+    root = (
+        (parser or Parser(Language(tree_sitter_nix.language()))).parse(source).root_node
+    )
     facts = Facts()
+
+    def read(node, owner, scope):
+        definitions = scope.get(node.text.decode())
+        if not definitions:
+            return
+        expr = _outer(node)
+        selection = ()
+        if (
+            expr.parent.type == "select_expression"
+            and expr.parent.child_by_field_name("expression") == expr
+        ):
+            attr = expr.parent.child_by_field_name("attrpath")
+            if attr:
+                selection = tuple(
+                    part.text for part in attr.children_by_field_name("attr")
+                )
+        for path, target in definitions.items():
+            common = min(len(selection), len(path))
+            if target != owner and selection[:common] == path[:common]:
+                facts.uses.append((owner, target, node.start_point.row + 1))
 
     def walk(node, owner, scope, prefix=""):
         kind = node.type
         if kind == "binding":
             attr = node.child_by_field_name("attrpath")
             if attr and b"${" not in attr.text:
-                name = prefix + attr.text.decode()
-                facts.bindings.append(Binding(node.start_byte, name, node.start_point.row + 1,
-                                              node.end_point.row + 1, owner))
+                name = prefix + ".".join(
+                    part.text.decode() for part in attr.children_by_field_name("attr")
+                )
+                facts.bindings.append(
+                    Binding(
+                        node.start_byte,
+                        name,
+                        node.start_point.row + 1,
+                        node.end_point.row + 1,
+                        owner,
+                    )
+                )
                 owner = node.start_byte
                 prefix = name + "."
             else:
                 prefix = ""
         elif kind == "variable_expression":
-            target = scope.get(node.text.decode())
-            if target is not None and target != owner:
-                facts.uses.append((owner, target, node.start_point.row + 1))
+            read(node, owner, scope)
             return
+        elif kind == "inherit":
+            attrs = node.child_by_field_name("attrs")
+            if attrs:
+                for name in attrs.children_by_field_name("attr"):
+                    read(name, owner, scope)
         elif kind == "path_expression":
             facts.inputs.extend(_paths(node, owner, scope))
         elif kind == "function_expression":
@@ -120,19 +203,23 @@ def analyze(source: bytes, *, parser=None) -> Facts:
                     if name:
                         scope[name.text.decode()] = None
         elif kind in ("let_expression", "rec_attrset_expression"):
-            scope = scope.copy()
-            for group in node.named_children:
-                if group.type != "binding_set":
-                    continue
-                for binding in group.named_children:
-                    attr = binding.child_by_field_name("attrpath")
-                    if attr:
-                        scope[attr.text.decode().split(".")[0]] = binding.start_byte
-                    attrs = binding.child_by_field_name("attrs")
-                    if attrs:
-                        for name in attrs.named_children:
-                            scope[name.text.decode()] = None
-        if kind not in ("binding", "binding_set", "attrset_expression", "rec_attrset_expression", "parenthesized_expression"):
+            scope = scope | _locals(node)
+            if kind == "let_expression":
+                for child in node.named_children:
+                    walk(
+                        child,
+                        owner,
+                        scope,
+                        prefix if child.type != "binding_set" else "",
+                    )
+                return
+        if kind not in (
+            "binding",
+            "binding_set",
+            "attrset_expression",
+            "rec_attrset_expression",
+            "parenthesized_expression",
+        ):
             prefix = ""
         for child in node.named_children:
             walk(child, owner, scope, prefix)
@@ -162,7 +249,11 @@ class Inventory:
                 if fnmatchcase(posixpath.basename(child), pattern):
                     yield child, "matches"
         elif kind in ("import", "module"):
-            target = posixpath.normpath(path + "/default.nix") if path in self.children else path
+            target = (
+                posixpath.normpath(path + "/default.nix")
+                if path in self.children
+                else path
+            )
             if target in self.files:
                 yield target, "imports_from"
         elif path in self.files or path in self.children:
