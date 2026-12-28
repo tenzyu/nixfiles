@@ -8,6 +8,8 @@
   }: let
     inherit (desktopFixture) host user hm package;
     primary = host.config;
+    capture = hm.local.features.cclip.enable or false;
+    picker = capture && hm.local.features.rofi.enable;
     toml = home: builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text;
     parse = home: builtins.fromTOML (toml home);
     withHome = settings:
@@ -23,7 +25,7 @@
     };
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
       jay-session = import ./_session.nix {
-        inherit lib;
+        inherit lib capture;
         daily = parse hm;
         inherit (hm.local.jay) applicationShortcuts;
         prefix = hm.local.app2unit.scope.argv;
@@ -32,11 +34,8 @@
       };
     };
     patchedChecks = lib.optionalAttrs (system == "x86_64-linux") {
-      clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
-        test -x ${package "cclip-picker"}/bin/cclip-picker
-        touch "$out"
-      '';
       application-scope-artifacts = pkgs.runCommand "application-scope-artifacts" {} ''
+        ${lib.optionalString picker "test -x ${package "cclip-picker"}/bin/cclip-picker"}
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
         test -x ${package "app2unit"}/bin/app2unit
         test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
@@ -50,12 +49,13 @@
       '';
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      jay-actions = pkgs.runCommand "jay-actions" {
-        nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
-      } ''
-        python3 ${./.}/test-actions.py
-        touch "$out"
-      '';
+      jay-actions =
+        pkgs.runCommand "jay-actions" {
+          nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
+        } ''
+          python3 ${./.}/test-actions.py
+          touch "$out"
+        '';
 
       # Negative fixtures demand the rendered TOML itself, not just an
       # assertion evaluated later when building a system.
@@ -98,7 +98,9 @@
           && lib.any (p: p.drvPath == selected.drvPath) changed.environment.systemPackages
           && differs "start-jay" primary.environment.systemPackages changed.environment.systemPackages
           && differs "jay-portal-dbus-activation" primary.services.dbus.packages changed.services.dbus.packages
-          && lib.all (name: differs name hm.home.packages changedHome.home.packages) ["cclip-picker" "jay-rofi-actions"]
+          && differs "jay-rofi-actions" hm.home.packages changedHome.home.packages
+          && (picker -> differs "cclip-picker" hm.home.packages changedHome.home.packages)
+          && (beforeKeys ? logo-v) == picker
           && afterKeys.Print.exec.prog != beforeKeys.Print.exec.prog
           && afterKeys.logo-shift-s.exec.prog == beforeKeys.logo-shift-s.exec.prog;
       in

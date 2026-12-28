@@ -1,12 +1,18 @@
 {
-  perSystem = {lib, pkgs, system, ...}: {
+  perSystem = {
+    lib,
+    pkgs,
+    system,
+    ...
+  }: {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      retain-neko5 = pkgs.runCommand "retain-neko5" {
-        nativeBuildInputs = [pkgs.nix pkgs.jq];
-      } ''
-        bash ${./test-retain-neko5.sh} ${./retain-neko5.sh}
-        touch "$out"
-      '';
+      retain-neko5 =
+        pkgs.runCommand "retain-neko5" {
+          nativeBuildInputs = [pkgs.nix pkgs.jq];
+        } ''
+          bash ${./test-retain-neko5.sh} ${./retain-neko5.sh}
+          touch "$out"
+        '';
     };
   };
 

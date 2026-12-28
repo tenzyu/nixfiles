@@ -1,6 +1,7 @@
 {
   lib,
   daily,
+  capture,
   applicationShortcuts,
   prefix,
   idle,
@@ -36,8 +37,13 @@ in
     && keys.${key}.exec == prefix ++ applicationShortcuts.${key})
   (lib.attrNames applicationShortcuts)
   && lib.all rofi ["logo-space" "logo-r"]
-  && lib.elem keys.logo-ctrl-i.exec startup
-  && lib.length (lib.filter privileged startup) == 2
+  && lib.filter privileged startup
+  == lib.optional capture {
+    prog = "cclip-start";
+    args = [];
+    privileged = true;
+  }
+  ++ [keys.logo-ctrl-i.exec]
   && lib.attrNames (lib.filterAttrs (_: action: privileged (action.exec or null)) keys)
   == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"]
   && !privileged lock
