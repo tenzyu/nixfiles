@@ -1,8 +1,70 @@
 # Local packages
 
-Local packages are defined in pkgs/NAME/package.nix and exported as
+## Run a configured application
+
+Run these commands from the checkout. They need Nix with flakes enabled.
+They do not activate a user profile or switch the system.
+
+```sh
+nix run .#fastfetch
+nix run .#starship -- print-config
+nix shell .#yazi .#neovim -c yazi
+nix build .#btop
+```
+
+Use `nix eval --json .#packages.x86_64-linux --apply builtins.attrNames`
+to list the outputs for that system. The default btop, Starship and Yazi
+packages use Catppuccin Mocha. Select the `-plain` variant to omit the theme.
+Run only one variant of a program in a given profile.
+
+Applications still have access to the files and credentials of the calling
+user. Use a disposable account for an isolated test. A graphical client also
+needs a compatible display session. A package cannot grant PAM access,
+install a login shell or register a system service on a foreign machine.
+
+## Reuse a package
+
+Add `inputs.nixfiles.url = "github:tenzyu/nixfiles";` to your flake and
+pin the revision you intend to use. For unpublished changes use a local
+`path:` input. With `inputs`, `pkgs` and `system` in scope, the same output
+works in a development shell or either module system.
+
+```nix
+devShells.${system}.default = pkgs.mkShell {
+  packages = [inputs.nixfiles.packages.${system}.neovim];
+};
+```
+
+```nix
+# NixOS
+environment.systemPackages = [inputs.nixfiles.packages.${system}.fastfetch];
+```
+
+```nix
+# Home Manager
+home.packages = [inputs.nixfiles.packages.${system}.btop];
+```
+
+## Change a configured application
+
+Edit the owning feature under [modules/features](../../modules/features/).
+The [flake-parts integration](https://nix-community.github.io/nix-wrapper-modules/md/getting-started.html#flake-parts)
+publishes `flake.wrappers` as packages and reusable wrapper modules.
+For example, [btop](../../modules/features/cli/btop.nix) adds a theme to
+the base module. Build and run the package before checking its host selection.
+Keep settings, runtime tools and behavioral checks beside that declaration.
+Export unchanged binaries directly from Nixpkgs.
+
+The host selects packages, session hooks and services. Keep account-specific
+values such as `NH_OS_FLAKE` in the session. Keep credentials and mutable
+state outside the store. On hosts with ephemeral homes, check the owning
+feature's Preservation claims before changing a state path.
+
+## Maintain a package recipe
+
+Local recipes are defined in `pkgs/NAME/package.nix` and exported as
 flake packages using nixpkgs' packagesFromDirectoryRecursive.
-The host overlay exposes the same derivations as pkgs.NAME;
+The host overlay exposes the same derivations as `pkgs.NAME`.
 Local packages use the shared nixos-unstable pin by default, so
 libraries and subprocess tools share store paths with the system.
 Host modules select packages and own services, permissions and

@@ -1,6 +1,11 @@
 # nixfiles
 
-Personal NixOS and Home Manager configuration.
+Run configured applications directly with Nix. The [package guide](docs/cookbook/local-packages.md) covers shell use, flake inputs and host integration.
+
+```sh
+nix run .#fastfetch
+nix shell .#neovim -c nvim
+```
 
 | Host | Purpose | Configuration |
 | --- | --- | --- |

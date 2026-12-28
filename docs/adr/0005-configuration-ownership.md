@@ -18,7 +18,8 @@ Ask what would have to disappear for the declaration to become obsolete.
 | Machine | [hosts](../../modules/hosts/) | Explicit selections, hardware, disks, peers, deployment and recovery |
 | Capability | [features](../../modules/features/) | NixOS, Home Manager, state claims, adapters and feature-specific checks |
 | Guest release | [workloads](../../modules/workloads/) | Guest configuration and image contract |
-| Build artifact | [pkgs](../../pkgs/) | Recipe and package test |
+| Configured application | [features](../../modules/features/) | Package, plugins, theme, runtime tools and tests. Host and user modules select the result. |
+| Package recipe | [pkgs](../../pkgs/) | Recipe and package test |
 | Composition mechanism | [framework](../../modules/framework/) | Native module projection, discovery and output assembly |
 | Cross-owner guarantee | [checks](../../modules/checks/) | Fleet, deployment and end-to-end contracts |
 
