@@ -1,34 +1,31 @@
 diff --git a/rom/src/cli.rs b/rom/src/cli.rs
-index ee12190..cb1a24a 100644
+index ee12190..c33617a 100644
 --- a/rom/src/cli.rs
 +++ b/rom/src/cli.rs
-@@ -868,15 +868,38 @@ impl Presenter {
- const LOG_INTERVAL: Duration = Duration::from_millis(50);
- const POLL_INTERVAL: Duration = Duration::from_millis(25);
+@@ -1,5 +1,7 @@
+ //! Command-line interface and Nix/Lix process adapters.
  
-+// The operator owns a private, atomically replaced file. Never forward
-+// producer-supplied terminal controls or unbounded data into a frame.
-+fn operator_status(path: Option<&Path>) -> Option<String> {
-+  let path = path?;
-+  let meta = std::fs::metadata(path).ok()?;
-+  if !meta.is_file() || meta.len() > 512 {
-+    return None;
-+  }
-+  // Expire the snapshot independently of the process which publishes it.
-+  // A stalled adapter cannot keep an old number alive indefinitely.
-+  let age = std::time::SystemTime::now().duration_since(meta.modified().ok()?);
-+  if !age.is_ok_and(|age| age <= Duration::from_secs(4)) {
-+    return Some("Telemetry unavailable (stale snapshot)".to_owned());
-+  }
-+  let text = std::fs::read_to_string(path).ok()?;
-+  let line = text.trim_end_matches('\n');
-+  (!line.is_empty() && line.len() <= 511 && line.bytes().all(|b| (32..=126).contains(&b)))
-+    .then(|| line.to_owned())
-+}
++mod operator;
 +
- /// Feeds Nix's output to `stream` and redraws the live frame until the output
- /// ends.
- fn watch(
+ use std::{
+   collections::{HashSet, VecDeque},
+   env::{self, VarError},
+@@ -782,8 +784,13 @@ impl Presenter {
+         Output::Passthrough(bytes) => self.write(&bytes)?,
+         Output::Log(line) => {
+           let line = format_log(&line, render);
++          let newline = if matches!(self, Self::Live(_)) {
++            operator::live_log_newline()
++          } else {
++            b"\n"
++          };
+           self.write(line.as_bytes())?;
+-          self.write(b"\n")?;
++          self.write(newline)?;
+         },
+       }
+     }
+@@ -874,9 +881,12 @@ fn watch(
    receiver: &Receiver<io::Result<Vec<u8>>>,
    stream: &mut StreamEngine,
    presenter: &mut Presenter,
@@ -38,21 +35,21 @@ index ee12190..cb1a24a 100644
  ) -> misstep::Result<()> {
 +  let status_path = std::env::var_os("NIXFILES_ROM_TELEMETRY_FILE");
 +  let status_path = status_path.as_deref().map(Path::new);
-+  render.operator_status = operator_status(status_path);
++  render.operator_status = operator::status(status_path);
    let rendered =
      !silent && presenter.render_initial(stream, render, current_time())?;
  
-@@ -916,6 +939,9 @@ fn watch(
+@@ -916,6 +926,9 @@ fn watch(
      dirty |= stream.engine_mut().sample_usage(time);
  
      let timer_due = now - last_timer >= Duration::from_secs(1);
 +    if timer_due {
-+      render.operator_status = operator_status(status_path);
++      render.operator_status = operator::status(status_path);
 +    }
      // Animated build and transfer bars need redraws even while Nix is quiet.
      let animating = stream.engine().state().has_unfinished();
      let redraw = !silent && (dirty || timer_due || animating);
-@@ -944,7 +970,7 @@ fn drive(
+@@ -944,7 +957,7 @@ fn drive(
    interrupted: &AtomicBool,
    child: Option<&mut Child>,
  ) -> misstep::Result<()> {
@@ -61,7 +58,7 @@ index ee12190..cb1a24a 100644
    let silent = engine.silent;
    let history = BuildReportCache::new(
      BuildReportCache::default_cache_path()
-@@ -975,13 +1001,23 @@ fn drive(
+@@ -975,13 +988,14 @@ fn drive(
    }
  
    let mut presenter = Presenter::new(silent);
@@ -70,24 +67,15 @@ index ee12190..cb1a24a 100644
  
    let final_output = stream.finish_at(current_time())?;
    presenter.output(final_output.output, &render)?;
-+  use crate::types::OperatorOutcome;
-+  // The adapter publishes the verified result before closing stdin. Missing
-+  // or malformed results cannot manufacture a successful operation.
-+  render.operator_outcome = std::env::var_os("NIXFILES_ROM_OUTCOME_FILE").map(|path| {
-+    if std::fs::read_to_string(path).is_ok_and(|text| text == "verified\n") {
-+      OperatorOutcome::Verified
-+    } else {
-+      OperatorOutcome::Stopped
-+    }
-+  });
++  render.operator_outcome = operator::outcome();
    let succeeded = match child {
      Some(child) => child.wait().context("waiting for nix")?.success(),
 -    None => false,
-+    None => render.operator_outcome == Some(OperatorOutcome::Verified),
++    None => render.operator_outcome == Some(crate::types::OperatorOutcome::Verified),
    };
  
    if succeeded {
-@@ -989,7 +1025,7 @@ fn drive(
+@@ -989,7 +1003,7 @@ fn drive(
    }
  
    if !silent {
@@ -96,7 +84,7 @@ index ee12190..cb1a24a 100644
        for id in available_derivations(stream.engine().state(), interrupted)? {
          stream.engine_mut().mark_available(id);
        }
-@@ -1001,10 +1037,10 @@ fn drive(
+@@ -1001,10 +1015,10 @@ fn drive(
    if let Err(error) = stream.engine().save_history(&history) {
      tracing::debug!("failed to save build history: {error}");
    }

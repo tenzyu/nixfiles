@@ -3,7 +3,11 @@
   runCommand,
 }: let
   monitor = rom.overrideAttrs (old: {
-    patches = (old.patches or []) ++ [./ssh-store-identity.patch ./host-telemetry.patch ./terminal-log-boundary.patch];
+    patches = (old.patches or []) ++ [./ssh-store-identity.patch ./operator.patch];
+    patchFlags = (old.patchFlags or ["-p1"]) ++ ["--fuzz=0"];
+    postPatch = (old.postPatch or "") + ''
+      install -Dm644 ${./operator.rs} rom/src/cli/operator.rs
+    '';
   });
 in
   runCommand "nixfiles-rom-${rom.version}" {

@@ -2,13 +2,22 @@ diff --git a/rom/src/event.rs b/rom/src/event.rs
 index 6ef82fb..672448b 100644
 --- a/rom/src/event.rs
 +++ b/rom/src/event.rs
-@@ -361 +361,4 @@ fn parse_host(value: &str) -> Host {
+@@ -358,7 +358,10 @@ fn parse_host(value: &str) -> Host {
+     .next_back()
+     .unwrap_or(without_protocol)
+     .trim();
 -  if hostname.is_empty() || hostname == "localhost" {
 +  // An explicit SSH store is a distinct store, even on the same machine.
 +  // Collapsing it into Localhost reverses nested substitute/copy direction.
 +  let ssh_store = value.starts_with("ssh-ng://") || value.starts_with("ssh://");
 +  if hostname.is_empty() || (hostname == "localhost" && !ssh_store) {
-@@ -372,0 +376,14 @@ mod tests {
+     Host::Localhost
+   } else {
+     Host::Remote(hostname.to_owned())
+@@ -370,6 +373,20 @@ fn parse_host(value: &str) -> Host {
+ mod tests {
+   use super::*;
+
 +  #[test]
 +  fn ssh_loopback_is_a_distinct_store() {
 +    assert_eq!(parse_host("localhost"), Host::Localhost);
@@ -23,3 +32,6 @@ index 6ef82fb..672448b 100644
 +    );
 +  }
 +
+   #[test]
+   fn build_payload_is_decoded_once() {
+     let event = Event::decode(serde_json::from_str(
