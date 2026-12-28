@@ -18,6 +18,7 @@ in
     postPatch =
       (old.postPatch or "")
       + ''
+        cp ${../../lib/nix_syntax.py} graphify/nix_syntax.py
         cp ${./nix.py} graphify/extractors/nix.py
         python - <<'PY'
         import base64

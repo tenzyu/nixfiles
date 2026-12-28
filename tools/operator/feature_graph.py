@@ -16,9 +16,10 @@ def paths(root, mode):
     return (os.fsdecode(path) for path in names.split(b"\0") if path)
 
 
-def inputs(root, tracked, directories, seeds):
-    from graphify.extractors.nix import extract_nix
+def inputs(root, tracked, seeds):
+    from graphify.nix_syntax import Inventory, analyze
 
+    inventory = Inventory(tracked)
     pending = set(seeds)
     visited = set()
     while pending:
@@ -27,20 +28,21 @@ def inputs(root, tracked, directories, seeds):
         if source in visited or path.suffix != ".nix" or not path.is_file() or path.resolve() != path:
             continue
         visited.add(source)
-        for edge in extract_nix(path, root=root)["edges"]:
-            if "target_file" not in edge:
-                continue
-            target = str(Path(edge["target_file"]).relative_to(root))
-            if target in tracked:
-                yield source, edge["relation"], "file", target
-                if target.endswith(".nix"):
+        for item in analyze(path.read_bytes()).inputs:
+            for target, relation in inventory.resolve(source, item.literal, item.kind):
+                kind = "file" if target in tracked else "directory"
+                yield source, relation, kind, target, item.kind in ("module", "glob")
+                if kind == "file" and target.endswith(".nix"):
                     pending.add(target)
-            elif target in directories:
-                yield source, "references", "directory", target
 
 
 def render(root, name, rows, inventory):
-    nodes, links = {}, set()
+    nodes, links = {}, {}
+
+    def link(source, relation, target, inferred=False):
+        key = (source, relation, target)
+        if not inferred or key not in links:
+            links[key] = "INFERRED" if inferred else "EXTRACTED"
 
     def node(kind, label):
         key = f"{kind}:{label}"
@@ -55,22 +57,21 @@ def render(root, name, rows, inventory):
             continue
         feature = node("feature", row["feature"])
         owner = node("scope", scope(row))
-        links.add((owner, "enables" if row["enabled"] else "disables", feature))
+        link(owner, "enables" if row["enabled"] else "disables", feature)
         for path in row["sources"]["registration"]:
-            links.add((node("file", path), "registers", feature))
+            link(node("file", path), "registers", feature)
         for path in row["sources"]["selection"]:
-            links.add((node("file", path), "selects", feature))
+            link(node("file", path), "selects", feature)
         for path in row.get("effective", []):
-            links.add((node("file", path), "defines", feature))
+            link(node("file", path), "defines", feature)
     for host, claims in inventory.items():
         for claim in claims:
             if not name or claim["owner"] == name:
                 path = node("claim", host + ":/persist" + claim["path"])
-                links.add((node("feature", claim["owner"]), "preserves", path))
+                link(node("feature", claim["owner"]), "preserves", path)
 
     registered = {path for row in rows for path in row["sources"]["registration"]}
     tracked = set(paths(root, "--cached"))
-    directories = {str(d) for f in tracked for d in Path(f).parents}
     seeds = set()
     if name:
         for path in registered:
@@ -80,11 +81,11 @@ def render(root, name, rows, inventory):
             else:
                 seeds.update(f for f in tracked if f.startswith(path.removesuffix(".nix") + "."))
         for path in sorted(seeds - registered):
-            links.add((node("file", path), "colocated", node("feature", name)))
+            link(node("file", path), "colocated", node("feature", name), inferred=True)
 
     folders = set()
-    for source, relation, kind, target in inputs(root, tracked, directories, seeds if name else tracked):
-        links.add((node("file", source), relation, node(kind, target)))
+    for source, relation, kind, target, inferred in inputs(root, tracked, seeds if name else tracked):
+        link(node("file", source), relation, node(kind, target), inferred)
         if kind == "directory":
             folders.add(target)
 
@@ -92,7 +93,7 @@ def render(root, name, rows, inventory):
         child = node(kind, path)
         for parent in Path(path).parents:
             directory = node("directory", str(parent))
-            links.add((directory, "contains", child))
+            link(directory, "contains", child)
             if name and str(parent) in folders:
                 break
             child = directory
@@ -108,7 +109,7 @@ def render(root, name, rows, inventory):
     output.write_text(json.dumps(dict(
         directed=True, multigraph=True, graph={"schema_version": 1},
         nodes=list(nodes.values()),
-        links=[dict(source=a, relation=r, target=b, confidence="INFERRED" if r in {"colocated", "matches"} else "EXTRACTED")
-               for a, r, b in sorted(links)],
+        links=[dict(source=a, relation=r, target=b, confidence=confidence)
+               for (a, r, b), confidence in sorted(links.items())],
     )))
     return output

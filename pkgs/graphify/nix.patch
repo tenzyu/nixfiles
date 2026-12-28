@@ -16,6 +16,17 @@
 -    '.swift', '.php', '.scala', '.lua', '.ps1', '.psm1', '.psd1',  # #4271: PowerShell sources are graphable too
 +    '.swift', '.php', '.scala', '.nix', '.lua', '.ps1', '.psm1', '.psd1',  # #4271: PowerShell sources are graphable too
      '.sh', '.md', '.rst', '.txt', '.mdx',
+@@ -5271,3 +5271,5 @@
+         elif incremental_mode:
++            from graphify.extractors.nix import with_nix_sources
+             from graphify.extractors.terraform import refresh_terraform_paths
++            code_files = with_nix_sources(code_files, files_by_type.get("code", []))
+             code_files = refresh_terraform_paths(
+@@ -5291,3 +5293,3 @@
+             # against it; conflating the two basenamed every node (#1941).
+-            ast_kwargs: dict = {"cache_root": out_root, "root": target}
++            ast_kwargs: dict = {"cache_root": out_root, "root": target, "scan_files": files_by_type}
+             if cli_max_workers is not None:
 --- a/graphify/detect.py
 +++ b/graphify/detect.py
 @@ -48,2 +48,3 @@
@@ -26,13 +37,8 @@
 +++ b/graphify/extract.py
 @@ -110,2 +110,3 @@
  from graphify.extractors.vbnet import extract_vbnet, resolve_vbnet_calls, resolve_vbnet_partial_calls  # noqa: F401
-+from graphify.extractors.nix import extract_nix
++from graphify.extractors.nix import extract_nix, resolve_nix
  from graphify.extractors.zig import extract_zig  # noqa: F401
-@@ -262,3 +263,3 @@
-     try:
--        if extractor is extract_python:
-+        if extractor in (extract_python, extract_nix):
-             return _redact_rationale_labels(extractor(path, root=scan_root))
 @@ -5250,2 +5251,3 @@
      ".lua": "lua", ".luau": "lua",
 +    ".nix": "nix",
@@ -41,22 +47,18 @@
      ".toc": extract_lua,
 +    ".nix": extract_nix,
      ".zig": extract_zig,
-@@ -12672,3 +12675,3 @@
-     suffix = effective_suffix(path)
--    bypass_cache = suffix in _JS_CACHE_BYPASS_SUFFIXES
-+    bypass_cache = suffix == ".nix" or suffix in _JS_CACHE_BYPASS_SUFFIXES
-
-@@ -12953,3 +12956,3 @@
-             continue
--        bypass_cache = effective_suffix(path) in _JS_CACHE_BYPASS_SUFFIXES
-+        bypass_cache = effective_suffix(path) in _JS_CACHE_BYPASS_SUFFIXES or path.suffix == ".nix"
-         # XAML boundary anchors on `root` (the corpus), not the cache location.
-@@ -13180,3 +13183,4 @@
-         if (
--            suffix not in _JS_CACHE_BYPASS_SUFFIXES
-+            suffix != ".nix"  # import directories and glob matches can change independently
-+            and suffix not in _JS_CACHE_BYPASS_SUFFIXES
-             and not (refresh_astro_cache and suffix == ".astro")
+@@ -12997,2 +13000,3 @@
+     resolution_context_stub_ids: "Iterable[str] | None" = None,
++    scan_files: dict | None = None,
+ ) -> dict:
+@@ -13530,2 +13534,3 @@
+             resolution_context_stub_ids=resolution_context_stub_ids,
++            scan_files=scan_files,
+         )
+@@ -15083,2 +15088,3 @@
+         run_language_resolvers(paths, per_file, all_nodes, all_edges)
++    resolve_nix(paths, per_file, root, scan_files, all_nodes, all_edges, resolution_context_nodes)
+     # Every call is resolved. Half of the corpus's rows are these.
 --- a/graphify/extractors/__init__.py
 +++ b/graphify/extractors/__init__.py
 @@ -41,2 +41,3 @@
@@ -67,3 +69,63 @@
      "vbnet": extract_vbnet,
 +    "nix": extract_nix,
      "zig": extract_zig,
+--- a/graphify/watch.py
++++ b/graphify/watch.py
+@@ -1975,3 +1975,3 @@
+                     or (
+-                        full_rebuild
++                        (full_rebuild or target.suffix.lower() == ".nix")
+                         and is_ignored_full is not None
+@@ -2297,3 +2297,3 @@
+             or not (
+-                _is_external_stub(node)
++                _is_external_stub(node) or node.get("_nix_asset")
+                 or (
+@@ -2952,3 +2952,3 @@
+
+-def _build_state_matches(out: Path, state: dict) -> bool:
++def _build_state_matches(out: Path, state: dict, *, incremental=False) -> bool:
+     """True when ``out`` still holds exactly what the last stamped rebuild wrote.
+@@ -2970,3 +2970,3 @@
+     # Only a full rebuild leaves a graph a full rebuild could have produced.
+-    if prev.get("full_clean") is not True:
++    if not incremental and prev.get("full_clean") is not True:
+         return False
+@@ -3393,2 +3393,5 @@
+
++        has_nix = any(p.suffix.lower() == ".nix" for p in code_files)
++        if has_nix:
++            _build_state_now["nix_inputs"] = 1
+         report_path = out / "GRAPH_REPORT.md"
+@@ -3462,3 +3465,5 @@
+                         )
+-                        if not excluded_rows and not report_missing:
++                        if not excluded_rows and not report_missing and (
++                            not has_nix or _build_state_matches(out, _build_state_now, incremental=True)
++                        ):
+                             return True
+@@ -3636,3 +3641,5 @@
+                     _add_deleted_source(deleted_in_root)
++            from graphify.extractors.nix import with_nix_sources
+             from graphify.extractors.terraform import refresh_terraform_paths
++            wanted = with_nix_sources(wanted, code_files)
+             wanted = refresh_terraform_paths(wanted, code_files, changed_paths)
+@@ -3752,2 +3759,3 @@
+                         "id": node["id"],
++                        "_absolute_source": ctx_identity,
+                         "label": node.get("label"),
+@@ -3889,2 +3897,3 @@
+             cache_root=watch_root,
++            scan_files=detected["files"],
+             resolution_context_nodes=resolution_context_nodes or None,
+@@ -3981,3 +3990,3 @@
+                 deleted_source_identities=deleted_source_identities,
+-                is_ignored_always=_ignored_always,
++                is_ignored_always=_ignored_full if has_nix else _ignored_always,
+                 is_ignored_full=_ignored_full,
+@@ -4012,2 +4021,5 @@
+         rebuilt_sources |= set(deleted_paths)
++        rebuilt_sources.update(
++            n["source_file"] for n in existing_graph_data.get("nodes", []) if n.get("_nix_asset")
++        )
+         failed_sources = {
