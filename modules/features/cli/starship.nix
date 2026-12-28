@@ -14,7 +14,20 @@
       // lib.importTOML "${(self.lib.catppuccinSources pkgs).starship}/mocha.toml";
   };
 
-  perSystem = {pkgs, ...}: {packages.starship-plain = pkgs.starship;};
+  perSystem = {
+    config,
+    pkgs,
+    ...
+  }: {
+    packages.starship-plain = pkgs.starship;
+    checks.starship = pkgs.runCommand "starship-palette" {} ''
+      export HOME="$TMPDIR"
+      ${config.packages.starship}/bin/starship print-config > config
+      grep -Fx 'palette = "catppuccin_mocha"' config
+      grep -Fx '[palettes.catppuccin_mocha]' config
+      touch "$out"
+    '';
+  };
 
   flake.modules.homeManager.starship = {
     config,
