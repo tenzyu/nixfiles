@@ -1,9 +1,4 @@
 {self, ...}: {
-  flake.wrappers.direnv = {wlib, ...}: {
-    imports = [wlib.wrapperModules.direnv];
-    nix-direnv.enable = true;
-  };
-
   flake.modules.homeManager.opencode-direnv = {
     config,
     lib,
@@ -29,6 +24,13 @@
   }: let
     inherit (config.packages) direnv opencode-direnv;
   in {
+    # DIRENV_CONFIG also selects approval policy. Load nix-direnv before user libraries.
+    packages.direnv = pkgs.direnv.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        substituteInPlace stdlib.sh --replace-fail '# load direnv libraries' \
+          'source ${pkgs.nix-direnv}/share/nix-direnv/direnvrc'
+      '';
+    });
     packages.opencode-direnv = pkgs.replaceVars ./_opencode-direnv/direnv.ts {
       direnv = pkgs.lib.getExe direnv;
     };
@@ -46,6 +48,23 @@
         if direnv export json > denied; then exit 1; fi
         direnv allow .
         direnv exec . printenv NIX_DIRENV_LOADED | grep -x yes
+        for policy in "$HOME/.config/direnv" "$HOME/custom policy"; do
+          if [[ "$policy" != "$HOME/.config/direnv" ]]; then
+            export DIRENV_CONFIG="$policy"
+          fi
+          mkdir -p "$policy"
+          printf '[global]\nstrict_env = true\n' > "$policy/direnv.toml"
+          echo 'export USER_POLICY=loaded' > "$policy/direnvrc"
+          direnv exec . printenv USER_POLICY NIX_DIRENV_LOADED > actual
+          diff <(printf 'loaded\nyes\n') actual
+          cp .envrc good
+          printf 'false\nexport BYPASSED=yes\n' > .envrc
+          direnv allow .
+          if direnv export json > result; then exit 1; fi
+          ! grep -q BYPASSED result
+          mv good .envrc
+          direnv allow .
+        done
         touch "$out"
       '';
   };
