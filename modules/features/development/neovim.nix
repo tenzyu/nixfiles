@@ -36,7 +36,7 @@ in {
       };
       hosts.ruby.nvim-host.enable = false;
       runtimePkgs =
-        [pkgs.nixd pkgs.alejandra]
+        [pkgs.nixd pkgs.alejandra pkgs.statix]
         ++ lib.optional (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.wayland) pkgs.wl-clipboard
         ++ lazyvim.tools;
     };

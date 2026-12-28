@@ -1,6 +1,10 @@
-if vim.fn.filereadable(vim.fn.stdpath("config") .. "/lazyvim.json") == 0 then
-  vim.g.lazyvim_json = vim.fn.stdpath("state") .. "/lazyvim.json"
+local legacy = vim.fn.stdpath("config") .. "/lazyvim.json"
+local state = vim.fn.stdpath("state") .. "/lazyvim.json"
+if not vim.uv.fs_stat(state) and vim.fn.filereadable(legacy) == 1 then
+  vim.fn.mkdir(vim.fn.stdpath("state"), "p")
+  vim.fn.writefile(vim.fn.readfile(legacy, "b"), state, "b")
 end
+vim.g.lazyvim_json = state
 
 vim.api.nvim_create_autocmd("User", {
   pattern = "LazyVimOptionsDefaults",

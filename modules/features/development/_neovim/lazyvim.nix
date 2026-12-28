@@ -91,6 +91,17 @@
     specs
     ++ [
       {
+        plugin = "neovim/nvim-lspconfig";
+        opts.servers = {
+          nil_ls = false;
+          nixd = true;
+        };
+      }
+      {
+        plugin = "stevearc/conform.nvim";
+        opts.formatters_by_ft.nix = ["alejandra"];
+      }
+      {
         plugin = "nvim-treesitter/nvim-treesitter";
         build = false;
         opts = lib.generators.mkLuaInline ''
