@@ -20,16 +20,23 @@
   };
 
   perSystem = {
+    adapterFixture,
     config,
     pkgs,
     ...
-  }: {
+  }: let
+    custom = adapterFixture.standaloneWith {
+      local.features.starship.enable = true;
+      programs.starship.settings.add_newline = false;
+    };
+  in {
     packages.starship-plain = pkgs.starship;
     checks.starship = pkgs.runCommand "starship-palette" {} ''
       export HOME="$TMPDIR"
       ${config.packages.starship}/bin/starship print-config > config
       grep -Fx 'palette = "catppuccin_mocha"' config
       grep -Fx '[palettes.catppuccin_mocha]' config
+      ${custom.programs.starship.package}/bin/starship print-config | grep -Fx 'add_newline = false'
       touch "$out"
     '';
   };
@@ -38,30 +45,27 @@
     config,
     lib,
     pkgs,
-    helpers,
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    theme = config.catppuccin.starship;
-    wrapper = self.wrappers.starship;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    cfg = config.programs.starship;
     package =
-      if !themed
+      if cfg.settings == {}
       then apps.starship-plain
-      else if theme.flavor == wrapper.flavor
+      else if cfg.settings == apps.starship.configuration.settings
       then apps.starship
       else
-        wrapper.wrap {
+        self.wrappers.starship.wrap {
           inherit pkgs;
-          inherit (theme) flavor;
+          settings = lib.mkForce cfg.settings;
         };
   in {
     config = lib.mkIf config.local.features.starship.enable {
       programs.starship = {
         enable = true;
         inherit package;
-        settings = lib.mkForce {};
       };
+      home.file.${cfg.configPath}.enable = lib.mkIf (cfg.settings != {}) false;
     };
   };
 }

@@ -56,17 +56,28 @@
   };
 
   perSystem = {
+    adapterFixture,
     pkgs,
     config,
     lib,
     ...
-  }: {
-    checks.yazi =
+  }: let
+    custom = adapterFixture.standaloneWith {
+      local.features.yazi.enable = true;
+      local.features.catppuccin.enable = true;
+      nix.package = pkgs.nix;
+      programs.yazi.settings.mgr.sort_by = "size";
+      xdg.configFile."yazi/theme.toml".source = lib.mkForce (pkgs.writeText "custom-theme" "");
+    };
+  in {
+    checks.yazi = assert custom.xdg.configFile."yazi/theme.toml".enable;
       pkgs.runCommand "yazi-hidden" {
         nativeBuildInputs = [(pkgs.python3.withPackages (p: [p.pexpect]))];
       } ''
         export HOME="$TMPDIR/home" TERM=xterm-256color
         mkdir -p "$HOME"
+        grep -F 'sort_by = "size"' ${custom.programs.yazi.package.generatedConfig}/yazi.toml
+        grep -F 'show_hidden = true' ${custom.programs.yazi.package.generatedConfig}/yazi.toml
         touch .visible-proof
         python - <<'PYTHON'
         import os, pexpect
@@ -103,29 +114,40 @@
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
+    cfg = config.programs.yazi;
     theme = config.catppuccin.yazi;
     wrapper = self.wrappers.yazi;
     themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    defaults = apps.yazi-plain.configuration.settings.yazi;
     package =
-      if !themed
+      if cfg.settings == defaults && !themed
       then apps.yazi-plain
-      else if theme.flavor == wrapper.flavor && theme.accent == wrapper.accent
+      else if cfg.settings == defaults && theme.flavor == wrapper.flavor && theme.accent == wrapper.accent && themed
       then apps.yazi
       else
-        wrapper.wrap {
-          inherit pkgs;
-          inherit (theme) flavor accent;
-        };
+        (
+          if themed
+          then wrapper
+          else self.wrappers.yazi-plain
+        ).wrap ({
+            inherit pkgs;
+            settings.yazi = lib.mkForce cfg.settings;
+          }
+          // lib.optionalAttrs themed {inherit (theme) flavor accent;});
   in {
     config = lib.mkIf config.local.features.yazi.enable {
       programs.yazi = {
         enable = true;
         enableZshIntegration = true;
+        settings = defaults;
         inherit package;
       };
-      xdg.configFile = lib.mkIf themed {
-        "yazi/theme.toml".enable = false;
-        "yazi/Catppuccin-${theme.flavor}.tmTheme".enable = false;
+      xdg.configFile = {
+        "yazi/yazi.toml".enable = false;
+        "yazi/theme.toml".enable = lib.mkIf themed (
+          toString config.xdg.configFile."yazi/theme.toml".source != "${config.catppuccin.sources.yazi}/${theme.flavor}/catppuccin-${theme.flavor}-${theme.accent}.toml"
+        );
+        "yazi/Catppuccin-${theme.flavor}.tmTheme".enable = lib.mkIf themed false;
       };
     };
   };
