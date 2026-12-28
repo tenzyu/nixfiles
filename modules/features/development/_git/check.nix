@@ -30,7 +30,17 @@
   disabled = adapterFixture.embedded;
   managed = themed.xdg.configFile."git/config";
   native = lib.getExe pkgs.git;
-  rawDeltaGit = git.wrap {delta = pkgs.delta;};
+  alternateGit = git.wrap {
+    delta = pkgs.delta;
+    package = pkgs.symlinkJoin {
+      name = "git";
+      inherit (pkgs.git) meta;
+      paths = [
+        pkgs.git
+        (pkgs.writeTextDir "etc/gitconfig" (lib.generators.toGitINI {credential.helper = "fixture";}))
+      ];
+    };
+  };
 in {
   checks = lib.optionalAttrs (system == "x86_64-linux") {
     git-package =
@@ -42,7 +52,8 @@ in {
           export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/xdg"
           mkdir -p "$HOME" "$XDG_CONFIG_HOME/git"
           ${lib.getExe pkgs.delta} --show-config | grep -E 'side-by-side += false'
-          test "$(${lib.getExe rawDeltaGit} config pager.diff)" = "${lib.getExe pkgs.delta}"
+          test "$(${lib.getExe alternateGit} config pager.diff)" = "${lib.getExe pkgs.delta}"
+          test "$(${lib.getExe alternateGit} config --get-all credential.helper)" = fixture
           git init -q repo
           cd repo
           if ${native} st 2>/dev/null; then exit 1; fi
@@ -102,8 +113,9 @@ in {
           test "$(git config user.name)" = "Test User"
           test ! -e "$HOME/.gitconfig"
           if ${native} config --global user.name Override 2>/dev/null; then exit 1; fi
+          if git config --global user.name Override 2>/dev/null; then exit 1; fi
           test "$xdg" -ef ${managed.source}
-          ${native} config --file "$HOME/.gitconfig" user.name Override
+          GIT_CONFIG_GLOBAL="$HOME/.gitconfig" git config --global user.name Override
           git config --global init.defaultBranch custom
           test "$(${native} config init.defaultBranch)" = custom
           test "$(git config user.name)" = Override

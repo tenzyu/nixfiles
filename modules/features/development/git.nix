@@ -36,14 +36,22 @@
         relPath = "share/delta/git/config";
         content = lib.generators.toGitINI settings;
       };
-      # Delta uses libgit2. --config would bypass both ~/.gitconfig and the repository.
-      runShell = [
-        ''
-          if [[ ! -f "''${XDG_CONFIG_HOME:-$HOME/.config}/git/config" ]]; then
-            export XDG_CONFIG_HOME="${placeholder "out"}/share/delta"
-          fi
-        ''
-      ];
+      # libgit2 reads one XDG file before ~/.gitconfig and the repository.
+      argv0type = command: ''
+        set -e
+        xdg="''${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
+        if [[ ! -f "$xdg" ]]; then
+          export XDG_CONFIG_HOME="${placeholder "out"}/share/delta"
+          exec ${command}
+        fi
+
+        tmp=$(${pkgs.coreutils}/bin/mktemp -d)
+        trap '${pkgs.coreutils}/bin/rm -rf -- "$tmp"' EXIT
+        ${pkgs.coreutils}/bin/mkdir "$tmp/git"
+        ${pkgs.coreutils}/bin/cat "${config.constructFiles.gitconfig.path}" > "$tmp/git/config"
+        ${lib.getExe pkgs.git} config --file "$tmp/git/config" --add include.path "$xdg"
+        XDG_CONFIG_HOME="$tmp" ${command}
+      '';
     };
   };
 
@@ -68,16 +76,17 @@
       env.GIT_CONFIG_GLOBAL = lib.mkForce null;
       runtimePkgs = [pkgs.less];
       constructFiles.systemGitConfig = {
-        relPath = "etc/gitconfig";
+        relPath = "share/git/system.gitconfig";
         content = lib.generators.toGitINI {
-          include.path = [config.configFile.path "/etc/gitconfig"];
+          include.path = [config.configFile.path "${config.package}/etc/gitconfig" "/etc/gitconfig"];
         };
       };
       runShell = [
         ''
           xdg="''${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
           if [[ ! -v GIT_CONFIG_SYSTEM ]]; then
-            if [[ -v GIT_CONFIG_GLOBAL || ! -f "$xdg" || $(<"$xdg") != *"${config.configFile.path}"* ]]; then
+            if [[ -v GIT_CONFIG_GLOBAL || ! -f "$xdg" ]] ||
+              ! ${lib.getExe config.package} config --file "$xdg" --fixed-value --get include.path "${config.configFile.path}" >/dev/null; then
               export GIT_CONFIG_SYSTEM="${config.constructFiles.systemGitConfig.path}"
             fi
           fi
@@ -92,7 +101,7 @@
         color.ui = true;
         init.defaultBranch = "main";
         push.autoSetupRemote = true;
-        include.path = config.delta.configuration.constructFiles.gitconfig.outPath;
+        include.path = config.delta.configuration.constructFiles.gitconfig.outPath or [];
         pager = lib.genAttrs ["blame" "diff" "log" "show"] (_: delta);
         interactive.diffFilter = "${delta} --color-only";
       };
@@ -127,18 +136,9 @@
       };
       home.packages = [git.configuration.delta];
 
-      # T3 and editor tools can invoke their own Git instead of the one on PATH.
-      xdg.configFile."git/config" = {
-        text = lib.mkBefore (lib.generators.toGitINI {
-          include.path = git.configuration.constructFiles.gitconfig.outPath;
-        });
-        # Without ~/.gitconfig, Git directs --global writes to the read-only XDG link.
-        onChange = ''
-          if [[ ! -e "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]]; then
-            run touch "$HOME/.gitconfig"
-          fi
-        '';
-      };
+      xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI {
+        include.path = git.configuration.constructFiles.gitconfig.outPath;
+      });
     };
   };
 
