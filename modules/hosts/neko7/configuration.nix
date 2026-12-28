@@ -8,7 +8,6 @@
     ./hardware-configuration.nix
     ./kernel/producer.nix
     ./network/endpoints.nix
-    ./network/probes.nix
     ./nix/neko5.nix
     ./workloads/profiles.nix
     ./workloads/splitcast.nix

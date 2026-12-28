@@ -1,6 +1,7 @@
 {
   pkgs,
   endpoints,
+  t3,
   prometheusPort,
 }: let
   forwarded = endpoint: "${endpoint.scheme}://localhost:${toString endpoint.port}";
@@ -41,32 +42,33 @@
       from = "now-1h";
       to = "now";
     };
-    links = [
-      {
-        title = "Incus UI (SSH forwarded)";
-        type = "link";
-        url = "${forwarded endpoints.incus-api}/ui/";
-        targetBlank = true;
-      }
-      {
-        title = "Prometheus targets (SSH forwarded)";
-        type = "link";
-        url = "http://localhost:${toString prometheusPort}/targets";
-        targetBlank = true;
-      }
-      {
-        title = "Preview gateway (SSH forwarded)";
-        type = "link";
-        url = "${forwarded endpoints.preview-gateway}/";
-        targetBlank = true;
-      }
-      {
+    links =
+      [
+        {
+          title = "Incus UI (SSH forwarded)";
+          type = "link";
+          url = "${forwarded endpoints.incus-api}/ui/";
+          targetBlank = true;
+        }
+        {
+          title = "Prometheus targets (SSH forwarded)";
+          type = "link";
+          url = "http://localhost:${toString prometheusPort}/targets";
+          targetBlank = true;
+        }
+        {
+          title = "Preview gateway (SSH forwarded)";
+          type = "link";
+          url = "${forwarded endpoints.preview-gateway}/";
+          targetBlank = true;
+        }
+      ]
+      ++ pkgs.lib.optional t3 {
         title = "T3 Code (SSH forwarded)";
         type = "link";
         url = "${forwarded endpoints.t3code}/";
         targetBlank = true;
-      }
-    ];
+      };
     panels = [
       (panel 1 "Host CPU busy" "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))" "percent")
       (panel 2 "Host available memory" "node_memory_MemAvailable_bytes" "bytes")

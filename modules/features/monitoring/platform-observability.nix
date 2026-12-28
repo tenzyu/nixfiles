@@ -10,8 +10,11 @@ in {
     incus = config.local.features.incus.enable or false;
     gpu = config.local.features.nvidia-graphics.enable or false;
     preview = config.local.features.preview-gateway.enable or false;
+    t3 =
+      lib.any (home: home.systemd.user.services ? t3code-neko7)
+      (lib.attrValues (config.home-manager.users or {}));
     dashboard = import ./_platform-observability/platform-dashboard.nix {
-      inherit pkgs endpoints;
+      inherit pkgs endpoints t3;
       prometheusPort = prometheus.port;
     };
     prometheus = config.services.prometheus;
@@ -43,17 +46,20 @@ in {
             listenAddress = "127.0.0.1";
             openFirewall = false;
             configFile = pkgs.writeText "blackbox.json" (builtins.toJSON {
-              modules = {
-                http_ok = {
-                  prober = "http";
-                  timeout = "5s";
-                  http.preferred_ip_protocol = "ip4";
+              modules =
+                lib.optionalAttrs t3 {
+                  http_ok = {
+                    prober = "http";
+                    timeout = "5s";
+                    http.preferred_ip_protocol = "ip4";
+                  };
+                }
+                // {
+                  tcp_connect = {
+                    prober = "tcp";
+                    timeout = "5s";
+                  };
                 };
-                tcp_connect = {
-                  prober = "tcp";
-                  timeout = "5s";
-                };
-              };
             });
           };
           nvidia-gpu = lib.mkIf gpu {
@@ -78,7 +84,8 @@ in {
             # skip-verification setting to remote scrape targets.
             tls_config.insecure_skip_verify = true;
             static_configs = [{targets = [config.virtualisation.incus.preseed.config."core.metrics_address"];}];
-          };
+          }
+          ++ lib.optional t3 (probe "t3-control-plane" "http_ok" "${endpoints.t3code.url}/");
       };
       virtualisation.incus.preseed.config = lib.mkIf incus {
         "core.metrics_address" = "127.0.0.1:8444";

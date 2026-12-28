@@ -17,6 +17,10 @@
   baseline = self.nixosConfigurations.neko7.config;
   sshPorts = host:
     host.networking.firewall.interfaces.${host.services.tailscale.interfaceName}.allowedTCPPorts or [];
+  withoutT3 =
+    (self.nixosConfigurations.neko7.extendModules {
+      modules = [{home-manager.users.tenzyu.local.features.t3code-neko7.enable = lib.mkForce false;}];
+    }).config;
   noSsh =
     (self.nixosConfigurations.neko7.extendModules {
       modules = [{services.openssh.enable = lib.mkForce false;}];
@@ -78,6 +82,10 @@ in {
             lib.all (port: lib.elem port (sshPorts host)) host.services.openssh.ports) ["neko5" "neko7"];
           ssh-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noSsh))) baseline.services.openssh.ports;
           tailnet-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noTailnet))) baseline.services.openssh.ports;
+          disabled-listener-no-probe =
+            !(withoutT3.home-manager.users.tenzyu.systemd.user.services ? t3code-neko7)
+            && withoutT3.services.prometheus.enable
+            && !(lib.any (job: job.job_name == "t3-control-plane") withoutT3.services.prometheus.scrapeConfigs);
           baseline-listener-route-probe = matches baseline endpoints.t3code.port;
           changed-listener-route-probe = matches changed 4373;
           old-listener-removed = !(lib.elem "T3CODE_PORT=${toString endpoints.t3code.port}" (t3Env changed));
@@ -103,6 +111,7 @@ in {
         assert lib.assertMsg (failures == []) ("Network authority violations: " + builtins.toJSON failures);
           pkgs.runCommand "network-authority" {nativeBuildInputs = [pkgs.jq];} ''
             jq -e '.links | any(.url == "http://localhost:4373/")' ${(builtins.head changed.services.grafana.provision.dashboards.settings.providers).options.path}/platform.json
+            jq -e '.links | all(.title | startswith("T3 Code") | not)' ${(builtins.head withoutT3.services.grafana.provision.dashboards.settings.providers).options.path}/platform.json
             touch "$out"
           '';
     };

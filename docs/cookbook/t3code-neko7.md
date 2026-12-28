@@ -9,6 +9,10 @@ The neko7 Home Manager feature `t3code-neko7` enables a dedicated
 
 The declarative systemd unit owns T3; do not install a second T3 service.
 
+With platform monitoring enabled, the local T3 service supplies the
+`t3-control-plane` probe and the Grafana link. Disabling the service removes
+both. Disabling only the Tailnet route keeps local monitoring active.
+
 ## Automatic Headroom compression
 
 On neko7, [codex-headroom](../../modules/features/development/codex/integrations/headroom.nix)
