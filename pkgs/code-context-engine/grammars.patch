@@ -1,26 +1,58 @@
 --- a/src/context_engine/indexer/pipeline.py
 +++ b/src/context_engine/indexer/pipeline.py
-@@ -106,6 +106,7 @@
- # Known extension → language mapping for tree-sitter and chunk metadata.
+@@ -107,4 +107,5 @@
  # Files with unlisted extensions are still indexed as "plaintext".
  _LANGUAGE_MAP = {
 +    ".nix": "nix",
      ".py": "python",
      ".js": "javascript",
-     ".ts": "typescript",
+@@ -612,5 +613,7 @@
+                             log_fn(f"  [redact] {rel_path} ({len(fired)} secret(s))")
+
+-                content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
++                # Re-index existing Nix entries once to populate symbols and local imports.
++                payload = ("nix-ast-v1\0" + content) if file_path.suffix == ".nix" else content
++                content_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+                 if not full and not manifest.has_changed(rel_path, content_hash):
+                     if log_fn:
+@@ -666,8 +669,19 @@
+
+                     for module in imported_modules:
++                        target_id = f"module_{module}"
++                        if language == "nix":
++                            try:
++                                target = _resolve_within(project_dir, file_path.parent / module)
++                                if target.is_dir():
++                                    target = _resolve_within(project_dir, target / "default.nix")
++                            except (PathOutsideProjectError, OSError, RuntimeError):
++                                continue
++                            if not target.is_file():
++                                continue
++                            target_id = f"file_{target.relative_to(project_dir).as_posix()}"
+                         batch_edges.append(
+                             GraphEdge(
+                                 source_id=file_node.id,
+-                                target_id=f"module_{module}",
++                                target_id=target_id,
+                                 edge_type=EdgeType.IMPORTS,
+                             )
+@@ -678,5 +692,5 @@
+                             chunk.chunk_type, NodeType.MODULE
+                         )
+-                        node_name = (
++                        node_name = chunk.metadata.get("name") or (
+                             chunk.content.split("(")[0].split(":")[-1].strip()
+                             if "(" in chunk.content
 --- a/src/context_engine/indexer/chunker.py
 +++ b/src/context_engine/indexer/chunker.py
-@@ -2,6 +2,8 @@
- import hashlib
+@@ -3,4 +3,6 @@
  import threading
 
 +import tree_sitter_nix as tsnix
 +import tree_sitter_tsx as tstsx
  import tree_sitter_python as tspython
  import tree_sitter_javascript as tsjavascript
- import tree_sitter_typescript as tstypescript
-@@ -46,11 +48,12 @@
-
+@@ -47,9 +49,10 @@
 
  _LANGUAGES = {
 +    "nix": Language(tsnix.language()),
@@ -34,24 +66,28 @@
 +    "php": Language(tsphp.language()),
      "go": Language(tsgo.language()),
      "rust": Language(tsrust.language()),
-     "java": Language(tsjava.language()),
-@@ -93,10 +96,35 @@
-         # multi-byte character (emoji, CJK, accents).
+@@ -94,4 +97,6 @@
          src_bytes = source.encode("utf-8")
          tree = parser.parse(src_bytes)
-+        if language == "nix" and not tree.root_node.has_error:
++        if language == "nix":
 +            return self._nix_chunks(tree.root_node, source, file_path)
          chunks = []
          self._walk(tree.root_node, src_bytes, file_path, language, chunks)
-         if not chunks:
-             return [self._fallback_chunk(source, file_path, language)]
-+        return chunks
-+
+@@ -100,4 +105,34 @@
+         return chunks
+
 +    def _nix_chunks(self, root, source, file_path):
 +        # Split at bindings, retaining the module arguments, comments and gaps.
 +        # Descend into large wrappers without indexing their contents twice.
++        if root.has_error:
++            return [self._fallback_chunk(source, file_path, "nix")]
++        names = {}
++
 +        def starts(node):
 +            if node.type in ("binding", "inherit", "inherit_from"):
++                attr = node.child_by_field_name("attrpath")
++                if attr is not None:
++                    names.setdefault(node.start_point.row, attr.text.decode())
 +                yield node.start_point.row
 +                if node.end_point.row - node.start_point.row < 32:
 +                    return
@@ -67,7 +103,49 @@
 +                ident = hashlib.sha256(f"{file_path}:{start}:{stop}".encode()).hexdigest()[:16]
 +                chunks.append(Chunk(id=ident, content=content, chunk_type=ChunkType.MODULE,
 +                                    file_path=file_path, start_line=start + 1, end_line=stop,
-+                                    language="nix"))
-         return chunks
-
++                                    language="nix", metadata={"name": names.get(start)}))
++        return chunks
++
      def _walk(self, node, src_bytes, file_path, language, chunks):
+         if node.type in _FUNCTION_TYPES:
+@@ -123,8 +158,29 @@
+         self, source: str, file_path: str, language: str
+     ) -> tuple[list[Chunk], list[str]]:
++        if language == "nix":
++            root = self._get_parser(language).parse(source.encode()).root_node
++            imports = [] if root.has_error else list(dict.fromkeys(self._nix_imports(root)))
++            return self._nix_chunks(root, source, file_path), imports
+         chunks = self.chunk(source, file_path, language)
+         imports = self._extract_imports(source, language)
+         return chunks, imports
+
++    def _nix_imports(self, node):
++        if node.type == "path_expression":
++            path = node.text.decode()
++            parent = node.parent
++            if parent.type == "list_expression" and parent.parent.type == "binding":
++                attr = parent.parent.child_by_field_name("attrpath")
++                imported = attr is not None and attr.text in (b"imports", b"modules")
++            elif parent.type == "apply_expression":
++                fn = parent.child_by_field_name("function")
++                imported = fn.text in (b"import", b"builtins.import", b"callPackage", b"pkgs.callPackage")
++            else:
++                imported = False
++            if imported and path.startswith(("./", "../")) and "${" not in path:
++                yield path
++        for child in node.named_children:
++            yield from self._nix_imports(child)
++
+     def _extract_imports(self, source: str, language: str) -> list[str]:
+         parser = self._get_parser(language)
+--- a/src/context_engine/storage/graph_store.py
++++ b/src/context_engine/storage/graph_store.py
+@@ -183,5 +183,7 @@
+                     cur.execute(  # nosemgrep: sqlalchemy-execute-raw-query
+                         f"DELETE FROM edges WHERE source_id IN ({ph}) "
+-                        f"OR target_id IN ({ph})",
++                        # Local imports belong to the importer. Replacing the
++                        # destination must not erase unchanged incoming imports.
++                        f"OR (target_id IN ({ph}) AND edge_type != 'imports')",
+                         batch + batch,
+                     )
