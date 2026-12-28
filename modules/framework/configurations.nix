@@ -7,8 +7,8 @@
   features = import ../../lib/features.nix {inherit lib;};
   users = import ../../lib/users.nix {inherit lib features;};
   helpers = {
-    inherit (features) featureEnabled enabledFeatureNames;
-    inherit (users) usersWithFeature userNamesWithFeature mapUsersWithFeature;
+    inherit (features) featureEnabled;
+    inherit (users) userNamesWithFeature mapUsersWithFeature;
     composition = import ../../lib/composition.nix {inherit lib;};
   };
 
@@ -51,7 +51,6 @@
       default = {};
     };
 in {
-  config.flake.lib.helpers = helpers;
   options.flake.local.featurePolicies = policy.option;
   options.configurations = {
     nixos = configurationOptions schema.nixosConfigurationModuleType;
