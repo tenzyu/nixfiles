@@ -3,6 +3,14 @@
   self,
   ...
 }: {
+  perSystem = {
+    pkgs,
+    lib,
+    ...
+  }: {
+    wrappers.packages.rofi = !lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.rofi;
+  };
+
   flake.wrappers.rofi = {
     config,
     lib,

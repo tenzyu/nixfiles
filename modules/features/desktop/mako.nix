@@ -3,6 +3,14 @@
   self,
   ...
 }: {
+  perSystem = {
+    pkgs,
+    lib,
+    ...
+  }: {
+    wrappers.packages.mako = !lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.mako;
+  };
+
   flake.wrappers.mako = {
     config,
     lib,
