@@ -11,11 +11,14 @@
   };
 in
   stable.graphify.overridePythonAttrs (old: {
+    patches = (old.patches or []) ++ [./nix.patch];
+    dependencies = old.dependencies ++ [stable.python3Packages.tree-sitter-grammars.tree-sitter-nix];
     # Avoid re-exec outside the wrapped Python environment.
     makeWrapperArgs = (old.makeWrapperArgs or []) ++ ["--set" "PYTHONHASHSEED" "0"];
     postPatch =
       (old.postPatch or "")
       + ''
+        cp ${./nix.py} graphify/extractors/nix.py
         python - <<'PY'
         import base64
         from pathlib import Path

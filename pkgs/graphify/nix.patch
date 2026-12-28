@@ -1,0 +1,69 @@
+--- a/graphify/build.py
++++ b/graphify/build.py
+@@ -619,2 +619,3 @@
+     ".erl": "erlang", ".hrl": "erlang", ".escript": "erlang",
++    ".nix": "nix",
+     ".zig": "zig", ".ex": "elixir", ".exs": "elixir", ".jl": "julia",
+@@ -2420,3 +2421,3 @@
+                     src_fam is not None and tgt_fam is not None and src_fam != tgt_fam
+-                    and src_fam != "liquid"
++                    and src_fam not in ("liquid", "nix")
+                 ):
+--- a/graphify/cli.py
++++ b/graphify/cli.py
+@@ -126,3 +126,3 @@
+     '.rs', '.java', '.rb', '.c', '.h', '.cpp', '.hpp', '.cc', '.cs', '.kt',
+-    '.swift', '.php', '.scala', '.lua', '.ps1', '.psm1', '.psd1',  # #4271: PowerShell sources are graphable too
++    '.swift', '.php', '.scala', '.nix', '.lua', '.ps1', '.psm1', '.psd1',  # #4271: PowerShell sources are graphable too
+     '.sh', '.md', '.rst', '.txt', '.mdx',
+--- a/graphify/detect.py
++++ b/graphify/detect.py
+@@ -48,2 +48,3 @@
+ CODE_EXTENSIONS = {'.py', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.ejs', '.ets', '.go', '.rs', '.vb', '.liquid', '.css', '.cbl', '.cob', '.cobol', '.cpy', '.java', '.groovy', '.gradle', '.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.cu', '.cuh', '.metal', '.rb', '.rake', '.swift', '.kt', '.kts', '.cs', '.scala', '.php', '.lua', '.luau', '.toc', '.zig', '.ps1', '.psm1', '.psd1', '.ex', '.exs', '.m', '.mm', '.ml', '.mli', '.jl', '.vue', '.svelte', '.astro', '.dart', '.v', '.sv', '.svh', '.vh', '.sql', '.r', '.f', '.F', '.f90', '.F90', '.f95', '.F95', '.f03', '.F03', '.f08', '.F08', '.pas', '.pp', '.dpr', '.dpk', '.lpr', '.inc', '.dfm', '.lfm', '.lpk', '.sh', '.bash', '.json', '.yaml', '.yml', '.tf', '.tfvars', '.hcl', '.dm', '.dme', '.dmi', '.dmm', '.dmf', '.sln', '.slnx', '.csproj', '.fsproj', '.vbproj', '.xaml', '.razor', '.cshtml', '.cls', '.trigger', '.lisp', '.cl', '.lsp', '.asd', '.robot', '.resource', '.sol', '.erl', '.hrl', '.escript'}
++CODE_EXTENSIONS.add('.nix')
+ DOC_EXTENSIONS = {'.md', '.mdx', '.qmd', '.skill', '.txt', '.rst', '.html', '.j2', '.jinja', '.jinja2', '.tpl'}
+--- a/graphify/extract.py
++++ b/graphify/extract.py
+@@ -110,2 +110,3 @@
+ from graphify.extractors.vbnet import extract_vbnet, resolve_vbnet_calls, resolve_vbnet_partial_calls  # noqa: F401
++from graphify.extractors.nix import extract_nix
+ from graphify.extractors.zig import extract_zig  # noqa: F401
+@@ -262,3 +263,3 @@
+     try:
+-        if extractor is extract_python:
++        if extractor in (extract_python, extract_nix):
+             return _redact_rationale_labels(extractor(path, root=scan_root))
+@@ -5250,2 +5251,3 @@
+     ".lua": "lua", ".luau": "lua",
++    ".nix": "nix",
+     ".zig": "zig",
+@@ -12326,2 +12328,3 @@
+     ".toc": extract_lua,
++    ".nix": extract_nix,
+     ".zig": extract_zig,
+@@ -12672,3 +12675,3 @@
+     suffix = effective_suffix(path)
+-    bypass_cache = suffix in _JS_CACHE_BYPASS_SUFFIXES
++    bypass_cache = suffix == ".nix" or suffix in _JS_CACHE_BYPASS_SUFFIXES
+
+@@ -12953,3 +12956,3 @@
+             continue
+-        bypass_cache = effective_suffix(path) in _JS_CACHE_BYPASS_SUFFIXES
++        bypass_cache = effective_suffix(path) in _JS_CACHE_BYPASS_SUFFIXES or path.suffix == ".nix"
+         # XAML boundary anchors on `root` (the corpus), not the cache location.
+@@ -13180,3 +13183,4 @@
+         if (
+-            suffix not in _JS_CACHE_BYPASS_SUFFIXES
++            suffix != ".nix"  # import directories and glob matches can change independently
++            and suffix not in _JS_CACHE_BYPASS_SUFFIXES
+             and not (refresh_astro_cache and suffix == ".astro")
+--- a/graphify/extractors/__init__.py
++++ b/graphify/extractors/__init__.py
+@@ -41,2 +41,3 @@
+ from graphify.extractors.vbnet import extract_vbnet
++from graphify.extractors.nix import extract_nix
+ from graphify.extractors.zig import extract_zig
+@@ -78,2 +79,3 @@
+     "vbnet": extract_vbnet,
++    "nix": extract_nix,
+     "zig": extract_zig,

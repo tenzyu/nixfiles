@@ -32,10 +32,6 @@ in {
     system,
     ...
   }: let
-    graphPython = inputs.nixpkgs-stable.legacyPackages.${system}.python3.withPackages (ps: [
-      ps.tree-sitter
-      ps.tree-sitter-grammars.tree-sitter-nix
-    ]);
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
@@ -56,11 +52,9 @@ in {
   in
     lib.mkIf (system == "x86_64-linux") {
       packages = {
-        feature-graph = pkgs.buildEnv {
-          name = "nixfiles-feature-graph";
-          paths = [graphPython config.packages.graphify];
-          pathsToLink = ["/bin"];
-        };
+        feature-graph = inputs.nixpkgs-stable.legacyPackages.${system}.python3.withPackages (ps: [
+          (ps.toPythonModule config.packages.graphify)
+        ]);
         feature-browser = browser;
         store-gc = gc;
       };

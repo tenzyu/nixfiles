@@ -1,10 +1,8 @@
 """Join evaluated feature ownership with files and literal Nix inputs."""
 
-from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
@@ -19,12 +17,8 @@ def paths(root, mode):
 
 
 def inputs(root, tracked, directories, seeds):
-    import tree_sitter_nix
-    from tree_sitter import Language, Parser, Query, QueryCursor
+    from graphify.extractors.nix import extract_nix
 
-    language = Language(tree_sitter_nix.language())
-    parser = Parser(language)
-    query = QueryCursor(Query(language, "(path_expression) @path"))
     pending = set(seeds)
     visited = set()
     while pending:
@@ -33,39 +27,16 @@ def inputs(root, tracked, directories, seeds):
         if source in visited or path.suffix != ".nix" or not path.is_file() or path.resolve() != path:
             continue
         visited.add(source)
-        tree = parser.parse(path.read_bytes())
-        for expr in query.captures(tree.root_node).get("path", []):
-            value = os.fsdecode(expr.text)
-            if value.startswith("/") or "${" in value:
+        for edge in extract_nix(path, root=root)["edges"]:
+            if "target_file" not in edge:
                 continue
-            target = os.path.normpath(os.path.join(os.path.dirname(source), value))
+            target = str(Path(edge["target_file"]).relative_to(root))
             if target in tracked:
-                yield source, "references", "file", target
+                yield source, edge["relation"], "file", target
                 if target.endswith(".nix"):
                     pending.add(target)
             elif target in directories:
                 yield source, "references", "directory", target
-                for relation, child in named_inputs(expr, target, tracked):
-                    yield source, relation, "file", child
-
-
-def named_inputs(expr, directory, tracked):
-    suffix = expr.parent.next_sibling
-    if expr.parent.type != "interpolation" or not suffix or suffix.type != "string_fragment":
-        return
-    text = os.fsdecode(suffix.text)
-    match = re.match(r"/([\w./+*-]+)(?=$|[\s\"';)])", text)
-    if not match or (match.end() == len(text) and suffix.next_named_sibling):
-        return
-    child = os.path.normpath(os.path.join(directory, match[1]))
-    if child in tracked:
-        yield "references", child
-    elif "*" in child:
-        folder, pattern = os.path.split(child)
-        for candidate in tracked:
-            parent, name = os.path.split(candidate)
-            if parent == folder and fnmatchcase(name, pattern):
-                yield "matches", candidate
 
 
 def render(root, name, rows, inventory):
