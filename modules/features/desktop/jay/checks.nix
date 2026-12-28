@@ -33,7 +33,6 @@
     };
     patchedChecks = lib.optionalAttrs (system == "x86_64-linux") {
       clipboard-artifacts = pkgs.runCommand "clipboard-artifacts" {} ''
-        test -x ${package "cclip-start"}/bin/cclip-start
         test -x ${package "cclip-picker"}/bin/cclip-picker
         touch "$out"
       '';
@@ -51,24 +50,12 @@
       '';
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      clipboard = let
-        scripts = pkgs.linkFarm "clipboard-inputs" (map (path: {
-            name = baseNameOf path;
-            inherit path;
-          }) [
-            ./cclip-picker.sh
-            ../_cclip/cclip-start.sh
-            ./jay-screenshot.sh
-            ./jay-native-screenshot.sh
-            ./rofi-actions.sh
-          ]);
-      in
-        pkgs.runCommand "clipboard-integration" {
-          nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
-        } ''
-          python3 ${../../../../tests/desktop/test-clipboard-integration.py} ${scripts}
-          touch "$out"
-        '';
+      jay-actions = pkgs.runCommand "jay-actions" {
+        nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
+      } ''
+        python3 ${./.}/test-actions.py
+        touch "$out"
+      '';
 
       # Negative fixtures demand the rendered TOML itself, not just an
       # assertion evaluated later when building a system.

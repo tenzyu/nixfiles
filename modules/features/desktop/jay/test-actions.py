@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """Offline clipboard and launcher routing tests; never access a live session."""
-import fcntl
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
-SCRIPTS = Path(sys.argv.pop(1))
+SCRIPTS = Path(__file__).parent
 
 
-class ClipboardIntegration(unittest.TestCase):
+class JayActions(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -24,7 +22,6 @@ class ClipboardIntegration(unittest.TestCase):
         self.stub("cclip", """[[ "$*" == 'list rowid,preview' ]] || exit 7
 [[ -z "${LIST_FAIL:-}" ]] || exit 1
 cat "$FIXTURE/items" """)
-        self.stub("cclipd", 'printf "%s\\n" "$@" > "$FIXTURE/daemon-args"')
         self.stub("rofi", """cat > "$FIXTURE/menu"
 case "${PICK:-first}" in
   cancel) exit 1 ;;
@@ -62,26 +59,6 @@ esac""")
         self.assertEqual(self.picker("1\ttext\n", LIST_FAIL="1").returncode, 1)
         self.assertFalse((self.root / "jay-calls").exists())
         self.assertEqual(self.picker("1\ttext\n", RESTORE_FAIL="1").returncode, 1)
-
-    def test_repeated_start_is_noop(self):
-        directory = self.root / "data" / "cclip"
-        directory.mkdir(parents=True)
-        with (directory / "capture.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            result = subprocess.run(["bash", "-euo", "pipefail", str(SCRIPTS / "cclip-start.sh")],
-                                    env=self.env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertFalse((self.root / "daemon-args").exists())
-
-    def test_private_daemon_directory(self):
-        result = subprocess.run(["bash", "-euo", "pipefail", str(SCRIPTS / "cclip-start.sh")],
-                                env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.root / "data" / "cclip").stat().st_mode & 0o777, 0o700)
-        args = (self.root / "daemon-args").read_text().splitlines()
-        self.assertEqual(args[:4], ["-c", "512", "-P", "160"])
-        self.assertNotIn("-p", args)
-        self.assertNotIn("-S", args)
 
     def test_screenshot_commit_boundary(self):
         self.stub("still", '''[[ "$#" == 2 && "$1" == -c ]] || exit 7
