@@ -269,3 +269,9 @@
 +            scored = [(chunk, 1.0) for chunk in bindings] + scored
          scored.sort(key=lambda x: x[1], reverse=True)
          scored = self._dedupe_overlaps(scored)
+--- a/src/context_engine/cli.py
++++ b/src/context_engine/cli.py
+@@ -2328,2 +2328,2 @@
+         from context_engine.integration.mcp_server import _is_cce_config
+-        results = [r for r in results if not _is_cce_config(r.file_path)]
++        results = [r for r in results if not _is_cce_config(r.file_path)][:top_k]

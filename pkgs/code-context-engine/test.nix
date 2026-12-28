@@ -30,6 +30,14 @@
     ${pkgs.python3}/bin/python3 ${./test-search.py} "$root/bin/cce-search"
     cd ../../b/project
     git init -q
+    mkdir lib
+    echo '{ selected = import (lib/entry.nix); services = { aurora = { port = 4242; }; }; }' > default.nix
+    echo '{ ok = true; }' > lib/entry.nix
+    git add default.nix lib/entry.nix
+    "$root/bin/cce-search" --top-k 1 services.aurora.port > ../result
+    grep -F '1. default.nix:' ../result
+    if grep -E '^[[:space:]]*2[.] ' ../result; then exit 1; fi
+    git rm -q --cached default.nix lib/entry.nix
     echo 'let isolated = true; in isolated' > second.nix
     git add second.nix
     "$root/bin/cce-search" exampleFeature > ../result

@@ -1,5 +1,6 @@
 """Refresh a private index of tracked working files before each search."""
 
+import argparse
 from contextlib import ExitStack, contextmanager
 import fcntl
 import hashlib
@@ -46,7 +47,7 @@ def reader_workspace(home):
         yield reader, lease
 
 
-def search(query):
+def search(query, top_k):
     root = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
     os.chdir(root)
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
@@ -75,7 +76,7 @@ def search(query):
                 )
             finally:
                 writer.rename(source)
-        run_cce(reader, "search", "--", query, pass_fds=(lease,))
+        run_cce(reader, "search", "--top-k", str(top_k), "--", query, pass_fds=(lease,))
 
 
 def storage(home):
@@ -108,10 +109,14 @@ def copy_sources(root, project):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not sys.argv[1].strip():
-        sys.exit("usage: cce-search 'question'")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--top-k", type=int, default=3, help="Maximum results (default 3)")
+    parser.add_argument("query")
+    args = parser.parse_args()
+    if not args.query.strip() or args.top_k < 1:
+        parser.error("provide a nonempty query and a positive result limit")
     os.umask(0o077)
     try:
-        search(sys.argv[1])
+        search(args.query, args.top_k)
     except subprocess.CalledProcessError as error:
         sys.exit(error.returncode)
