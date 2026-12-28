@@ -35,14 +35,15 @@
         && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
         && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "-nixfiles-builder-command\" ssh-ed25519 " key)
         server.users.users.nixbuilder.openssh.authorizedKeys.keys
-        && lib.elem "nixbuilder" server.nix.settings.trusted-users
-        && lib.any (m: m.protocol == "ssh-ng" && m.sshUser == "nixbuilder") primary.nix.buildMachines;
-      remote-builder-capacity =
+        && lib.elem "nixbuilder" server.nix.settings.trusted-users;
+      remote-builder-connection =
         primary.nix.settings.max-jobs
         == 0
         && lib.any (m:
           m.hostName
           == "neko7"
+          && m.protocol == "ssh-ng"
+          && m.sshUser == "nixbuilder"
           && m.maxJobs == server.nix.settings.max-jobs)
         primary.nix.buildMachines;
     };
