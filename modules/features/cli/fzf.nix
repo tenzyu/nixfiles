@@ -1,10 +1,11 @@
-{
+{self, ...}: {
   flake.modules.homeManager.fzf = {
     config,
     lib,
     pkgs,
     ...
   }: let
+    apps = self.packages.${pkgs.stdenv.hostPlatform.system};
     fdCommand = "${lib.getExe pkgs.fd} --hidden --strip-cwd-prefix --exclude .git";
   in {
     config = lib.mkIf config.local.features.fzf.enable {
@@ -16,12 +17,12 @@
 
         fileWidget.command = fdCommand;
         fileWidget.options = [
-          "--preview '${pkgs.bat}/bin/bat -n --color=always --line-range :500 {}'"
+          "--preview '${apps.bat}/bin/bat -n --color=always --line-range :500 {}'"
         ];
 
         changeDirWidget.command = "${fdCommand} --type=d";
         changeDirWidget.options = [
-          "--preview '${pkgs.eza}/bin/eza --tree --color=always {} | head -200'"
+          "--preview '${apps.eza}/bin/eza --tree --color=always {} | head -200'"
         ];
       };
     };

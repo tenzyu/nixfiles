@@ -1,20 +1,26 @@
-{
+{self, ...}: {
+  perSystem = {pkgs, ...}: {
+    packages = {inherit (pkgs) bat eza ripgrep tealdeer;};
+  };
+
   flake.modules.homeManager.packages-common = {
     config,
     lib,
     pkgs,
     ...
-  }: {
+  }: let
+    apps = self.packages.${pkgs.stdenv.hostPlatform.system};
+  in {
     config = lib.mkIf config.local.features.packages-common.enable {
       home.packages = with pkgs; [
-        bat
+        apps.bat
         bitwarden-cli
         dust
-        eza
+        apps.eza
         fd
         glow
-        ripgrep
-        tealdeer
+        apps.ripgrep
+        apps.tealdeer
         xdg-ninja
 
         unzip

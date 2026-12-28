@@ -15,6 +15,8 @@
         palette = assets + "/palette";
       };
 in {
+  flake.lib.catppuccinSources = sources;
+
   flake.modules.nixos.catppuccin = {
     config,
     lib,

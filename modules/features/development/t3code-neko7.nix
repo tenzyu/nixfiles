@@ -7,6 +7,7 @@
 in {
   perSystem = {
     system,
+    config,
     lib,
     ...
   }: {
@@ -20,7 +21,7 @@ in {
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
-          paths = [t3code pkgs.git pkgs.gh pkgs.direnv pkgs.coreutils pkgs.bash];
+          paths = [t3code pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
           passthru.info = {
             inherit (t3code) version;
