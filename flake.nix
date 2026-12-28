@@ -3,10 +3,14 @@
 
   outputs = inputs:
     inputs.flake-parts.lib.mkFlake {inherit inputs;} {
-      imports = [./modules ./tools/operator];
+      imports = [inputs.wrappers.flakeModules.wrappers ./modules ./tools/operator];
     };
 
   inputs = {
+    wrappers = {
+      url = "github:nix-community/nix-wrapper-modules";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     splitcast = {
       url = "github:tenzyu/splitcast/main";
     };
