@@ -74,9 +74,7 @@ exec {contender}<"$FIXTURE/profiles"
 if flock -n "$contender"; then echo "Activation escaped host lock" >&2; exit 68; fi
 echo "nh $2" >> "$FIXTURE/events"
 [[ $1 == os && ( $2 == switch || $2 == boot ) && $3 == "$OUT" ]] || exit 67
-if [[ ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} ]]; then
-  [[ $4 == --no-rom && $5 == --offline ]] || exit 67
-fi
+echo "${*:4}" > "$FIXTURE/nh-flags"
 if [[ -n ${NH_BARRIER:-} ]]; then
   echo "$3" > "$NH_BARRIER"
   read -r < "$NH_BARRIER.release"
@@ -137,6 +135,7 @@ expect iets valid
 test "$(cat "$FIXTURE/stdout")" = "$OUT"
 reset
 run switch
+[[ $(cat "$FIXTURE/nh-flags") == "--no-rom --offline"* ]]
 expect iets valid 'nh switch'
 reset
 run boot nix
@@ -248,6 +247,10 @@ case "$(cat "$FIXTURE/tty-failure")" in
   *"Full NH transcript:"*"error: fixture activation failed"*"Switch failed (exit 42,"*) ;;
   *) exit 82 ;;
 esac
+reset
+NH_ELEVATION_STRATEGY=sudo run switch
+expect iets valid 'nh switch'
+test -z "$(cat "$FIXTURE/nh-flags")"
 reset
 NIXFILES_VERBOSE=1 run switch > "$FIXTURE/verbose" 2>&1
 case "$(cat "$FIXTURE/verbose")" in *"Starting [systemd-run]"*"Consumed 192ms"*) ;; *) exit 75 ;; esac

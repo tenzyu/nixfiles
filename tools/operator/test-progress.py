@@ -97,7 +97,9 @@ def test_footer_attachment_lifecycle():
             journal = Journal()
         view = Transcript(io.StringIO(), "build", journal)
         view.tty = True
-        view.event("init", "remote,import", "fixture · build · nix")
+        view.event("init", "evaluation,remote,import,root", "fixture · build · nix")
+        view.event("start", "evaluation", "")
+        view.event("done", "evaluation", "")
         view.event("start", "remote", "remote")
         # The graph can begin before the optional sampler is admitted.
         view.rom = "fixture-rom"
@@ -226,6 +228,29 @@ def test_nix_http_attribution():
     print("Nix HTTP activity accounting, duplicate/retry and exclusion tests passed")
 
 
+def test_switch_events():
+    from switch_profile import report
+
+    for events, valid in [
+        ("init local,activation;start local;done local;start activation;done activation", True),
+        ("init local,activation;start local;pause local;resume local;done local;start activation;done activation", False),
+        ("init root,activation;start root;done root;start activation;done activation", False),
+    ]:
+        view = Transcript(io.StringIO(), "switch")
+        lines = []
+        accepted = True
+        for i, event in enumerate(events.split(";")):
+            verb, key = event.split()
+            lines.append(f"0.{i}\t{verb}\t{key}\t1 2 3 4 5 6 7 8\t- - -")
+            if accepted:
+                try:
+                    view.event(verb, key, "fixture · switch · nix")
+                except ValueError:
+                    accepted = False
+        assert accepted == valid, events
+        assert report(lines, 0, 1000, 0, "nix")["complete"] == valid, events
+
+
 def test_phase_contract():
     transcript = Transcript(io.StringIO(), "switch")
     def reject(verb, phase, detail="fixture"):
@@ -266,7 +291,7 @@ def test_phase_contract():
     transcript.event("done", "root", "verified")
     transcript.event("start", "activation", "activate")
     transcript.event("done", "activation", "done")
-    assert set(transcript.phases.values()) == {"done"}
+    reject("start", "activation")
     assert transcript.monitor is None  # No native activity, no ROM process.
     print("Ordered phase and authentication contracts passed")
 
@@ -645,7 +670,8 @@ def test_observer_isolation():
         adapter.write_text(
             'set -euo pipefail\n'
             f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
-            'phase_event init remote,import "fixture · build · nix"\n'
+            'phase_event init evaluation,remote,import,root "fixture · build · nix"\n'
+            'phase_event start evaluation\nphase_event done evaluation\n'
             'phase_event peer "" neko7\n'
             'phase_event start remote fixture\n'
             'phase_event telemetry remote "nixbuilder@neko7 /root/.ssh/neko7-nixbuilder"\n'
@@ -654,6 +680,7 @@ def test_observer_isolation():
             'phase_event start import fixture\n'
             'echo import-fixture >&2\n'
             'phase_event done import verified\n'
+            'phase_event start root\nphase_event done root\n'
         )
         env = dict(os.environ, TERM="xterm", PATH=str(bin_dir)+os.pathsep+os.environ["PATH"],
                    XDG_STATE_HOME=str(state), STATUS_PATH=str(path_file), PYTHON=sys.executable,
@@ -734,6 +761,7 @@ if __name__ == "__main__":
         test_footer_attachment_lifecycle()
         test_host_telemetry()
         test_nix_http_attribution()
+        test_switch_events()
         test_phase_contract()
         test_rejected_protocol_never_acknowledges_activation()
         test_rom_contract()

@@ -40,8 +40,12 @@ if [[ $evaluator == iets ]]; then
   flags+=(--iets)
 fi
 
+native_nh=false
+if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
+  native_nh=true
+fi
 if [[ $action != plan && -z ${NIXFILES_UI_FD:-} && -t 2 && ${TERM:-dumb} != dumb &&
-      ${NIXFILES_VERBOSE:-0} != 1 && -z ${NH_ASK:-} && -z ${NH_ELEVATION_STRATEGY:-} &&
+      "$native_nh" == false &&
       -z ${NH_ELEVATION_PROGRAM:-} && -z ${NH_SUDO_ASKPASS:-} &&
       -z ${NH_SUDOOPTS:-} && -z ${NIX_SUDOOPTS:-} ]] && command -v python3 >/dev/null; then
   if ! command -v nixfiles-rom >/dev/null; then
@@ -119,18 +123,13 @@ else
   # Explicit confirmation/elevation overrides retain native output. Default sudo
   # uses the controlling terminal; the activation filter does not read stdin or
   # clear terminal lines. A terminal alone is not a reason to disable it.
-  if [[ ${NIXFILES_VERBOSE:-0} == 1 || -n ${NH_ASK:-} || -n ${NH_ELEVATION_STRATEGY:-} ]]; then
-    if [[ -z ${NIXFILES_PROFILE_EVENTS:-} ]]; then
-      nh os "$action" "$out"
-      exit 0
-    fi
-    phase_event start activation "NH · sudo may prompt"
+  phase_event start activation "NH · sudo may prompt"
+  if "$native_nh"; then
     nh os "$action" "$out"
     phase_event done activation "Generation activated"
     exit 0
   fi
 
-  phase_event start activation "NH · sudo may prompt"
   if [[ -n ${NIXFILES_UI_FD:-} ]]; then
     exec 2>&"$NIXFILES_TTY_FD" 1>&2
   else

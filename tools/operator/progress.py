@@ -14,6 +14,7 @@ import termios
 import time
 from pathlib import Path
 
+from lifecycle import Lifecycle
 from telemetry import RemoteTelemetry
 
 ROUTINE = (
@@ -27,7 +28,6 @@ HEADINGS = {
     "import": "Importing system closure",
     "local": "Building configuration",
 }
-PHASES = {*HEADINGS, "root", "activation"}
 
 
 def native_record(line):
@@ -283,16 +283,15 @@ class Transcript:
         self.journal = journal
         self.action = action
         self.started = time.monotonic()
-        self.phases = {}
+        self.lifecycle = Lifecycle(action)
         self.durations = collections.Counter()
         self.since = self.started
-        self.current = None
         self.peer = ""
         self.monitor = None
+        self.monitor_phase = None
         self.rom = shutil.which("nixfiles-rom")
         self.monitor_failed = False
         self.projection_observations = []
-        self.paused = False
         self.recent = collections.deque(maxlen=12)
         self.tty = stream.isatty() and os.environ.get("TERM") != "dumb"
         self.color = self.tty and "NO_COLOR" not in os.environ
@@ -328,18 +327,19 @@ class Transcript:
     def start_monitor(self):
         if self.monitor is not None or self.monitor_failed or not self.tty or self.journal is None:
             return
+        self.monitor_phase = self.lifecycle.current
         try:
             if self.rom is None:
                 raise OSError("ROM unavailable")
             self.monitor = Monitor(
                 self.rom, self.stream, self.journal.directory,
-                self.status_path if self.current == "remote" else None,
+                self.status_path if self.lifecycle.current == "remote" else None,
             )
         except OSError as error:
             self.incomplete_projection(str(error))
 
     def record_projection(self, proc, state, reason=None):
-        row = {"phase": self.current, "state": state, "reason": reason}
+        row = {"phase": self.monitor_phase, "state": state, "reason": reason}
         if proc is not None:
             row.update(proc.queue.metrics())
         self.projection_observations.append(row)
@@ -364,7 +364,7 @@ class Transcript:
                              os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
                 try:
                     os.write(fd, b"\x1b[?2026l\x1b[?25h\x1b[0m\r\x1b[2K" +
-                             f"Live monitor retired ({self.current}: {reason}); native operation continues.{self.newline()}".encode())
+                             f"Live monitor retired ({self.monitor_phase}: {reason}); native operation continues.{self.newline()}".encode())
                 finally:
                     os.close(fd)
             except (OSError, ValueError):
@@ -386,7 +386,7 @@ class Transcript:
             self.reset_terminal()
         if self.monitor_failed:
             reason = self.projection_observations[-1]["reason"]
-            self.heading(f"Live monitor retired ({self.current}: {reason}); native operation remains authoritative")
+            self.heading(f"Live monitor retired ({self.monitor_phase}: {reason}); native operation remains authoritative")
         self.monitor_failed = False
 
     def poll(self):
@@ -421,13 +421,13 @@ class Transcript:
 
     def native(self, data):
         event = native_record(data)
-        if self.telemetry is not None and self.current == "remote" and not self.paused:
+        if self.telemetry is not None and self.lifecycle.current == "remote" and not self.lifecycle.paused:
             self.telemetry.nix.ingest_record(event)
         text = native_message(data, event)
         if routine(text):
             self.recent.append(text[-4096:])
             return
-        if self.current in HEADINGS and not self.paused and data.strip():
+        if self.lifecycle.current in HEADINGS and not self.lifecycle.paused and data.strip():
             self.start_monitor()
         if self.monitor is not None:
             try:
@@ -442,23 +442,21 @@ class Transcript:
                 self.journal.retain = True
 
     def event(self, verb, key, detail):
+        if verb == "init" and not detail:
+            raise ValueError("missing operator detail")
+        if verb not in ("peer", "telemetry"):
+            self.lifecycle.accept(verb, key)
         if verb == "init":
-            order = key.split(",")
-            if self.phases or not detail or len(set(order)) != len(order) or any(p not in PHASES for p in order):
-                raise ValueError("invalid or duplicate operator phase plan")
-            if (self.action in ("switch", "boot")) != (order[-1] == "activation"):
-                raise ValueError("phase plan conflicts with requested operation")
             host, _, self.evaluator = detail.rpartition(" · ")
-            self.phases = dict.fromkeys(order, "pending")
             self.write(host + "\n")
             return
-        if not self.phases:
+        if not self.lifecycle.plan:
             raise ValueError("event before operator phase plan")
         if verb == "peer":
             self.peer = detail
             return
         if verb == "telemetry":
-            if key != "remote" or self.current != key or self.paused or self.telemetry_requested:
+            if key != "remote" or self.lifecycle.current != key or self.lifecycle.paused or self.telemetry_requested:
                 raise ValueError("telemetry outside remote realisation")
             self.telemetry_requested = True
             if self.tty:
@@ -470,22 +468,11 @@ class Transcript:
                     pass
                 self.start_monitor()
             return
-        if key not in self.phases:
-            raise ValueError(f"unknown lifecycle phase: {key}")
-        pending = next((p for p, state in self.phases.items() if state == "pending"), None)
-        if verb in ("start", "skip"):
-            if self.current is not None or key != pending:
-                raise ValueError("out-of-order operator phase")
-            if verb == "skip":
-                if key not in ("remote", "import"):
-                    raise ValueError("required phase cannot be skipped")
-                self.phases[key] = "skipped"
-                if key == "remote":
-                    self.heading("System closure already available")
-                return
+        if verb == "skip":
+            if key == "remote":
+                self.heading("System closure already available")
+        elif verb == "start":
             self.since = time.monotonic()
-            self.current = key
-            self.phases[key] = "running"
             self.recent.clear()
             if key in ("evaluation", "local"):
                 self.heading(f"{HEADINGS[key]} ({self.evaluator})")
@@ -494,29 +481,17 @@ class Transcript:
             elif key == "import":
                 self.heading(HEADINGS[key])
         elif verb == "pause":
-            if self.current != key or self.paused or key not in ("remote", "import"):
-                raise ValueError("pause outside running authentication boundary")
             self.stop_monitor()
             self.record_time(key)
-            self.paused = True
             self.heading("Authentication required")
         elif verb == "resume":
-            if self.current != key or not self.paused:
-                raise ValueError("resume outside paused phase")
             self.record_time("auth")
-            self.paused = False
         elif verb == "done":
-            if self.current != key or self.paused:
-                raise ValueError("completion outside running phase")
             if key == "remote":
                 self.end_remote()
             else:
                 self.stop_monitor(verified=True)
             self.record_time(key)
-            self.phases[key] = "done"
-            self.current = None
-        else:
-            raise ValueError(f"unknown lifecycle event: {verb}")
 
     def record_time(self, key):
         now = time.monotonic()
@@ -539,8 +514,8 @@ class Transcript:
             self.journal.retain |= bool(status)
             if self.journal.retain:
                 self.heading(f"Native log: {self.journal.path}")
-        if self.current:
-            self.record_time("auth" if self.paused else self.current)
+        if self.lifecycle.current:
+            self.record_time("auth" if self.lifecycle.paused else self.lifecycle.current)
         if self.durations and not os.environ.get("NIXFILES_PROFILE_EVENTS"):
             self.heading(" · ".join(f"{key} {seconds:.1f}s" for key, seconds in self.durations.items()))
         elapsed = time.monotonic() - self.started
@@ -654,8 +629,7 @@ def run(script, args):
             status = abort_code
         elif interrupted is not None:
             status = 128 + interrupted
-        if status == 0 and (not view.phases or any(
-                p not in ("done", "skipped") for p in view.phases.values())):
+        if status == 0 and not view.lifecycle.complete:
             view.write("! Incomplete lifecycle sequence\n")
             status = 1
         view.finish(status)

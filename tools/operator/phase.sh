@@ -32,14 +32,9 @@ phase_run() (
   local label=$1 status
   shift
   profile_event step_start "$label"
-  if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-    if "$@"; then status=0; else status=$?; fi
-    if (( status == 0 )); then profile_event step_end "$label"; else profile_event step_fail "$label"; fi
-    exit "$status"
-  fi
   local began=$SECONDS ticker
-  printf '==> %s ...\n' "$label" >&2
-  if (( phase_interval > 0 )); then
+  if [[ -z ${NIXFILES_UI_FD:-} ]]; then printf '==> %s ...\n' "$label" >&2; fi
+  if [[ -z ${NIXFILES_UI_FD:-} ]] && (( phase_interval > 0 )); then
     (
       nap=
       trap 'if [[ -n $nap ]]; then kill "$nap" 2>/dev/null || :; fi; exit 0' TERM HUP
@@ -66,6 +61,7 @@ phase_run() (
   if (( status == 0 )); then profile_event step_end "$label"; else profile_event step_fail "$label"; fi
   stop_ticker
   trap - EXIT
+  [[ -z ${NIXFILES_UI_FD:-} ]] || return "$status"
   if (( status == 0 )); then
     printf '%s: %ss\n' "$label" "$((SECONDS - began))" >&2
   else

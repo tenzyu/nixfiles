@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from lifecycle import Lifecycle
+
 
 def millis(value):
     seconds, fraction = value.split(".")
@@ -44,11 +46,10 @@ def pressure_delta(first, last):
 def report(lines, began, ended, status, evaluator):
     phases = {}
     steps = []
-    active = None
+    lifecycle = Lifecycle("switch")
     step = None
     paused = None
     complete = True
-    plan_seen = False
 
     def finish(span, at, counters, pressure, state):
         span["elapsed_ms"] = at - span["start_ms"] - began
@@ -72,41 +73,25 @@ def report(lines, began, ended, status, evaluator):
             if len(counters) != 8 or min(counters) < 0 or not previous <= at <= ended:
                 raise ValueError("invalid profile sample")
             previous = at
+            if verb not in ("step_start", "step_end", "step_fail"):
+                lifecycle.accept(verb, key)
             if verb == "init":
-                keys = key.split(",")
-                if plan_seen or keys not in (["local", "activation"], ["evaluation", "remote", "import", "root", "activation"]):
-                    raise ValueError("unexpected phase plan")
-                plan_seen = True
-                phases = {name: {"status": "pending", "elapsed_ms": 0} for name in keys}
-            elif verb in ("start", "skip"):
-                pending = next((name for name, span in phases.items() if span["status"] == "pending"), None)
-                if active is not None or key != pending:
-                    raise ValueError("unexpected phase transition")
-                if verb == "skip":
-                    if key not in ("remote", "import"):
-                        raise ValueError("required phase skipped")
-                    phases[key]["status"] = "skipped"
-                else:
-                    active = key
-                    phases[key] = start(at, counters, pressure) | {"authentication_wait_ms": 0}
+                phases = {name: {"status": "pending", "elapsed_ms": 0} for name in lifecycle.plan}
+            elif verb == "skip":
+                phases[key]["status"] = "skipped"
+            elif verb == "start":
+                phases[key] = start(at, counters, pressure) | {"authentication_wait_ms": 0}
             elif verb == "pause":
-                if active != key or paused is not None:
-                    raise ValueError("unexpected authentication pause")
                 paused = at
             elif verb == "resume":
-                if active != key or paused is None:
-                    raise ValueError("unexpected authentication resume")
                 phases[key]["authentication_wait_ms"] += at - paused
                 paused = None
             elif verb == "done":
-                if active != key or paused is not None:
-                    raise ValueError("unexpected phase completion")
                 finish(phases[key], at, counters, pressure, "done")
-                active = None
             elif verb == "step_start":
                 if step is not None:
                     raise ValueError("overlapping step")
-                step = {"name": key, "phase": active} | start(at, counters, pressure)
+                step = {"name": key, "phase": lifecycle.current} | start(at, counters, pressure)
             elif verb in ("step_end", "step_fail"):
                 if step is None or step["name"] != key:
                     raise ValueError("unexpected step completion")
@@ -123,11 +108,12 @@ def report(lines, began, ended, status, evaluator):
         complete = False
         finish(step, ended, None, None, "incomplete")
         steps.append(step)
+    active = lifecycle.current
     if active is not None:
         if paused is not None:
             phases[active]["authentication_wait_ms"] += ended - paused
         finish(phases[active], ended, None, None, "incomplete")
-    if not plan_seen or active is not None or any(p["status"] == "pending" for p in phases.values()):
+    if not lifecycle.complete:
         complete = False
 
     elapsed = ended - began
