@@ -19,8 +19,13 @@ parser = argparse.ArgumentParser()
 parser.add_argument("feature", choices=checks)
 parser.add_argument("revision", nargs="?", default="HEAD")
 args = parser.parse_args()
-steps = {"doctor": checks["doctor"], args.feature: checks[args.feature]}
-if args.feature == "images":
+steps = {"doctor": checks["doctor"]}
+if args.feature == "validation":
+    steps["plan"] = "just validation-plan"
+steps[args.feature] = checks[args.feature]
+if args.feature == "kernel":
+    steps["kernel-help"] = "just kernel"
+elif args.feature == "images":
     steps["workloads"] = "nix eval --json .#checks.x86_64-linux.instance-recipes.workloads"
 revision = subprocess.check_output(
     ["git", "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}"], text=True
@@ -58,6 +63,13 @@ with tempfile.TemporaryDirectory(dir=proof) as scratch:
                 for name in ("build", "lab", "warm", "plan"):
                     if not re.search(rf"^ +{name}\s", output, re.M):
                         raise SystemExit(f"Missing kernel recipe {name}")
+            elif step == "kernel-help" and output != (proof / "kernel.stdout").read_text():
+                raise SystemExit("just kernel differs from just --list kernel")
+            elif step == "plan":
+                plan = json.loads(output)
+                focused = set(plan["focused"])
+                if not focused or not set(plan["patched"]) <= focused or focused.intersection(plan["deferred"]):
+                    raise SystemExit("Expected focused checks to include patched checks and exclude deferred checks")
             elif step == "workloads":
                 names = [entry["name"] for entry in json.loads(output)]
                 if (proof / "images.stdout").read_text().splitlines() != names:
@@ -67,6 +79,14 @@ with tempfile.TemporaryDirectory(dir=proof) as scratch:
             elif step in ("fixture", "validation"):
                 if not output.startswith("/nix/store/") or not Path(output.strip()).exists():
                     raise SystemExit("Missing check output")
+                if step == "validation":
+                    entries = list(Path(output.strip()).iterdir())
+                    members = sorted(path.name for path in entries)
+                    (proof / "members.json").write_text(json.dumps(members) + "\n")
+                    if any(not path.exists() for path in entries):
+                        raise SystemExit("Broken validation link in " + output.strip())
+                    if members != sorted(plan["focused"]):
+                        raise SystemExit("Validation output differs from just validation-plan. Compare members.json with plan.stdout")
     except SystemExit as error:
         (proof / "failure").write_text(f"{error}\n")
         raise

@@ -2,12 +2,13 @@
 
 ## Sub-features
 
-Contributors can check which changes trigger CI and build the default
-validation set before submitting a change.
+Contributors can run CI selection regression cases and compare the
+default validation build with its declared membership.
 
 ## How to get to it (user POV)
 
-Use `just check-ci` for the PR planner and `just check` for Nix validation.
+Run `just check-ci` for the planner tests. Inspect `just validation-plan`
+and build its focused checks with `just check`.
 
 ## Driving it with verify
 
@@ -18,8 +19,14 @@ Use `just check-ci` for the PR planner and `just check` for Nix validation.
 
 Look for a nonzero test count and final `OK` in `ci.stderr`. The
 [planner tests](../../../../scripts/ci/test_plan.py) use disposable Git
-history. The build must return an existing output in `validation.stdout`
-without leaving a result link in the clone.
+history. They do not report jobs selected for the current checkout.
+
+In `plan.stdout`, confirm that the check under review has its intended
+placement and any deferred reason. The helper verifies that focused checks
+include patched checks and exclude deferred ones. It compares the names
+in the built output (`members.json`) with that focused list and checks
+that no result link remains in the clone. A check missing from both the
+plan and the build still requires review.
 
 ## Gotchas
 

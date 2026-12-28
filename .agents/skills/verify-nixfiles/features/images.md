@@ -17,9 +17,9 @@ the operator recipes.
 "$v" fixture "$rev"
 ```
 
-Compare each line of `images.stdout` with the corresponding name in
-`workloads.stdout`. Check for missing, extra or reordered names. The second
-drive must return an existing check output in `fixture.stdout`.
+The helper compares each line of `images.stdout` with the corresponding
+name in `workloads.stdout` and checks that the output in `fixture.stdout`
+exists. Confirm that the names include the workloads you intended to ship.
 
 ## Gotchas
 

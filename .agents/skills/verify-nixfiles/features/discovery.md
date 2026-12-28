@@ -7,7 +7,7 @@ kernel operations without selecting a host action.
 
 ## How to get to it (user POV)
 
-Run `just` at the checkout root. Run `just --list kernel` for kernel help.
+Run `just` at the checkout root. Use `just kernel` or `just --list kernel` for kernel help.
 
 ## Driving it with verify
 
@@ -17,8 +17,10 @@ Run `just` at the checkout root. Run `just --list kernel` for kernel help.
 ```
 
 In the first directory, `just.stdout` must match `doctor.stdout` exactly.
-In the second, `kernel.stdout` must offer build, lab, warm and plan.
-A missing group or renamed command is visible before any build starts.
+In the second, `kernel-help.stdout` must match `kernel.stdout` and offer
+build, lab, warm and plan. For group changes or other renames, inspect
+the affected headings and commands in both listings. The helper checks
+entry-point equality and selected names, not every group or recipe.
 
 ## Gotchas
 
