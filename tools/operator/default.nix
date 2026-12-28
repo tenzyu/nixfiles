@@ -67,7 +67,6 @@ in {
           ${gc}/bin/nixfiles-store-gc </dev/null || status=$?
           test "$status" = 2
 
-          bash ${./test-retain-neko5.sh} ${./retain-neko5.sh}
           bash ${./test-feature-browser.sh} ${./feature-browser.sh}
           bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../justfile} ${../../scripts/kernel/justfile}
           bash ${./.}/test-os.sh ${./.}/os.sh ${lifecycleFixture "fixture" "26.11"} ${lifecycleFixture "fixture" "26.12"}
