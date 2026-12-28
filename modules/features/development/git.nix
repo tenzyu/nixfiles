@@ -1,33 +1,146 @@
 {
-  flake.modules.homeManager.git = {
+  inputs,
+  self,
+  ...
+}: {
+  flake.wrappers.delta = {
     config,
     lib,
+    pkgs,
+    wlib,
     ...
-  }: {
-    config = lib.mkIf config.local.features.git.enable {
-      programs.git = {
-        enable = true;
-        settings = {
-          alias = {
-            st = "status --short --branch";
-            lg = "log --oneline --graph --decorate --all";
-            last = "log -1 --stat";
-          };
-          color.ui = true;
-          init.defaultBranch = "main";
-          push.autoSetupRemote = true;
-        };
-      };
-
-      programs.delta = {
-        enable = true;
-        enableGitIntegration = true;
-        options = {
+  }: let
+    theme = inputs.catppuccin.packages.${pkgs.stdenv.hostPlatform.system}.delta;
+    settings =
+      lib.recursiveUpdate {
+        delta = {
           navigate = true;
           side-by-side = true;
           line-numbers = true;
         };
+      } (lib.optionalAttrs (config.flavor != null) {
+        delta.features = "catppuccin-${config.flavor}";
+        include.path = "${theme}/catppuccin.gitconfig";
+      });
+  in {
+    imports = [wlib.modules.default];
+
+    options.flavor = lib.mkOption {
+      type = lib.types.nullOr (lib.types.enum ["latte" "frappe" "macchiato" "mocha"]);
+      default = "mocha";
+    };
+
+    config = {
+      package = lib.mkDefault pkgs.delta;
+      constructFiles.gitconfig = {
+        relPath = "share/delta/git/config";
+        content = lib.generators.toGitINI settings;
+      };
+      # Delta uses libgit2. --config would bypass both ~/.gitconfig and the repository.
+      runShell = [
+        ''
+          if [[ ! -f "''${XDG_CONFIG_HOME:-$HOME/.config}/git/config" ]]; then
+            export XDG_CONFIG_HOME="${placeholder "out"}/share/delta"
+          fi
+        ''
+      ];
+    };
+  };
+
+  flake.wrappers.git = {
+    config,
+    lib,
+    pkgs,
+    wlib,
+    ...
+  }: let
+    delta = lib.getExe config.delta;
+  in {
+    imports = [wlib.wrapperModules.git];
+
+    options.delta = lib.mkOption {
+      type = lib.types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.delta;
+    };
+
+    config = {
+      # Upstream's global file hides credentials and makes git config --global read-only.
+      env.GIT_CONFIG_GLOBAL = lib.mkForce null;
+      runtimePkgs = [pkgs.less];
+      constructFiles.systemGitConfig = {
+        relPath = "etc/gitconfig";
+        content = lib.generators.toGitINI {
+          include.path = [config.configFile.path "/etc/gitconfig"];
+        };
+      };
+      runShell = [
+        ''
+          xdg="''${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
+          if [[ ! -v GIT_CONFIG_SYSTEM ]]; then
+            if [[ -v GIT_CONFIG_GLOBAL || ! -f "$xdg" || $(<"$xdg") != *"${config.configFile.path}"* ]]; then
+              export GIT_CONFIG_SYSTEM="${config.constructFiles.systemGitConfig.path}"
+            fi
+          fi
+        ''
+      ];
+      settings = lib.mapAttrsRecursive (_: lib.mkDefault) {
+        alias = {
+          st = "status --short --branch";
+          lg = "log --oneline --graph --decorate --all";
+          last = "log -1 --stat";
+        };
+        color.ui = true;
+        init.defaultBranch = "main";
+        push.autoSetupRemote = true;
+        include.path = config.delta.configuration.constructFiles.gitconfig.outPath;
+        pager = lib.genAttrs ["blame" "diff" "log" "show"] (_: delta);
+        interactive.diffFilter = "${delta} --color-only";
       };
     };
   };
+
+  flake.modules.homeManager.git = {
+    config,
+    helpers,
+    lib,
+    pkgs,
+    ...
+  }: let
+    packages = self.packages.${pkgs.stdenv.hostPlatform.system};
+    flavor =
+      if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && config.catppuccin.delta.enable
+      then config.catppuccin.delta.flavor
+      else null;
+    git =
+      if flavor == packages.delta.configuration.flavor
+      then packages.git
+      else
+        self.wrappers.git.wrap {
+          inherit pkgs;
+          delta = self.wrappers.delta.wrap {inherit pkgs flavor;};
+        };
+  in {
+    config = lib.mkIf config.local.features.git.enable {
+      programs.git = {
+        enable = true;
+        package = git;
+      };
+      home.packages = [git.configuration.delta];
+
+      # T3 and editor tools can invoke their own Git instead of the one on PATH.
+      xdg.configFile."git/config" = {
+        text = lib.mkBefore (lib.generators.toGitINI {
+          include.path = git.configuration.constructFiles.gitconfig.outPath;
+        });
+        # Without ~/.gitconfig, Git directs --global writes to the read-only XDG link.
+        onChange = ''
+          if [[ ! -e "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]]; then
+            run touch "$HOME/.gitconfig"
+          fi
+        '';
+      };
+    };
+  };
+
+  perSystem = import ./_git/check.nix;
 }
