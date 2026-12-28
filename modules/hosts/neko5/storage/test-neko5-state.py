@@ -9,7 +9,7 @@ import tempfile
 import pexpect
 
 
-def boot(system, disk, log, *, second=False, broken=False, rescue=False):
+def boot(system, disk, log, scenario):
     args = [
         "-enable-kvm", "-cpu", "host", "-smp", "2", "-m", "3072",
         "-nodefaults", "-no-reboot", "-display", "none", "-serial", "stdio",
@@ -20,11 +20,11 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
     vm = pexpect.spawn("qemu-system-x86_64", args, timeout=100, encoding="utf8", codec_errors="replace")
     vm.logfile_read = log
     try:
-        if broken:
+        if scenario == "emergency":
             vm.expect(r"Failed to start [^\r\n]*check-state\.service")
             vm.expect_exact("Emergency Mode")
             return
-        if rescue:
+        if scenario == "rescue":
             vm.expect_exact("rescue login:")
             vm.sendline("root")
             vm.expect_exact("Password:")
@@ -45,7 +45,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
         vm.expect_exact("Password:")
         vm.sendline("login")
         vm.expect_exact("tenzyu@state-vm")
-        if second:
+        if scenario == "reboot":
             vm.sendline("test ! -e discard && test $(cat .local/share/example/kept) = saved && echo USER_$(echo OK)")
         else:
             vm.sendline("test $(cat .local/share/example/kept) = original && echo saved > .local/share/example/kept && echo temporary > discard && echo USER_$(echo OK)")
@@ -74,7 +74,7 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
             "systemctl is-system-running --wait",
             "df -B1 / /tmp",
         ]
-        if second:
+        if scenario == "reboot":
             checks += ["ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cmp - /persist/fingerprint"]
             checks.append("rm /persist/etc/machine-id")
         else:
@@ -83,6 +83,13 @@ def boot(system, disk, log, *, second=False, broken=False, rescue=False):
                 "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub > /persist/fingerprint",
                 "dd if=/dev/zero of=/tmp/load bs=1M count=600 status=none",
                 "df -B1 / /tmp",
+                "mv /etc/neko5-state-layout /etc/layout.saved",
+                "echo different > /etc/neko5-state-layout",
+                "if /run/current-system/bin/switch-to-configuration test > /run/attempt 2>&1; then exit 1; fi",
+                'grep -F "Storage layout changed" /run/attempt',
+                "test $(cat /etc/neko5-state-layout) = different",
+                "test $(cat /home/tenzyu/discard) = temporary",
+                "mv -f /etc/layout.saved /etc/neko5-state-layout",
                 "PATH=/nonexistent /run/current-system/bin/switch-to-configuration switch",
                 "test -e /transient && test -e /tmp/load || exit 1",
                 "test $(cat /home/tenzyu/discard) = temporary",
@@ -102,12 +109,12 @@ def main():
     with tempfile.TemporaryDirectory() as scratch:
         os.chdir(scratch)
         subprocess.run(["bash", sys.argv[2], sys.argv[3]], check=True)
-        boot(system, Path("unprepared.img"), sys.stdout, broken=True)
+        boot(system, Path("unprepared.img"), sys.stdout, "emergency")
         disk = Path("state.img")
-        boot(system, disk, sys.stdout)
-        boot(system, disk, sys.stdout, second=True)
-        boot(system, disk, sys.stdout, broken=True)
-        boot((system / "specialisation/neko5-rescue").resolve(), disk, sys.stdout, rescue=True)
+        boot(system, disk, sys.stdout, "initial")
+        boot(system, disk, sys.stdout, "reboot")
+        boot(system, disk, sys.stdout, "emergency")
+        boot((system / "specialisation/neko5-rescue").resolve(), disk, sys.stdout, "rescue")
         print("PASS")
 
 

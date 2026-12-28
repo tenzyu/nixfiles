@@ -11,12 +11,12 @@ On neko7, build from an isolated checkout of the reviewed revision.
 
 ```sh
 nix build --no-link --print-out-paths .#nixosConfigurations.neko5.config.system.build.toplevel
-nix build --no-link --print-out-paths -L .#neko5-state-test
+just check neko5-state-test
 ```
 
 The first output is the normal desktop system. The second uses KVM
 and a smaller NixOS guest with the same [mount and identity module](../../modules/hosts/neko5/storage/ephemeral-root.nix).
-The test creates a Btrfs image with disposable keys, boots twice, removes
+The test creates a Btrfs image with disposable keys, rejects a live layout change, boots twice, removes
 the machine ID and checks both emergency mode and read-only rescue.
 The guest has no network interface. Its test passwords belong only to that
 image. Neither build changes the installed system.

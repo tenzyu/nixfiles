@@ -51,7 +51,7 @@ jobs:
     uses: ./.github/workflows/compute-host.yml
 
   stateful:
-    name: MCP lifecycle VM
+    name: MCP lifecycle and Btrfs recovery
     needs: plan
     if: needs.plan.outputs.integrations == 'true'
     runs-on: ubuntu-latest
@@ -66,4 +66,4 @@ jobs:
       - run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-      - run: nix build -L --no-link .#checks.x86_64-linux.neko7-mcp-vm
+      - run: nix build -L --no-link .#checks.x86_64-linux.{neko7-mcp-vm,neko5-state-test}
