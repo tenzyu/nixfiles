@@ -73,7 +73,8 @@ feature's Preservation claims before changing a state path.
 
 Local recipes are defined in `pkgs/NAME/package.nix` and exported as
 flake packages using nixpkgs' packagesFromDirectoryRecursive.
-The host overlay exposes the same derivations as `pkgs.NAME`.
+The host overlay exposes the same derivations as `pkgs.NAME`. Host overrides
+of dependencies do not change these packages.
 Local packages use the shared nixos-unstable pin by default, so
 libraries and subprocess tools share store paths with the system.
 Host modules select packages and own services, permissions and

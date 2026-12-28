@@ -70,9 +70,9 @@ fi
 
 # Select the route before starting. Never fall back to another route after
 # a failed build or transfer. Native distributed scheduling remains explicit.
-remote=false
+route=local
 if grep -qvE '^[[:space:]]*(#|$)' /etc/nix/machines 2>/dev/null; then
-  remote=true
+  route=remote
 else
   status=$?
   if (( status != 1 )) && [[ -e /etc/nix/machines || -L /etc/nix/machines ]]; then
@@ -80,17 +80,14 @@ else
   fi
 fi
 
-phases=local
-if "$remote"; then phases=evaluation,remote,import,root; fi
-if [[ $action != build ]]; then phases+=,activation; fi
-phase_event init "$phases" "$host · $action · $evaluator"
+phase_event init "$route" "$host · $action · $evaluator"
 log_format=bar
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then
   log_format=internal-json
 else
   echo "==> $host: $action ($evaluator)" >&2
 fi
-if "$remote"; then
+if [[ $route == remote ]]; then
   source tools/operator/remote-realise.sh
   out=$(remote_realise "$target" "$evaluator" out "$result_dir/result")
 elif [[ $evaluator == iets ]]; then
@@ -109,7 +106,7 @@ fi
   die 'Build did not return exactly one local system output.'
 verify_result "$result_dir/result" "$out"
 [[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
-if ! "$remote"; then phase_event done local "Output verified"; fi
+if [[ $route == local ]]; then phase_event done local "Output verified"; fi
 if [[ $action != build ]]; then
   source tools/operator/store-policy.sh
   lock_system_profile

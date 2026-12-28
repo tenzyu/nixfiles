@@ -15,11 +15,11 @@ class Lifecycle:
 
     def accept(self, verb, key):
         if verb == "init":
-            plan = tuple(key.split(","))
-            suffix = ("activation",) if self.action in ("switch", "boot") else ()
-            if self.plan or plan not in (("local",) + suffix, ("evaluation", "remote", "import", "root") + suffix):
-                raise ValueError("invalid or duplicate operator phase plan")
-            self.plan = plan
+            if self.plan or key not in ("local", "remote"):
+                raise ValueError("invalid or duplicate operator route")
+            self.plan = ("local",) if key == "local" else ("evaluation", "remote", "import", "root")
+            if self.action in ("switch", "boot"):
+                self.plan += ("activation",)
             return
 
         if self.index >= len(self.plan) or key != self.plan[self.index]:

@@ -97,7 +97,7 @@ def test_footer_attachment_lifecycle():
             journal = Journal()
         view = Transcript(io.StringIO(), "build", journal)
         view.tty = True
-        view.event("init", "evaluation,remote,import,root", "fixture · build · nix")
+        view.event("init", "remote", "fixture · build · nix")
         view.event("start", "evaluation", "")
         view.event("done", "evaluation", "")
         view.event("start", "remote", "remote")
@@ -232,8 +232,9 @@ def test_switch_events():
     from switch_profile import report
 
     for events, valid in [
-        ("init local,activation;start local;done local;start activation;done activation", True),
-        ("init local,activation;start local;pause local;resume local;done local;start activation;done activation", False),
+        ("init local;start local;done local;start activation;done activation", True),
+        ("init local;start local;pause local;resume local;done local;start activation;done activation", False),
+        ("init local;start local;done local", False),
         ("init root,activation;start root;done root;start activation;done activation", False),
     ]:
         view = Transcript(io.StringIO(), "switch")
@@ -260,9 +261,9 @@ def test_phase_contract():
             return
         raise AssertionError(f"Accepted invalid {verb} {phase}")
     reject("start", "local")
+    reject("init", "unknown")
+    transcript.event("init", "remote", "fixture · switch · nix")
     reject("init", "local")
-    transcript.event("init", "evaluation,remote,import,root,activation", "fixture · switch · nix")
-    reject("init", "local,activation")
     reject("start", "activation")
     reject("telemetry", "remote")
     reject("skip", "evaluation")
@@ -305,7 +306,7 @@ def test_rejected_protocol_never_acknowledges_activation():
         script.write_text(
             'set -euo pipefail\n'
             f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
-            'phase_event init local,activation "fixture · switch · nix"\n'
+            'phase_event init local "fixture · switch · nix"\n'
             'phase_event start activation "invalid transition"\n'
             f'touch "{marker}"\n'
         )
@@ -670,7 +671,7 @@ def test_observer_isolation():
         adapter.write_text(
             'set -euo pipefail\n'
             f'source "{pathlib.Path(__file__).with_name("phase.sh").resolve()}"\n'
-            'phase_event init evaluation,remote,import,root "fixture · build · nix"\n'
+            'phase_event init remote "fixture · build · nix"\n'
             'phase_event start evaluation\nphase_event done evaluation\n'
             'phase_event peer "" neko7\n'
             'phase_event start remote fixture\n'
@@ -740,20 +741,6 @@ def test_observer_isolation():
             os.close(master)
 
 
-def replay(path):
-    # Exercise ROM itself on native events from the isolated Nix stores.
-    with open(path, "rb") as log:
-        result = subprocess.run(["nixfiles-rom", "--platform", "nix", "--legend", "compact",
-                                 "--summary", "concise"], stdin=log,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                env=dict(os.environ, TERM="dumb"))
-    text = result.stdout.decode(errors="replace")
-    assert result.returncode == 0, text
-    assert "@nix " not in text and "Finished after" in text, text
-    assert "unfinished activities" not in text, text
-    print("Native Nix event replay through ROM passed")
-
-
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         test_diagnostics()
@@ -770,10 +757,9 @@ if __name__ == "__main__":
         test_rom_log_origin()
         test_native_outcome()
         test_observer_isolation()
+    elif sys.argv[1] == "--screen":
+        verify_screens(*sys.argv[2:])
+    elif sys.argv[1] == "--exercise":
+        exercise(sys.argv[2])
     else:
-        if sys.argv[1] == "--screen":
-            verify_screens(*sys.argv[2:])
-        elif sys.argv[1] == "--exercise":
-            exercise(sys.argv[2])
-        else:
-            replay(sys.argv[1])
+        sys.exit("unknown terminal test")

@@ -144,6 +144,7 @@ Run the checks for the behavior you changed.
 | `just check inspection` | NixOS and Home Manager feature origins, browser selection, graph, impact, diff and retirement |
 | `just check instance-recipes` | Recipe discovery, kernel commands, image names and update arguments |
 | `just check store-gc` | Generation agreement, terminal confirmation and cleanup commands with a temporary profile and command doubles |
+| `just check operator-substitution` | SSH-NG loopback, signature rejection, parallel transfers and native log replay through ROM |
 | `just check operator-interface` | Concurrent builds, activation and GC lock contention, remote realization and ROM terminal output |
 
 The checks use disposable fixtures. Live editor interaction, daemon operations

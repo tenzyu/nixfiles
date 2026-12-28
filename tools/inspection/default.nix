@@ -45,7 +45,7 @@ in {
         feature-browser = browser;
       };
       checks.inspection = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
-        "Feature inventory has no navigable system or managed home selection";
+      "Feature inventory has no navigable system or managed home selection";
         pkgs.runCommand "inspection" {
           nativeBuildInputs = [pkgs.gitMinimal pkgs.gnused pkgs.just pkgs.jq pkgs.nix config.packages.feature-graph];
         } ''

@@ -21,17 +21,28 @@
   in
     lib.mkIf (system == "x86_64-linux") {
       packages.store-gc = gc;
-      checks.store-gc = pkgs.runCommand "store-gc" {
-        nativeBuildInputs = [pkgs.util-linux pkgs.gnused];
-      } ''
-        status=0
-        ${gc}/bin/nixfiles-store-gc </dev/null || status=$?
-        test "$status" = 2
-        mkdir profiles
-        sed "s|/nix/var/nix/profiles|$PWD/profiles|" ${./store-policy.sh} > policy
-        bash ${./test-store-gc.sh} "$PWD/policy" ${./store-gc.sh}
-        touch "$out"
-      '';
+      checks.store-gc =
+        pkgs.runCommand "store-gc" {
+          nativeBuildInputs = [pkgs.util-linux pkgs.gnused];
+        } ''
+          status=0
+          ${gc}/bin/nixfiles-store-gc </dev/null || status=$?
+          test "$status" = 2
+          mkdir profiles
+          sed "s|/nix/var/nix/profiles|$PWD/profiles|" ${./store-policy.sh} > policy
+          bash ${./test-store-gc.sh} "$PWD/policy" ${./store-gc.sh}
+          touch "$out"
+        '';
+
+      patchedChecks.operator-substitution =
+        pkgs.runCommand "operator-substitution" {
+          nativeBuildInputs = [pkgs.nix pkgs.jq pkgs.python3 config.packages.operator-rom];
+        } ''
+          export HOME="$TMPDIR/home"
+          mkdir -p "$HOME"
+          bash ${./test-parallel-substitution.sh} ${pkgs.runCommand "unsigned-fixture" {} "echo fixture > $out"}
+          touch "$out"
+        '';
 
       patchedChecks.operator-interface =
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
