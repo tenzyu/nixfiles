@@ -1,30 +1,57 @@
 ---
 name: verify-nixfiles
-description: Verify the nixfiles CLI on neko7 after changes to just recipe discovery, kernel recipes, workload image names, or Nix CI checks.
+description: Verify the nixfiles operator CLI on neko7 after changes to just recipe discovery, kernel commands, workload image names, CI selection or Nix validation.
 ---
 
 # Verify nixfiles
 
 ## Launch
 
-From the repository root on neko7, select a reviewed commit. Use Git, Python 3, just, Nix and jq from the host.
+Start at the repository root on neko7 with Git, Python 3, just, Nix and jq on PATH.
+Use a reviewed commit. The helper excludes uncommitted edits.
 
 ```sh
 v=.agents/skills/verify-nixfiles/verify
 rev=$(git rev-parse HEAD)
+"$v" --help
+```
+
+Each invocation creates a private local clone, checks out the requested commit
+and runs short-lived commands. No server or PTY is needed. Clones are separate
+but share the host's Nix store and caches. Run build drives serially.
+Recipes retain host access. Do not activate systems, operate services or publish refs.
+
+## Doctor
+
+```sh
 "$v" doctor "$rev"
 ```
 
-Each invocation creates a private local clone, checks out the commit and runs the CLI directly. Uncommitted edits are excluded. No server starts.
+Expect a private evidence directory and `PASS`. In that directory, check
+`revision` against `$rev` and `doctor.stdout` for the images recipe and kernel
+module. Every drive repeats this check in its own clone. After any failure
+inspect the evidence, run doctor again and retry in a fresh clone.
 
-Run `"$v" --help` and select the affected drives at the same revision.
-Use `images` with `fixture` for workload discovery and `ci` with `validation`
-for [CI changes](../../../docs/cookbook/ci-validation.md). Listing recipes
-does not exercise builds. A cached result covers only that derivation.
+## Drive
 
-Use reviewed recipes. Commands retain host access and may populate the Nix
-store. Do not activate systems, operate services or publish refs.
+Choose the affected behavior in the [feature map](features/README.md).
+For example, run `"$v" just "$rev"` to compare the default recipe with the
+listing. Use the same commit for every drive in a pass. The executable
+[verify](verify) owns the commands and assertions.
 
-Require the helper's `PASS`. Keep the printed evidence directory and report
-the revision, commands, results and skipped integration checks. Copy evidence
-before temporary files expire.
+## Evidence
+
+Keep the printed `/tmp/verify-nixfiles.*` directory for **each** invocation.
+Compare the step's `.command`, `.stdout`, `.stderr` and `.exit` files with the
+expected result in the map. Require a zero exit, an empty `status` including
+ignored paths, and a `PASS` file. Report the revision, evidence paths and
+unverified integration checks. A cached output covers only that derivation.
+A clean clone says nothing about network use or writes outside it.
+
+## Cleanup
+
+The helper removes the checkout on normal exit and handled failures.
+Check that the evidence files remain and no scratch directory remains inside
+the printed directory. If interrupted, inspect the directory and remove only
+that run's abandoned clone after its processes exit. Preserve diagnostics
+including `failure` when present. Copy evidence before temporary files expire.
