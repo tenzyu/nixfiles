@@ -51,12 +51,19 @@ See the [focused validation commands](ci-validation.md). No command here activat
 
 ## Search and map a checkout
 
-The packaged tools work in other Nix projects too. In a disposable copy
-containing only shareable sources, run `graphify update .` and
-`graphify query "services.openssh"` for bindings and literal paths.
-Run `cce index` and `cce search "services.openssh"` for binding-level
-search. Neither command evaluates Nix. Use a fresh index after changing
-the directory layout. Keep keys, credentials and private media out of the copy.
+Use a disposable copy of shareable sources. Keep keys, credentials and
+private media out of the copy. Both packaged tools work in other Nix projects.
+
+- Run `graphify update .` and `graphify query "services.openssh"` to trace
+  bindings, lexical references and literal imports.
+- Run `cce index` and `cce search "services.openssh.enable"` to find a
+  definition by its full attribute path. Exact definitions rank ahead of
+  text that mentions the same path.
+
+After moving a file, rerun `graphify update .` or `cce index` in the same
+copy. Each tool resolves relative imports against the files it admits.
+Neither tool evaluates Nix. Use the evaluated configuration to check dynamic
+imports and the final value of an option.
 
 Run `just search "SSH host key persistence"` in a trusted checkout. The first
 index can take several minutes. Subsequent searches refresh changed files.
