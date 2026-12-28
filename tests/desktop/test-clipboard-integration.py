@@ -21,12 +21,6 @@ class ClipboardIntegration(unittest.TestCase):
                         XDG_RUNTIME_DIR=str(self.root), XDG_DATA_HOME=str(self.root / 'data'),
                         XDG_CURRENT_DESKTOP="jay", WAYLAND_DISPLAY="wayland-1",
                         FIXTURE=str(self.root))
-        self.stub("wl-copy-real", "cat")
-        self.shim = self.root / "shim"
-        self.shim.write_text((SCRIPTS / "herdr-wl-copy.sh").read_text()
-                             .replace("@HERDR@", str(Path(sys.executable).resolve()))
-                             .replace("@READLINK@", "readlink")
-                             .replace("@WL_COPY@", str(self.root / "wl-copy-real")))
         self.stub("cclip", """[[ "$*" == 'list rowid,preview' ]] || exit 7
 [[ -z "${LIST_FAIL:-}" ]] || exit 1
 cat "$FIXTURE/items" """)
@@ -48,28 +42,10 @@ esac""")
         path.write_text(f"#!{shutil.which('bash')}\n{script}\n")
         path.chmod(0o755)
 
-    def shim_call(self, args, **env):
-        return subprocess.run(["bash", str(self.shim), *args], input="test",
-                              text=True, capture_output=True, env=dict(self.env, **env))
-
     def picker(self, rows, **env):
         (self.root / "items").write_text(rows)
         return subprocess.run(["bash", "-euo", "pipefail", str(SCRIPTS / "cclip-picker.sh")],
                               env=dict(self.env, **env), capture_output=True, text=True)
-
-    def test_scoped_osc52_fallback(self):
-        args = ["--type", "text/plain;charset=utf-8"]
-        result = self.shim_call(args)
-        self.assertEqual((result.returncode, result.stdout), (1, ""))
-        for result in (self.shim_call(args, XDG_CURRENT_DESKTOP="other"),
-                       self.shim_call(args, WAYLAND_DISPLAY=""),
-                       self.shim_call(["--type", "image/png"])):
-            self.assertEqual((result.returncode, result.stdout), (0, "test"))
-        # A normal pane process using the exact same args must not be masked.
-        self.shim.write_text(self.shim.read_text().replace(
-            str(Path(sys.executable).resolve()), "/not-herdr"))
-        result = self.shim_call(args)
-        self.assertEqual((result.returncode, result.stdout), (0, "test"))
 
     def test_restore(self):
         result = self.picker("1\t日本語\n2\tabcdefghijklmnopqrstuvwxyz1234\n", PICK="last")

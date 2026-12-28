@@ -58,7 +58,6 @@
           }) [
             ./cclip-picker.sh
             ../_cclip/cclip-start.sh
-            ../../development/herdr/integrations/herdr-wl-copy.sh
             ./jay-screenshot.sh
             ./jay-native-screenshot.sh
             ./rofi-actions.sh

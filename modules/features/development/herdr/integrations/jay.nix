@@ -2,6 +2,7 @@
   flake.modules.homeManager.herdr = {
     config,
     lib,
+    helpers,
     pkgs,
     ...
   }: let
@@ -25,7 +26,7 @@
       passthru.unwrapped = stock;
     };
   in {
-    config = lib.mkIf (config.local.features.herdr.enable && config.local.features.jay.enable) {
+    config = lib.mkIf (config.local.features.herdr.enable && helpers.featureEnabled "jay" config.local.features) {
       local.herdr.package = jayHerdr;
     };
   };
