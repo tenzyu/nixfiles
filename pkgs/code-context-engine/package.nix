@@ -59,6 +59,8 @@ in
       ]);
     patches = [./grammars.patch];
     postPatch = ''
+      cp ${../../lib/nix_syntax.py} src/context_engine/nix_syntax.py
+      cp ${./nix_index.py} src/context_engine/nix_index.py
       substituteInPlace src/context_engine/indexer/embedder.py \
         --replace-fail 'TextEmbedding(resolved, cache_dir=str(cache_dir))' \
           'TextEmbedding(resolved, threads=2, specific_model_path="${model}", local_files_only=True)'

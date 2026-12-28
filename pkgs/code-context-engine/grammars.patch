@@ -1,48 +1,3 @@
---- a/src/context_engine/indexer/pipeline.py
-+++ b/src/context_engine/indexer/pipeline.py
-@@ -107,4 +107,5 @@
- # Files with unlisted extensions are still indexed as "plaintext".
- _LANGUAGE_MAP = {
-+    ".nix": "nix",
-     ".py": "python",
-     ".js": "javascript",
-@@ -612,5 +613,7 @@
-                             log_fn(f"  [redact] {rel_path} ({len(fired)} secret(s))")
-
--                content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
-+                # Re-index existing Nix entries once to populate symbols and local imports.
-+                payload = ("nix-ast-v1\0" + content) if file_path.suffix == ".nix" else content
-+                content_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-                 if not full and not manifest.has_changed(rel_path, content_hash):
-                     if log_fn:
-@@ -666,8 +669,19 @@
-
-                     for module in imported_modules:
-+                        target_id = f"module_{module}"
-+                        if language == "nix":
-+                            try:
-+                                target = _resolve_within(project_dir, file_path.parent / module)
-+                                if target.is_dir():
-+                                    target = _resolve_within(project_dir, target / "default.nix")
-+                            except (PathOutsideProjectError, OSError, RuntimeError):
-+                                continue
-+                            if not target.is_file():
-+                                continue
-+                            target_id = f"file_{target.relative_to(project_dir).as_posix()}"
-                         batch_edges.append(
-                             GraphEdge(
-                                 source_id=file_node.id,
--                                target_id=f"module_{module}",
-+                                target_id=target_id,
-                                 edge_type=EdgeType.IMPORTS,
-                             )
-@@ -678,5 +692,5 @@
-                             chunk.chunk_type, NodeType.MODULE
-                         )
--                        node_name = (
-+                        node_name = chunk.metadata.get("name") or (
-                             chunk.content.split("(")[0].split(":")[-1].strip()
-                             if "(" in chunk.content
 --- a/src/context_engine/indexer/chunker.py
 +++ b/src/context_engine/indexer/chunker.py
 @@ -3,4 +3,6 @@
@@ -52,7 +7,14 @@
 +import tree_sitter_tsx as tstsx
  import tree_sitter_python as tspython
  import tree_sitter_javascript as tsjavascript
-@@ -47,9 +49,10 @@
+@@ -14,4 +16,6 @@
+
+ from context_engine.models import Chunk, ChunkType
++from context_engine.nix_index import chunk_nix
++from context_engine.nix_syntax import Facts
+
+ _FUNCTION_TYPES = {
+@@ -47,9 +51,10 @@
 
  _LANGUAGES = {
 +    "nix": Language(tsnix.language()),
@@ -66,86 +28,244 @@
 +    "php": Language(tsphp.language()),
      "go": Language(tsgo.language()),
      "rust": Language(tsrust.language()),
-@@ -94,4 +97,6 @@
-         src_bytes = source.encode("utf-8")
-         tree = parser.parse(src_bytes)
+@@ -88,4 +93,6 @@
+         if parser is None:
+             return [self._fallback_chunk(source, file_path, language)]
 +        if language == "nix":
-+            return self._nix_chunks(tree.root_node, source, file_path)
-         chunks = []
-         self._walk(tree.root_node, src_bytes, file_path, language, chunks)
-@@ -100,4 +105,34 @@
-         return chunks
-
-+    def _nix_chunks(self, root, source, file_path):
-+        # Split at bindings, retaining the module arguments, comments and gaps.
-+        # Descend into large wrappers without indexing their contents twice.
-+        if root.has_error:
-+            return [self._fallback_chunk(source, file_path, "nix")]
-+        names = {}
-+
-+        def starts(node):
-+            if node.type in ("binding", "inherit", "inherit_from"):
-+                attr = node.child_by_field_name("attrpath")
-+                if attr is not None:
-+                    names.setdefault(node.start_point.row, attr.text.decode())
-+                yield node.start_point.row
-+                if node.end_point.row - node.start_point.row < 32:
-+                    return
-+            for child in node.named_children:
-+                yield from starts(child)
-+
-+        lines = source.splitlines(keepends=True)
-+        offsets = sorted({0, *starts(root), len(lines)})
-+        chunks = []
-+        for start, stop in zip(offsets, offsets[1:]):
-+            content = "".join(lines[start:stop])
-+            if content.strip():
-+                ident = hashlib.sha256(f"{file_path}:{start}:{stop}".encode()).hexdigest()[:16]
-+                chunks.append(Chunk(id=ident, content=content, chunk_type=ChunkType.MODULE,
-+                                    file_path=file_path, start_line=start + 1, end_line=stop,
-+                                    language="nix", metadata={"name": names.get(start)}))
-+        return chunks
-+
-     def _walk(self, node, src_bytes, file_path, language, chunks):
-         if node.type in _FUNCTION_TYPES:
-@@ -123,8 +158,29 @@
++            return chunk_nix(source, file_path, parser)[0]
+         # tree-sitter parses the utf-8 BYTES and reports byte offsets.
+         # Encode once and slice the bytes — slicing the original str with
+@@ -122,5 +129,7 @@
+     def chunk_with_imports(
          self, source: str, file_path: str, language: str
-     ) -> tuple[list[Chunk], list[str]]:
+-    ) -> tuple[list[Chunk], list[str]]:
++    ) -> tuple[list[Chunk], list[str] | Facts]:
 +        if language == "nix":
-+            root = self._get_parser(language).parse(source.encode()).root_node
-+            imports = [] if root.has_error else list(dict.fromkeys(self._nix_imports(root)))
-+            return self._nix_chunks(root, source, file_path), imports
++            return chunk_nix(source, file_path, self._get_parser(language))
          chunks = self.chunk(source, file_path, language)
          imports = self._extract_imports(source, language)
-         return chunks, imports
+--- a/src/context_engine/models.py
++++ b/src/context_engine/models.py
+@@ -16,4 +16,5 @@
 
-+    def _nix_imports(self, node):
-+        if node.type == "path_expression":
-+            path = node.text.decode()
-+            parent = node.parent
-+            if parent.type == "list_expression" and parent.parent.type == "binding":
-+                attr = parent.parent.child_by_field_name("attrpath")
-+                imported = attr is not None and attr.text in (b"imports", b"modules")
-+            elif parent.type == "apply_expression":
-+                fn = parent.child_by_field_name("function")
-+                imported = fn.text in (b"import", b"builtins.import", b"callPackage", b"pkgs.callPackage")
-+            else:
-+                imported = False
-+            if imported and path.startswith(("./", "../")) and "${" not in path:
-+                yield path
-+        for child in node.named_children:
-+            yield from self._nix_imports(child)
-+
-     def _extract_imports(self, source: str, language: str) -> list[str]:
-         parser = self._get_parser(language)
+ class NodeType(Enum):
++    BINDING = "binding"
+     FUNCTION = "function"
+     CLASS = "class"
+@@ -27,4 +28,5 @@
+
+ class EdgeType(Enum):
++    REFERENCES = "references"
+     CALLS = "calls"
+     IMPORTS = "imports"
+--- a/src/context_engine/indexer/pipeline.py
++++ b/src/context_engine/indexer/pipeline.py
+@@ -22,4 +22,6 @@
+ from context_engine.indexer.manifest import Manifest
+ from context_engine.models import ChunkType, GraphNode, GraphEdge, NodeType, EdgeType
++from context_engine.nix_index import link_nix
++from context_engine.nix_syntax import Facts
+ from context_engine.storage.local_backend import LocalBackend
+ from context_engine.utils import project_storage_dir
+@@ -107,4 +109,5 @@
+ # Files with unlisted extensions are still indexed as "plaintext".
+ _LANGUAGE_MAP = {
++    ".nix": "nix",
+     ".py": "python",
+     ".js": "javascript",
+@@ -187,4 +190,5 @@
+     redact_secrets: bool = True,
+     cceignore_patterns: list[str] | None = None,
++    subtree: Path | None = None,
+ ) -> Iterable[Path]:
+     """Yield files under `root` respecting ignore list, skipping symlinks.
+@@ -219,4 +223,6 @@
+             return
+         for entry in entries:
++            if subtree and not (entry.is_relative_to(subtree) or subtree.is_relative_to(entry)):
++                continue
+             if entry.name in ignore_set:
+                 continue
+@@ -386,6 +392,9 @@
+
+     # Determine the set of files to scan.
++    previous_rel_paths = set(manifest._entries)
+     if target_path:
+         target = _resolve_within(project_dir, target_path)
++        subtree = target.relative_to(project_dir)
++        previous_rel_paths = {p for p in previous_rel_paths if Path(p).is_relative_to(subtree)}
+         if target.is_file():
+             # The single-file branch is the watcher's only path into the
+@@ -398,5 +407,5 @@
+             if target.suffix in _SKIP_EXTENSIONS:
+                 file_iter = []
+-            elif target.name in ignore_set:
++            elif any(part in ignore_set for part in subtree.parts):
+                 if log_fn:
+                     log_fn(f"  [skip] {rel} (ignored)")
+@@ -423,25 +432,11 @@
+         elif target.is_dir():
+             file_iter = list(_iter_project_files(
+-                target, ignore_set, _SKIP_EXTENSIONS,
++                project_dir, ignore_set, _SKIP_EXTENSIONS, subtree=target,
+                 redact_secrets=getattr(config, "indexer_redact_secrets", True),
+                 cceignore_patterns=cceignore_patterns,
+             ))
++        elif previous_rel_paths:
++            file_iter = []
+         else:
+-            # Not on disk. The watcher enqueues deletions through the same
+-            # code path — if the manifest still tracks this file, prune its
+-            # chunks + manifest entry instead of erroring out.
+-            rel = str(target.relative_to(project_dir))
+-            if manifest.get_hash(rel) is not None:
+-                try:
+-                    await backend.delete_by_files([rel])
+-                except Exception as exc:
+-                    result.errors.append(f"Failed to prune deleted file {rel}: {exc}")
+-                    return result
+-                manifest.remove(rel)
+-                manifest.save()
+-                result.deleted_files.append(rel)
+-                if log_fn:
+-                    log_fn(f"  [delete] {rel} (no longer on disk)")
+-                return result
+             result.errors.append(f"Target path not found: {target_path}")
+             return result
+@@ -593,6 +588,4 @@
+             for file_path, content in read_results:
+                 rel_path = str(file_path.relative_to(project_dir))
+-                current_rel_paths.add(rel_path)
+-
+                 if content is None:
+                     result.skipped_files.append(rel_path)
+@@ -601,4 +594,5 @@
+                     continue
+
++                current_rel_paths.add(rel_path)
+                 if getattr(config, "indexer_redact_secrets", True):
+                     from context_engine.indexer.secrets import redact_secrets
+@@ -612,5 +606,6 @@
+                             log_fn(f"  [redact] {rel_path} ({len(fired)} secret(s))")
+
+-                content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
++                payload = ("nix-ast-v2\0" + content) if file_path.suffix == ".nix" else content
++                content_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+                 if not full and not manifest.has_changed(rel_path, content_hash):
+                     if log_fn:
+@@ -665,4 +660,7 @@
+                     batch_nodes.append(file_node)
+
++                    if isinstance(imported_modules, Facts):
++                        batch_edges.extend(link_nix(file_node, chunks, imported_modules))
++                        imported_modules = []
+                     for module in imported_modules:
+                         batch_edges.append(
+@@ -678,5 +676,7 @@
+                             chunk.chunk_type, NodeType.MODULE
+                         )
+-                        node_name = (
++                        if "binding" in chunk.metadata:
++                            node_type = NodeType.BINDING
++                        node_name = chunk.metadata.get("binding") or (
+                             chunk.content.split("(")[0].split(":")[-1].strip()
+                             if "(" in chunk.content
+@@ -774,21 +774,16 @@
+
+         # Prune chunks for files that were in the manifest but no longer on disk.
+-        if not target_path:
+-            previous_rel_paths = set(manifest._entries.keys())  # noqa: SLF001
+-            removed = list(previous_rel_paths - current_rel_paths)
+-            if removed:
+-                try:
+-                    await backend.delete_by_files(removed)
+-                except Exception as exc:  # pragma: no cover - defensive
+-                    result.errors.append(f"Failed to prune deleted files: {exc}")
+-                    removed = []
++        removed = list(previous_rel_paths - current_rel_paths)
++        if removed:
++            try:
++                await backend.delete_by_files(removed)
++            except Exception as exc:
++                result.errors.append(f"Failed to prune deleted files: {exc}")
++                return result
+             for deleted in removed:
+-                try:
+-                    manifest.remove(deleted)
+-                    result.deleted_files.append(deleted)
+-                    if log_fn:
+-                        log_fn(f"  [delete] {deleted} (no longer on disk)")
+-                except Exception as exc:  # pragma: no cover - defensive
+-                    result.errors.append(f"Failed to prune {deleted}: {exc}")
++                manifest.remove(deleted)
++                result.deleted_files.append(deleted)
++                if log_fn:
++                    log_fn(f"  [delete] {deleted} (no longer on disk)")
+
+         # Stamp the dimension of whatever backend produced this index so the
 --- a/src/context_engine/storage/graph_store.py
 +++ b/src/context_engine/storage/graph_store.py
-@@ -183,5 +183,7 @@
-                     cur.execute(  # nosemgrep: sqlalchemy-execute-raw-query
-                         f"DELETE FROM edges WHERE source_id IN ({ph}) "
--                        f"OR target_id IN ({ph})",
-+                        # Local imports belong to the importer. Replacing the
-+                        # destination must not erase unchanged incoming imports.
-+                        f"OR (target_id IN ({ph}) AND edge_type != 'imports')",
-                         batch + batch,
+@@ -7,4 +7,5 @@
+
+ from context_engine.models import GraphNode, GraphEdge, NodeType, EdgeType
++from context_engine.nix_index import resolve_imports
+
+ _DDL = """
+@@ -28,4 +29,6 @@
+ CREATE INDEX IF NOT EXISTS idx_edges_target ON edges (target_id);
+ CREATE INDEX IF NOT EXISTS idx_nodes_file   ON nodes  (file_path);
++CREATE INDEX IF NOT EXISTS idx_files ON nodes (file_path) WHERE node_type = 'file';
++CREATE INDEX IF NOT EXISTS idx_bindings ON nodes (name, file_path) WHERE node_type = 'binding';
+ """
+
+@@ -80,4 +83,5 @@
+                          json.dumps(edge.properties)),
                      )
++                resolve_imports(cur)
+                 self._conn.commit()
+             except Exception:
+@@ -105,4 +109,12 @@
+                 )
+             return [_row_to_node(row) for row in cur.fetchall()]
++
++    def binding_ids(self, name: str, limit: int) -> list[str]:
++        with self._lock:
++            rows = self._conn.execute(
++                "SELECT id FROM nodes WHERE node_type = 'binding' AND name = ? "
++                "ORDER BY file_path, id LIMIT ?", (name, limit),
++            )
++            return [row[0] for row in rows]
+
+     def _sync_get_nodes_by_file(self, file_path: str) -> list[GraphNode]:
+@@ -187,4 +199,6 @@
+                     )
+                     cur.execute(f"DELETE FROM nodes WHERE id IN ({ph})", batch)  # nosemgrep: sqlalchemy-execute-raw-query
++                if node_ids:
++                    resolve_imports(cur)
+                 self._conn.commit()
+             except Exception:
+--- a/src/context_engine/storage/local_backend.py
++++ b/src/context_engine/storage/local_backend.py
+@@ -48,4 +48,9 @@
+     ) -> list[GraphNode]:
+         return await self._graph_store.get_neighbors(node_id, edge_type)
++
++    async def find_bindings(self, name: str, limit: int) -> list[Chunk]:
++        ids = await asyncio.to_thread(self._graph_store.binding_ids, name, limit)
++        chunks = await self.get_chunks_by_ids(ids)
++        return sorted(chunks, key=lambda c: (c.file_path, c.start_line, c.id))
+
+     async def get_related_file_paths(self, file_paths: list[str]) -> list[str]:
+--- a/src/context_engine/retrieval/retriever.py
++++ b/src/context_engine/retrieval/retriever.py
+@@ -149,4 +149,10 @@
+             scored.append((chunk, final_score))
+
++        # An exact definition can be absent from both truncated candidate lists.
++        if hasattr(self._backend, "find_bindings"):
++            bindings = await self._backend.find_bindings(query.strip(), top_k)
++            for chunk in bindings:
++                chunk.confidence_score = 1.0
++            scored = [(chunk, 1.0) for chunk in bindings] + scored
+         scored.sort(key=lambda x: x[1], reverse=True)
+         scored = self._dedupe_overlaps(scored)

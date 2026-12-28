@@ -3,26 +3,10 @@
   script = ''
     export HOME="$TMPDIR"
     export XDG_CACHE_HOME="$TMPDIR/cache"
-    mkdir -p native/lib
-    (
-      cd native
-      echo '{ title = "日本語"; }' > lib/default.nix
-      printf '%s\n' '{' ' imports = [ ./lib ];' ' services.solarEngine.enable = true;' '}' > main.nix
-      "$root/bin/cce" index
-      "$root/bin/cce" search solarEngine | grep -F 'services.solarEngine.enable'
-      echo '{ title = "変更"; }' > lib/default.nix
-      "$root/bin/cce" index
-      ${pkgs.python3}/bin/python3 - <<'PY'
-    import os, pathlib, sqlite3
-    graph, = pathlib.Path(os.environ["HOME"]).rglob("graph.db")
-    with sqlite3.connect(graph) as db:
-        assert db.execute("""
-          SELECT src.file_path, dst.file_path FROM edges e
-          JOIN nodes src ON src.id = e.source_id JOIN nodes dst ON dst.id = e.target_id
-          WHERE e.edge_type = 'imports'
-        """).fetchall() == [('main.nix', 'lib/default.nix')]
-    PY
-    )
+    export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+    export CCE_EMBED_PARALLEL=0
+    mkdir native
+    (cd native && timeout 240 ${pkgs.python3}/bin/python3 ${./test-nix.py} "$root/bin/cce")
     mkdir -p a/project b/project
     cd a/project
     git init -q
