@@ -2,13 +2,12 @@
   perSystem = {
     pkgs,
     workloadPlan,
-    config,
     ...
   }: {
     checks.instance-recipes =
       pkgs.runCommand "instance-recipes-check" {
         passthru.workloads = workloadPlan;
-        nativeBuildInputs = [pkgs.gitMinimal pkgs.gnused pkgs.gnugrep pkgs.just pkgs.bash pkgs.coreutils config.packages.feature-graph pkgs.nix pkgs.jq pkgs.diffutils];
+        nativeBuildInputs = [pkgs.gitMinimal pkgs.gnused pkgs.gnugrep pkgs.just pkgs.bash pkgs.coreutils pkgs.python3 pkgs.nix pkgs.jq pkgs.diffutils];
       } ''
         cp ${../../justfile} justfile
         mkdir scripts
@@ -58,9 +57,6 @@
         just --dry-run plan
         just --dry-run lab fixture
         just --dry-run lab-stop fixture
-        mkdir -p tools
-        cp -r ${./.} tools/operator
-        bash ${./test-inspect-config.sh}
         touch "$out"
       '';
   };

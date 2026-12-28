@@ -137,10 +137,14 @@ of a new parser when a native command already covers a use case. Prefer a
 packaged upstream UI when it satisfies the same safety contract.
 Only the explicit all mode delegates generation pruning to NH. Project roots remain under operator control.
 
-Validation:
-~~~sh
-just check operator-interface
-~~~
-The check evaluates real feature source metadata and both NixOS/HM scopes,
-builds the shell entry points, verifies just recipes, tests concurrent builds and host-wide profile exclusion and tests GC admission without performing GC. Interactive editor/TUI and actual daemon behavior
-remain operator acceptance, not implied by a successful derivation.
+Run the checks for the behavior you changed.
+
+| Command | Coverage |
+| --- | --- |
+| `just check inspection` | NixOS and Home Manager feature origins, browser selection, graph, impact, diff and retirement |
+| `just check instance-recipes` | Recipe discovery, kernel commands, image names and update arguments |
+| `just check store-gc` | Generation agreement, terminal confirmation and cleanup commands with a temporary profile and command doubles |
+| `just check operator-interface` | Concurrent builds, activation and GC lock contention, remote realization and ROM terminal output |
+
+The checks use disposable fixtures. Live editor interaction, daemon operations
+and activation need separate verification.

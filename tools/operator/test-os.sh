@@ -279,11 +279,10 @@ wait "$second"
 [[ $(cat "$scratch/b.out") == "$other" && $(readlink result) == "$other" ]]
 [[ $nh_output == "$OUT" && $(readlink "$first_link") == "$OUT" && ! -L $second_link ]]
 gc_test=$(dirname "$script")/test-store-gc.sh
-bash "$gc_test" "$PWD/tools/operator/store-policy.sh" busy
+bash "$gc_test" "$PWD/tools/operator/store-policy.sh" "$PWD/tools/operator/store-gc.sh" busy
 echo go > "$scratch/nh.release"
 wait "$first"
 [[ $(readlink result) == "$other" && ! -L $first_link ]]
-bash "$gc_test" "$PWD/tools/operator/store-policy.sh"
 
 # Another checkout owns activation, but independent builds can finish.
 reset

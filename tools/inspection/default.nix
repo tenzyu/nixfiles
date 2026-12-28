@@ -1,0 +1,65 @@
+{
+  lib,
+  options,
+  inputs,
+  self,
+  ...
+}: let
+  domain = (import ./feature-inventory.nix {inherit lib;}) {
+    flake = self;
+    hostDefinitions = options.configurations.nixos.definitionsWithLocations;
+    homeDefinitions = options.configurations.homeManager.definitionsWithLocations;
+    # flake is a submodule option; the outer definitions retain the original
+    # declaration locations, unlike the synthetic evaluated module wrappers.
+    moduleDefinitions = options.flake.definitionsWithLocations;
+  };
+  navigable = row: let
+    sources = row.sources.selection ++ row.sources.registration;
+    origin = lib.attrByPath row.originPath {} domain.origins;
+  in
+    row.enabled
+    && row.sources.selection != []
+    && row.sources.registration != []
+    && lib.all (path: builtins.pathExists (self.outPath + "/" + path)) sources
+    && (origin.locations or []) != [];
+  hasOrigins = scope: lib.any (row: row.scope == scope && navigable row) domain.features;
+in {
+  flake.featureInventory = domain;
+  perSystem = {
+    pkgs,
+    config,
+    system,
+    ...
+  }: let
+    browser = pkgs.writeShellApplication {
+      name = "nixfiles-feature-browser";
+      runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
+      text = builtins.readFile ./feature-browser.sh;
+    };
+  in
+    lib.mkIf (system == "x86_64-linux") {
+      packages = {
+        feature-graph = inputs.nixpkgs-stable.legacyPackages.${system}.python3.withPackages (ps: [
+          (ps.toPythonModule config.packages.graphify)
+        ]);
+        feature-browser = browser;
+      };
+      checks.inspection = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
+        "Feature inventory has no navigable system or managed home selection";
+        pkgs.runCommand "inspection" {
+          nativeBuildInputs = [pkgs.gitMinimal pkgs.gnused pkgs.just pkgs.jq pkgs.nix config.packages.feature-graph];
+        } ''
+          export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
+          export NIX_CONFIG="experimental-features = nix-command flakes
+          store = $TMPDIR/store"
+          mkdir -p "$HOME" scripts/kernel tools
+          test -x ${browser}/bin/nixfiles-feature-browser
+          bash ${./test-feature-browser.sh} ${./feature-browser.sh}
+          cp ${../../justfile} justfile
+          cp ${../../scripts/kernel/justfile} scripts/kernel/justfile
+          cp -r ${./.} tools/inspection
+          bash ${./test-inspect-config.sh}
+          touch "$out"
+        '';
+    };
+}

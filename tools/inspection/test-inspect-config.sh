@@ -46,11 +46,11 @@ echo true > assets/test-radio.sh
 echo 'unreferenced' > assets/LICENSE
 git add .
 git commit -qm baseline
-graph=$(python3 -B tools/operator/inspect_config.py graph)
+graph=$(python3 -B tools/inspection/inspect_config.py graph)
 git ls-files | sort > expected
 jq -r '.nodes[] | select(.community_name == "file") | .source_file' "$graph" | sort > actual
 diff -u expected actual
-graph=$(python3 -B tools/operator/inspect_config.py graph radio)
+graph=$(python3 -B tools/inspection/inspect_config.py graph radio)
 jq -e 'any(.links[]; .relation == "preserves" and .target == "claim:fixture:/persist/var/lib/radio")' "$graph"
 jq -e 'any(.links[]; .source == "file:radio.nix" and .target == "directory:assets") and
        any(.links[]; .source == "file:radio.nix" and .target == "file:assets/theme.toml") and
@@ -67,7 +67,7 @@ grep -F 'assets/theme.toml:1' report
 if grep -F 'unrelated.nix' report; then exit 1; fi
 if just impact unknown; then exit 1; fi
 sed -i 's/before.drv/after.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
-graph=$(python3 -B tools/operator/inspect_config.py graph radio)
+graph=$(python3 -B tools/inspection/inspect_config.py graph radio)
 jq -e 'any(.links[]; .relation == "disables") and all(.links[]; .relation != "preserves")' "$graph"
 just diff-config > changes
 grep -F 'system/fixture  before.drv -> after.drv' changes
@@ -78,5 +78,5 @@ grep -F 'fixture /persist/var/lib/radio  current or overlapping: receiver' repor
 grep -F 'Enabled in: none' report
 just diff-config HEAD "$(git rev-parse HEAD)" | grep -F 'No changes'
 sed -i 's/checks.x86_64-linux.radio-preservation = {}/checks = throw "checks forced"/;s/"after.drv"/throw "build forced"/' flake.nix
-python3 -B tools/operator/inspect_config.py graph radio > /dev/null
+python3 -B tools/inspection/inspect_config.py graph radio > /dev/null
 if just diff-config WORKTREE WORKTREE; then exit 1; fi

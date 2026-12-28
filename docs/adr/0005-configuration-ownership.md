@@ -49,5 +49,5 @@ recipe and a test before a consumer selects it. A removed feature takes its
 own checks with it. Shared tests exercise the contract with controlled inputs
 or evaluated selections. Keep explicit machine expectations where the machine
 itself is under test. Moving a feature requires no CI path registration.
-[Operator tools](../../tools/operator/) own inspection and its checks. A Git revert restores declarations only. Follow the
+[Inspection tools](../../tools/inspection/) own the read-only queries and their checks. A Git revert restores declarations only. Follow the
 [storage recovery procedure](0004-neko5-system-state.md) for persistent state.

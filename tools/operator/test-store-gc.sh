@@ -1,7 +1,6 @@
 # Run the real terminal flow against command doubles only.
 set -euo pipefail
-operator=$(dirname "$(realpath "$0")")
-export GC_SCRIPT="$operator/store-gc.sh"
+export GC_SCRIPT=$2
 export POLICY=$1
 export events="$PWD/store-events"
 cat > fixture-gc <<'SH'
@@ -26,7 +25,7 @@ drive() {
 }
 clean='nh clean all --keep 1 --keep-since 0s --no-gcroots --no-direnv --optimise'
 printf '%s\n' "$clean --dry" 'iets cache gc --ttl 0 --dry-run' > expected
-if [[ ${2:-} == busy ]]; then
+if [[ ${3:-} == busy ]]; then
   drive all 'GC ALL' 1
   diff -u expected "$events"
   exit 0
@@ -42,3 +41,20 @@ printf '%s\n' 'iets cache gc --ttl 0' "$clean" >> expected
 diff -u expected "$events"
 drive unknown GC 2
 test ! -s "$events"
+
+# Admission checks never contact the host daemon.
+source "$POLICY"
+mkdir generation-a generation-b
+ln -s "$PWD/generation-a" current
+ln -s "$PWD/generation-a" booted
+ln -s "$PWD/generation-a" profile
+test "$(consistent_generation current booted profile)" = "$PWD/generation-a"
+# Each independent mismatch or missing link must fail closed.
+for link in current booted profile; do
+  ln -sfn "$PWD/generation-b" "$link"
+  if consistent_generation current booted profile; then exit 1; fi
+  rm "$link"
+  if consistent_generation current booted profile; then exit 1; fi
+  ln -s "$PWD/generation-a" "$link"
+done
+test "$(consistent_generation current booted profile)" = "$PWD/generation-a"
