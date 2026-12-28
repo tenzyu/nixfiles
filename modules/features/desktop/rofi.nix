@@ -1,13 +1,58 @@
 {
-  flake.modules.homeManager.rofi = {
+  inputs,
+  self,
+  ...
+}: {
+  flake.wrappers.rofi = {
     config,
     lib,
+    pkgs,
+    wlib,
     ...
-  }: {
-    config = lib.mkIf config.local.features.rofi.enable {
-      programs.rofi = {
-        enable = true;
+  }: let
+    themes = inputs.catppuccin.packages.${pkgs.stdenv.hostPlatform.system}.rofi;
+  in {
+    imports = [wlib.wrapperModules.rofi];
+    options.flavor = lib.mkOption {
+      type = lib.types.str;
+      default = "mocha";
+    };
+    config = {
+      wrapperImplementation = lib.mkDefault "binary";
+      settings = {};
+      theme = {
+        "@theme" = "${themes}/catppuccin-default.rasi";
+        "@import" = "${themes}/themes/catppuccin-${config.flavor}.rasi";
       };
+    };
+  };
+
+  flake.modules.homeManager.rofi = {
+    config,
+    helpers,
+    lib,
+    pkgs,
+    ...
+  }: let
+    inherit (config.local) features;
+    theme = config.catppuccin.rofi;
+  in {
+    options.local.rofi.package = lib.mkOption {
+      type = lib.types.package;
+      default =
+        if !(helpers.featureEnabled "catppuccin" features && config.catppuccin.enable && theme.enable)
+        then pkgs.rofi
+        else if theme.flavor == self.wrappers.rofi.flavor
+        then self.packages.${pkgs.stdenv.hostPlatform.system}.rofi
+        else
+          self.wrappers.rofi.wrap {
+            inherit pkgs;
+            inherit (theme) flavor;
+          };
+      description = "Rofi used by the user profile, launchers and pickers.";
+    };
+    config = lib.mkIf features.rofi.enable {
+      home.packages = [config.local.rofi.package];
     };
   };
 }

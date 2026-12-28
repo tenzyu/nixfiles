@@ -1,30 +1,79 @@
 {
-  flake.modules.homeManager.alacritty = {
+  inputs,
+  self,
+  ...
+}: {
+  flake.wrappers.alacritty = {
     config,
     lib,
     pkgs,
+    wlib,
     ...
-  }: {
-    config = lib.mkIf config.local.features.alacritty.enable {
-      programs.alacritty = {
-        enable = true;
-        settings = {
-          font = {
-            normal.family = "FiraCode Nerd Font";
-            size = 11;
-          };
-          window = {
-            padding = {
-              x = 10;
-              y = 10;
-            };
-            opacity = 1.0;
-          };
-          scrolling.history = 10000;
-          cursor.style.blinking = "Never";
-          bell.duration = 0;
-        };
+  }: let
+    themes = inputs.catppuccin.packages.${pkgs.stdenv.hostPlatform.system}.alacritty;
+  in {
+    imports = [wlib.wrapperModules.alacritty];
+    options = {
+      flavor = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = "mocha";
       };
+      jay = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
+    };
+    config.wrapperImplementation = lib.mkDefault "binary";
+    config.settings =
+      {
+        font = {
+          normal.family = "FiraCode Nerd Font";
+          size = 11;
+        };
+        window = {
+          padding = {
+            x = 10;
+            y = 10;
+          };
+          opacity = 1.0;
+        };
+        scrolling.history = 10000;
+        cursor.style.blinking = "Never";
+        bell.duration = 0;
+      }
+      // lib.optionalAttrs (config.flavor != null) {
+        general.import = ["${themes}/catppuccin-${config.flavor}.toml"];
+      }
+      // lib.optionalAttrs config.jay {
+        terminal.osc52 = "OnlyCopy";
+      };
+  };
+
+  flake.modules.homeManager.alacritty = {
+    config,
+    helpers,
+    lib,
+    pkgs,
+    ...
+  }: let
+    inherit (config.local) features;
+    jay = helpers.featureEnabled "jay" features;
+    theme = config.catppuccin.alacritty;
+    flavor =
+      if helpers.featureEnabled "catppuccin" features && config.catppuccin.enable && theme.enable
+      then theme.flavor
+      else null;
+  in {
+    options.local.alacritty.package = lib.mkOption {
+      type = lib.types.package;
+      default =
+        if jay && flavor == self.wrappers.alacritty.flavor
+        then self.packages.${pkgs.stdenv.hostPlatform.system}.alacritty
+        else self.wrappers.alacritty.wrap {inherit pkgs flavor jay;};
+      description = "Alacritty used by the user profile and desktop launchers.";
+    };
+    config = lib.mkIf features.alacritty.enable {
+      home.packages = [config.local.alacritty.package];
     };
   };
 }

@@ -1,13 +1,12 @@
 {
   flake.modules.homeManager.jay = {
     config,
+    helpers,
     lib,
     ...
   }: {
-    config = lib.mkIf (config.local.features.jay.enable && config.local.features.alacritty.enable) {
-      local.jay.applicationShortcuts.logo-Return = [(lib.getExe config.programs.alacritty.package)];
-      # Allow OSC 52 writes, never terminal-initiated clipboard reads.
-      programs.alacritty.settings.terminal.osc52 = "OnlyCopy";
+    config = lib.mkIf (config.local.features.jay.enable && helpers.featureEnabled "alacritty" config.local.features) {
+      local.jay.applicationShortcuts.logo-Return = [(lib.getExe config.local.alacritty.package)];
     };
   };
 }

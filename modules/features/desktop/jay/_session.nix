@@ -2,6 +2,7 @@
   lib,
   daily,
   capture,
+  package,
   applicationShortcuts,
   prefix,
   idle,
@@ -21,7 +22,9 @@
     plain = unscoped.shortcuts.${key}.exec;
     command = lib.escapeShellArgs prefix;
   in
-    lib.elem "${command} {cmd}" scoped
+    builtins.head scoped
+    == lib.getExe (package "rofi")
+    && lib.elem "${command} {cmd}" scoped
     && lib.elem "${command} {terminal} -e {cmd}" scoped
     && !(lib.elem "-run-command" plain)
     && !(lib.elem "-run-shell-command" plain);
@@ -36,6 +39,7 @@ in
     == applicationShortcuts.${key}
     && keys.${key}.exec == prefix ++ applicationShortcuts.${key})
   (lib.attrNames applicationShortcuts)
+  && applicationShortcuts.logo-Return == [(lib.getExe (package "alacritty"))]
   && lib.all rofi ["logo-space" "logo-r"]
   && lib.filter privileged startup
   == lib.optional capture {
@@ -47,7 +51,7 @@ in
   && lib.attrNames (lib.filterAttrs (_: action: privileged (action.exec or null)) keys)
   == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"]
   && !privileged lock
-  && lib.hasSuffix "/bin/swaylock" lock.prog
+  && lock.prog == lib.getExe (package "swaylock")
   && daily.clients
   == [
     {

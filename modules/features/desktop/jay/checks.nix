@@ -9,7 +9,7 @@
     inherit (desktopFixture) host user hm package;
     primary = host.config;
     capture = hm.local.features.cclip.enable or false;
-    picker = capture && hm.local.features.rofi.enable;
+    picker = capture && (hm.local.features.rofi.enable or false);
     toml = home: builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text;
     parse = home: builtins.fromTOML (toml home);
     withHome = settings:
@@ -25,7 +25,7 @@
     };
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
       jay-session = import ./_session.nix {
-        inherit lib capture;
+        inherit lib capture package;
         daily = parse hm;
         inherit (hm.local.jay) applicationShortcuts;
         prefix = hm.local.app2unit.scope.argv;
@@ -84,6 +84,16 @@
           == "jay-identity-fixture-share"
           && renamed.actions.share-output-remove.name == renamed.actions.share-output-create.name
           && (lib.last renamed.outputs).match.connector == "VO-" + renamed.actions.share-output-create.name;
+        withoutApps = withHome {
+          local.features = lib.genAttrs ["alacritty" "rofi" "mako"] (_: {enable = lib.mkForce false;});
+        };
+        remaining = (parse withoutApps).shortcuts;
+        optionalApps =
+          lib.all (key: !(remaining ? ${key})) ["logo-Return" "logo-r" "logo-space" "logo-v" "logo-n" "logo-shift-space"]
+          && remaining.logo-shift-r == "reload-config-toml"
+          && lib.length remaining.logo-semicolon + 1 == lib.length beforeKeys.logo-semicolon
+          && !lib.any (p: lib.elem (lib.getName p) ["alacritty" "rofi" "mako" "jay-rofi-actions" "app-cpu-weight" "cclip-picker"])
+          withoutApps.home.packages;
         beforeKeys = (parse hm).shortcuts;
         afterKeys = (parse changedHome).shortcuts;
         findPackage = name: ps:
@@ -108,6 +118,7 @@
         "Two owners can concatenate application argv";
         assert lib.assertMsg (rejects {shortcuts.logo-h = "focus-right";})
         "An integration can replace a core shortcut";
+        assert lib.assertMsg optionalApps "Disabled desktop applications still contribute packages or Jay shortcuts";
         assert lib.assertMsg followsOwner "Jay runtime consumers did not follow the selected package";
         assert lib.assertMsg outputIdentity "Jay virtual output identities did not follow the host";
           pkgs.runCommand "jay-composition" {} "touch $out";

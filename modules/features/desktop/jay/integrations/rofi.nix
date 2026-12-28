@@ -1,13 +1,14 @@
 {
   flake.modules.homeManager.jay = {
     config,
+    helpers,
     lib,
     pkgs,
     osConfig,
     ...
   }: let
-    hasTerminal = config.local.features.alacritty.enable;
-    rofi = config.programs.rofi.package;
+    hasTerminal = helpers.featureEnabled "alacritty" config.local.features;
+    rofi = config.local.rofi.package;
     inherit (config.local.app2unit) scope;
     scoped = scope.argv != [];
     commandPrefix = lib.escapeShellArgs scope.argv;
@@ -24,7 +25,7 @@
       name = "jay-rofi-actions";
       runtimeInputs =
         [rofi osConfig.local.jay.package]
-        ++ lib.optional hasTerminal config.programs.alacritty.package
+        ++ lib.optional hasTerminal config.local.alacritty.package
         ++ lib.optional scoped appWeight;
       text =
         ''
@@ -50,7 +51,7 @@
       ]
     );
   in {
-    config = lib.mkIf (config.local.features.jay.enable && config.local.features.rofi.enable) {
+    config = lib.mkIf (config.local.features.jay.enable && helpers.featureEnabled "rofi" config.local.features) {
       home.packages = [rofiActions] ++ lib.optional scoped appWeight;
       local.jay.shortcuts =
         {

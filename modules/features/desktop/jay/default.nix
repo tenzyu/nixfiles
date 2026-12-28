@@ -1,4 +1,8 @@
-{
+{self, ...}: {
+  perSystem = {pkgs, ...}: {
+    packages.swaylock = pkgs.swaylock;
+  };
+
   flake.modules.nixos.jay = {
     config,
     lib,
@@ -155,10 +159,11 @@
       runtimeInputs = [jayPackage pkgs.wl-clipboard pkgs.coreutils];
       text = builtins.readFile ./jay-native-screenshot.sh;
     };
+    swaylock = self.packages.${pkgs.stdenv.hostPlatform.system}.swaylock;
     lock = {
       type = "exec";
       exec = {
-        prog = lib.getExe pkgs.swaylock;
+        prog = lib.getExe swaylock;
         tag = "nixfiles-lock";
       };
     };
@@ -268,7 +273,7 @@
           }
           (modeTheme desktopModeBarColor)
         ]
-        ++ lib.optional config.local.features.mako.enable desktopModeHelp;
+        ++ lib.optional (helpers.featureEnabled "mako" config.local.features) desktopModeHelp;
       logo-ctrl-l = "$lock";
       logo-Print = privilegedExec (lib.getExe screenshot) ["full"];
     };
@@ -469,7 +474,7 @@
       };
     };
     config = lib.mkIf config.local.features.jay.enable {
-      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils pkgs.swaylock];
+      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils swaylock];
       assertions = [
         {
           assertion = osConfig != null && osConfig.local.features.jay.enable && osConfig.security.pam.services ? swaylock;

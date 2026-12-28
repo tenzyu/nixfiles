@@ -42,6 +42,7 @@
         launchers daily
         == ["start-jay"]
         && launchers gamescope == ["start-gamescope"]
+        && !lib.any (p: lib.getName p == "swaylock") gamescope.home-manager.users.${user}.home.packages
         && session daily == session gamescope
         && daily.home-manager.users.${user}.local.osuLazer.disableIntelCcs
         && !gamescope.home-manager.users.${user}.local.osuLazer.disableIntelCcs;
