@@ -7,8 +7,8 @@ checks discovery against a small independent workload definition.
 
 ## How to get to it (user POV)
 
-Run `just images` to see names and `just check instance-recipes` to verify
-the operator recipes.
+Run `just images` to see names and `just check workload-images` to verify
+the workload listing.
 
 ## Driving it with verify
 
@@ -24,6 +24,6 @@ exists. Confirm that the names include the workloads you intended to ship.
 ## Gotchas
 
 The listing and plan share a data source. Keep the
-[fixture](../../../../tools/operator/instance-recipes.nix) in the proof
+[fixture](../../../../modules/workloads/releases.nix) in the proof
 so an unrelated package cannot silently become a workload. Neither drive
 proves a guest image boots.

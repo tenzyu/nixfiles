@@ -1,5 +1,6 @@
 {lib, ...}: {
   perSystem = {
+    pkgs,
     config,
     system,
     ...
@@ -24,6 +25,7 @@
       packages.${entry.image} = build.image;
       packages.${entry.guest} = build.system;
       deferredChecks.${entry.check} = {
+        runBy = "compute-host";
         reason = "${entry.name} workload VM";
         check = pkgs.testers.runNixOSTest (workload.test {inherit pkgs;} // {name = entry.check;});
       };
@@ -42,7 +44,29 @@
     config = {
       packages = lib.mkMerge (map (x: x.packages) builds);
       deferredChecks = lib.mkMerge (map (x: x.deferredChecks) builds);
-      _module.args.workloadPlan = entries;
+      checks.workload-images =
+        pkgs.runCommand "workload-images" {
+          passthru.workloads = entries;
+          nativeBuildInputs = [pkgs.just pkgs.nix pkgs.jq];
+        } ''
+          export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
+          export NIX_CONFIG="experimental-features = nix-command flakes
+          store = $TMPDIR/store"
+          mkdir -p "$HOME" scripts/kernel
+          cp ${../../justfile} justfile
+          cp ${../../scripts/kernel/justfile} scripts/kernel/justfile
+          cat > flake.nix <<'EOF'
+          {
+            outputs = _: {
+              checks.x86_64-linux.workload-images.workloads = [{name = "family-photos";}];
+              packages.x86_64-linux.neko7-unrelated-image = {};
+            };
+          }
+          EOF
+          just images > names
+          diff -u <(echo family-photos) names
+          touch "$out"
+        '';
     };
   };
 }

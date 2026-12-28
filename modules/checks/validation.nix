@@ -6,7 +6,7 @@
     system,
     ...
   }: let
-    deferredChecks = lib.mapAttrs (_: entry: entry.reason) config.deferredChecks;
+    deferredChecks = lib.mapAttrs (_: entry: {inherit (entry) reason runBy;}) config.deferredChecks;
     patched = lib.attrNames config.patchedChecks;
     registeredChecks = removeAttrs config.checks ["validation"];
     focusedChecks = removeAttrs registeredChecks (lib.attrNames deferredChecks);
@@ -18,6 +18,10 @@
         type = lib.types.attrsOf (lib.types.submodule {
           options = {
             check = lib.mkOption {type = lib.types.package;};
+            runBy = lib.mkOption {
+              type = lib.types.enum ["stateful" "compute-host" "neko5-system" "on-demand"];
+              description = "Job, host build or manual invocation responsible for the check.";
+            };
             reason = lib.mkOption {type = lib.types.nonEmptyStr;};
           };
         });
@@ -60,6 +64,9 @@
               // {
                 standard = pkgs.linkFarm "validation-standard" (removeAttrs focusedChecks patched);
                 patched = pkgs.linkFarm "validation-patched" config.patchedChecks;
+                stateful =
+                  pkgs.linkFarm "validation-stateful" (lib.mapAttrs (_: entry: entry.check)
+                    (lib.filterAttrs (_: entry: entry.runBy == "stateful") config.deferredChecks));
                 plan = {
                   focused = lib.attrNames focusedChecks;
                   inherit patched;

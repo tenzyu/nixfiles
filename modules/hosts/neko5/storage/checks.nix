@@ -41,6 +41,7 @@
             ${pkgs.python3}/bin/python3 test-persist.py > "$out"
           '';
       deferredChecks.neko5-state-test = {
+        runBy = "stateful";
         reason = "Requires KVM for Btrfs reboot and recovery tests.";
         check =
           pkgs.runCommand "neko5-state-test" {

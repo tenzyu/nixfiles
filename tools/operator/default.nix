@@ -1,5 +1,4 @@
 {lib, ...}: {
-  imports = [./instance-recipes.nix];
   perSystem = {
     pkgs,
     config,
@@ -21,6 +20,28 @@
   in
     lib.mkIf (system == "x86_64-linux") {
       packages.store-gc = gc;
+      checks.operator-recipes =
+        pkgs.runCommand "operator-recipes" {
+          nativeBuildInputs = [pkgs.just];
+        } ''
+          cp ${../../justfile} justfile
+          mkdir -p scripts/kernel
+          cp ${../../scripts/kernel/justfile} scripts/kernel/justfile
+          just > default-help
+          just --list > all-recipes
+          diff -u all-recipes default-help
+          just --dry-run update
+          just --dry-run update nixpkgs home-manager
+          bash ${./test-update.sh} ${./update.sh}
+          just --dry-run build
+          just --dry-run switch nix
+          just --dry-run boot
+          just --dry-run plan
+          just --dry-run lab fixture
+          just --dry-run lab-stop fixture
+          touch "$out"
+        '';
+
       checks.store-gc =
         pkgs.runCommand "store-gc" {
           nativeBuildInputs = [pkgs.util-linux pkgs.gnused];

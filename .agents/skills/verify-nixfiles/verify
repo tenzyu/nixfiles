@@ -12,7 +12,7 @@ checks = {
     "kernel": "just --list kernel",
     "images": "just images",
     "ci": "just check-ci",
-    "fixture": "just check instance-recipes",
+    "fixture": "just check workload-images",
     "validation": "just check",
 }
 parser = argparse.ArgumentParser()
@@ -26,7 +26,7 @@ steps[args.feature] = checks[args.feature]
 if args.feature == "kernel":
     steps["kernel-help"] = "just kernel"
 elif args.feature == "images":
-    steps["workloads"] = "nix eval --json .#checks.x86_64-linux.instance-recipes.workloads"
+    steps["workloads"] = "nix eval --json .#checks.x86_64-linux.workload-images.workloads"
 revision = subprocess.check_output(
     ["git", "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}"], text=True
 ).strip()

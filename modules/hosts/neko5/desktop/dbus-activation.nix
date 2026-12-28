@@ -65,6 +65,7 @@
     primary = self.nixosConfigurations.neko5.config;
   in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
+      neko5-dbus-activation-contract.runBy = "neko5-system";
       neko5-dbus-activation-contract.reason = "Full neko5 profile activation coverage (also required by the system build)";
       neko5-dbus-activation-contract.check =
         lib.findFirst

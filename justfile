@@ -43,7 +43,7 @@ cache-trust key:
 # List buildable guest images without building or deploying them.
 [group('Compute')]
 images:
-    @nix eval --json .#checks.x86_64-linux.instance-recipes.workloads | jq -r '.[].name'
+    @nix eval --json .#checks.x86_64-linux.workload-images.workloads | jq -r '.[].name'
 
 # Native inventory across operator and lab projects.
 [group('Compute')]

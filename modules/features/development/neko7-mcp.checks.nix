@@ -7,6 +7,7 @@
     ...
   }: {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
+      neko7-mcp-vm.runBy = "stateful";
       neko7-mcp-vm.reason = "MCP backend and storage lifecycle VM";
       neko7-mcp-vm.check = import ./_neko7-mcp/neko7-mcp-vm.nix {
         inherit pkgs;

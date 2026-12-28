@@ -8,7 +8,9 @@ cat > flake.nix <<'NIX'
   outputs = {self}: {
     debug.flake = self.outputs;
     checks.x86_64-linux.radio-preservation = {};
+    nixosConfigurations.fixture.options.services.test.enable.definitionsWithLocations = [{file = "fixture.nix";}];
     nixosConfigurations.fixture.config = {
+      services.test.enable = true;
       system.build.toplevel.drvPath = "before.drv";
       home-manager.users.dev.home.activationPackage.drvPath = "home.drv";
       environment.etc."preservation.json".text = builtins.toJSON [
@@ -46,6 +48,10 @@ echo true > assets/test-radio.sh
 echo 'unreferenced' > assets/LICENSE
 git add .
 git commit -qm baseline
+test "$(just hosts)" = fixture
+test "$(just value fixture services.test.enable)" = true
+test "$(just origins fixture services.test.enable)" = fixture.nix
+test "$(just feature-data | jq -r '.[].feature')" = radio
 graph=$(python3 -B tools/inspection/inspect_config.py graph)
 git ls-files | sort > expected
 jq -r '.nodes[] | select(.community_name == "file") | .source_file' "$graph" | sort > actual

@@ -13,8 +13,19 @@ just check
 
 Use ordinary `perSystem.checks` for the default job. Register a check in
 `perSystem.patchedChecks` if it needs the import store. For a separate job,
-set `perSystem.deferredChecks.<name>.check` and its `reason` together. Both
+set `perSystem.deferredChecks.<name>.check`, `reason` and `runBy` together. Both
 forms publish the same `checks.<system>.<name>` output. Use one form per check.
+
+`just validation-plan` lists each deferred check with its execution policy.
+Run any one locally with `just check NAME`.
+
+| `runBy` | Execution |
+| --- | --- |
+| `stateful` | Nix validation runs `validation.stateful` on integration changes. Nix selects all checks with this value. |
+| `compute-host` | [Compute host integration](../../.github/workflows/compute-host.yml) runs dedicated jobs and the personal workload matrix. Add a job or matrix entry for new platform checks. |
+| `neko5-system` | The neko5 system build requires the check through `system.checks`. |
+| `on-demand` | Run explicitly when changing the covered integration. Use `just check codex-rtk` for the Codex hook VM and `just check splitcast-configs` for SplitCast. |
+
 For a named assertion about an evaluated machine, define a boolean under
 `perSystem.hostContracts` beside the host or feature that requires it. [Host policy](../../modules/checks/host-policy.nix) reports failing names. Register extra [cache producer](../../modules/checks/cache-producer.nix) outputs under `perSystem.cacheInputs.<name>` with the feature.
 

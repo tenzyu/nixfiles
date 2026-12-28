@@ -115,6 +115,7 @@ in {
     agentsText = home.home.file."${codex.relative}/AGENTS.md".text;
   in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
+      codex-rtk.runBy = "on-demand";
       codex-rtk.reason = "Codex system hook VM integration";
       codex-rtk.check = import ./_codex-rtk-vm.nix {
         inherit pkgs systemConfig rtkMd agentsText;

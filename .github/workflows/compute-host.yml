@@ -45,9 +45,9 @@ jobs:
       - id: outputs
         run: |
           set -euo pipefail
-          workloads=$(nix eval --json .#checks.x86_64-linux.instance-recipes.workloads)
+          workloads=$(nix eval --json .#checks.x86_64-linux.workload-images.workloads)
           echo "workloads=$workloads" >> "$GITHUB_OUTPUT"
-          nix build -L --no-link .#checks.x86_64-linux.instance-recipes
+          nix build -L --no-link .#checks.x86_64-linux.workload-images
   personal-workloads:
     needs: discover-workloads
     if: needs.discover-workloads.outputs.workloads != '[]'

@@ -22,7 +22,7 @@ Look for a nonzero test count and final `OK` in `ci.stderr`. The
 history. They do not report jobs selected for the current checkout.
 
 In `plan.stdout`, confirm that the check under review has its intended
-placement and any deferred reason. The helper verifies that focused checks
+placement. For deferred checks, inspect both `runBy` and `reason`. The helper verifies that focused checks
 include patched checks and exclude deferred ones. It compares the names
 in the built output (`members.json`) with that focused list and checks
 that no result link remains in the clone. A check missing from both the
