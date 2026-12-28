@@ -71,10 +71,11 @@
       then apps.btop-plain
       else if theme.flavor == wrapper.flavor
       then apps.btop
-      else wrapper.wrap {
-        inherit pkgs;
-        inherit (theme) flavor;
-      };
+      else
+        wrapper.wrap {
+          inherit pkgs;
+          inherit (theme) flavor;
+        };
   in {
     config = lib.mkIf config.local.features.btop.enable {
       home.packages = [package];

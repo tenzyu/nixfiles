@@ -26,10 +26,12 @@
   in {
     # DIRENV_CONFIG also selects approval policy. Load nix-direnv before user libraries.
     packages.direnv = pkgs.direnv.overrideAttrs (old: {
-      postPatch = (old.postPatch or "") + ''
-        substituteInPlace stdlib.sh --replace-fail '# load direnv libraries' \
-          'source ${pkgs.nix-direnv}/share/nix-direnv/direnvrc'
-      '';
+      postPatch =
+        (old.postPatch or "")
+        + ''
+          substituteInPlace stdlib.sh --replace-fail '# load direnv libraries' \
+            'source ${pkgs.nix-direnv}/share/nix-direnv/direnvrc'
+        '';
     });
     packages.opencode-direnv = pkgs.replaceVars ./_opencode-direnv/direnv.ts {
       direnv = pkgs.lib.getExe direnv;

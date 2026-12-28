@@ -50,10 +50,11 @@
       then apps.starship-plain
       else if theme.flavor == wrapper.flavor
       then apps.starship
-      else wrapper.wrap {
-        inherit pkgs;
-        inherit (theme) flavor;
-      };
+      else
+        wrapper.wrap {
+          inherit pkgs;
+          inherit (theme) flavor;
+        };
   in {
     config = lib.mkIf config.local.features.starship.enable {
       programs.starship = {

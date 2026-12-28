@@ -22,6 +22,15 @@ user. Use a disposable account for an isolated test. A graphical client also
 needs a compatible display session. A package cannot grant PAM access,
 install a login shell or register a system service on a foreign machine.
 
+Yazi uses packaged defaults for files missing from the user configuration.
+Keep plugins and `init.lua` in the directory managed by `ya`. A user
+`yazi.toml` or `theme.toml` replaces the corresponding packaged file.
+The temporary view of both directories lasts for one Yazi process.
+
+The direnv package loads nix-direnv before user libraries. It keeps
+`DIRENV_CONFIG`, project approvals and strict mode under user control.
+Test changes in a disposable home with `just check opencode-direnv`.
+
 ## Reuse a package
 
 Add `inputs.nixfiles.url = "github:tenzyu/nixfiles";` to your flake and
