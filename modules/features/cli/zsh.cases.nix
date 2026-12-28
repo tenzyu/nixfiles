@@ -11,6 +11,7 @@
       local.features.zsh.enable = true;
       xdg.enable = false;
       xdg.configHome = "/fixture/alice/config";
+      xdg.dataHome = "/fixture/alice/custom data";
       xdg.stateHome = "/fixture/alice/custom state";
       home.stateVersion = lib.mkForce "26.11";
       home.sessionVariables = {
@@ -18,6 +19,12 @@
         HISTFILE = "$HOME/bash-history";
       };
       programs = {
+        zsh.plugins = [
+          {
+            name = "proof";
+            src = pkgs.writeTextDir "proof.plugin.zsh" "typeset -g plugin_loaded=yes";
+          }
+        ];
         zoxide.enable = true;
         fzf.enable = true;
         yazi.enable = true;
@@ -35,6 +42,7 @@
         REDIRECT = account.home.file.".zshenv".source;
         BOOTSTRAP = account.home.file.".config/zsh/session.zsh".source;
         SESSION = account.xdg.configFile."zsh/session.zsh".source;
+        PLUGIN = account.home.file."/fixture/alice/.zsh/plugins/proof".source;
         INTERACTIVE = account.xdg.configFile."zsh/interactive.zsh".source;
       } ''
         bash ${./_zsh/test-startup.sh}

@@ -62,13 +62,20 @@ in {
       home.packages = [cfg.package (lib.lowPrio pkgs.nix-zsh-completions)];
       home.sessionVariables = lib.mkIf (!config.xdg.enable) {
         XDG_CONFIG_HOME = lib.mkIf customConfig (lib.mkDefault config.xdg.configHome);
+        XDG_DATA_HOME = lib.mkIf (config.xdg.dataHome != "${config.home.homeDirectory}/.local/share") (lib.mkDefault config.xdg.dataHome);
         XDG_STATE_HOME = lib.mkIf customState (lib.mkDefault config.xdg.stateHome);
       };
-      home.file.".zshenv".text = ''
-        export ZDOTDIR=${lib.escapeShellArg cfg.package.ZDOTDIR}
-        source "$ZDOTDIR/.zshenv"
-      '';
-      home.file.".config/zsh/session.zsh" = lib.mkIf customConfig {source = session;};
+      home.file =
+        {
+          ".zshenv".text = ''
+            export ZDOTDIR=${lib.escapeShellArg cfg.package.ZDOTDIR}
+            source "$ZDOTDIR/.zshenv"
+          '';
+          ".config/zsh/session.zsh" = lib.mkIf customConfig {source = session;};
+        }
+        // lib.listToAttrs (map (plugin:
+            lib.nameValuePair "${cfg.dotDir}${lib.optionalString (cfg.dotDir == config.home.homeDirectory) "/.zsh"}/plugins/${plugin.name}" {source = plugin.src;})
+          cfg.plugins);
       xdg.configFile."zsh/session.zsh".source = session;
       xdg.configFile."zsh/interactive.zsh".text = cfg.initContent;
 
