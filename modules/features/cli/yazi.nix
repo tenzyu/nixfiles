@@ -144,10 +144,12 @@
       };
       xdg.configFile = {
         "yazi/yazi.toml".enable = false;
-        "yazi/theme.toml".enable = lib.mkIf themed (
-          toString config.xdg.configFile."yazi/theme.toml".source != "${config.catppuccin.sources.yazi}/${theme.flavor}/catppuccin-${theme.flavor}-${theme.accent}.toml"
-        );
-        "yazi/Catppuccin-${theme.flavor}.tmTheme".enable = lib.mkIf themed false;
+        "yazi/theme.toml" = lib.mkIf themed {
+          enable = (
+            toString config.xdg.configFile."yazi/theme.toml".source != "${config.catppuccin.sources.yazi}/${theme.flavor}/catppuccin-${theme.flavor}-${theme.accent}.toml"
+          );
+        };
+        "yazi/Catppuccin-${theme.flavor}.tmTheme" = lib.mkIf themed {enable = false;};
       };
     };
   };

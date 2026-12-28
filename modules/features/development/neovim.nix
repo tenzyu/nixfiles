@@ -58,8 +58,12 @@ in {
       then removeAttrs config.catppuccin.nvim.settings ["compile_path"]
       else null;
     cfg = config.programs.neovim;
+    plugins =
+      builtins.filter (entry:
+        theme == null || (entry.plugin or entry) != config.catppuccin.sources.nvim)
+      cfg.plugins;
     package =
-      if theme == defaultTheme && cfg.plugins == [] && cfg.extraPackages == []
+      if theme == defaultTheme && plugins == [] && cfg.extraPackages == []
       then self.packages.${pkgs.stdenv.hostPlatform.system}.neovim
       else
         self.wrappers.neovim.wrap {
@@ -82,7 +86,7 @@ in {
                   else "function() vim.cmd(${builtins.toJSON entry.config}) end"
                 );
               })
-            cfg.plugins;
+            plugins;
         };
   in {
     config = lib.mkIf config.local.features.neovim.enable {

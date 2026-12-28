@@ -65,7 +65,7 @@
         enable = true;
         inherit package;
       };
-      home.file.${cfg.configPath}.enable = lib.mkIf (cfg.settings != {}) false;
+      home.file.${cfg.configPath} = lib.mkIf (cfg.settings != {}) {enable = false;};
     };
   };
 }
