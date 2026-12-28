@@ -51,6 +51,10 @@ See the [focused validation commands](ci-validation.md). No command here activat
 
 ## Search and map a checkout
 
+If the tools are missing or you need this revision's packages, run
+`nix shell .#graphify .#code-context-engine` from the nixfiles root.
+Use the commands below in that shell.
+
 Use a disposable copy of shareable sources. Keep keys, credentials and
 private media out of the copy. Both packaged tools work in other Nix projects.
 
@@ -65,7 +69,7 @@ copy. Each tool resolves relative imports against the files it admits.
 Neither tool evaluates Nix. Use the evaluated configuration to check dynamic
 imports and the final value of an option.
 
-Run `just search "SSH host key persistence"` in a trusted checkout. The first
+Run `cce-search "SSH host key persistence"` in a trusted checkout. The first
 index can take several minutes. Subsequent searches refresh changed files.
 Prefer English terms and identifiers with the bundled English embedding model.
 Search covers selected tracked source and Markdown files up to 1 MiB, including
@@ -85,8 +89,13 @@ the directory and the named file. A directory alone does not imply that
 every child is imported. Simple filename globs produce inferred `matches` edges.
 Dynamic paths may be missing.
 
-Use `just graph` for the whole tree. It includes tracked files and the names
-of local files, including ignored ones. Keep the output private. Open the
-printed HTML offline or query its sibling with
-`graphify explain zoxide --graph /path/to/graph.json`. Regenerate after edits.
+To query the whole checkout, generate the graph once and reuse it until
+the next edit. Keep the output private. It includes ignored filenames.
+
+```sh
+html=$(just graph)
+graphify query "cclip-start.sh" --graph "${html%.html}.json" --depth 1
+```
+
+Open the HTML file offline to explore the same graph visually.
 Check dynamic references with `just impact`, `just retire` and `just diff-config`.

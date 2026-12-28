@@ -180,11 +180,6 @@ feature-data path="features":
 impact feature:
     @python3 -B tools/operator/inspect_config.py impact "$@"
 
-# Search trusted tracked sources locally with CCE.
-[group('LLM & code review')]
-search question:
-    @tool=$(nix build --no-link --print-out-paths .#code-context-engine); "$tool/bin/cce-search" "$1"
-
 # Explore all checkout files or trace a feature to definitions, inputs and state.
 [group('LLM & code review')]
 graph feature="":
