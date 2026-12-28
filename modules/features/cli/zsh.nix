@@ -62,7 +62,6 @@ in {
         export ZDOTDIR=${lib.escapeShellArg cfg.package.ZDOTDIR}
         source "$ZDOTDIR/.zshenv"
       '';
-      # A fresh login may need the session file to discover a custom XDG_CONFIG_HOME.
       home.file.".config/zsh/session.zsh" = lib.mkIf (config.xdg.configHome != "${config.home.homeDirectory}/.config") {source = session;};
       xdg.configFile."zsh/session.zsh".source = session;
       xdg.configFile."zsh/interactive.zsh".text = cfg.initContent;

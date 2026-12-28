@@ -23,7 +23,25 @@
         default = true;
       };
     };
-    config.wrapperImplementation = lib.mkDefault "binary";
+    config.flags."--config-file" = lib.mkForce null;
+    config.runShell = [
+      ''
+        for arg in "$@"; do
+          case "$arg" in
+            -e|--command|--) break ;;
+            --config-file|--config-file=*) exec ${lib.getExe config.package} "$@" ;;
+          esac
+        done
+        set -- --config-file ${config.constructFiles.generatedConfig.path} "$@"
+      ''
+    ];
+    config.env.FONTCONFIG_FILE = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (pkgs.writeText "alacritty-fonts.conf" ''
+      <fontconfig>
+        <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+        <dir>${pkgs.nerd-fonts.fira-code}/share/fonts</dir>
+        <cachedir prefix="xdg">fontconfig</cachedir>
+      </fontconfig>
+    '');
     config.settings =
       {
         font = {
