@@ -248,7 +248,7 @@ def test_switch_events():
                     view.event(verb, key, "fixture · switch · nix")
                 except ValueError:
                     accepted = False
-        assert accepted == valid, events
+        assert (accepted and view.lifecycle.complete) == valid, events
         assert report(lines, 0, 1000, 0, "nix")["complete"] == valid, events
 
 
