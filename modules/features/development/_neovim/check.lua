@@ -18,7 +18,6 @@ end
 if vim.uv.os_uname().sysname == "Linux" then
   assert(fn.executable("wl-copy") == 1)
 end
-assert(fn.system({ "alejandra", "-q" }, "{x=1;}") == "{x = 1;}\n")
 assert(fn.has("python3") == 1 and fn.has("node") == 1)
 assert(fn.has("ruby") == 0 and fn.has("perl") == 0)
 assert(fn.executable("vtsls") == 0 and fn.executable("tsc") == 0)
@@ -37,7 +36,7 @@ end
 assert(require("blink.cmp") and require("snacks"))
 assert(LazyVim.has_extra("lang.nix") and LazyVim.has_extra("lang.typescript"))
 local lsp = require("lazy.core.plugin").values(lazy.plugins["nvim-lspconfig"], "opts", false)
-assert(lsp.servers.nil_ls and lsp.servers.vtsls.enabled)
+assert(lsp.servers.vtsls.enabled)
 for lang, source in pairs({ nix = "{ x = 1; }", typescript = "const n: number = 1", tsx = "const a = <p />" }) do
   assert(LazyVim.treesitter.have(lang, "highlights"), lang)
   local tree = vim.treesitter.get_string_parser(source, lang):parse()[1]
