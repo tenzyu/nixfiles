@@ -25,6 +25,10 @@
   in {
     imports = [wlib.modules.default];
 
+    options.settings = lib.mkOption {
+      type = lib.types.attrsOf lib.types.anything;
+      default = {};
+    };
     options.flavor = lib.mkOption {
       type = lib.types.nullOr (lib.types.enum ["latte" "frappe" "macchiato" "mocha"]);
       default = "mocha";
@@ -34,7 +38,7 @@
       package = lib.mkDefault pkgs.delta;
       constructFiles.gitconfig = {
         relPath = "share/delta/git/config";
-        content = lib.generators.toGitINI settings;
+        content = lib.generators.toGitINI (lib.recursiveUpdate settings {delta = config.settings;});
       };
       # libgit2 reads one XDG file before ~/.gitconfig and the repository.
       argv0type = command: ''
@@ -66,6 +70,10 @@
   in {
     imports = [wlib.wrapperModules.git];
 
+    options.enableDelta = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+    };
     options.delta = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.delta;
@@ -92,19 +100,22 @@
           fi
         ''
       ];
-      settings = lib.mapAttrsRecursive (_: lib.mkDefault) {
-        alias = {
-          st = "status --short --branch";
-          lg = "log --oneline --graph --decorate --all";
-          last = "log -1 --stat";
+      settings =
+        lib.mapAttrsRecursive (_: lib.mkDefault) {
+          alias = {
+            st = "status --short --branch";
+            lg = "log --oneline --graph --decorate --all";
+            last = "log -1 --stat";
+          };
+          color.ui = true;
+          init.defaultBranch = "main";
+          push.autoSetupRemote = true;
+        }
+        // lib.optionalAttrs config.enableDelta {
+          include.path = config.delta.configuration.constructFiles.gitconfig.outPath or [];
+          pager = lib.genAttrs ["blame" "diff" "log" "show"] (_: delta);
+          interactive.diffFilter = "${delta} --color-only";
         };
-        color.ui = true;
-        init.defaultBranch = "main";
-        push.autoSetupRemote = true;
-        include.path = config.delta.configuration.constructFiles.gitconfig.outPath or [];
-        pager = lib.genAttrs ["blame" "diff" "log" "show"] (_: delta);
-        interactive.diffFilter = "${delta} --color-only";
-      };
     };
   };
 
@@ -120,13 +131,23 @@
       if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && config.catppuccin.delta.enable
       then config.catppuccin.delta.flavor
       else null;
+    cfg = config.programs.delta;
+    selectedDelta =
+      if flavor == packages.delta.configuration.flavor && cfg.options == {}
+      then packages.delta
+      else
+        self.wrappers.delta.wrap {
+          inherit pkgs flavor;
+          settings = cfg.options;
+        };
     git =
-      if flavor == packages.delta.configuration.flavor
+      if cfg.enableGitIntegration && selectedDelta == packages.delta
       then packages.git
       else
         self.wrappers.git.wrap {
           inherit pkgs;
-          delta = self.wrappers.delta.wrap {inherit pkgs flavor;};
+          delta = selectedDelta;
+          enableDelta = cfg.enableGitIntegration;
         };
   in {
     config = lib.mkIf config.local.features.git.enable {
@@ -134,7 +155,8 @@
         enable = true;
         package = git;
       };
-      home.packages = [git.configuration.delta];
+      programs.delta.enableGitIntegration = lib.mkDefault true;
+      home.packages = [selectedDelta];
 
       xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI {
         include.path = git.configuration.constructFiles.gitconfig.outPath;

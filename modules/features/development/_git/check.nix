@@ -27,6 +27,13 @@
     }).config.home-manager.users.alice;
   themed = home true;
   plain = home false;
+  custom = adapterFixture.standaloneWith {
+    local.features.git.enable = true;
+    programs.delta = {
+      enableGitIntegration = lib.mkForce false;
+      options.width = 83;
+    };
+  };
   disabled = adapterFixture.embedded;
   managed = themed.xdg.configFile."git/config";
   native = lib.getExe pkgs.git;
@@ -51,6 +58,8 @@ in {
         pkgs.runCommand "git-package" {nativeBuildInputs = [git delta];} ''
           export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/xdg"
           mkdir -p "$HOME" "$XDG_CONFIG_HOME/git"
+          if ${lib.getExe custom.programs.git.package} config pager.diff; then exit 1; fi
+          ${lib.getExe custom.programs.git.package.configuration.delta} --show-config | grep -E 'width += 83'
           ${lib.getExe pkgs.delta} --show-config | grep -E 'side-by-side += false'
           test "$(${lib.getExe alternateGit} config pager.diff)" = "${lib.getExe pkgs.delta}"
           test "$(${lib.getExe alternateGit} config --get-all credential.helper)" = fixture
