@@ -5,6 +5,7 @@
   };
 
   flake.wrappers.yazi = {
+    config,
     lib,
     pkgs,
     ...
@@ -12,9 +13,17 @@
     sources = self.lib.catppuccinSources pkgs;
   in {
     imports = [self.wrapperModules.yazi-plain];
-    constructFiles.theme.builder = lib.mkForce ''
-      substitute ${sources.yazi}/mocha/catppuccin-mocha-mauve.toml "$2" \
-        --replace-fail '~/.config/yazi/Catppuccin-mocha.tmTheme' "${sources.bat}/Catppuccin Mocha.tmTheme"
+    options.flavor = lib.mkOption {
+      type = lib.types.str;
+      default = "mocha";
+    };
+    options.accent = lib.mkOption {
+      type = lib.types.str;
+      default = "mauve";
+    };
+    config.constructFiles.theme.builder = lib.mkForce ''
+      substitute ${sources.yazi}/${config.flavor}/catppuccin-${config.flavor}-${config.accent}.toml "$2" \
+        --replace-fail '~/.config/yazi/Catppuccin-${config.flavor}.tmTheme' "${sources.bat}/Catppuccin ${lib.toSentenceCase config.flavor}.tmTheme"
     '';
   };
 
@@ -52,17 +61,28 @@
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    themed = helpers.featureEnabled "catppuccin" config.local.features;
+    theme = config.catppuccin.yazi;
+    wrapper = self.wrappers.yazi;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    package =
+      if !themed
+      then apps.yazi-plain
+      else if theme.flavor == wrapper.flavor && theme.accent == wrapper.accent
+      then apps.yazi
+      else wrapper.wrap {
+        inherit pkgs;
+        inherit (theme) flavor accent;
+      };
   in {
     config = lib.mkIf config.local.features.yazi.enable {
-      catppuccin.yazi.enable = false;
       programs.yazi = {
         enable = true;
         enableZshIntegration = true;
-        package =
-          if themed
-          then apps.yazi
-          else apps.yazi-plain;
+        inherit package;
+      };
+      xdg.configFile = lib.mkIf themed {
+        "yazi/theme.toml".enable = false;
+        "yazi/Catppuccin-${theme.flavor}.tmTheme".enable = false;
       };
     };
   };

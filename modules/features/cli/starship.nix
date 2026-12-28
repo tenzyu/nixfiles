@@ -1,17 +1,22 @@
 {self, ...}: {
   flake.wrappers.starship = {
     wlib,
+    config,
     lib,
     pkgs,
     ...
   }: {
     imports = [wlib.wrapperModules.starship];
-    settings =
+    options.flavor = lib.mkOption {
+      type = lib.types.str;
+      default = "mocha";
+    };
+    config.settings =
       {
         format = "$all";
-        palette = "catppuccin_mocha";
+        palette = "catppuccin_${config.flavor}";
       }
-      // lib.importTOML "${(self.lib.catppuccinSources pkgs).starship}/mocha.toml";
+      // lib.importTOML "${(self.lib.catppuccinSources pkgs).starship}/${config.flavor}.toml";
   };
 
   perSystem = {
@@ -37,16 +42,24 @@
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    themed = helpers.featureEnabled "catppuccin" config.local.features;
+    theme = config.catppuccin.starship;
+    wrapper = self.wrappers.starship;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    package =
+      if !themed
+      then apps.starship-plain
+      else if theme.flavor == wrapper.flavor
+      then apps.starship
+      else wrapper.wrap {
+        inherit pkgs;
+        inherit (theme) flavor;
+      };
   in {
     config = lib.mkIf config.local.features.starship.enable {
-      catppuccin.starship.enable = false;
       programs.starship = {
         enable = true;
-        package =
-          if themed
-          then apps.starship
-          else apps.starship-plain;
+        inherit package;
+        settings = lib.mkForce {};
       };
     };
   };

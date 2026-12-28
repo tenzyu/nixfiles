@@ -15,13 +15,18 @@
   };
 
   flake.wrappers.btop = {
+    config,
     lib,
     pkgs,
     ...
   }: {
     imports = [self.wrapperModules.btop-plain];
-    settings.color_theme = "catppuccin_mocha";
-    flags."--themes-dir" = lib.mkForce (toString (self.lib.catppuccinSources pkgs).btop);
+    options.flavor = lib.mkOption {
+      type = lib.types.str;
+      default = "mocha";
+    };
+    config.settings.color_theme = "catppuccin_${config.flavor}";
+    config.flags."--themes-dir" = lib.mkForce (toString (self.lib.catppuccinSources pkgs).btop);
   };
 
   perSystem = {
@@ -58,16 +63,21 @@
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    themed = helpers.featureEnabled "catppuccin" config.local.features;
+    theme = config.catppuccin.btop;
+    wrapper = self.wrappers.btop;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    package =
+      if !themed
+      then apps.btop-plain
+      else if theme.flavor == wrapper.flavor
+      then apps.btop
+      else wrapper.wrap {
+        inherit pkgs;
+        inherit (theme) flavor;
+      };
   in {
     config = lib.mkIf config.local.features.btop.enable {
-      home.packages = [
-        (
-          if themed
-          then apps.btop
-          else apps.btop-plain
-        )
-      ];
+      home.packages = [package];
     };
   };
 }
