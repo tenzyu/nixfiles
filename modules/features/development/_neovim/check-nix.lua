@@ -3,6 +3,7 @@ assert(vim.wait(5000, function() return vim.g.did_very_lazy end), "LazyVim start
 assert(vim.wait(10000, function()
   return #vim.lsp.get_clients({ bufnr = 0, name = "nixd" }) == 1
 end), "nixd did not attach to the Nix buffer")
+assert(not vim.lsp.is_enabled("nil_ls"), "nil_ls is still enabled")
 
 local formatter = require("conform").list_formatters(0)[1]
 assert(formatter and formatter.name == "alejandra" and formatter.available, "Alejandra unavailable")

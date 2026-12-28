@@ -12,7 +12,7 @@ assert(vim.g.colors_name == expected, tostring(vim.g.colors_name))
 for _, command in ipairs({ "Lazy", "LazyExtras", "Man", "TSUpdate" }) do
   assert(fn.exists(":" .. command) == 2, command)
 end
-for _, tool in ipairs({ "nixd", "alejandra", "git", "rg", "fd", "lazygit", "fzf", "curl" }) do
+for _, tool in ipairs({ "nixd", "alejandra", "statix", "git", "rg", "fd", "lazygit", "fzf", "curl" }) do
   assert(fn.executable(tool) == 1, tool)
 end
 if vim.uv.os_uname().sysname == "Linux" then
@@ -42,5 +42,7 @@ for lang, source in pairs({ nix = "{ x = 1; }", typescript = "const n: number = 
   local tree = vim.treesitter.get_string_parser(source, lang):parse()[1]
   assert(not tree:root():has_error(), lang)
 end
+assert(vim.tbl_contains(vim.treesitter.query.get("typescript", "highlights").captures, "keyword.conditional"))
+assert(vim.tbl_contains(vim.treesitter.query.get("tsx", "highlights").captures, "tag"))
 assert(vim.v.errmsg == "", vim.v.errmsg)
 vim.cmd.quitall()

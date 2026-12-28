@@ -6,16 +6,6 @@ if not vim.uv.fs_stat(state) and vim.fn.filereadable(legacy) == 1 then
 end
 vim.g.lazyvim_json = state
 
-vim.api.nvim_create_autocmd("User", {
-  pattern = "LazyVimOptionsDefaults",
-  once = true,
-  callback = function()
-    for group, value in pairs(defaults) do
-      vim.g["lazyvim_" .. group] = value
-    end
-  end,
-})
-
 require("lazy").setup({
   spec = require("plugins"),
   install = { missing = false },

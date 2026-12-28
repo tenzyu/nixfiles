@@ -5,70 +5,49 @@
   catppuccin,
 }: let
   src = lazyvim + "/nix/lib";
-  data = import (src + "/data-loading.nix") {inherit lib pkgs;};
-  resolver = import (src + "/plugin-resolution.nix") {
-    inherit lib pkgs;
-    inherit (data) pluginMappings;
-  };
-  dev = import (src + "/dev-path.nix") {
-    inherit lib pkgs;
-    inherit (data) pluginMappings;
-  };
-  treesitter = import (src + "/treesitter.nix") {
-    inherit lib pkgs;
-    inherit (data) treesitterMappings extractLang;
-  };
+  args = {inherit lib pkgs;};
+  data = import (src + "/data-loading.nix") args;
+  pluginArgs = args // {inherit (data) pluginMappings;};
+  resolver = import (src + "/plugin-resolution.nix") pluginArgs;
+  dev = import (src + "/dev-path.nix") pluginArgs;
+  treesitter = import (src + "/treesitter.nix") (args // {inherit (data) treesitterMappings extractLang;});
+  dependencies = import (src + "/dependencies.nix") (args // {inherit (data) dependencies;});
   inherit (lazyvim.overlays.default pkgs pkgs) lazyvimOverrides;
-  languages = ["lang.nix" "lang.typescript"];
-  defaults = {
-    cmp = {
-      extra = "coding.blink";
-      value = "blink.cmp";
-    };
-    picker = {
-      extra = "editor.snacks_picker";
-      value = "snacks";
-    };
-    explorer = {
-      extra = "editor.snacks_explorer";
-      value = "snacks";
-    };
-    ts_lsp = {
-      extra = "lang.typescript.vtsls";
-      value = "vtsls";
-    };
+  cfg = {
+    enable = true;
+    installCoreDependencies = true;
+    pluginSource = "latest";
+    treesitterParsers = [];
   };
-  extras = languages ++ lib.mapAttrsToList (_: v: v.extra) defaults;
-  enabled = plugin:
-    (plugin.is_core or false)
-    || lib.any (extra: builtins.elem "extras.${extra}" ([plugin.source_file] ++ (plugin.extra_sources or []))) extras;
-  specs = builtins.filter (p: enabled p && !(lazyvimOverrides ? ${p.repo})) data.pluginData.plugins;
-  plugins = dev.createDevPath specs (map (resolver.resolvePlugin {pluginSource = "latest";}) specs);
+  languages = with data.extrasMetadata.lang; [nix typescript];
+  # Older installations default to plugins outside the package.
+  defaults = {
+    "coding.blink" = ''vim.g.lazyvim_cmp = "blink.cmp"'';
+    "editor.snacks_explorer" = ''vim.g.lazyvim_explorer = "snacks"'';
+    "editor.snacks_picker" = ''vim.g.lazyvim_picker = "snacks"'';
+    "lang.typescript.vtsls" = ''vim.g.lazyvim_ts_lsp = "vtsls"'';
+  };
+  extras = map (extra: "${extra.category}.${extra.name}") languages ++ builtins.attrNames defaults;
+  extraSources = map (extra: "extras.${extra}") extras;
+  specs =
+    builtins.filter (plugin: let
+      sources = [plugin.source_file] ++ (plugin.extra_sources or []);
+    in
+      !(lazyvimOverrides ? ${plugin.repo})
+      && ((plugin.is_core or false) || lib.intersectLists extraSources sources != []))
+    data.pluginData.plugins;
+  plugins = dev.createDevPath specs (map (resolver.resolvePlugin cfg) specs);
   pluginDir = name: "${plugins}/${dev.getLinkPath name}";
 
-  parsers = treesitter.treesitterGrammarsFromSource (treesitter.automaticTreesitterParsers {
-      enable = true;
-      treesitterParsers = [];
-    }
-    extras);
-  # Include inherited query sets (e.g. ecma for TypeScript) without advertising uninstalled parsers.
-  site = pkgs.runCommand "lazyvim-treesitter-site" {} ''
-    mkdir -p "$out/queries"
-    ln -s ${parsers}/parser "$out/parser"
-    queries=${pluginDir "nvim-treesitter/nvim-treesitter"}/runtime/queries
-    link_queries() {
-      local lang=$1 base
-      if [[ -d "$queries/$lang" && ! -e "$out/queries/$lang" ]]; then
-        ln -s "$queries/$lang" "$out/queries/$lang"
-        for base in $(sed -n 's/^; inherits: *//p' "$queries/$lang"/*.scm | tr ',()' ' '); do
-          link_queries "$base"
-        done
-      fi
-    }
-    for file in "$out/parser"/*.so; do
-      link_queries "$(basename "$file" .so)"
-    done
-  '';
+  parsers = treesitter.automaticTreesitterParsers cfg extras;
+  # The manifest also lists query-only dependencies such as ecma and jsx.
+  manifest = lib.importJSON (lazyvim + "/data/parser-manifest.json");
+  queries = lib.unique (parsers ++ lib.concatMap (lang: manifest.parsers.${lang}.requires or []) parsers);
+  site = pkgs.linkFarm "lazyvim-treesitter-site" (
+    {parser = "${treesitter.treesitterGrammarsFromSource parsers}/parser";}
+    // lib.genAttrs' queries (lang:
+      lib.nameValuePair "queries/${lang}" "${pluginDir "nvim-treesitter/nvim-treesitter"}/runtime/queries/${lang}")
+  );
 
   pluginSpecs = lazyvim.lib.lazyConfig (
     [
@@ -80,7 +59,7 @@
         opts = lib.optionalAttrs (catppuccin != null) {colorscheme = "catppuccin-${catppuccin.flavour}";};
       }
     ]
-    ++ map (name: {import = "lazyvim.plugins.extras.${name}";}) languages
+    ++ map (extra: {inherit (extra) import;}) languages
     ++ lib.mapAttrsToList (name: opts: {plugin = name;} // opts) lazyvimOverrides
     ++ map (p: {
       plugin = p.name;
@@ -118,13 +97,13 @@
     }
   );
 in {
-  tools = lib.unique (map (tool: pkgs.${tool.nixpkg}) data.dependencies.core);
+  tools = dependencies.systemPackages cfg [];
   configDir = pkgs.linkFarm "lazyvim-config" {
     "init.lua" = pkgs.writeText "init.lua" ''
       vim.opt.rtp:prepend("${pluginDir "folke/lazy.nvim"}")
-      local defaults = ${lib.generators.toLua {} (lib.mapAttrs (_: v: v.value) defaults)}
       ${builtins.readFile ./init.lua}
     '';
+    "lua/config/options.lua" = pkgs.writeText "options.lua" (lib.concatLines (builtins.attrValues defaults));
     "lua/plugins.lua" = pkgs.writeText "plugins.lua" pluginSpecs;
   };
 }

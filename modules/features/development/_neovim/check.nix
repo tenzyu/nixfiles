@@ -39,19 +39,21 @@ in
     check_editor catppuccin-latte ${variant {flavour = "latte";}}/bin/vim
 
     mkdir -p legacy/config/nvim
-    echo '{"version":7,"news":{"user":"saved"},"extras":["lazyvim.plugins.extras.lang.nix"]}' > original.json
+    echo '{"version":7,"news":{"user":"saved"},"extras":["lazyvim.plugins.extras.editor.fzf"]}' > original.json
     install -m444 original.json legacy.json
     ln -s "$PWD/legacy.json" legacy/config/nvim/lazyvim.json
     for value in saved updated; do
       run_editor legacy ${neovim}/bin/nvim "+lua
         local json = LazyVim.config.json
-        assert(json.path == vim.fn.stdpath('state') .. '/lazyvim.json')
-        assert(json.data.version == json.version and json.data.news.user == '$value')
-        assert(vim.tbl_contains(json.data.extras, 'lazyvim.plugins.extras.lang.nix'))
+        assert(json.path == vim.fn.stdpath('state') .. '/lazyvim.json', json.path)
+        assert(json.data.version == json.version and json.data.news.user == '$value', 'lost state')
+        assert(vim.tbl_contains(json.data.extras, 'lazyvim.plugins.extras.editor.fzf'))
+        assert(LazyVim.config.get_default('picker').name == 'snacks')
         json.data.news.user = 'updated'
         LazyVim.json.save()
         vim.cmd.quitall()"
-      cmp original.json legacy/config/nvim/lazyvim.json
+      test -L legacy/config/nvim/lazyvim.json
+      cmp original.json legacy.json
     done
 
     echo 'let x=1;in {x=x;}' > fixture.nix
