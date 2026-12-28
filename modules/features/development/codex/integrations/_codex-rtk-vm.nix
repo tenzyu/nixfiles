@@ -4,6 +4,7 @@
   rtkConfig,
   rtkMd,
   agentsText,
+  reviewer,
   codex,
   rtk,
 }: let
@@ -123,13 +124,13 @@
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
             self.end_headers()
-            if index == 0:
+            if index < 2:
                 item = {
-                    "id": "fc_1",
+                    "id": f"fc_{index}",
                     "type": "function_call",
                     "name": "exec_command",
-                    "arguments": json.dumps({"cmd": "git status"}),
-                    "call_id": "call_1",
+                    "arguments": json.dumps({"cmd": ["git status", "cat /tmp/build.log"][index]}),
+                    "call_id": f"call_{index}",
                     "status": "completed",
                 }
             else:
@@ -224,6 +225,8 @@ in
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex /home/tenzyu/.config /home/tenzyu/.config/rtk /home/tenzyu/.local /home/tenzyu/.local/share /home/tenzyu/work
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/AGENTS.md /home/tenzyu/.codex/AGENTS.md
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/rtk-config.toml /home/tenzyu/.config/rtk/config.toml
+        install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex/agents
+        ln -s ${reviewer} /home/tenzyu/.codex/agents/diff-reviewer.toml
         ln -s ${rtkMd} /home/tenzyu/.codex/RTK.md
         cat > /home/tenzyu/.codex/hooks.json <<'EOF'
         {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo user-hook"}]}]}}
@@ -276,11 +279,21 @@ in
           "tool_input": {"command": "git status"},
           "tool_use_id": "fixture-tool-use",
       })
-      guarded = json.loads(machine.succeed(
-          "printf '%s' " + shlex.quote(payload) + " | timeout 30 runuser -u tenzyu -- env "
-          "HOME=/home/tenzyu XDG_CONFIG_HOME=/home/tenzyu/.config CODEX_HOME=/home/tenzyu/.codex "
-          "PATH=/run/current-system/sw/bin " + shlex.quote(guard)
-      ))
+      def invoke(command):
+          event = json.loads(payload)
+          event["tool_input"]["command"] = command
+          raw = machine.succeed(
+              "printf '%s' " + shlex.quote(json.dumps(event)) + " | timeout 30 runuser -u tenzyu -- env "
+              "HOME=/home/tenzyu XDG_CONFIG_HOME=/home/tenzyu/.config CODEX_HOME=/home/tenzyu/.codex "
+              "PATH=/run/current-system/sw/bin " + shlex.quote(guard)
+          )
+          return json.loads(raw) if raw.strip() else {}
+
+      for cmd in ["rg .", "grep -R . .", "cat -- run.jsonl"]:
+          assert invoke(cmd)["hookSpecificOutput"]["permissionDecision"] == "deny"
+      for cmd in ["rg --files", "cat README.md", "cat run.log | tail -n 2", "rg . > out", "tail -n 40 run.log"]:
+          assert invoke(cmd).get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
+      guarded = invoke("git status")
       specific = guarded["hookSpecificOutput"]
       assert specific["permissionDecision"] == "allow", guarded
       assert specific["updatedInput"]["command"] == "rtk git status", guarded
@@ -343,6 +356,7 @@ in
       assert shadow_user[0]["isManaged"] is False, shadow_user
       assert shadow_user[0]["trustStatus"] == "untrusted", shadow_user
 
+      machine.succeed("echo LOG_BODY_MUST_STAY_LOCAL > /tmp/build.log")
       exec_output = machine.succeed(
           "timeout 120 runuser -u tenzyu -- env "
           "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex "
@@ -354,10 +368,11 @@ in
       )
       assert "Done." in exec_output, exec_output
 
-      machine.wait_until_succeeds("test \"$(cat /run/codex-rtk-mock/count)\" = 2", timeout=30)
+      machine.wait_until_succeeds("test \"$(cat /run/codex-rtk-mock/count)\" = 3", timeout=30)
       count = machine.succeed("cat /run/codex-rtk-mock/count").strip()
-      assert count == "2", count
+      assert count == "3", count
       first_request = machine.succeed("cat /run/codex-rtk-mock/request-0.json")
+      assert "diff-reviewer" in first_request, [t.get("name") for t in json.loads(first_request)["tools"]]
       for line in agents.splitlines():
           assert json.dumps(line, ensure_ascii=False)[1:-1] in first_request, line
       second_request = json.loads(machine.succeed("cat /run/codex-rtk-mock/request-1.json"))
@@ -367,6 +382,9 @@ in
           if item.get("type") == "function_call_output"
       ]
       assert any("clean \u2014 nothing to commit" in output for output in outputs), outputs
+
+      last_request = machine.succeed("cat /run/codex-rtk-mock/request-2.json")
+      assert "Select log lines" in last_request and "LOG_BODY_MUST_STAY_LOCAL" not in last_request
 
       audit = machine.succeed("cat /home/tenzyu/.local/share/rtk/hook-audit.log")
       rewrites = [

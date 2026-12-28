@@ -9,7 +9,18 @@
         account="$(${pkgs.coreutils}/bin/id -un 2>/dev/null || true)"
         case "$account" in
           ${lib.concatMapStringsSep "|" lib.escapeShellArg names})
-            exec ${pkgs.llm-agents.rtk}/bin/rtk hook codex
+            IFS= read -r -d "" payload || :
+            cmd=$(${lib.getExe pkgs.jq} -r '
+              select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
+              | .tool_input.command | strings
+            ' <<< "$payload" 2>/dev/null) || cmd=
+            if [[ $cmd =~ ^cat[[:blank:]]+(--[[:blank:]]+)?[[:alnum:]_./+-]+[.](log|jsonl)$ ]]; then
+              echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Select log lines with rg -n or tail -n 40. For byte-exact input use a file argument or redirection."}}'
+            elif [[ $cmd == "rg ." || $cmd == 'rg ".*"' || $cmd == "grep -R . ." || $cmd == "grep -r . ." ]]; then
+              echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Scope the search to an identifier or path. Use rg --files for names."}}'
+            else
+              exec ${pkgs.llm-agents.rtk}/bin/rtk hook codex <<< "$payload"
+            fi
             ;;
         esac
         exit 0
@@ -98,6 +109,7 @@ in {
       codex-rtk.reason = "Codex system hook VM integration";
       codex-rtk.check = import ./_codex-rtk-vm.nix {
         inherit pkgs systemConfig rtkMd agentsText;
+        reviewer = home.home.file."${codex.relative}/agents/diff-reviewer.toml".source;
         rtkConfig = home.xdg.configFile."rtk/config.toml".source;
         codex = home.programs.codex.package;
         rtk = host.pkgs.llm-agents.rtk;

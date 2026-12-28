@@ -60,8 +60,9 @@ Use the commands below in that shell.
 Use a disposable copy of shareable sources. Keep keys, credentials and
 private media out of the copy. Both packaged tools work in other Nix projects.
 
-- Run `graphify update .` and `graphify query "services.openssh"` to trace
-  bindings, lexical references and literal imports.
+- Run `graphify update .` and `graphify query "services.openssh" --depth 1 --budget 800` to trace
+  bindings, lexical references and literal imports. For direct callers try
+  `graphify affected NAME --depth 1`. A missing edge cannot rule out a caller.
 - Run `cce index` and `cce search "services.openssh.enable"` to find a
   definition by its full attribute path. Exact definitions rank ahead of
   text that mentions the same path.
@@ -73,6 +74,8 @@ imports and the final value of an option.
 
 Run `cce-search "SSH host key persistence"` in a trusted checkout. The first
 index can take several minutes. Subsequent searches refresh changed files.
+Start with the default three hits. Widen with `cce-search --top-k 8 "question"`
+if the first results leave a specific gap. This limits hits, not bytes.
 Prefer English terms and identifiers with the bundled English embedding model.
 Search covers selected tracked source and Markdown files up to 1 MiB, including
 working edits. Symlinks, secrets directories and .env names are skipped.
@@ -96,8 +99,22 @@ the next edit. Keep the output private. It includes ignored filenames.
 
 ```sh
 html=$(just graph)
-graphify query "cclip-start.sh" --graph "${html%.html}.json" --depth 1
+graphify query "cclip-start.sh" --graph "${html%.html}.json" --depth 1 --budget 800
 ```
 
 Open the HTML file offline to explore the same graph visually.
 Check dynamic references with `just impact`, `just retire` and `just diff-config`.
+
+## Keep reviews independent
+
+For an authorized independent review, start a fresh Codex session with
+`codex review --base <branch>` or `codex review --uncommitted`. For a
+custom brief, use the managed `diff-reviewer` role with history inheritance
+disabled. Pass the base, target and acceptance criteria. If the client
+cannot isolate history, use a separate session. A separate worktree needs
+its own copy of any uncommitted changes.
+
+The managed Codex Bash hook rejects simple direct `cat build.log` and
+`cat events.jsonl` reads and broad searches such as `rg .` and `grep -R . .`.
+Use `tail -n 40` or a targeted search. Quoting, pipelines, other tools and
+redirects can bypass these patterns. Keep sensitive data out of tool input.

@@ -19,4 +19,11 @@ Avoid global watchers, shared session history and editor configuration writes.
 Disable either feature independently to remove its package and instructions.
 Cached indexes remain local until removed.
 
+Bound results before compression. CCE caps CLI results after graph expansion.
+The managed RTK hook rejects a few common unbounded reads before execution.
+Pipelines and compound commands still need explicit limits. Retrieve only
+missing evidence from Headroom. Keep durable decisions in Git and ADRs.
+The Codex review role supplies instructions and read-only defaults. The
+caller controls history isolation and which revisions the reviewer sees.
+
 See [inspection](../cookbook/inspect.md) for usage and limits.
