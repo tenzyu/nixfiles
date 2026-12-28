@@ -2,7 +2,7 @@
 
 Start with [README](README.md), the relevant [runbook](docs/README.md), the [ownership decision](docs/adr/0005-configuration-ownership.md), the native module and its consumers. Read [operational constraints](docs/memory/decisions.md) before changing persistent state or access.
 
-- For unfamiliar behavior use `just search "question"` in a trusted checkout. Use `just graph` for Nix paths and evaluated ownership. Standalone `graphify update` misses Nix. Its private output includes ignored filenames.
+- For unfamiliar behavior use `just search "question"` in a trusted checkout. Use packaged `graphify update` on a disposable source snapshot for Nix bindings and imports. Use `just graph` for evaluated ownership and the complete file inventory, which includes ignored filenames. Keep it private.
 - Let RTK filter normal commands. Wrapping a shell in `rtk proxy` bypasses filtering. Narrow output at the source and extract only missing evidence from Headroom records.
 - Run an approved repository command directly. Investigate internals when blocked.
 - Verify in an isolated local checkout on neko7. Record the revision, command, result and [missing checks](docs/cookbook/ci-validation.md). For hooks, record execution or audit evidence. Exercise interactive initialization against read-only managed links and declare required consent in Nix.
