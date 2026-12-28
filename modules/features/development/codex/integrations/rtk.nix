@@ -3,6 +3,11 @@
     (home.local.features.codex.enable or false)
     && (home.local.features.rtk.enable or false);
 
+  commandPolicy = pkgs:
+    pkgs.writeShellScript "codex-command-policy" ''
+      ${lib.getExe pkgs.shfmt} -ln bash --to-json 2>/dev/null | ${lib.getExe pkgs.jq} -r -f ${./command-policy.jq}
+    '';
+
   guardedHook = pkgs: names:
     assert names != [];
       pkgs.writeShellScript "codex-rtk-hook" ''
@@ -14,7 +19,13 @@
               select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
               | .tool_input.command | strings
             ' <<< "$payload" 2>/dev/null) || cmd=
-            if [[ $cmd =~ ^cat[[:blank:]]+(--[[:blank:]]+)?[[:alnum:]_./+-]+[.](log|jsonl)$ ]]; then
+            reason=
+            if [[ $cmd == *"/nix/store/"*"/nix/store/"* ]]; then
+              reason=$(${commandPolicy pkgs} <<< "$cmd") || reason=
+            fi
+            if [[ -n $reason ]]; then
+              ${lib.getExe pkgs.jq} -n --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+            elif [[ $cmd =~ ^cat[[:blank:]]+(--[[:blank:]]+)?[[:alnum:]_./+-]+[.](log|jsonl)$ ]]; then
               echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Select log lines with rg -n or tail -n 40. For byte-exact input use a file argument or redirection."}}'
             elif [[ $cmd == "rg ." || $cmd == 'rg ".*"' || $cmd == "grep -R . ." || $cmd == "grep -r . ." ]]; then
               echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Scope the search to an identifier or path. Use rg --files for names."}}'
@@ -121,6 +132,7 @@ in {
           nativeBuildInputs = [pkgs.python3];
           inherit systemConfig rtkMd agentsText;
           codexHome = codex.path;
+          policy = commandPolicy pkgs;
         } ''
           python3 - <<'PY'
           import json
@@ -147,6 +159,16 @@ in {
               env=dict(os.environ, USER=${builtins.toJSON computeFixture.user}, LOGNAME=${builtins.toJSON computeFixture.user}),
           )
           assert (outsider.returncode, outsider.stdout) == (0, ""), outsider
+          def decision(cmd):
+              return subprocess.run([os.environ["policy"]], input=cmd, text=True, capture_output=True, check=True).stdout
+
+          store = "/nix/store/" + "0" * 32
+          assignments = f"hm={store}-source; np={store}-nixpkgs; rg foo $hm $np"
+          assert "nix flake archive" in decision(assignments)
+          assert "nix shell" in decision(f'G="{store}-git"; D={store}-delta; "$G/bin/git" st')
+          assert not decision(f"echo '{assignments}'")
+          assert not decision(f"nix derivation show {store}-git.drv {store}-delta.drv")
+          assert not decision('G=$(nix build --no-link --print-out-paths .#git); "$G/bin/git" st')
           assert os.path.getsize(os.environ["rtkMd"]) > 0
           expected = "@" + os.environ["codexHome"] + "/RTK.md"
           assert expected in os.environ["agentsText"].splitlines()

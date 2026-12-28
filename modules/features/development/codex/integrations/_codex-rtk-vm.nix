@@ -289,6 +289,9 @@ in
           )
           return json.loads(raw) if raw.strip() else {}
 
+      store = "/nix/store/" + "0" * 32
+      repeated = invoke(f"G={store}-git; D={store}-delta; git status")["hookSpecificOutput"]
+      assert repeated["permissionDecision"] == "deny" and "nix shell" in repeated["permissionDecisionReason"]
       for cmd in ["rg .", "grep -R . .", "cat -- run.jsonl"]:
           assert invoke(cmd)["hookSpecificOutput"]["permissionDecision"] == "deny"
       for cmd in ["rg --files", "cat README.md", "cat run.log | tail -n 2", "rg . > out", "tail -n 40 run.log"]:
