@@ -11,12 +11,11 @@
       local.features.zsh.enable = true;
       xdg.enable = false;
       xdg.configHome = "/fixture/alice/config";
+      xdg.stateHome = "/fixture/alice/custom state";
       home.stateVersion = lib.mkForce "26.11";
       home.sessionVariables = {
         EDITOR = "fixture-editor";
         HISTFILE = "$HOME/bash-history";
-        XDG_CONFIG_HOME = "$HOME/config";
-        XDG_STATE_HOME = "$HOME/custom state";
       };
       programs = {
         zoxide.enable = true;

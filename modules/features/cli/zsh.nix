@@ -42,6 +42,8 @@ in {
     cfg = config.programs.zsh;
     theme = config.catppuccin.zsh-syntax-highlighting;
     session = "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh";
+    customConfig = config.xdg.configHome != "${config.home.homeDirectory}/.config";
+    customState = config.xdg.stateHome != "${config.home.homeDirectory}/.local/state";
     aliases = lib.mapAttrsToList (name: value: "alias -- ${lib.escapeShellArg "${name}=${value}"}") cfg.shellAliases;
     editor = config.home.sessionVariables.EDITOR or null;
     wifiCommand =
@@ -58,11 +60,15 @@ in {
   in {
     config = lib.mkIf config.local.features.zsh.enable {
       home.packages = [cfg.package (lib.lowPrio pkgs.nix-zsh-completions)];
+      home.sessionVariables = lib.mkIf (!config.xdg.enable) {
+        XDG_CONFIG_HOME = lib.mkIf customConfig (lib.mkDefault config.xdg.configHome);
+        XDG_STATE_HOME = lib.mkIf customState (lib.mkDefault config.xdg.stateHome);
+      };
       home.file.".zshenv".text = ''
         export ZDOTDIR=${lib.escapeShellArg cfg.package.ZDOTDIR}
         source "$ZDOTDIR/.zshenv"
       '';
-      home.file.".config/zsh/session.zsh" = lib.mkIf (config.xdg.configHome != "${config.home.homeDirectory}/.config") {source = session;};
+      home.file.".config/zsh/session.zsh" = lib.mkIf customConfig {source = session;};
       xdg.configFile."zsh/session.zsh".source = session;
       xdg.configFile."zsh/interactive.zsh".text = cfg.initContent;
 

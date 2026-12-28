@@ -25,14 +25,17 @@ env -u XDG_STATE_HOME "$PLAIN" -lic '
 
 ln -s "$REDIRECT" .zshenv
 mkdir -p .config/zsh
-ln -s "$BOOTSTRAP" .config/zsh/session.zsh
-ln -s "$SESSION" "$XDG_CONFIG_HOME/zsh/session.zsh"
+cmp "$BOOTSTRAP" "$SESSION"
+sed "s|/fixture/alice|$HOME|g" "$SESSION" > session
+chmod 444 session
+ln -s "$HOME/session" .config/zsh/session.zsh
+ln -s "$HOME/session" "$XDG_CONFIG_HOME/zsh/session.zsh"
 ln -s "$INTERACTIVE" "$XDG_CONFIG_HOME/zsh/interactive.zsh"
 chmod 555 "$XDG_CONFIG_HOME/zsh"
 for shell in "$PLAIN" "$NATIVE"; do
   "$shell" -c '[[ $EDITOR == fixture-editor && $HISTFILE == "$HOME/bash-history" ]] && (( ! $+functions[gcai] ))'
   env -u XDG_CONFIG_HOME "$shell" -lc '[[ $EDITOR == fixture-editor && $XDG_CONFIG_HOME == "$HOME/config" && -o login ]]'
-  "$shell" -ic '
+  env -u XDG_CONFIG_HOME -u XDG_STATE_HOME "$shell" -lic '
     [[ $HISTFILE == "$HOME/custom state/zsh/history" && $HISTSIZE == 1000000 && $SAVEHIST == 1000000 ]] &&
     [[ $aliases[v] == fixture-editor && $aliases[cd] == z && $aliases[yy] == yazi ]] &&
     (( $+functions[z] && $+functions[y] && $+functions[prompt_starship_precmd] && $+functions[_direnv_hook] ))
