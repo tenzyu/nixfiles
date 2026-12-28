@@ -114,7 +114,23 @@ disabled. Pass the base, target and acceptance criteria. If the client
 cannot isolate history, use a separate session. A separate worktree needs
 its own copy of any uncommitted changes.
 
-The managed Codex Bash hook rejects simple direct `cat build.log` and
-`cat events.jsonl` reads and broad searches such as `rg .` and `grep -R . .`.
-Use `tail -n 40` or a targeted search. Quoting, pipelines, other tools and
-redirects can bypass these patterns. Keep sensitive data out of tool input.
+For a packaged command use `nix shell .#git .#delta -c git config pager.diff`.
+For repeated probes keep links or a path inventory in the disposable checkout.
+Resolve again when the revision or inputs change.
+
+```sh
+scratch=$(mktemp -d)
+nix build .#git -o "$scratch/git"
+"$scratch/git/bin/git" config alias.st
+nix flake archive --dry-run --json > "$scratch/inputs.json"
+hm=$(jq -r '.inputs["home-manager"].path' "$scratch/inputs.json")
+rg -n 'configPath' "$hm/modules/programs/starship.nix"
+```
+
+The managed Codex Bash hook rejects two or more literal Nix store path
+assignments in a command list. Single artifact inspections remain available.
+It also rejects direct `cat` reads of logs and JSONL in lists joined with
+newlines, `;`, `&&` or `||`. Use `tail -n 40` or a targeted search.
+Broad searches such as `rg .` and `grep -R . .` are checked separately.
+Pipelines, redirected reads and unsupported shell syntax can pass through.
+Keep sensitive data out of tool input.

@@ -13,6 +13,8 @@ Start with [README](README.md), the relevant [runbook](docs/README.md), the [own
 
 | Decision | Evidence |
 | --- | --- |
+| Resolve packages with `nix shell` or a disposable `nix build -o` link. Resolve pinned sources once per revision. | Managed Codex Bash hook rejects multiple literal store assignments. [Inspection](docs/cookbook/inspect.md) |
+| Read selected log lines with `tail -n 40` or a scoped search. | Managed hook checks direct reads in command lists. `just check codex-rtk-artifacts` exercises both rules. |
 | Keep feature inputs beside the owner. Keep host choices on the host. | `just graph <feature>` shows inputs. Module discovery rejects orphan private directories. |
 | Preserve explicit selections, disabled alternatives and native priorities. Require only proven dependencies. | `just check framework` and `just diff-config` |
 | Migrate callers before removing an internal interface. | `just impact <feature>`, `just retire <feature> HEAD` and the Git diff against the base revision |

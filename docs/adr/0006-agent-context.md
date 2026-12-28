@@ -20,8 +20,9 @@ Disable either feature independently to remove its package and instructions.
 Cached indexes remain local until removed.
 
 Bound results before compression. CCE caps CLI results after graph expansion.
-The managed RTK hook rejects a few common unbounded reads before execution.
-Pipelines and compound commands still need explicit limits. Retrieve only
+The managed RTK hook checks likely log reads and repeated store path
+assignments with shfmt before execution. It passes other commands to RTK.
+Keep pipelines bounded and resolve package paths from the current revision. Retrieve only
 missing evidence from Headroom. Keep durable decisions in Git and ADRs.
 The Codex review role supplies instructions and read-only defaults. The
 caller controls history isolation and which revisions the reviewer sees.
