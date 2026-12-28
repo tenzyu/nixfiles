@@ -15,11 +15,15 @@ in {
     lazyvim = import ./_neovim/lazyvim.nix {
       inherit lib pkgs;
       inherit (inputs) lazyvim;
-      inherit (config.settings) catppuccin;
+      inherit (config.settings) catppuccin extraPlugins;
     };
   in {
     imports = [wlib.wrapperModules.neovim];
 
+    options.settings.extraPlugins = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      default = [];
+    };
     options.settings.catppuccin = lib.mkOption {
       type = lib.types.nullOr (lib.types.attrsOf lib.types.anything);
       default = defaultTheme;
@@ -53,13 +57,32 @@ in {
       if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && config.catppuccin.nvim.enable
       then removeAttrs config.catppuccin.nvim.settings ["compile_path"]
       else null;
+    cfg = config.programs.neovim;
     package =
-      if theme == defaultTheme
+      if theme == defaultTheme && cfg.plugins == [] && cfg.extraPackages == []
       then self.packages.${pkgs.stdenv.hostPlatform.system}.neovim
       else
         self.wrappers.neovim.wrap {
           inherit pkgs;
           settings.catppuccin = theme;
+          runtimePkgs = cfg.extraPackages;
+          settings.extraPlugins =
+            map (entry: let
+              plugin = entry.plugin or entry;
+            in
+              {
+                name = lib.getName plugin;
+                dir = toString plugin;
+                lazy = entry.optional or false;
+              }
+              // lib.optionalAttrs ((entry.config or null) != null) {
+                config = lib.generators.mkLuaInline (
+                  if entry.type == "lua"
+                  then "function()\n${entry.config}\nend"
+                  else "function() vim.cmd(${builtins.toJSON entry.config}) end"
+                );
+              })
+            cfg.plugins;
         };
   in {
     config = lib.mkIf config.local.features.neovim.enable {
@@ -75,11 +98,13 @@ in {
   perSystem = {
     pkgs,
     self',
+    adapterFixture,
     ...
   }: {
     checks.neovim = import ./_neovim/check.nix {
       inherit pkgs;
       inherit (self'.packages) neovim;
+      inherit (adapterFixture) standaloneWith;
       wrapper = self.wrappers.neovim;
     };
   };

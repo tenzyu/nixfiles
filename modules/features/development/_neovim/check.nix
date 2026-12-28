@@ -1,8 +1,17 @@
 {
   pkgs,
   wrapper,
+  standaloneWith,
   neovim,
 }: let
+  account = standaloneWith {
+    local.features.neovim.enable = true;
+    programs.neovim = {
+      extraPackages = [pkgs.hello];
+      plugins = [pkgs.vimPlugins.vim-surround];
+    };
+  };
+  custom = pkgs.lib.findSingle (p: pkgs.lib.getName p == "neovim") null null account.home.packages;
   variant = catppuccin:
     wrapper.wrap {
       inherit pkgs;
@@ -37,6 +46,11 @@ in
     check_editor catppuccin-mocha ${neovim}/bin/nvim
     check_editor tokyonight-moon ${variant null}/bin/vi
     check_editor catppuccin-latte ${variant {flavour = "latte";}}/bin/vim
+
+    run_editor custom ${custom}/bin/nvim "+lua
+      assert(vim.fn.executable('hello') == 1)
+      assert(vim.g.loaded_surround == 1)
+      vim.cmd.quitall()"
 
     mkdir -p legacy/config/nvim
     echo '{"version":7,"news":{"user":"saved"},"extras":["lazyvim.plugins.extras.editor.fzf"]}' > original.json

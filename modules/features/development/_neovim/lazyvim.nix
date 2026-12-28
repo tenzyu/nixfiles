@@ -3,6 +3,7 @@
   lib,
   lazyvim,
   catppuccin,
+  extraPlugins,
 }: let
   src = lazyvim + "/nix/lib";
   args = {inherit lib pkgs;};
@@ -91,6 +92,7 @@
         '';
       }
     ]
+    ++ extraPlugins
     ++ lib.optional (catppuccin != null) {
       plugin = "catppuccin/nvim";
       opts = catppuccin // {compile_path = lib.generators.mkLuaInline ''vim.fn.stdpath("cache") .. "/catppuccin-nvim"'';};
