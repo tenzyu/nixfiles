@@ -3,30 +3,32 @@
     config,
     lib,
     pkgs,
+    helpers,
     ...
   }: {
     config = lib.mkIf config.local.features.gitui.enable {
       home.packages = [pkgs.gitui];
-      programs.zsh.shellAliases.lg = lib.mkIf (config.local.features.zsh.enable or false) "gitui";
+      programs.zsh.shellAliases.lg = lib.mkIf (helpers.featureEnabled "zsh" config.local.features) "gitui";
     };
   };
 
   perSystem = {adapterFixture, ...}: {
     frameworkSuites.configurations.testGituiAlias = let
-      home =
+      alias = enabled:
         (adapterFixture.active.extendModules {
           modules = [
             {
               home-manager.users.alice.local.features = {
                 zsh.enable = true;
-                gitui.enable = true;
+                git-tools.enable = true;
+                gitui.enable = enabled;
               };
             }
           ];
-        }).config.home-manager.users.alice;
+        }).config.home-manager.users.alice.programs.zsh.shellAliases.lg;
     in {
-      expr = home.programs.zsh.shellAliases.lg;
-      expected = "gitui";
+      expr = [(alias true) (alias false)];
+      expected = ["gitui" "lazygit"];
     };
   };
 }

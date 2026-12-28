@@ -1,34 +1,53 @@
-{
+{self, ...}: let
+  history = {
+    path = "\${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history";
+    size = 1000000;
+  };
+  zsh = themed: import ./_zsh/package.nix {inherit self history themed;};
+in {
+  flake.wrappers.zsh = zsh true;
+  flake.wrappers.zsh-plain = zsh false;
+
   flake.modules.nixos.zsh = {
     config,
-    pkgs,
     lib,
     helpers,
     ...
-  }: {
+  }: let
+    accounts = helpers.mapUsersWithFeature "zsh" config (name: _: let
+      package = config.home-manager.users.${name}.programs.zsh.package;
+    in {
+      # A shell derivation would also install every user's bin/zsh in the system profile.
+      shell = "${package}${package.shellPath}";
+    });
+  in {
     config = lib.mkIf config.local.features.zsh.enable {
       programs.zsh.enable = lib.mkDefault true;
       environment.pathsToLink = lib.mkDefault ["/share/zsh"];
-      environment.shells = lib.mkDefault [pkgs.zsh];
+      environment.shells = lib.unique (map (account: account.shell) (lib.attrValues accounts));
       environment.enableAllTerminfo = lib.mkDefault true;
-      # Reuse the existing enabled-user/feature selection contract.
-      users.users = helpers.mapUsersWithFeature "zsh" config (_name: _user: {
-        shell = pkgs.zsh;
-      });
+      users.users = accounts;
     };
   };
 
   flake.modules.homeManager.zsh = {
     config,
     osConfig ? null,
+    pkgs,
+    helpers,
     lib,
     ...
   }: let
+    apps = self.packages.${pkgs.stdenv.hostPlatform.system};
+    cfg = config.programs.zsh;
+    theme = config.catppuccin.zsh-syntax-highlighting;
+    session = "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh";
+    aliases = lib.mapAttrsToList (name: value: "alias -- ${lib.escapeShellArg "${name}=${value}"}") cfg.shellAliases;
     editor = config.home.sessionVariables.EDITOR or null;
     wifiCommand =
       if osConfig == null
       then
-        if config.local.features.iwd.enable
+        if helpers.featureEnabled "iwd" config.local.features
         then "iwctl"
         else null
       else if osConfig.networking.networkmanager.enable
@@ -38,47 +57,38 @@
       else null;
   in {
     config = lib.mkIf config.local.features.zsh.enable {
-      xdg.configFile."zsh/zshrc.d".source = ./_zsh/zshrc;
+      home.packages = [cfg.package (lib.lowPrio pkgs.nix-zsh-completions)];
+      home.file.".zshenv".text = ''
+        export ZDOTDIR=${lib.escapeShellArg cfg.package.ZDOTDIR}
+        source "$ZDOTDIR/.zshenv"
+      '';
+      # A fresh login may need the session file to discover a custom XDG_CONFIG_HOME.
+      home.file.".config/zsh/session.zsh" = lib.mkIf (config.xdg.configHome != "${config.home.homeDirectory}/.config") {source = session;};
+      xdg.configFile."zsh/session.zsh".source = session;
+      xdg.configFile."zsh/interactive.zsh".text = cfg.initContent;
 
       programs.zsh = {
-        enable = true;
+        package =
+          if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable && theme.flavor == "mocha"
+          then apps.zsh
+          else apps.zsh-plain;
 
-        dotDir = "${config.xdg.configHome}/zsh";
-
-        autosuggestion.enable = true;
-        syntaxHighlighting.enable = true;
-
-        history = {
-          path = "${config.xdg.stateHome}/zsh/history";
-          save = 1000000;
-          size = 1000000;
-        };
+        # HM contributes history to initContent even with its rc writer disabled.
+        inherit history;
+        initContent = lib.mkMerge [
+          (lib.mkOrder 950 "setopt ${lib.escapeShellArgs cfg.setOptions}")
+          (lib.mkOrder 1100 (lib.concatStringsSep "\n" aliases))
+        ];
 
         shellAliases =
-          {
-            c = "clear";
-            q = "exit";
-            shutdown = "systemctl poweroff";
-            update-grub = "sudo grub-mkconfig -o /boot/grub/grub.cfg";
-
-            ls = "eza --color=always --long --git --no-filesize --icons=always --no-time --no-user --no-permissions";
-            ll = "eza -al --icons=always";
-            lt = "eza -a --tree --level=3 --icons=always";
-            zed = "zeditor";
-            wget = "wget --hsts-file='${config.xdg.dataHome}/wget-hsts'";
-            grep = "rg";
-            moe = "moree";
-            fk = "thefuck";
-            tk = "thefuck";
-          }
-          // lib.optionalAttrs (wifiCommand != null) {wifi = wifiCommand;}
+          lib.optionalAttrs (wifiCommand != null) {wifi = wifiCommand;}
           // lib.optionalAttrs (editor != null) {
             v = editor;
             vi = editor;
             vim = editor;
             n = editor;
           }
-          // lib.optionalAttrs config.programs.fastfetch.enable {nf = "fastfetch";}
+          // lib.optionalAttrs (helpers.featureEnabled "fastfetch" config.local.features || config.programs.fastfetch.enable) {nf = "fastfetch";}
           // lib.optionalAttrs config.programs.tmux.enable {
             ta = "tmux attach -t main";
             tn = "tmux new -As main";
@@ -86,16 +96,6 @@
           }
           // lib.optionalAttrs (config.programs.zoxide.enable && config.programs.zoxide.enableZshIntegration) {cd = "z";}
           // lib.optionalAttrs config.programs.yazi.enable {yy = "yazi";};
-
-        initContent = ''
-          for f in ${lib.escapeShellArg config.xdg.configHome}/zsh/zshrc.d/*(N); do
-            [[ -f "$f" ]] && source "$f"
-          done
-
-          if [[ -t 1 && $(tty) == *"pts"* ]] && (( $+commands[fastfetch] )); then
-            fastfetch --config examples/13
-          fi
-        '';
       };
     };
   };

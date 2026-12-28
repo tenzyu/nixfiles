@@ -26,7 +26,10 @@
       inherit (c.system) stateVersion;
       inherit (home.home) homeDirectory sessionVariables sessionPath;
       homeVersion = home.home.stateVersion;
-      history = home.programs.zsh.history.path;
+      history = {
+        inherit (home.xdg) stateHome;
+        inherit (home.programs.zsh.history) path size save;
+      };
       firefox = home.programs.firefox.configPath;
       inherit (c.networking.firewall) interfaces;
       inherit (home.xdg.mimeApps) defaultApplications;

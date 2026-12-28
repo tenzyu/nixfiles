@@ -1,0 +1,48 @@
+set -euo pipefail
+
+export HOME="$TMPDIR/home" TERM=xterm-256color
+export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+export XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
+mkdir -p "$HOME/bin" "$XDG_CONFIG_HOME/zsh"
+cd "$HOME"
+
+"$NATIVE" -ic '(( ! $+functions[gcai] ))'
+"$THEMED" -ic '
+  [[ ! -w $ZDOTDIR && $HISTFILE == "$XDG_STATE_HOME/zsh/history" ]] &&
+  [[ $HISTSIZE == 1000000 && $SAVEHIST == 1000000 ]] &&
+  [[ -o sharehistory && -o histfcntllock && -o histignorespace ]] &&
+  [[ $aliases[ll] == "eza -al --icons=always" && -z $aliases[nf] ]] &&
+  [[ $ZSH_HIGHLIGHT_STYLES[command] == "fg=#a6e3a1" && -n $_comps[nix-build] ]] &&
+  (( $+functions[_zsh_autosuggest_start] && $+functions[_zsh_highlight] )) &&
+  ll >/dev/null && print proof | grep -q proof &&
+  gcai --help
+'
+test -s "$XDG_CACHE_HOME/zsh/zcompdump"
+env -u XDG_STATE_HOME "$PLAIN" -lic '
+  [[ $HISTFILE == "$HOME/.local/state/zsh/history" &&
+     $ZSH_HIGHLIGHT_STYLES[command] != "fg=#a6e3a1" ]]
+'
+
+ln -s "$REDIRECT" .zshenv
+mkdir -p .config/zsh
+ln -s "$BOOTSTRAP" .config/zsh/session.zsh
+ln -s "$SESSION" "$XDG_CONFIG_HOME/zsh/session.zsh"
+ln -s "$INTERACTIVE" "$XDG_CONFIG_HOME/zsh/interactive.zsh"
+chmod 555 "$XDG_CONFIG_HOME/zsh"
+for shell in "$PLAIN" "$NATIVE"; do
+  "$shell" -c '[[ $EDITOR == fixture-editor && $HISTFILE == "$HOME/bash-history" ]] && (( ! $+functions[gcai] ))'
+  env -u XDG_CONFIG_HOME "$shell" -lc '[[ $EDITOR == fixture-editor && $XDG_CONFIG_HOME == "$HOME/config" && -o login ]]'
+  "$shell" -ic '
+    [[ $HISTFILE == "$HOME/custom state/zsh/history" && $HISTSIZE == 1000000 && $SAVEHIST == 1000000 ]] &&
+    [[ $aliases[v] == fixture-editor && $aliases[cd] == z && $aliases[yy] == yazi ]] &&
+    (( $+functions[z] && $+functions[y] && $+functions[prompt_starship_precmd] && $+functions[_direnv_hook] ))
+  '
+done
+
+export PATH="$HOME/bin:$PATH"
+printf '#!%s\nprintf "%%s\\n" "$*" >> "$HOME/greetings"\n' "$SHELL" > bin/fastfetch
+chmod +x bin/fastfetch
+"$PLAIN" -ic true
+test ! -e greetings
+script -qec "$PLAIN -lic '(( \$+functions[fzf-file-widget] ))'" /dev/null
+test "$(cat greetings)" = "--config examples/13"
