@@ -83,6 +83,15 @@ in {
       '')
     ];
   };
+  environment.systemPackages = [
+    (pkgs.writeShellApplication {
+      name = "persist";
+      runtimeInputs = [pkgs.coreutils];
+      text = ''
+        exec ${pkgs.python3}/bin/python3 -I ${./persist.py} "$@"
+      '';
+    })
+  ];
   environment.etc."neko5-state-layout".text = layout;
   system.preSwitchChecks.neko5State = ''
     if [[ "$2" != boot && $(</etc/neko5-state-layout) != "${layout}" ]]; then

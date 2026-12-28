@@ -4,7 +4,6 @@
 }: {
   config,
   lib,
-  pkgs,
   ...
 }: let
   inherit (preservation.lib {inherit lib;}) getAllDirectories getAllFiles onlyBindMounts onlySymLinks;
@@ -90,15 +89,6 @@ in {
       assertion = lib.all (a: lib.count (b: a.path == b.path || lib.hasPrefix (a.path + "/") b.path) claims == 1) claims;
       message = "Overlapping Preservation claims: ${builtins.toJSON claims}";
     }
-  ];
-  environment.systemPackages = [
-    (pkgs.writeShellApplication {
-      name = "persist";
-      runtimeInputs = [pkgs.coreutils];
-      text = ''
-        exec ${pkgs.python3}/bin/python3 -I ${../../../tools/operator/persist.py} "$@"
-      '';
-    })
   ];
   environment.etc."preservation.json".text = builtins.toJSON claims;
   systemd.suppressedSystemUnits = ["systemd-machine-id-commit.service"];
