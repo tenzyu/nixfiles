@@ -171,22 +171,22 @@ origins host option:
     @nix eval --json ".#nixosConfigurations.$1.options.$2.definitionsWithLocations" --apply 'map (d: d.file)' | jq -r '.[]'
 
 # Read evaluated feature data or the origins of a selection.
-[group('Inspection')]
+[group('LLM & code review')]
 feature-data path="features":
     @nix eval --no-update-lock-file --json ".#featureInventory.$1"
 
 # Show feature selections, registrations, checks, claims and reference candidates.
-[group('Inspection')]
+[group('LLM & code review')]
 impact feature:
     @python3 -B tools/operator/inspect_config.py impact "$@"
 
 # Search trusted tracked sources locally with CCE.
-[group('Inspection')]
+[group('LLM & code review')]
 search question:
     @tool=$(nix build --no-link --print-out-paths .#code-context-engine); "$tool/bin/cce-search" "$1"
 
 # Explore all checkout files or trace a feature to definitions, inputs and state.
-[group('Inspection')]
+[group('LLM & code review')]
 graph feature="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -197,12 +197,12 @@ graph feature="":
     echo "${file%.json}.html"
 
 # Compare evaluated configurations at Git revisions or WORKTREE.
-[group('Inspection')]
+[group('LLM & code review')]
 diff-config base="HEAD" target="WORKTREE":
     @python3 -B tools/operator/inspect_config.py diff-config "$@"
 
 # Report references and storage claims before or after retirement. Never delete.
-[group('Inspection')]
+[group('LLM & code review')]
 retire feature base="":
     @python3 -B tools/operator/inspect_config.py retire "$@"
 

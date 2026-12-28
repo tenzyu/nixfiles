@@ -2,7 +2,7 @@
 
 Start with [README](README.md), the relevant [runbook](docs/README.md), the [ownership decision](docs/adr/0005-configuration-ownership.md), the native module and its consumers. Read [operational constraints](docs/memory/decisions.md) before changing persistent state or access.
 
-- For unfamiliar behavior use `just search "question"` in a trusted checkout. Use `just graph` for the full checkout. Its private output includes ignored filenames.
+- For unfamiliar behavior use `just search "question"` in a trusted checkout. Use `just graph` for Nix paths and evaluated ownership. Standalone `graphify update` misses Nix. Its private output includes ignored filenames.
 - Let RTK filter normal commands. Wrapping a shell in `rtk proxy` bypasses filtering. Narrow output at the source and extract only missing evidence from Headroom records.
 - Run an approved repository command directly. Investigate internals when blocked.
 - Verify in an isolated local checkout on neko7. Record the revision, command, result and [missing checks](docs/cookbook/ci-validation.md). For hooks, record execution or audit evidence. Exercise interactive initialization against read-only managed links and declare required consent in Nix.
@@ -16,6 +16,8 @@ Start with [README](README.md), the relevant [runbook](docs/README.md), the [own
 | Keep feature inputs beside the owner. Keep host choices on the host. | `just graph <feature>` shows inputs. Module discovery rejects orphan private directories. |
 | Preserve explicit selections, disabled alternatives and native priorities. Require only proven dependencies. | `just check framework` and `just diff-config` |
 | Migrate callers before removing an internal interface. | `just impact <feature>`, `just retire <feature> HEAD` and the Git diff against the base revision |
+
+For optional peers use `helpers.featureEnabled "name" config.local.features`. For required peers keep direct option access. See [feature predicates](lib/features.nix) and [user selection](lib/users.nix) before filtering users or features.
 
 ## Shared decisions
 
