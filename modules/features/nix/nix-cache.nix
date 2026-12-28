@@ -181,7 +181,7 @@ in {
               root_bash=${pkgs.bash}/bin/bash
               lock_command=${pkgs.util-linux}/bin/flock
             ''
-            + builtins.readFile ../../../tools/operator/cache-trust.sh;
+            + builtins.readFile ./_nix-cache/cache-trust.sh;
         })
       ];
       services.selector4nix = {
