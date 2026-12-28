@@ -21,7 +21,9 @@ A flag mentioned by a module may be optional. Check names and text matches
 cannot establish a complete dependency graph.
 
 Run `just retire bluetooth` before removal. Review disabled selections as well
-as enabled ones. After editing, run `just retire bluetooth HEAD` to include
+as enabled ones. Before deleting a registration file, search for its basename
+with `git grep -F -- bluetooth.nix` to catch explicit imports.
+After editing, run `just retire bluetooth HEAD` to include
 previous claims. After committing, use `HEAD~1` for the preceding revision.
 Retirement reports also accept a name missing from the current configuration.
 
