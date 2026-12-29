@@ -11,4 +11,4 @@ Run every command in a selected recipe and retain each evidence directory.
 | PR selection, check registration or default build coverage | [CI and validation](validation.md) |
 
 This map covers the operator CLI. Desktop sessions, running services and
-host activation have separate [runbooks](../../../../docs/README.md).
+host activation have separate [runbooks](../../../../docs/human/README.md).

@@ -32,5 +32,5 @@ plan and the build still requires review.
 
 The [aggregate](../../../../modules/checks/validation.nix) excludes deferred
 checks. Record those separately using the
-[CI guide](../../../../docs/cookbook/ci-validation.md). Local planner success
+[CI guide](../../../../docs/agent/playbooks/ci-validation.md). Local planner success
 does not prove that a hosted workflow ran.

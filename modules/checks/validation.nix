@@ -50,7 +50,22 @@
             SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
           } ''
             cd ${self}
-            lychee --offline --root-dir "$PWD" '**/*.md'
+            lychee --offline --hidden --include-fragments=anchor-only --root-dir "$PWD" '**/*.md'
+            check_index() {
+              local index=$1
+              shift
+              lychee --offline --dump --root-dir "$PWD" "$index" > "$TMPDIR/links"
+              for page in "$@"; do
+                grep -Fxq "file://$PWD/$page" "$TMPDIR/links" || {
+                  echo "Link $page from $index" >&2
+                  exit 1
+                }
+              done
+            }
+            shopt -s globstar nullglob
+            check_index docs/README.md docs/{human,agent}/README.md
+            check_index docs/human/README.md docs/human/cookbook/**/*.md
+            check_index docs/agent/README.md docs/agent/{adr,memory,playbooks}/**/*.md
             touch "$out"
           '';
 

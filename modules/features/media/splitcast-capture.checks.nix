@@ -8,8 +8,9 @@
   }: let
     inherit (desktopFixture) host hm package;
     capturePlugin =
-      lib.findFirst (p: lib.getName p == "splitcast-zero-obs")
+      lib.findSingle (p: lib.getName p == "splitcast-zero-obs")
       (throw "Missing Splitcast Zero OBS plugin on ${host.config.networking.hostName}")
+      (throw "Duplicate Splitcast Zero OBS plugin on ${host.config.networking.hostName}")
       hm.programs.obs-studio.plugins;
   in {
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
