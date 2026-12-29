@@ -14,6 +14,7 @@ What would retire this declaration?
 | --- | --- | --- |
 | Machine | [hosts](../../../modules/hosts/) | Selections, hardware, disks, peers, deployment, recovery |
 | Capability | [features](../../../modules/features/) | NixOS, Home Manager, state claims, adapters, checks |
+| Independent operation | [operations](../../../operations/) | Group scripts here when the operation can be run, tested and retired independently. Otherwise keep them with the owner they serve. |
 | Guest release | [workloads](../../../modules/workloads/) | Guest configuration and image contract |
 | Configured application | [features](../../../modules/features/) | Package, plugins, theme, runtime tools, tests. Hosts and users select it. |
 | Package recipe | [pkgs](../../../pkgs/) | Recipe and test |
