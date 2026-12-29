@@ -3,7 +3,6 @@
 Start with [README](README.md), the relevant [runbook](docs/README.md), the [ownership decision](docs/adr/0005-configuration-ownership.md), the native module and its consumers. Read [operational constraints](docs/memory/decisions.md) before changing persistent state or access.
 
 - For evaluated ownership, capture `html=$(just graph)` once and query it with `graphify query "symbol" --graph "${html%.html}.json" --depth 1 --budget 800`. Keep this graph private. It includes ignored filenames. See [inspection](docs/cookbook/inspect.md) for the pinned tools.
-- Let RTK filter normal commands. Wrapping a shell in `rtk proxy` bypasses filtering. Narrow output at the source and extract only missing evidence from Headroom records.
 - Run an approved repository command directly. Investigate internals when blocked.
 - Verify in an isolated local checkout on neko7. Record the revision, command, result and [missing checks](docs/cookbook/ci-validation.md). For hooks, record execution or audit evidence. Exercise interactive initialization against read-only managed links and declare required consent in Nix.
 - Check affected guides and their history from creation. Update current procedures in place and preserve recovery instructions.

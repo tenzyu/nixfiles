@@ -51,6 +51,10 @@
       rtk init -g --codex >/dev/null
       test -s "$CODEX_HOME/RTK.md"
       cp "$CODEX_HOME/RTK.md" "$out"
+      cat >> "$out" <<'EOF'
+
+      Let the hook filter normal commands. Narrow output at the source. Wrapping a shell in `rtk proxy` bypasses filtering.
+      EOF
     '';
 in {
   flake.modules.nixos.codex-rtk = {

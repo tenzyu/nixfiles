@@ -8,10 +8,13 @@
     codex = import ../_home.nix lib config;
     guide =
       lib.optionalString (features.code-context-engine.enable or false) ''
-        For unfamiliar behavior in trusted Git checkouts use `cce-search "question"` once, then read matching lines. Use exact search for identifiers and untracked files.
+        For unfamiliar behavior in trusted checkouts, run `cce-search "question"` once and read the relevant definitions and callers. Use `rg` for identifiers and untracked files.
       ''
       + lib.optionalString (features.graphify.enable or false) ''
-        For structure run `graphify update .` on a disposable shareable snapshot. Reuse it until edits. Start with `graphify affected NAME --depth 1` or `graphify query NAME --depth 1 --budget 800`. Verify dynamic dependencies by evaluation.
+        Run `graphify update .` on a disposable snapshot of shareable sources. Reuse it until edits. Start with `graphify affected FILE::NAME --depth 1` or `graphify query NAME --depth 1 --budget 800`. Check missing edges with `rg` and verify dynamic dependencies by evaluation or tests.
+      ''
+      + lib.optionalString (features.codex-headroom.enable or false) ''
+        When Headroom omits needed evidence, use `headroom_retrieve` with the supplied hash and inspect the relevant original passages.
       '';
   in {
     config = lib.mkIf features.codex.enable {
