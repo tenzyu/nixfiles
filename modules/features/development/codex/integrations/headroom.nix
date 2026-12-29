@@ -47,7 +47,6 @@ in {
       systemd.user.services.headroom = {
         Unit = {
           Description = "Headroom proxy for the tenzyu Codex provider";
-          Before = ["t3code-neko7.service"];
         };
         Service = {
           Environment = [

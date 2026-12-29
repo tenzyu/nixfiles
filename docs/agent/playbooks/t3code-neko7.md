@@ -17,8 +17,7 @@ just check codex-rtk
 
 Run `just check codex-headroom` for isolated WebSocket coverage.
 For [T3 changes](../../../modules/features/t3code/), run `just check t3-serve`
-for route restoration, `just check network-authority` for listener and monitoring
-behavior, and `just check workload-admission` for profile readiness.
+for the listener, route restoration, monitoring and isolation from other endpoints, and `just check workload-admission` for profile readiness.
 
 ### RTK after approved activation
 

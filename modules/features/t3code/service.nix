@@ -55,7 +55,7 @@ in {
       systemd.user.services.t3code-neko7 = {
         Unit = {
           Description = "T3 Code control plane (neko7)";
-          After = ["network-online.target"];
+          After = ["network-online.target"] ++ lib.optional (config.systemd.user.services ? headroom) "headroom.service";
         };
         Service = {
           Type = "simple";
