@@ -1,6 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
+memory_snapshot := "operations/desktop/memory-snapshot.py"
+
 inspect_config := "operations/inspection/inspect_config.py"
 
 [private]
@@ -75,22 +77,22 @@ lab-stop name:
 # Read-only, full-system PSS and interval activity. JSON to stdout.
 [group('Diagnostics')]
 desktop-audit seconds="10":
-    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --audit --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"
+    @sudo -- "$(command -v python3)" {{memory_snapshot}} --audit --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"
 
 # Resolve perf from the locked nixpkgs input before sudo; requested tracepoints are required.
 [group('Diagnostics')]
 desktop-audit-wakeups seconds="10":
-    @nix shell --inputs-from . --no-update-lock-file --no-write-lock-file nixpkgs#perf --command bash -euc 'sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --audit --wakeups "$(command -v perf)" --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"' bash "$1"
+    @nix shell --inputs-from . --no-update-lock-file --no-write-lock-file nixpkgs#perf --command bash -euc 'sudo -- "$(command -v python3)" {{memory_snapshot}} --audit --wakeups "$(command -v perf)" --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"' bash "$1"
 
 # Jay-native read-only JSONL inspection; no root privileges required.
 [group('Diagnostics')]
 jay-audit:
-    @python3 scripts/desktop/memory-snapshot.py --jay-only
+    @python3 {{memory_snapshot}} --jay-only
 
 # Observe actual UNIX protocol consumers and selected D-Bus registrations.
 [group('Diagnostics')]
 desktop-paths:
-    @sudo -- "$(command -v python3)" scripts/desktop/memory-snapshot.py --paths-only
+    @sudo -- "$(command -v python3)" {{memory_snapshot}} --paths-only
 
 # Show the pinned T3 version and configured listener.
 [group('Inspection')]

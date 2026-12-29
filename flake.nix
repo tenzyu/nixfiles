@@ -10,6 +10,7 @@
         ./operations/system
         ./operations/cache-delivery
         ./operations/kernel/recipes.nix
+        ./operations/desktop/checks.nix
       ];
     };
 

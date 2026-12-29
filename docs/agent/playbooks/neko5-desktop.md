@@ -143,7 +143,7 @@ After five minutes close foreground apps. For idle memory, sample three times
 30 seconds apart from neko7 over SSH.
 
 ```sh
-ssh neko5 'python3 /home/tenzyu/.nixfiles/scripts/desktop/memory-snapshot.py'
+ssh neko5 'python3 /home/tenzyu/.nixfiles/operations/desktop/memory-snapshot.py'
 ```
 
 Use the actual checkout path. PSS covers readable processes only. Separate effective used

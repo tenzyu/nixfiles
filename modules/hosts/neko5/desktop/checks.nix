@@ -74,16 +74,6 @@
           test "$(xdg-mime query default application/zip)" != osu-lazer.desktop
           touch "$out"
         '';
-
-      memory-snapshot =
-        pkgs.runCommand "memory-snapshot-tests" {
-          nativeBuildInputs = [pkgs.python3];
-        } ''
-          for suite in ${../../../../scripts/desktop}/test-*.py; do
-            python3 -B "$suite"
-          done
-          touch "$out"
-        '';
     };
   };
 }
