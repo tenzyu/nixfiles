@@ -132,7 +132,7 @@
     };
     # Home Manager module only; use the release binary.
     skwir = {
-      url = "github:skwir-org/skwir/v0.9.1";
+      url = "github:skwir-org/skwir/v0.11.0";
       flake = false;
     };
   };

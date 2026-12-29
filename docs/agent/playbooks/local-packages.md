@@ -28,7 +28,7 @@ root.
 
 Match the fetcher. cclip builds from source. Verify the artifact, version and hash. For a release file that cannot be prefetched during an isolated build, use the SHA-256 SRI from `nix store prefetch-file --json URL`. That flat hash cannot authenticate a tree fetched by `fetchFromGitHub`.
 
-For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching minimal release. Change only the binary hash in `pkgs/skwir/package.nix`. Keep the upstream Home Manager module in sync.
+For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `pkgs/skwir/package.nix`. Keep the upstream Home Manager module in sync.
 
 Herdr ships the upstream static Linux release binary and the matching
 source archive's integration assets and skill. Update both hashes for

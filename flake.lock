@@ -539,16 +539,16 @@
     "skwir": {
       "flake": false,
       "locked": {
-        "lastModified": 1796521308,
-        "narHash": "sha256-nIBUdjdlce0EbaP+An9Yh/D8kHRdt9HC98Fh2Pzwl5w=",
+        "lastModified": 1797893378,
+        "narHash": "sha256-wkHdNkxWi0BeodF7t4WWJ/EuJqTD9YRdCMBVC3HS/TU=",
         "owner": "skwir-org",
         "repo": "skwir",
-        "rev": "54531f3d33bafb5633e720e0669c9c11b092a23c",
+        "rev": "82bc1a359ce3c3c2abcaf068fa203c01af733bab",
         "type": "github"
       },
       "original": {
         "owner": "skwir-org",
-        "ref": "v0.9.1",
+        "ref": "v0.11.0",
         "repo": "skwir",
         "type": "github"
       }

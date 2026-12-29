@@ -29,8 +29,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "skwir";
   version = (builtins.fromTOML (builtins.readFile "${inputs.skwir}/Cargo.toml")).workspace.package.version;
   src = fetchurl {
-    url = "https://github.com/skwir-org/skwir/releases/download/v${finalAttrs.version}/skwir-minimal_${finalAttrs.version}-1_amd64.deb";
-    hash = "sha256-fCJRuJmbnTdSHjvkyoGw1g+acMcSGqGOu0zNrA+WRzg=";
+    url = "https://github.com/skwir-org/skwir/releases/download/v${finalAttrs.version}/skwir-base_${finalAttrs.version}-1_amd64.deb";
+    hash = "sha256-e8L98ORr4nRXufP6QY/hJg5ilvemz8mJ134r8KkGpbE=";
   };
   nativeBuildInputs = [dpkg xz autoPatchelfHook makeWrapper];
   sourceRoot = "root";
@@ -75,7 +75,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
   meta = {
-    description = "Native file manager (upstream minimal release)";
+    description = "Native file manager (upstream base release)";
     homepage = "https://github.com/skwir-org/skwir";
     license = lib.licenses.asl20;
     mainProgram = "skwir";

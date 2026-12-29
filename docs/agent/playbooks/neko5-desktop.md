@@ -107,7 +107,7 @@ until an upstream-compatible opt-out passes tests.
 ## Test native applications
 
 Run `just check`. Use [official releases](../../human/cookbook/local-packages.md) and extract native Zex.
-Match minimal Skwir and archive worker to upstream Home Manager
+Match the `skwir-base` executable and archive worker to upstream Home Manager
 (settings, checkSettings, mutableSettings, defaultFileManager, fileChooser).
 Skip Cargo, skwird, installers and FileChooser portal installation. Keep optional portal registrations disabled.
 Use Aviary's Linux release and Google OAuth registration when release CI supplies it.
