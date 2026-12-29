@@ -21,11 +21,11 @@ stub() {
 export JAY=/nix/store/33333333333333333333333333333333-jay-1.15.1
 export K=/nix/store/55555555555555555555555555555555-linux-zen-7.3.8
 export ASSET=/nix/store/44444444444444444444444444444444-asset
-mkdir -p tools
-cp -R --no-preserve=mode "$OPERATOR_DIR" tools/operator
-script=$PWD/tools/operator/remote-realise.sh
+mkdir -p operations
+cp -R --no-preserve=mode "$OPERATOR_DIR" operations/system
+script=$PWD/operations/system/remote-realise.sh
 mkdir "$FIXTURE/profiles"
-sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" tools/operator/store-policy.sh
+sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" operations/system/store-policy.sh
 stub grep '
 [[ $* == "-vE ^[[:space:]]*(#|$) /etc/nix/machines" ]] || exit 60
 echo "ssh-ng://nixbuilder@neko7 x86_64-linux /root/.ssh/neko7-nixbuilder 4 1 big-parallel - -"
@@ -391,7 +391,7 @@ flock -n "$held"
 bash "$script" .#fixture > out
 expect plan auth-check remote auth-check import root
 reset
-if bash tools/operator/os.sh switch > out; then exit 1; fi
+if bash operations/system/os.sh switch > out; then exit 1; fi
 test ! -L result
 reset
 bash "$script" --plan .#fixture > out

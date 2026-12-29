@@ -23,7 +23,7 @@
     ...
   }: let
     uplink = config.networking.nat.externalInterface;
-    telemetry = pkgs.writeText "nixfiles-host-telemetry.py" (builtins.readFile ../../../../tools/operator/telemetry.py);
+    telemetry = pkgs.writeText "nixfiles-host-telemetry.py" (builtins.readFile ../../../../operations/system/telemetry.py);
     state = "/var/lib/nixbuilder";
     forcedCommand = pkgs.writeShellScript "nixfiles-builder-command" ''
       ${lib.optionalString (uplink != null) ''

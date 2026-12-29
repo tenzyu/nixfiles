@@ -8,8 +8,8 @@ other=$3
 [[ $OUT != "$other" ]]
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-mkdir -p "$scratch/repo/tools" "$scratch/bin"
-cp -R --no-preserve=mode "$(dirname "$script")" "$scratch/repo/tools/operator"
+mkdir -p "$scratch/repo/operations" "$scratch/bin"
+cp -R --no-preserve=mode "$(dirname "$script")" "$scratch/repo/operations/system"
 cd "$scratch/repo"
 export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 export TARGET=.#nixosConfigurations.fixture.config.system.build.toplevel
@@ -19,7 +19,7 @@ stub() {
 }
 stub hostname '[[ $* == -s ]] && echo fixture'
 mkdir "$FIXTURE/profiles"
-sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" tools/operator/store-policy.sh
+sed -i "s|/nix/var/nix/profiles|$FIXTURE/profiles|" operations/system/store-policy.sh
 stub grep '
 [[ $* == "-qvE ^[[:space:]]*(#|$) /etc/nix/machines" ]] || exit 60
 [[ ${REMOTE:-0} == 1 ]]
@@ -46,10 +46,10 @@ echo "${WRONG_OUT:-$OUT}"
 stub nix '
 if [[ $1 == shell ]]; then
   echo bootstrap >> "$FIXTURE/events"
-  [[ $* == "shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs .#operator-rom --command bash tools/operator/os.sh switch iets" ]] || exit 63
+  [[ $* == "shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs .#operator-rom --command bash operations/system/os.sh switch iets" ]] || exit 63
   [[ ${NIXFILES_ROM_BOOTSTRAP:-0} == 1 ]] || exit 63
   export PATH="$BOOTSTRAP_FULL_PATH"
-  exec bash tools/operator/os.sh switch iets
+  exec bash operations/system/os.sh switch iets
 fi
 link=${@: -2:1}
 echo nix >> "$FIXTURE/events"
@@ -100,7 +100,7 @@ if [[ ${FAIL_NH:-0} == 1 ]]; then
   exit 42
 fi
 '
-cat > tools/operator/remote-realise.sh <<'REMOTE'
+cat > operations/system/remote-realise.sh <<'REMOTE'
 remote_realise() (
 set -euo pipefail
 echo "remote $1 $2 $3" >> "$FIXTURE/events"
@@ -114,7 +114,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 REMOTE
 
-run() { bash tools/operator/os.sh "$@"; }
+run() { bash operations/system/os.sh "$@"; }
 reset() { rm -f "$FIXTURE/events" result; }
 expect() {
   printf '%s\n' "$@" > "$FIXTURE/expected"
@@ -214,7 +214,7 @@ test "$(sed -n '/^restarting the following units: example.service$/p' "$FIXTURE/
 test "$(sed -n '/^==> activation (switch) \.\.\.$/p' "$FIXTURE/compact")" = '==> activation (switch) ...'
 test "$(sed -n '/^==> fixture: switch complete$/p' "$FIXTURE/compact")" = '==> fixture: switch complete'
 reset
-printf 'fixture-response\n' | TERM=xterm TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/tty"
+printf 'fixture-response\n' | TERM=xterm TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; bash operations/system/os.sh switch' /dev/null > "$FIXTURE/tty"
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/tty")" in
   *"Starting [systemd-run]"*|*"Consumed 192ms"*|*"setting up /etc..."*) exit 79 ;;
@@ -232,7 +232,7 @@ mkdir -p "$BOOTSTRAP_PATH"
 for bin in bash python3 dirname hostname iets nix; do
   ln -s "$(type -P "$bin")" "$BOOTSTRAP_PATH/$bin"
 done
-TERM=xterm script -qec 'stty rows 30 cols 100; export PATH="$BOOTSTRAP_PATH"; bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/first-use"
+TERM=xterm script -qec 'stty rows 30 cols 100; export PATH="$BOOTSTRAP_PATH"; bash operations/system/os.sh switch' /dev/null > "$FIXTURE/first-use"
 expect bootstrap iets valid 'nh switch'
 case "$(cat "$FIXTURE/first-use")" in
   *"Preparing build monitor (first use)"*"Switch complete ("*) ;;
@@ -240,7 +240,7 @@ case "$(cat "$FIXTURE/first-use")" in
 esac
 reset
 status=0
-TERM=xterm FAIL_NH=1 script -qec 'stty rows 30 cols 100; bash tools/operator/os.sh switch' /dev/null > "$FIXTURE/tty-failure" || status=$?
+TERM=xterm FAIL_NH=1 script -qec 'stty rows 30 cols 100; bash operations/system/os.sh switch' /dev/null > "$FIXTURE/tty-failure" || status=$?
 test "$status" = 42
 expect iets valid 'nh switch'
 case "$(cat "$FIXTURE/tty-failure")" in
@@ -266,8 +266,8 @@ case "$(cat "$FIXTURE/failed")" in *"Full NH transcript:"*"Starting [systemd-run
 case "$(cat "$FIXTURE/failed")" in *"switch complete"*) exit 78 ;; esac
 reset
 for id in a b nh; do mkfifo "$scratch/$id" "$scratch/$id.release"; done
-BARRIER="$scratch/a" NH_BARRIER="$scratch/nh" timeout 30 bash tools/operator/os.sh switch > /dev/null & first=$!
-BARRIER="$scratch/b" OUT="$other" timeout 30 bash tools/operator/os.sh build > "$scratch/b.out" & second=$!
+BARRIER="$scratch/a" NH_BARRIER="$scratch/nh" timeout 30 bash operations/system/os.sh switch > /dev/null & first=$!
+BARRIER="$scratch/b" OUT="$other" timeout 30 bash operations/system/os.sh build > "$scratch/b.out" & second=$!
 first_link=$(timeout 20 head -n1 "$scratch/a")
 second_link=$(timeout 20 head -n1 "$scratch/b")
 [[ $first_link != "$second_link" ]]
@@ -279,7 +279,7 @@ wait "$second"
 [[ $(cat "$scratch/b.out") == "$other" && $(readlink result) == "$other" ]]
 [[ $nh_output == "$OUT" && $(readlink "$first_link") == "$OUT" && ! -L $second_link ]]
 gc_test=$(dirname "$script")/test-store-gc.sh
-bash "$gc_test" "$PWD/tools/operator/store-policy.sh" "$PWD/tools/operator/store-gc.sh" busy
+bash "$gc_test" "$PWD/operations/system/store-policy.sh" "$PWD/operations/system/store-gc.sh" busy
 echo go > "$scratch/nh.release"
 wait "$first"
 [[ $(readlink result) == "$other" && ! -L $first_link ]]
@@ -301,7 +301,7 @@ python3 - <<'CANCEL'
 import os, pathlib, signal, subprocess, time
 events = pathlib.Path(os.environ["FIXTURE"]) / "events"
 proc = subprocess.Popen(
-    ["python3", "tools/operator/progress.py", "tools/operator/os.sh", "switch", "iets"],
+    ["python3", "operations/system/progress.py", "operations/system/os.sh", "switch", "iets"],
     env=dict(os.environ, BUILD_DELAY="0.8"),
     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
 )
@@ -332,7 +332,7 @@ def terminal_case(cancel):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.update(TERM="xterm", BUILD_DELAY="2.5")
-        os.execvp("bash", ["bash", "tools/operator/os.sh", "switch", "iets"])
+        os.execvp("bash", ["bash", "operations/system/os.sh", "switch", "iets"])
     status = None
     chunks = []
     start = time.monotonic()

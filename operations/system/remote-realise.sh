@@ -170,7 +170,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
   source "$(dirname -- "${BASH_SOURCE[0]}")/result.sh"
   usage() {
-    echo 'Usage: bash tools/operator/remote-realise.sh [--plan] [--iets] INSTALLABLE [OUTPUT=out]' >&2
+    echo 'Usage: bash operations/system/remote-realise.sh [--plan] [--iets] INSTALLABLE [OUTPUT=out]' >&2
     exit 2
   }
   die() { echo "$*" >&2; exit 1; }

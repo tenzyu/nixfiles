@@ -2,10 +2,11 @@
 set -euo pipefail
 trap 'exit 130' INT
 trap 'exit 143' TERM
-source "$(dirname -- "${BASH_SOURCE[0]}")/phase.sh"
+operator=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$operator/phase.sh"
 
 usage() {
-  echo 'Usage: bash tools/operator/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)]' >&2
+  echo 'Usage: bash operations/system/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)]' >&2
   exit 2
 }
 die() { echo "$*" >&2; exit 1; }
@@ -26,10 +27,11 @@ done
 evaluator=${evaluator:-iets}
 if "$profile"; then
   command -v python3 >/dev/null || die 'Profiling requires python3.'
-  exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/switch_profile.py" "${BASH_SOURCE[0]}" "$action" "$evaluator"
+  exec python3 "$operator/switch_profile.py" "${BASH_SOURCE[0]}" "$action" "$evaluator"
 fi
 
-cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+cd "$operator/../.."
+operator=${operator#"$PWD"/}
 host=$(hostname -s)
 [[ $host =~ ^[a-zA-Z0-9_-]+$ ]] || die 'Invalid local hostname.'
 target=".#nixosConfigurations.$host.config.system.build.toplevel"
@@ -53,16 +55,16 @@ if [[ $action != plan && -z ${NIXFILES_UI_FD:-} && -t 2 && ${TERM:-dumb} != dumb
     printf '> Preparing build monitor (first use)\n' >&2
     export NIXFILES_ROM_BOOTSTRAP=1
     exec nix shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs \
-      .#operator-rom --command bash tools/operator/os.sh "$action" "$evaluator"
+      .#operator-rom --command bash "$operator/os.sh" "$action" "$evaluator"
   fi
-  exec python3 tools/operator/progress.py tools/operator/os.sh "$action" "$evaluator"
+  exec python3 "$operator/progress.py" "$operator/os.sh" "$action" "$evaluator"
 fi
 
 if [[ $action == plan ]]; then
-  exec bash tools/operator/remote-realise.sh --plan "${flags[@]}" "$target"
+  exec bash "$operator/remote-realise.sh" --plan "${flags[@]}" "$target"
 fi
 
-source tools/operator/result.sh
+source "$operator/result.sh"
 begin_result
 if [[ $action != build ]]; then
   command -v nh >/dev/null || die 'NH is required for activation.'
@@ -88,7 +90,7 @@ else
   echo "==> $host: $action ($evaluator)" >&2
 fi
 if [[ $route == remote ]]; then
-  source tools/operator/remote-realise.sh
+  source "$operator/remote-realise.sh"
   out=$(remote_realise "$target" "$evaluator" out "$result_dir/result")
 elif [[ $evaluator == iets ]]; then
   phase_event start local "Evaluate and realise with iets"
@@ -108,7 +110,7 @@ verify_result "$result_dir/result" "$out"
 [[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
 if [[ $route == local ]]; then phase_event done local "Output verified"; fi
 if [[ $action != build ]]; then
-  source tools/operator/store-policy.sh
+  source "$operator/store-policy.sh"
   lock_system_profile
 fi
 publish_result "$out"

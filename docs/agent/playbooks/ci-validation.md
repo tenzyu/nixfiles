@@ -31,6 +31,6 @@ After changing Catppuccin or its nixpkgs pin, run `bash modules/features/desktop
 
 ## Check operator commands
 
-Choose `just check NAME` by [behavior](../../../tools/operator/). Use `inspection` for provenance and retirement, `operator-recipes` or `kernel-recipes` for CLI changes, `workload-images` for image names, `store-gc` for cleanup, `operator-substitution` for SSH-NG and `operator-interface` for contention and ROM output.
+Choose `just check NAME` by [behavior](../../../operations/system/). Use `inspection` for provenance and retirement, `operator-recipes` or `kernel-recipes` for CLI changes, `workload-images` for image names, `store-gc` for cleanup, `operator-substitution` for SSH-NG and `operator-interface` for contention and ROM output.
 
 Prefer native recipes or packaged UIs with equivalent safeguards before adding parsers. Fixtures cannot verify live editors, daemon operations or activation.

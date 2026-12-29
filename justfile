@@ -8,27 +8,27 @@ default:
 # Update flake.lock using the existing GitHub CLI login; optionally select inputs.
 [group('System')]
 update *inputs:
-    @bash tools/operator/update.sh "$@"
+    @bash operations/system/update.sh "$@"
 
 # Build the local NixOS system without activation.
 [group('System')]
 build evaluator="iets":
-    @bash tools/operator/os.sh build "$1"
+    @bash operations/system/os.sh build "$1"
 
 # Switch to the built system. Add --profile to record timings.
 [group('System')]
 switch *args:
-    @bash tools/operator/os.sh switch "$@"
+    @bash operations/system/os.sh switch "$@"
 
 # Build and register the next boot generation without live activation.
 [group('System')]
 boot evaluator="iets":
-    @bash tools/operator/os.sh boot "$1"
+    @bash operations/system/os.sh boot "$1"
 
 # Inspect the evaluated derivation/output; does not activate.
 [group('System')]
 plan evaluator="iets":
-    @bash tools/operator/os.sh plan "$1"
+    @bash operations/system/os.sh plan "$1"
 
 # Read the private cache's public key on the server (never the secret).
 [group('Cache')]
@@ -204,7 +204,7 @@ retire feature base="":
 # Resolve one installable without building or importing it.
 [group('System')]
 remote-plan installable output="out":
-    @bash tools/operator/remote-realise.sh --plan "$1" "$2"
+    @bash operations/system/remote-realise.sh --plan "$1" "$2"
 
 # Build, measure and verify the neko5 kernel. Run `just kernel` for help.
 [group('System')]
@@ -228,7 +228,7 @@ validation-plan:
 # Whole-DAG remote realisation with cache-first runtime import (no activation).
 [group('System')]
 remote-realise installable output="out":
-    bash tools/operator/remote-realise.sh "$1" "$2"
+    bash operations/system/remote-realise.sh "$1" "$2"
 
 # Show system state owners, retained generations and unclaimed disk usage.
 [group('Store')]

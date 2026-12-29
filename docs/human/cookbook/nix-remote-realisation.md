@@ -22,7 +22,7 @@ just switch nix
 Host and builder select the route. Daily recipes default to iets. Select
 native Nix explicitly. Failures stop without fallback. `iets eval-jobs`
 registers locked derivations and sources. Before NH activation the
-[adapter](../../../tools/operator/os.sh) verifies identity, local validity and
+[adapter](../../../operations/system/os.sh) verifies identity, local validity and
 the result GC root. Cancellation blocks new phases only. Activation and independent daemon work can continue.
 
 ROM preserves prompts and failure transcripts. For native output use
@@ -81,7 +81,7 @@ just remote-realise "$target"
 ~~~
 
 `remote-realise` defaults to native Nix. For iets use `--iets` with the
-[adapter](../../../tools/operator/remote-realise.sh). See [parity limits](../../agent/playbooks/iets.md).
+[adapter](../../../operations/system/remote-realise.sh). See [parity limits](../../agent/playbooks/iets.md).
 Supply one flake installable or instantiated derivation and optionally
 an output (default `out`). Planning may instantiate or fetch sources only.
 
@@ -96,7 +96,7 @@ The [main producer](ci-cache.md#private-ci-binary-cache) retains the daily
 kernel. Recovery uses ordinary stock nixpkgs Zen substitution. Derivations
 set make parallelism because SSH-NG omits client SetOptions.
 
-For remote curl 403s, [recovery](../../../tools/operator/recovery.py) matches
+For remote curl 403s, [recovery](../../../operations/system/recovery.py) matches
 graph members with one flat SHA-256 GitHub release output. It reuses valid
 local files or fetches and verifies locally. Optional CLI fallback needs
 `gh auth login --hostname github.com`. Tokens never enter derivations or SSH.

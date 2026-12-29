@@ -7,7 +7,7 @@
         inputs.wrappers.flakeModules.wrappers
         ./modules
         ./tools/inspection
-        ./tools/operator
+        ./operations/system
         ./operations/cache-delivery
         ./operations/kernel/recipes.nix
       ];
