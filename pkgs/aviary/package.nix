@@ -18,10 +18,10 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "aviary";
-  version = "0.3.0";
+  version = "0.3.3";
   src = fetchurl {
     url = "https://github.com/Catvert/aviary/releases/download/v${finalAttrs.version}/aviary-${finalAttrs.version}-x86_64-linux.tar.gz";
-    hash = "sha256-R36EaB4XANBhn7r0IbtT1hUvRFV31s24i+9Nhr9H3rc=";
+    hash = "sha256-Qlu5Mm1r/EmNa1AEmbONRwlNjWc0j71UeB50/QHBcvc=";
   };
   nativeBuildInputs = [autoPatchelfHook];
   buildInputs = [stdenv.cc.cc.lib libxkbcommon libxcb fontconfig];
