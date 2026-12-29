@@ -151,7 +151,7 @@ check-all:
 # Test CI selection against disposable merge commits.
 [group('Checks')]
 check-ci:
-    @python3 -B scripts/ci/test_plan.py
+    @python3 -B operations/ci-selection/test_plan.py
 
 # Show the revision under review and any local edits.
 [group('Inspection')]

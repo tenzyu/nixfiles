@@ -38,7 +38,7 @@
       config.patchedChecks
       (lib.optionalAttrs (system == "x86_64-linux") {
         ci-plan = pkgs.runCommand "ci-plan" {nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];} ''
-          python3 -B ${../../scripts/ci}/test_plan.py
+          python3 -B ${../../operations/ci-selection}/test_plan.py
           touch "$out"
         '';
 
