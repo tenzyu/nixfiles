@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.nixos.nix-remote-builder = {
     config,
     lib,

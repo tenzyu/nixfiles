@@ -7,7 +7,7 @@
   }: {
     config.users.users =
       helpers.mapUsersWithFeature "docker-user-access" config
-      (name: _user: {
+      (_: _: {
         extraGroups = lib.mkAfter ["docker"];
       });
   };

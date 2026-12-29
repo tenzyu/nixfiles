@@ -46,11 +46,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   installPhase = ''
     runHook preInstall
-    install -Dm755 usr/bin/sysman "$out/bin/sysman"
-    install -Dm755 usr/bin/sysmand "$out/bin/sysmand"
+    install -Dm755 -t "$out/bin" usr/bin/sysman usr/bin/sysmand
     mkdir -p "$out/share"
     cp -r usr/share/icons "$out/share/"
-    install -Dm644 usr/share/applications/sysman.desktop "$out/share/applications/sysman.desktop"
+    install -Dm644 -t "$out/share/applications" usr/share/applications/sysman.desktop
     sed -i '/^MimeType=/d' "$out/share/applications/sysman.desktop"
     # Never install upstream privileged helpers, services or autostart files.
     runHook postInstall

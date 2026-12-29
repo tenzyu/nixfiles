@@ -1,8 +1,4 @@
-{
-  lib,
-  config,
-  ...
-}: {
+{lib, ...}: {
   flake.modules.nixos.kernel-latest = {
     config,
     pkgs,

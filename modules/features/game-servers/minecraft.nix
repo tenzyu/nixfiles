@@ -32,11 +32,7 @@ in {
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
     inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
-    mkMinecraftModule = spec: {
-      pkgs,
-      lib,
-      ...
-    }: let
+    mkMinecraftModule = spec: {pkgs, ...}: let
       d = layout.mkGameDirectories spec;
     in {
       nixpkgs.overlays = [inputs.nix-minecraft.overlay];

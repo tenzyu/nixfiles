@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.docker-on-boot = {
     config,
     lib,

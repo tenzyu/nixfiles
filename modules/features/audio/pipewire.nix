@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.pipewire = {
     config,
     lib,

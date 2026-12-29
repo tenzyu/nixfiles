@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.nixos.file-services = {
     config,
     lib,

@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.desktop-performance = {
     config,
     lib,

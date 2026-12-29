@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.cloudflare-warp = {
     config,
     lib,

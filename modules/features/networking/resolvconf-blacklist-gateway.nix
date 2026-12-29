@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.resolvconf-blacklist-gateway = {
     config,
     lib,

@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.homeManager.code-context-engine = {
     config,
     lib,

@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.fcitx5 = {
     config,
     pkgs,

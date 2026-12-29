@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.stub-ld = {
     config,
     lib,

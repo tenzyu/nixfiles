@@ -2,7 +2,6 @@
   flake.modules.homeManager.firefox = {
     config,
     lib,
-    pkgs,
     ...
   }: {
     config = lib.mkIf config.local.features.firefox.enable {

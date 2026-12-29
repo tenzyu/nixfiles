@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.wayland-session = {
     config,
     lib,

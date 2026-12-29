@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.laptop-input = {
     config,
     lib,

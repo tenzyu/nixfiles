@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.passwordless-sudo = {
     config,
     lib,

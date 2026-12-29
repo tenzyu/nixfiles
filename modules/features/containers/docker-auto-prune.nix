@@ -1,8 +1,4 @@
 {
-  config,
-  lib,
-  ...
-}: {
   flake.modules.nixos.docker-auto-prune = {
     config,
     lib,

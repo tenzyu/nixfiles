@@ -1,8 +1,4 @@
 {
-  config,
-  lib,
-  ...
-}: {
   flake.modules.nixos.disable-ipv6 = {
     config,
     lib,

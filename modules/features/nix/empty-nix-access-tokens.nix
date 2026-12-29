@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.empty-nix-access-tokens = {
     config,
     lib,

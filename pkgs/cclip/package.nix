@@ -32,12 +32,10 @@ stdenv.mkDerivation (finalAttrs: {
     cp ${wayland-protocols}/share/wayland-protocols/staging/ext-data-control/ext-data-control-v1.xml protocol/
     substituteInPlace protocol/meson.build \
       --replace-fail wlr-data-control-unstable-v1 ext-data-control-v1
-    for source in src/cclipd/wayland.c src/cclip/actions/copy.c; do
-      substituteInPlace "$source" \
-        --replace-fail wlr-data-control-unstable-v1 ext-data-control-v1 \
-        --replace-fail zwlr_data_control_ ext_data_control_ \
-        --replace-fail '&ext_data_control_manager_v1_interface, 2' '&ext_data_control_manager_v1_interface, 1'
-    done
+    substituteInPlace src/cclipd/wayland.c src/cclip/actions/copy.c \
+      --replace-fail wlr-data-control-unstable-v1 ext-data-control-v1 \
+      --replace-fail zwlr_data_control_ ext_data_control_ \
+      --replace-fail '&ext_data_control_manager_v1_interface, 2' '&ext_data_control_manager_v1_interface, 1'
     substituteInPlace src/cclipd/wayland.c --replace-fail wlr_data_control_offer ext_data_control_offer
     substituteInPlace src/cclip/actions/copy.c --replace-fail wlr-data-control-manager ext-data-control-manager
   '';

@@ -50,8 +50,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm644 aviary.desktop "$out/share/applications/aviary.desktop"
     sed -i '/^MimeType=/d' "$out/share/applications/aviary.desktop"
     install -Dm644 aviary.svg "$out/share/icons/hicolor/scalable/apps/aviary.svg"
-    install -Dm644 LICENSE "$out/share/licenses/aviary/LICENSE"
-    install -Dm644 NOTICE "$out/share/licenses/aviary/NOTICE"
+    install -Dm644 -t "$out/share/licenses/aviary" LICENSE NOTICE
     runHook postInstall
   '';
 

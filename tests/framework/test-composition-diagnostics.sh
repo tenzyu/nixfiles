@@ -7,7 +7,7 @@ fixture=$3
 
 reject() {
   local attribute=$1 diagnostic=$2 output
-  if output=$(nix-instantiate --eval --strict --show-trace --arg lib "import $nixpkgs_lib" --arg composition "import $composition_file { lib = import $nixpkgs_lib; }" "$fixture" -A "$attribute" 2>&1); then
+  if output=$(nix-instantiate --eval --strict --show-trace --arg composition "import $composition_file { lib = import $nixpkgs_lib; }" "$fixture" -A "$attribute" 2>&1); then
     printf 'Unexpected success: %s\n' "$attribute" >&2
     return 1
   fi

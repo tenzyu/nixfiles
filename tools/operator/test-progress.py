@@ -1,4 +1,5 @@
 """Verify the visible terminal, not the presence of strings in an ANSI stream."""
+from contextlib import contextmanager
 import errno
 import fcntl
 import json
@@ -321,6 +322,13 @@ def test_rejected_protocol_never_acknowledges_activation():
     print("Invalid phase admission rejected by actual adapter channel")
 
 
+ROM_COMMAND = ("nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise")
+
+
+def nix_events(events):
+    return b"".join(b"@nix " + json.dumps(event).encode() + b"\n" for event in events)
+
+
 def test_rom_contract():
     # Nix uses nested Substitute and CopyPath activities for a single path.
     # This trace reproduces the real SSH-NG loopback failure independently
@@ -338,10 +346,9 @@ def test_rom_contract():
         {"action": "stop", "id": 2},
         {"action": "stop", "id": 1},
     ]
-    data = b"".join(b"@nix " + json.dumps(e).encode() + b"\n" for e in events)
     result = subprocess.run(
-        ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
-        input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        ROM_COMMAND,
+        input=nix_events(events), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         env=dict(os.environ, TERM="dumb"), timeout=15,
     )
     text = result.stdout.decode(errors="replace")
@@ -449,6 +456,32 @@ def exercise(mode):
         os.close(fd)
 
 
+@contextmanager
+def rom_pty(screen, *, onlcr, **env):
+    master, slave = pty.openpty()
+    try:
+        with os.fdopen(slave, "wb") as tty:
+            attrs = termios.tcgetattr(tty)
+            if onlcr:
+                attrs[1] |= termios.OPOST | termios.ONLCR
+            else:
+                attrs[1] &= ~termios.ONLCR
+            termios.tcsetattr(tty, termios.TCSANOW, attrs)
+            termios.tcsetwinsize(tty, (screen.lines, screen.columns))
+            proc = subprocess.Popen(
+                ROM_COMMAND, stdin=subprocess.PIPE, stdout=tty, stderr=tty,
+                env=dict(os.environ, TERM="xterm", **env),
+            )
+        with proc:
+            try:
+                yield master, proc
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        os.close(master)
+
+
 def test_rom_footer(onlcr=True):
     """Inspect live terminal cells after log bursts, graph changes and resize."""
     import pyte
@@ -465,24 +498,8 @@ def test_rom_footer(onlcr=True):
             pending.write_text(nix + " | " + host + "\n", encoding="ascii")
             os.replace(pending, status)
 
-        publish()
-        master, slave = pty.openpty()
-        attrs = termios.tcgetattr(slave)
-        if onlcr:
-            attrs[1] |= termios.OPOST | termios.ONLCR
-        else:
-            attrs[1] &= ~termios.ONLCR
-        termios.tcsetattr(slave, termios.TCSANOW, attrs)
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
-        proc = subprocess.Popen(
-            ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
-            stdin=subprocess.PIPE, stdout=slave, stderr=slave,
-            env=dict(os.environ, TERM="xterm", NIXFILES_ROM_TELEMETRY_FILE=str(status)),
-        )
-        os.close(slave)
-
         def send(events):
-            proc.stdin.write(b"".join(b"@nix " + json.dumps(event).encode() + b"\n" for event in events))
+            proc.stdin.write(nix_events(events))
             proc.stdin.flush()
 
         def read():
@@ -517,7 +534,8 @@ def test_rom_footer(onlcr=True):
                     and sum(line.startswith("Nix HTTP(obs)") for line in rows) == 1
                     and (marker is None or any(marker in line for line in rows[:y])))
 
-        try:
+        publish()
+        with rom_pty(screen, onlcr=onlcr, NIXFILES_ROM_TELEMETRY_FILE=str(status)) as (master, proc):
             wait_for(footer, "initial footer")
             send([
                 {"action": "start", "level": 3, "id": i, "parent": 0,
@@ -539,7 +557,7 @@ def test_rom_footer(onlcr=True):
             publish()
             wait_for(footer, "fresh snapshot after expiry")
             screen.resize(lines=20, columns=65)
-            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 65, 0, 0))
+            termios.tcsetwinsize(master, (screen.lines, screen.columns))
             nix = "Nix HTTP(obs) 390 Mbps / 3.10 GiB"
             publish()
             wait_for(footer, "first narrow frame")
@@ -557,27 +575,12 @@ def test_rom_footer(onlcr=True):
             assert "Finished" in visible(screen), visible(screen)
             assert "Nix HTTP(obs)" not in visible(screen) and "neko7 host RX" not in visible(screen), visible(screen)
             assert not screen.cursor.hidden, visible(screen)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-            os.close(master)
     print(f"ROM live footer (ONLCR={onlcr}): graph growth/shrink, log burst, refresh, resize and final frame passed")
 
 
 def test_rom_log_origin():
     """The live log cursor is independent of the tty's LF translation."""
     import pyte
-    master, slave = pty.openpty()
-    attrs = termios.tcgetattr(slave)
-    attrs[1] &= ~termios.ONLCR
-    termios.tcsetattr(slave, termios.TCSANOW, attrs)
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
-    proc = subprocess.Popen(
-        ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
-        stdin=subprocess.PIPE, stdout=slave, stderr=slave, env=dict(os.environ, TERM="xterm"),
-    )
-    os.close(slave)
     screen = pyte.Screen(120, 30)
     stream = pyte.ByteStream(screen)
     messages = [
@@ -585,9 +588,8 @@ def test_rom_log_origin():
         "  /nix/store/" + "a" * 32 + "-first-fixture",
         "  /nix/store/" + "b" * 32 + "-second-fixture",
     ]
-    try:
-        for text in messages:
-            proc.stdin.write(b"@nix " + json.dumps(dict(action="msg", level=1, msg=text)).encode() + b"\n")
+    with rom_pty(screen, onlcr=False) as (master, proc):
+        proc.stdin.write(nix_events(dict(action="msg", level=1, msg=text) for text in messages))
         proc.stdin.flush()
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -597,12 +599,7 @@ def test_rom_log_origin():
                 break
         else:
             raise AssertionError("structured log rows drift with ONLCR disabled: " + visible(screen))
-    finally:
-        proc.kill()
-        proc.wait()
-        os.close(master)
     print("ROM structured logs retain column origins with ONLCR disabled")
-
 
 
 def test_native_outcome():
@@ -612,7 +609,7 @@ def test_native_outcome():
         for value, expected in (("verified", "Finished after"), ("stopped", "Observation ended after")):
             outcome.write_text(value + "\n")
             result = subprocess.run(
-                ["nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise"],
+                ROM_COMMAND,
                 input=diagnostic, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 env=dict(os.environ, TERM="dumb", NIXFILES_ROM_OUTCOME_FILE=str(outcome)),
                 timeout=10,

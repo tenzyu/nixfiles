@@ -7,7 +7,7 @@
   }: {
     config.users.users =
       helpers.mapUsersWithFeature "networkmanager-access" config
-      (name: _user: {
+      (_: _: {
         extraGroups = lib.mkAfter ["networkmanager"];
       });
   };

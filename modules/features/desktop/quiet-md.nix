@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.homeManager.quiet-md = {
     config,
     lib,

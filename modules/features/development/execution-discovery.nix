@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.nixos.execution-discovery = {
     config,
     lib,

@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.nix-ld = {
     config,
     lib,

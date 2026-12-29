@@ -179,12 +179,7 @@
 in
   pkgs.testers.runNixOSTest {
     name = "codex-rtk";
-    nodes.machine = {
-      config,
-      lib,
-      pkgs,
-      ...
-    }: {
+    nodes.machine = {pkgs, ...}: {
       system.stateVersion = "26.11";
       environment.systemPackages = [codex rtk pkgs.git pkgs.coreutils];
       environment.etc."codex/config.toml".source = systemConfig;

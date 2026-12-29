@@ -1,4 +1,4 @@
-{...}: {
+{
   # System-provided bwrap stays outside agent-writable paths and is visible
   # to both interactive Codex and the T3 user service via /run/current-system/sw/bin.
   flake.modules.nixos.codex-sandbox = {

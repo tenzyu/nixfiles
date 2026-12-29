@@ -1,7 +1,4 @@
-{
-  lib,
-  composition,
-}: {
+{composition}: {
   collision =
     (composition.namedDisjoint {
       label = "ownership-fixture";

@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.qemu-guest-profile = {
     config,
     lib,

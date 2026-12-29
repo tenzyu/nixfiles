@@ -1,4 +1,4 @@
-{config, ...}: {
+{
   flake.modules.nixos.grub-sda = {
     config,
     lib,

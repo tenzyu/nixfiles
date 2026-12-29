@@ -5,7 +5,6 @@
     pkgs,
     ...
   }: {
-    # TODO: rename
     config = lib.mkIf config.local.features.otd-access.enable {
       services.udev.packages = [
         (pkgs.writeTextFile {

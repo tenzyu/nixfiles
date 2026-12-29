@@ -59,12 +59,12 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm755 usr/lib/skwir/skwir-archive-worker "$out/lib/skwir/skwir-archive-worker"
     mkdir -p "$out/share"
     cp -r usr/share/skwir usr/share/icons "$out/share/"
-    install -Dm644 usr/share/applications/org.skwir.skwir.desktop "$out/share/applications/org.skwir.skwir.desktop"
+    install -Dm644 -t "$out/share/applications" usr/share/applications/org.skwir.skwir.desktop
     ${lib.optionalString (!defaultFileManager) ''
       sed -i '/^MimeType=/d' "$out/share/applications/org.skwir.skwir.desktop"
     ''}
     ${lib.optionalString defaultFileManager ''
-      install -Dm644 usr/share/applications/org.skwir.skwir.view.desktop "$out/share/applications/org.skwir.skwir.view.desktop"
+      install -Dm644 -t "$out/share/applications" usr/share/applications/org.skwir.skwir.view.desktop
     ''}
     ${lib.optionalString fileChooser ''
       cp -r usr/share/dbus-1 usr/share/xdg-desktop-portal "$out/share/"

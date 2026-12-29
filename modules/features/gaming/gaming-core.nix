@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.gaming-core = {
     config,
     helpers,
@@ -35,7 +35,7 @@
 
       users.users =
         helpers.mapUsersWithFeature "gaming-core" config
-        (name: _user: {
+        (_: _: {
           extraGroups = lib.mkAfter [
             "gamemode"
             "video"

@@ -49,11 +49,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   sourceRoot = ".";
   installPhase = ''
     runHook preInstall
-    install -Dm755 usr/bin/quiet_md "$out/bin/quiet_md"
-    install -Dm755 usr/bin/quiet "$out/bin/quiet"
+    install -Dm755 -t "$out/bin" usr/bin/quiet_md usr/bin/quiet
     mkdir -p "$out/share"
     cp -r usr/share/icons usr/share/licenses "$out/share/"
-    install -Dm644 usr/share/applications/com.s1dashu.quietmd.desktop "$out/share/applications/com.s1dashu.quietmd.desktop"
+    install -Dm644 -t "$out/share/applications" usr/share/applications/com.s1dashu.quietmd.desktop
     sed -i '/^MimeType=/d' "$out/share/applications/com.s1dashu.quietmd.desktop"
     wrapProgram "$out/bin/quiet_md" --prefix PATH : "${lib.makeBinPath [xdg-utils]}"
     runHook postInstall

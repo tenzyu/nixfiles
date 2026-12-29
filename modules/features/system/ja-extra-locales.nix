@@ -1,4 +1,4 @@
-{lib, ...}: {
+{
   flake.modules.nixos.ja-extra-locales = {
     config,
     lib,

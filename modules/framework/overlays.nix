@@ -6,11 +6,11 @@
   ...
 }: {
   flake.lib.nixfilesOverlays = [
-    (final: prev: {
+    (_: prev: {
       # Use the upstream package outputs and their pinned signed-cache toolchain.
       llm-agents = inputs.llm-agents.packages.${prev.stdenv.hostPlatform.system};
     })
-    (final: prev: {
+    (_: prev: {
       stable = import inputs.nixpkgs-stable {
         system = prev.stdenv.hostPlatform.system;
         config = prev.config;

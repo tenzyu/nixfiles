@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.homeManager.tty7 = {
     config,
     lib,

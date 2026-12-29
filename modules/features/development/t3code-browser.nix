@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.nixos.t3code-browser = {
     config,
     lib,

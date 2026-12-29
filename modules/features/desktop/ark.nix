@@ -1,4 +1,4 @@
-{...}: {
+{
   flake.modules.homeManager.ark = {
     config,
     lib,
