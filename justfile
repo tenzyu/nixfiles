@@ -138,14 +138,22 @@ check-cache:
 cache-plan:
     @nix eval --json .#checks.x86_64-linux.cache-producer.plan
 
+[private]
+_git-flake:
+    @files=$(git ls-files --others --exclude-standard); \
+    if [[ -n "$files" ]]; then \
+        printf 'Git flakes exclude untracked files. Review and stage intended inputs:\n%s\n' "$files" >&2; \
+        exit 1; \
+    fi
+
 # Run validation or a named check, including a framework suite.
 [group('Checks')]
-check name="validation":
+check name="validation": _git-flake
     @nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false ".#checks.x86_64-linux.$1"
 
 # Run all flake checks, including integration tests.
 [group('Checks')]
-check-all:
+check-all: _git-flake
     @nix flake check -L --keep-going
 
 # Test CI selection against disposable merge commits.
@@ -226,7 +234,7 @@ inspect:
 
 # Inspect focused/deferred check membership from the actual Nix check graph.
 [group('Checks')]
-validation-plan:
+validation-plan: _git-flake
     nix eval --json .#checks.x86_64-linux.validation.plan | jq .
 
 # Whole-DAG remote realisation with cache-first runtime import (no activation).

@@ -7,7 +7,10 @@ cat > flake.nix <<'NIX'
 {
   outputs = {self}: {
     debug.flake = self.outputs;
-    checks.x86_64-linux.radio-preservation = {};
+    checks.x86_64-linux = {
+      radio-preservation = {};
+      validation.plan.focused = [];
+    };
     nixosConfigurations.fixture.options.services.test.enable.definitionsWithLocations = [{file = "fixture.nix";}];
     nixosConfigurations.fixture.config = {
       services.test.enable = true;
@@ -48,6 +51,11 @@ echo true > assets/test-radio.sh
 echo 'unreferenced' > assets/LICENSE
 git add .
 git commit -qm baseline
+touch untracked.nix
+if report=$(just validation-plan 2>&1); then exit 1; fi
+grep -Fx untracked.nix <<< "$report"
+rm untracked.nix
+just validation-plan | jq -e '.focused == []'
 test "$(just hosts)" = fixture
 test "$(just value fixture services.test.enable)" = true
 test "$(just origins fixture services.test.enable)" = fixture.nix
@@ -83,6 +91,6 @@ just retire radio HEAD > report
 grep -F 'fixture /persist/var/lib/radio  current or overlapping: receiver' report
 grep -F 'Enabled in: none' report
 just diff-config HEAD "$(git rev-parse HEAD)" | grep -F 'No changes'
-sed -i 's/checks.x86_64-linux.radio-preservation = {}/checks = throw "checks forced"/;s/"after.drv"/throw "build forced"/' flake.nix
+sed -i 's/checks.x86_64-linux = {/checks = throw "checks forced"; unused = {/;s/"after.drv"/throw "build forced"/' flake.nix
 python3 -B operations/inspection/inspect_config.py graph radio > /dev/null
 if just diff-config WORKTREE WORKTREE; then exit 1; fi

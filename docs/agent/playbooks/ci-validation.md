@@ -9,6 +9,8 @@ just check framework.suites.features
 just check
 ~~~
 
+Use `.#` for worktree checks. `path:$PWD` includes untracked inputs that Git flakes omit. Review new sources with `git status --short` and stage those needed by the check.
+
 Run `just check NAME` for one target. The [plan](../../../modules/checks/validation.nix) identifies patched and deferred checks. Record skips. Use `just check-all` for all declared checks.
 
 ## Add a check
