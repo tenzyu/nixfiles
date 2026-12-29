@@ -10,6 +10,10 @@ in {
     if name == null
     then inventory.features
     else map effective (builtins.filter (row: row.feature == name) inventory.features);
+  checkSources =
+    if graph
+    then {}
+    else inventory.checkSources;
   checks =
     if graph
     then []

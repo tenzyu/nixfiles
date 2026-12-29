@@ -1,12 +1,14 @@
 {
   lib,
   options,
+  getSystem,
   inputs,
   self,
   ...
 }: let
   domain = (import ./feature-inventory.nix {inherit lib;}) {
     flake = self;
+    checkDefinitions = (getSystem "x86_64-linux").allModuleArgs.options.checks.definitionsWithLocations;
     hostDefinitions = options.configurations.nixos.definitionsWithLocations;
     homeDefinitions = options.configurations.homeManager.definitionsWithLocations;
     # flake is a submodule option; the outer definitions retain the original

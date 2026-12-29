@@ -3,6 +3,7 @@
 {lib}: {
   flake,
   hostDefinitions,
+  checkDefinitions,
   homeDefinitions,
   moduleDefinitions,
 }: let
@@ -141,6 +142,7 @@
       })
     flake.homeConfigurations;
 in {
+  checkSources = sourceIndex checkDefinitions [] (_: true);
   claims = lib.mapAttrs (_: host: host.claims) (import ./inspect-hosts.nix hosts);
   features = lib.concatLists (hostRows ++ standaloneRows);
   # Lazy per-scope lookup; the browser requests origins only for a selected row.

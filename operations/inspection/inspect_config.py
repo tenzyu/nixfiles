@@ -72,6 +72,7 @@ def references(name, registered):
     match = re.compile(rf"(?<!{token}){re.escape(name)}(?!{token})")
     option = re.compile(r"\b(?:local\.)?features\.([a-zA-Z0-9_'-]+)\.enable\b")
     candidates = set()
+    sources = set(registered)
     matches = subprocess.run(
         ["git", "grep", "-IlzF", "-e", name, "--"], cwd=ROOT, stdout=subprocess.PIPE, text=True,
     )
@@ -89,10 +90,12 @@ def references(name, registered):
             elif match.search(line):
                 hits.append(str(number))
         if hits:
+            sources.add(path)
             print(f"  {path}:{','.join(hits)}")
     if candidates - {name}:
         print("Other feature flags in registration files (possible dependencies)")
         print("  " + ", ".join(sorted(candidates - {name})))
+    return sources
 
 
 def claims_for(name, current, previous):
@@ -158,7 +161,12 @@ def inspect(name, retire, base):
         print(f"Previous claims from {base}")
     claims_for(name, result["claims"], previous)
     print("Other tracked references (text matches, including comments and tests)")
-    references(name, registered)
+    sources = references(name, registered)
+    print("Checks declared in registration or matching files (candidates)")
+    for key in checks:
+        for path in result["checkSources"].get(key, []):
+            if path in sources:
+                print(f"  {key}  {path}")
     if retire:
         active = [scope(row) for row in rows if row["enabled"]]
         explicit = [scope(row) for row in rows if row["sources"]["selection"]]

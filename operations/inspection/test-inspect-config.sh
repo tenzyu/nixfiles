@@ -9,6 +9,7 @@ cat > flake.nix <<'NIX'
     debug.flake = self.outputs;
     checks.x86_64-linux = {
       radio-preservation = {};
+      connectivity = {};
       validation.plan.focused = [];
     };
     nixosConfigurations.fixture.options.services.test.enable.definitionsWithLocations = [{file = "fixture.nix";}];
@@ -21,6 +22,7 @@ cat > flake.nix <<'NIX'
       ];
     };
     featureInventory = {
+      checkSources.connectivity = ["radio.nix"];
       claims.fixture = builtins.fromJSON self.nixosConfigurations.fixture.config.environment.etc."preservation.json".text;
       origins.fixture.radio.files = ["effective.nix"];
       features = [
@@ -74,6 +76,7 @@ just impact radio > report
 grep -F 'fixture/system  on' report
 grep -F 'effective  effective.nix' report
 grep -F 'radio-preservation' report
+grep -F 'connectivity  radio.nix' report
 grep -F 'receiver' report
 grep -F 'host.nix:1' report
 grep -F 'tests/receiver.ts:1' report
