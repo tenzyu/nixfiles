@@ -21,7 +21,7 @@ Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.
 
 ## GitHub Actions
 
-`just check-ci` tests [selection rules](../../../scripts/ci/test_plan.py). The [planner](../../../scripts/ci/plan.py) considers both sides of renames. PRs test the merge result. Dispatches test the selected ref.
+`just check-ci` tests [selection rules](../../../operations/ci-selection/test_plan.py). The [planner](../../../operations/ci-selection/plan.py) considers both sides of renames. PRs test the merge result. Dispatches test the selected ref.
 
 Before merging privilege, migration or lifecycle changes, obtain candidate integration evidence from [Nix validation](../../../.github/workflows/nix-validation.yml) (including MCP and [Btrfs recovery](../adr/0004-neko5-system-state.md)) or compute integration. See [CI cache recovery](../../human/cookbook/ci-cache.md).
 

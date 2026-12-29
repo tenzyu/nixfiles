@@ -16,6 +16,8 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    env:
+      SELECTOR_DIR: operations/ci-selection
     outputs:
       checks: ${{ steps.select.outputs.checks }}
       integrations: ${{ steps.select.outputs.integrations }}
@@ -24,9 +26,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - run: python3 -B scripts/ci/test_plan.py
+      - run: python3 -B "$SELECTOR_DIR/test_plan.py"
       - id: select
-        run: python3 scripts/ci/plan.py "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+        run: python3 "$SELECTOR_DIR/plan.py" "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
   validate:
     needs: plan
