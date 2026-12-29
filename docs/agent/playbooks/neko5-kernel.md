@@ -48,7 +48,7 @@ Resolve unknown mappings, missing capabilities and unexpected losses before buil
 
 On neko5, `just switch` requests Zen image and modules together on neko7 first
 (the registered plan's only single kernel root request). Store hits skip compilation.
-Cold Kbuild uses the [shared thread count](../../../scripts/kernel/cache.nix) when CPUs suffice
+Cold Kbuild uses the [shared thread count](../../../operations/kernel/cache.nix) when CPUs suffice
 except in two-core CI. Daemon limits govern prerequisites and unrelated builds.
 
 Use neko7's Nix daemon sandbox. Stable `/build/source` and `/build/build` paths protect
@@ -90,10 +90,10 @@ It never installs or publishes outputs.
 ## Full warm build on neko7
 
 Idle the producer and reserve full build space. Run `just kernel warm`.
-The [driver](../../../scripts/kernel/warm.sh) fetches or builds reference image, modules and seed,
+The [driver](../../../operations/kernel/warm.sh) fetches or builds reference image, modules and seed,
 replays once, then repeats with ccache logging only on cacheable misses. No activation occurs.
 
-The [replay](../../../scripts/kernel/warm.nix) pins the reference derivation, uses only its decoded
+The [replay](../../../operations/kernel/warm.nix) pins the reference derivation, uses only its decoded
 seed as backend and forces Kbuild with a unique ID. [Nix rebuild](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build.html)
 compares even the history-dependent seed. Reject differences in config, bzImage, System.map
 or any installed in-tree module.
@@ -112,7 +112,7 @@ Two absent keys cannot prove eviction. For present results that missed, check ba
 
 On idle neko7 reserve two full object trees and private caches.
 Run `just kernel warm incremental` and save the printed report path.
-The [experiment](../../../scripts/kernel/incremental.py) shares warm replay's locked kernel,
+The [experiment](../../../operations/kernel/incremental.py) shares warm replay's locked kernel,
 read-only snapshot, make flags and goals. It never installs, activates or publishes kernels.
 
 Time fresh_a on an empty tree, then noop_a on the unchanged tree. Run incremental_b on A's tree with PANIC_TIMEOUT

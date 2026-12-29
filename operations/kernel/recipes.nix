@@ -11,8 +11,8 @@
           nativeBuildInputs = [pkgs.just pkgs.python3];
         } ''
           cp ${../../justfile} justfile
-          mkdir scripts
-          cp -r ${../../scripts/kernel} scripts/kernel
+          mkdir operations
+          cp -r ${./.} operations/kernel
           just kernel > help
           just --list kernel > recipes
           diff -u recipes help

@@ -1,10 +1,11 @@
 set -euo pipefail
+kernel_dir=$(dirname -- "${BASH_SOURCE[0]}")
 if (( $# )); then
     case $1 in sched|full|bench) ;; *) echo "Usage: just kernel lab [sched|full|bench]" >&2; exit 2 ;; esac
 fi
 kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
 [[ $(uname -n) == neko7 ]] || { echo 'Run in the matching checkout on neko7' >&2; exit 1; }
-KERNEL_CORES=$(nix eval --json -f scripts/kernel/cache.nix cores)
+KERNEL_CORES=$(nix eval --json -f "$kernel_dir"/cache.nix cores)
 export KERNEL_CORES
 build=(nix build --no-link --no-update-lock-file --no-write-lock-file
        --max-jobs 1 --cores "$KERNEL_CORES" --builders '' --print-out-paths)
@@ -16,7 +17,7 @@ if [[ $# == 0 ]]; then
     if [[ $previous =~ ^/nix/store/[a-z0-9]{32}-linux-zen-[0-9.]+-kcache$ && -d $previous ]] &&
        nix-store --check-validity "$previous"; then
         echo "Requesting local kernel seed: $previous" >&2
-        mount=$(nix eval --raw -f scripts/kernel/cache.nix manual)
+        mount=$(nix eval --raw -f "$kernel_dir"/cache.nix manual)
         build+=(--option extra-sandbox-paths "$mount=$previous")
     fi
     "${build[@]}" "$kernel^out,modules" .#nixosConfigurations.neko5.config.system.build.initialRamdisk
@@ -41,4 +42,4 @@ base="${XDG_CACHE_HOME:-$HOME/.cache}/nixfiles/kernel/${src##*/}"
 export base
 exec nix-shell -I nixpkgs="$(nix eval --raw .#nixosConfigurations.neko5.pkgs.path)" \
     -p gcc gnumake binutils flex bison perl bc openssl elfutils pkg-config ccache python3 util-linux pahole kmod zstd xz zlib \
-    --run 'bash scripts/kernel/kbuild.sh'
+    --run "bash $(printf %q "$kernel_dir/kbuild.sh")"

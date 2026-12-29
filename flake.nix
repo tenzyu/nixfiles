@@ -9,6 +9,7 @@
         ./tools/inspection
         ./tools/operator
         ./operations/cache-delivery
+        ./operations/kernel/recipes.nix
       ];
     };
 

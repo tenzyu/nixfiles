@@ -291,8 +291,8 @@ expect plan auth-check remote auth-check import root retain
 test "$(cat out)" = "$OUT"
 reset
 cp "$justfile" justfile
-mkdir -p scripts/kernel
-cp "$kernel_recipes" scripts/kernel/justfile
+mkdir -p operations/kernel
+cp "$kernel_recipes" operations/kernel/justfile
 printf 'fixture-response\nfixture-response\n' |
   TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
 if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-log "$OPERATOR_EVIDENCE/cold.ansi"; fi

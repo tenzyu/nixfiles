@@ -25,8 +25,8 @@
           nativeBuildInputs = [pkgs.just];
         } ''
           cp ${../../justfile} justfile
-          mkdir -p scripts/kernel
-          cp ${../../scripts/kernel/justfile} scripts/kernel/justfile
+          mkdir -p operations/kernel
+          cp ${../../operations/kernel/justfile} operations/kernel/justfile
           just > default-help
           just --list > all-recipes
           diff -u all-recipes default-help
@@ -68,7 +68,7 @@
       patchedChecks.operator-interface =
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"
-          bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../justfile} ${../../scripts/kernel/justfile}
+          bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../justfile} ${../../operations/kernel/justfile}
           bash ${./.}/test-os.sh ${./.}/os.sh ${lifecycleFixture "fixture" "26.11"} ${lifecycleFixture "fixture" "26.12"}
           bash ${./.}/test-phase.sh ${./.}/phase.sh
           python3 ${./.}/test-progress.py

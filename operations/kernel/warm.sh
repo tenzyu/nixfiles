@@ -1,4 +1,5 @@
 set -euo pipefail
+kernel_dir=$(dirname -- "${BASH_SOURCE[0]}")
 case ${1-full} in
     full) incremental=false ;;
     incremental) incremental=true ;;
@@ -6,7 +7,7 @@ case ${1-full} in
 esac
 [[ $(uname -n) == neko7 ]] || { echo "Run on neko7" >&2; exit 1; }
 export NIX_REMOTE=daemon
-cores=$(nix eval --json -f scripts/kernel/cache.nix cores)
+cores=$(nix eval --json -f "$kernel_dir"/cache.nix cores)
 build=(nix build --no-link --no-update-lock-file --no-write-lock-file
        --max-jobs 1 --cores "$cores" --builders '' --print-out-paths -L)
 kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
@@ -16,7 +17,7 @@ echo "Reference $drv"
 cat /proc/loadavg
 replay() {
     local result
-    result=$("${build[@]}" --impure -f scripts/kernel/warm.nix \
+    result=$("${build[@]}" --impure -f "$kernel_dir"/warm.nix \
         --argstr reference "$drv" --argstr run "$(cat /proc/sys/kernel/random/uuid)" --arg incremental "$incremental" --arg trace "$1")
     echo "Report $result/result.json"
     cat "$result/result.json"

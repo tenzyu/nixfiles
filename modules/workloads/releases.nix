@@ -52,9 +52,9 @@
           export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
           export NIX_CONFIG="experimental-features = nix-command flakes
           store = $TMPDIR/store"
-          mkdir -p "$HOME" scripts/kernel
+          mkdir -p "$HOME" operations/kernel
           cp ${../../justfile} justfile
-          cp ${../../scripts/kernel/justfile} scripts/kernel/justfile
+          cp ${../../operations/kernel/justfile} operations/kernel/justfile
           cat > flake.nix <<'EOF'
           {
             outputs = _: {

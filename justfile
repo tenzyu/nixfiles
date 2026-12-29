@@ -208,7 +208,7 @@ remote-plan installable output="out":
 
 # Build, measure and verify the neko5 kernel. Run `just kernel` for help.
 [group('System')]
-mod kernel 'scripts/kernel/justfile'
+mod kernel 'operations/kernel/justfile'
 
 # Search across host, user, scope, feature; jump to local definitions.
 [group('Inspection')]

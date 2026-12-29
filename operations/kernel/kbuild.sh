@@ -1,4 +1,5 @@
 set -euo pipefail
+kernel_dir=$(dirname -- "${BASH_SOURCE[0]}")
 export CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
 if [[ $target == bench ]]; then
     mkdir -p "$base"
@@ -16,7 +17,7 @@ mkdir -p "$work/obj"
 if [[ $target != bench && -n ${seed:-} ]]; then
     decoded=$(mktemp -d "$work/seed.XXXXXXXX")
     trap 'rm -rf -- "$decoded"' EXIT
-    python3 scripts/kernel/seed.py unpack "$seed" "$decoded"
+    python3 "$kernel_dir"/seed.py unpack "$seed" "$decoded"
     export CCACHE_REMOTE_STORAGE="file://$decoded|read-only"
 fi
 install -m 600 "$config" "$work/obj/.config"
@@ -35,7 +36,7 @@ targets=(kernel/sched/alt_core.o mm/{page_alloc,mmap,mprotect,memfd}.o)
 previous="$work/missing"
 for pass in cold warm next; do
     export CCACHE_DIR="$work/$pass"
-    source scripts/kernel/generation.sh "$work/$pass-objects" "$previous" python3 scripts/kernel/seed.py
+    source "$kernel_dir"/generation.sh "$work/$pass-objects" "$previous" python3 "$kernel_dir"/seed.py
     for target in "${targets[@]}"; do rm -f "$work/obj/$target"; done
     export CCACHE_STATSLOG="$work/$pass.log"
     : > "$CCACHE_STATSLOG"
@@ -46,7 +47,7 @@ for pass in cold warm next; do
         ccache --print-stats | awk '$1 == "remote_storage_hit" && $2 > 0 { hit = 1 } END { exit !hit }'
     fi
     previous="$work/$pass-packed"
-    python3 scripts/kernel/seed.py pack "$work/$pass-objects" "$previous"
+    python3 "$kernel_dir"/seed.py pack "$work/$pass-objects" "$previous"
     sha256sum "${targets[@]/#/$work/obj/}" > "$work/$pass.sha"
 done
 diff -u "$work/cold.sha" "$work/warm.sha"

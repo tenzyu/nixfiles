@@ -40,7 +40,7 @@ just value neko5 specialisation.neko5-recovery.configuration.boot.kernelPackages
 
 Optional daily `kcache` has zero build slots. Missing seeds preserve the prior
 backend. Promotion requires verified store contents and a reference-free
-local build. The [decoder](../../../scripts/kernel/seed.py) checks layout and size
+local build. The [decoder](../../../operations/kernel/seed.py) checks layout and size
 before updating the read-only backend. Build users can read it. Never share
 private debug data or add writable sandbox paths. See [kernel reuse](neko5-kernel-profile.md#reuse-across-kernel-generations)
 for retention, recovery and measurement.
