@@ -4,11 +4,11 @@
 
 On main pushes the [workflow](../../../.github/workflows/neko5-kernel.yml)
 sends an empty `POST /main` to [neko7](../../../modules/hosts/neko7/network/endpoints.nix)
-with short-lived Tailnet identity. The [hook](../../../scripts/ci/kernel_hook.py)
+with short-lived Tailnet identity. The [hook](../../../operations/cache-delivery/kernel_hook.py)
 checks tags via Tailscale WhoIs. HTTP 202 means queued. Senders control
 neither revision nor command.
 
-The [producer](../../../scripts/ci/produce-kernel.sh) pins main once per run.
+The [producer](../../../operations/cache-delivery/produce-kernel.sh) pins main once per run.
 A package failure fails the service but allows independent builds.
 Inspect `journalctl -u neko5-kernel.service -b`, fix and retry on neko7
 with `just kernel notify`. Boot queues main. Mid-build notifications
@@ -18,7 +18,7 @@ Harmonia serves known daemon paths beyond GC-rooted targets, excluding
 isolated MCP storage. Restrict both ports to authorized Tailnet clients.
 Enroll neko5 with the [verified key](nix-remote-realisation.md#signed-http-cache).
 
-The [receiver](../../../scripts/ci/receive_cache.py) runs `just cache-plan` on its
+The [receiver](../../../operations/cache-delivery/receive_cache.py) runs `just cache-plan` on its
 own main checkout and waits up to four hours for outputs. Imports require the pinned signature and matching
 NAR hashes, sizes and references. Failures fail CI without local compilation.
 The runner checks scheduling and assembles the initrd. Main runs

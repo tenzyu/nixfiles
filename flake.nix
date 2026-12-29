@@ -8,6 +8,7 @@
         ./modules
         ./tools/inspection
         ./tools/operator
+        ./operations/cache-delivery
       ];
     };
 

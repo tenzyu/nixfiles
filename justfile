@@ -127,7 +127,7 @@ realise output:
 # Test signed imports in disposable stores after building operator-rom.
 [group('Checks')]
 check-cache:
-    @python3 -B scripts/ci/test-receive-cache.py
+    @python3 -B operations/cache-delivery/test-receive-cache.py
 
 # Show the private cache endpoints and expected outputs.
 [group('Cache')]

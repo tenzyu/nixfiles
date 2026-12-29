@@ -75,7 +75,7 @@ latency us:
 # Enrol the public Harmonia pin and OIDC identifiers in the production environment.
 [group('Cache')]
 connect client_id audience:
-    @bash scripts/ci/connect-kernel.sh "$1" "$2"
+    @bash operations/cache-delivery/connect-kernel.sh "$1" "$2"
 
 # Queue the latest main on neko7, even during a build.
 [group('Cache')]

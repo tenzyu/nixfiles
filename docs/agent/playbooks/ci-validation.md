@@ -17,7 +17,7 @@ Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.
 
 - Register ordinary checks in `perSystem.checks`, CI import-store checks in `perSystem.patchedChecks`.
 - For `perSystem.deferredChecks`, verify the actual runner. Stateful jobs use `validation.stateful`. Add [compute jobs or matrix entries](../../../.github/workflows/compute-host.yml) explicitly. Wire neko5 build requirements through `system.checks`. Run on-demand checks when changing their integration, including `just check codex-rtk` and `just check splitcast-configs`.
-- Put named machine assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../modules/checks/cache-producer.nix) beside their owners.
+- Put named machine assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../operations/cache-delivery/default.nix) beside their owners.
 
 ## GitHub Actions
 

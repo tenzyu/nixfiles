@@ -76,7 +76,7 @@ in {
           StandardInput = "socket";
           StandardOutput = "journal";
           RuntimeMaxSec = "15s";
-          ExecStart = "${pkgs.python3}/bin/python3 ${../../../../scripts/ci/kernel_hook.py} ${queue}/pending";
+          ExecStart = "${pkgs.python3}/bin/python3 ${../../../../operations/cache-delivery/kernel_hook.py} ${queue}/pending";
         };
     };
 
@@ -93,7 +93,7 @@ in {
         SEED_CODEC = "${../../../../scripts/kernel/seed.py}";
       };
       preStart = "if [[ -d ${queue}/pending ]]; then rmdir ${queue}/pending; fi";
-      script = builtins.readFile ../../../../scripts/ci/produce-kernel.sh;
+      script = builtins.readFile ../../../../operations/cache-delivery/produce-kernel.sh;
       serviceConfig =
         trigger
         // {
