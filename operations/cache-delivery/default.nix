@@ -10,6 +10,14 @@
     system,
     ...
   }: let
+    delivery = cacheInputs:
+      import ./plan.nix {
+        inherit lib;
+        inherit cacheInputs;
+        kernel = primary.boot.kernelPackages.kernel;
+        rom = config.packages.operator-rom;
+        inherit (computeNetwork) endpoints;
+      };
     primary = self.nixosConfigurations.neko5.config;
     kernelPkgs = self.nixosConfigurations.neko5.pkgs.stable;
   in {
@@ -22,18 +30,17 @@
       cache-producer = assert import ../../scripts/kernel/test-profile.nix lib;
         kernelPkgs.runCommandCC "ci-cache-producer" {
           nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.jq kernelPkgs.util-linux];
-          passthru = import ./plan.nix {
-            inherit lib;
-            inherit (config) cacheInputs;
-            kernel = primary.boot.kernelPackages.kernel;
-            rom = config.packages.operator-rom;
-            inherit (computeNetwork) endpoints;
-          };
+          passthru = delivery config.cacheInputs;
         } ''
           for test in ${../../scripts/kernel}/test*.py; do python3 -B "$test"; done
           for test in ${../../scripts/kernel}/test-*.sh; do bash "$test"; done
-          python3 -B ${./.}/test_kernel_hook.py
-          bash ${./test-produce-kernel.sh} ${./produce-kernel.sh}
+          python3 -B ${./.}/test_notify_hook.py
+          export fixture_requests='${builtins.toJSON
+            (delivery {
+              jay = null;
+              extra = null;
+            }).requests}'
+          bash ${./test-build-outputs.sh} ${./build-outputs.sh}
           touch "$out"
         '';
     };

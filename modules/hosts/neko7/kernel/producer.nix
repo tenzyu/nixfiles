@@ -9,6 +9,10 @@ in {
     mounts = import ../../../../scripts/kernel/cache.nix;
     tailnet = config.services.tailscale.interfaceName;
     queue = "/run/neko5-kernel-queue";
+    hook = builtins.path {
+      path = ../../../../operations/cache-delivery/notify_hook.py;
+      name = "kernel_hook.py";
+    };
     trigger = {
       DynamicUser = true;
       SupplementaryGroups = ["neko5-kernel-queue"];
@@ -76,7 +80,7 @@ in {
           StandardInput = "socket";
           StandardOutput = "journal";
           RuntimeMaxSec = "15s";
-          ExecStart = "${pkgs.python3}/bin/python3 ${../../../../operations/cache-delivery/kernel_hook.py} ${queue}/pending";
+          ExecStart = "${pkgs.python3}/bin/python3 ${hook} ${queue}/pending";
         };
     };
 
@@ -93,7 +97,7 @@ in {
         SEED_CODEC = "${../../../../scripts/kernel/seed.py}";
       };
       preStart = "if [[ -d ${queue}/pending ]]; then rmdir ${queue}/pending; fi";
-      script = builtins.readFile ../../../../operations/cache-delivery/produce-kernel.sh;
+      script = builtins.readFile ../../../../operations/cache-delivery/build-outputs.sh;
       serviceConfig =
         trigger
         // {

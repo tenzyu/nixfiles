@@ -4,11 +4,11 @@
 
 On main pushes the [workflow](../../../.github/workflows/neko5-kernel.yml)
 sends an empty `POST /main` to [neko7](../../../modules/hosts/neko7/network/endpoints.nix)
-with short-lived Tailnet identity. The [hook](../../../operations/cache-delivery/kernel_hook.py)
+with short-lived Tailnet identity. The [hook](../../../operations/cache-delivery/notify_hook.py)
 checks tags via Tailscale WhoIs. HTTP 202 means queued. Senders control
 neither revision nor command.
 
-The [producer](../../../operations/cache-delivery/produce-kernel.sh) pins main once per run.
+The [producer](../../../operations/cache-delivery/build-outputs.sh) pins main once per run.
 A package failure fails the service but allows independent builds.
 Inspect `journalctl -u neko5-kernel.service -b`, fix and retry on neko7
 with `just kernel notify`. Boot queues main. Mid-build notifications

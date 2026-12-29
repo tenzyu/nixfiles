@@ -22,7 +22,7 @@ nix() {
     local ref="git+https://github.com/tenzyu/nixfiles.git?ref=main&rev=$fixture_rev"
     local producer="$ref#checks.x86_64-linux.cache-producer"
     if [[ $1 == eval && ${*: -1} == "$producer.requests" ]]; then
-        echo '[{"root":"rom"},{"root":"jay"},{"root":"extra"},{"root":"result","outputs":"^out,modules"}]'
+        echo "$fixture_requests"
         return
     fi
     local kernel="$producer.targets.result"

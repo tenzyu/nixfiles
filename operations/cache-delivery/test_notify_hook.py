@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from kernel_hook import Hook
+from notify_hook import Hook
 from receive_cache import check_context, notify
 
 
@@ -24,7 +24,7 @@ class Notifications(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_context(env | change, env["GITHUB_SHA"])
 
-    @patch("kernel_hook.authorized", return_value=True)
+    @patch("notify_hook.authorized", return_value=True)
     def test_sender_queues_main(self, authorized):
         client, server = socket.socketpair()
         server.settimeout(3)
@@ -47,7 +47,7 @@ class Notifications(unittest.TestCase):
             Hook(server, ("100.64.0.7", 1234), self.pending)
             return int(client.recv(1024).split()[1])
 
-    @patch("kernel_hook.subprocess.check_output")
+    @patch("notify_hook.subprocess.check_output")
     def test_reject(self, whois):
         self.assertEqual(self.request("/branch"), 404)
         self.assertEqual(self.request(length=1), 400)
@@ -58,7 +58,7 @@ class Notifications(unittest.TestCase):
         self.assertEqual(self.request(), 403)
         self.assertFalse(self.pending.exists())
 
-    @patch("kernel_hook.subprocess.check_output")
+    @patch("notify_hook.subprocess.check_output")
     def test_coalesce(self, whois):
         whois.return_value = '{"Node":{"Tags":["tag:nix-kernel-ci"]}}'
         self.assertEqual(self.request(), 202)
