@@ -8,10 +8,11 @@
     codex = import ../_home.nix lib config;
     guide =
       lib.optionalString (features.code-context-engine.enable or false) ''
-        For unfamiliar behavior in trusted checkouts, run `cce-search "question"` once and read the relevant definitions and callers. Use `rg` for identifiers and untracked files.
+        Start with `rg` for known names and untracked files. Read the matching definitions and callers in small ranges. Reuse unchanged passages.
+        If the location is unclear in a trusted Git checkout, try `cce-search "question"` once in English. It indexes tracked sources per checkout. If indexing stalls or misses, continue with direct search.
       ''
       + lib.optionalString (features.graphify.enable or false) ''
-        Run `graphify update .` on a disposable snapshot of shareable sources. Reuse it until edits. Start with `graphify affected FILE::NAME --depth 1` or `graphify query NAME --depth 1 --budget 800`. Check missing edges with `rg` and verify dynamic dependencies by evaluation or tests.
+        For dependency questions that direct search leaves open, run `graphify update .` on a disposable snapshot of shareable sources. Reuse it until edits. Try `graphify affected FILE::NAME --depth 1` or `graphify query NAME --depth 1 --budget 800`. Verify dynamic dependencies by evaluation or tests.
       ''
       + lib.optionalString (features.codex-headroom.enable or false) ''
         When Headroom omits needed evidence, use `headroom_retrieve` with the supplied hash and inspect the relevant original passages.
