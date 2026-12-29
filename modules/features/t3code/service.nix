@@ -38,8 +38,15 @@ in {
   }: let
     # This native Nix profile is updated independently of NixOS/HM. Keep
     # the incumbent unit identity, HOME, port and provider discovery.
-    profile = "${config.xdg.stateHome}/nix/profiles/t3-runtime";
+    profile = config.local.t3code.profile;
   in {
+    options.local.t3code.profile = lib.mkOption {
+      type = lib.types.str;
+      readOnly = true;
+      default = "${config.xdg.stateHome}/nix/profiles/t3-runtime";
+      description = "Native T3 profile used by the service and host activation check.";
+    };
+
     config = lib.mkIf config.local.features.t3code-neko7.enable {
       home.sessionPath = ["${profile}/bin"];
 

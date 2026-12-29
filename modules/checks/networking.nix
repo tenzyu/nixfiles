@@ -6,9 +6,10 @@
   ...
 }: let
   inherit (computeNetwork) endpoints;
+  alternatePort = 4373;
   candidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
     imports = [../.];
-    networking.hosts.neko7.endpoints.t3code.port = lib.mkForce 4373;
+    networking.hosts.neko7.endpoints.t3code.port = lib.mkForce alternatePort;
   };
   mcpCandidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
     imports = [../.];
@@ -21,6 +22,11 @@
     (self.nixosConfigurations.neko7.extendModules {
       modules = [{home-manager.users.tenzyu.local.features.t3code-neko7.enable = lib.mkForce false;}];
     }).config;
+  withoutRoute =
+    (self.nixosConfigurations.neko7.extendModules {
+      modules = [{local.features.t3code-tailnet.enable = lib.mkForce false;}];
+    }).config;
+  dashboard = host: (builtins.head host.services.grafana.provision.dashboards.settings.providers).options.path;
   noSsh =
     (self.nixosConfigurations.neko7.extendModules {
       modules = [{services.openssh.enable = lib.mkForce false;}];
@@ -66,11 +72,11 @@ in {
         pkgs.runCommand "t3-serve-contract" {
           nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
         } ''
-          cp ${../features/networking/_t3code-tailnet/test-restore.sh} test.sh
+          cp ${../features/t3code/test-restore.sh} test.sh
           chmod u+w test.sh
           substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
           bash test.sh ${pkgs.writeText "t3-serve-restore" (route baseline)} ${endpoints.t3code.url}
-          bash test.sh ${pkgs.writeText "t3-serve-changed" (route changed)} http://127.0.0.1:4373
+          bash test.sh ${pkgs.writeText "t3-serve-changed" (route changed)} http://127.0.0.1:${toString alternatePort}
           touch "$out"
         '';
 
@@ -86,8 +92,11 @@ in {
             !(withoutT3.home-manager.users.tenzyu.systemd.user.services ? t3code-neko7)
             && withoutT3.services.prometheus.enable
             && !(lib.any (job: job.job_name == "t3-control-plane") withoutT3.services.prometheus.scrapeConfigs);
+          disabled-route-keeps-local-probe =
+            !(withoutRoute.systemd.services ? t3code-tailnet)
+            && matches withoutRoute endpoints.t3code.port;
           baseline-listener-route-probe = matches baseline endpoints.t3code.port;
-          changed-listener-route-probe = matches changed 4373;
+          changed-listener-route-probe = matches changed alternatePort;
           old-listener-removed = !(lib.elem "T3CODE_PORT=${toString endpoints.t3code.port}" (t3Env changed));
           incus-loopback = endpoints.incus-api.bind == "loopback" && baseline.virtualisation.incus.preseed.config."core.https_address" == endpoints.incus-api.authority;
           incus-unchanged = baseline.virtualisation.incus.preseed == changed.virtualisation.incus.preseed;
@@ -110,8 +119,9 @@ in {
       in
         assert lib.assertMsg (failures == []) ("Network authority violations: " + builtins.toJSON failures);
           pkgs.runCommand "network-authority" {nativeBuildInputs = [pkgs.jq];} ''
-            jq -e '.links | any(.url == "http://localhost:4373/")' ${(builtins.head changed.services.grafana.provision.dashboards.settings.providers).options.path}/platform.json
-            jq -e '.links | all(.title | startswith("T3 Code") | not)' ${(builtins.head withoutT3.services.grafana.provision.dashboards.settings.providers).options.path}/platform.json
+            jq -e '.links | any(.url == "http://localhost:${toString alternatePort}/")' ${dashboard changed}/platform.json
+            jq -e '.links | any(.url == "http://localhost:${toString endpoints.t3code.port}/")' ${dashboard withoutRoute}/platform.json
+            jq -e '.links | all(.title | startswith("T3 Code") | not)' ${dashboard withoutT3}/platform.json
             touch "$out"
           '';
     };
