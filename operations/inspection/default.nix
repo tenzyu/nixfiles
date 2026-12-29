@@ -52,12 +52,12 @@ in {
           export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
           export NIX_CONFIG="experimental-features = nix-command flakes
           store = $TMPDIR/store"
-          mkdir -p "$HOME" operations/kernel tools
+          mkdir -p "$HOME" operations/kernel
           test -x ${browser}/bin/nixfiles-feature-browser
           bash ${./test-feature-browser.sh} ${./feature-browser.sh}
           cp ${../../justfile} justfile
           cp ${../../operations/kernel/justfile} operations/kernel/justfile
-          cp -r ${./.} tools/inspection
+          cp -r ${./.} operations/inspection
           bash ${./test-inspect-config.sh}
           touch "$out"
         '';

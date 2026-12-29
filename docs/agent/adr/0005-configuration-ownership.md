@@ -33,4 +33,4 @@ Owners supply [check placement](../playbooks/ci-validation.md) with derivations.
 
 Use one entry point per machine. Supply a recipe and test before package selection. Checks retire with features. Shared tests use controlled inputs or evaluated selections. Keep explicit machine expectations in machine tests. Moves need no CI path registration.
 
-[Inspection tools](../../../tools/inspection/) own read-only queries and checks. Git reverts restore declarations only. Follow the [storage recovery procedure](../../human/cookbook/neko5-recovery.md) for persistent state.
+[Inspection tools](../../../operations/inspection/) own read-only queries and checks. Git reverts restore declarations only. Follow the [storage recovery procedure](../../human/cookbook/neko5-recovery.md) for persistent state.

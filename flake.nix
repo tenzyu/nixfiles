@@ -6,7 +6,7 @@
       imports = [
         inputs.wrappers.flakeModules.wrappers
         ./modules
-        ./tools/inspection
+        ./operations/inspection
         ./operations/system
         ./operations/cache-delivery
         ./operations/kernel/recipes.nix
