@@ -10,6 +10,14 @@
     system,
     ...
   }: let
+    hooks = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [./notify_hook.py ./receive_cache.py ./test_notify_hook.py];
+    };
+    kernelTests = lib.fileset.toSource {
+      root = ../kernel;
+      fileset = lib.fileset.fileFilter (f: f.hasExt "py" || f.hasExt "sh") ../kernel;
+    };
     delivery = cacheInputs:
       import ./plan.nix {
         inherit lib;
@@ -32,9 +40,9 @@
           nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.jq kernelPkgs.util-linux];
           passthru = delivery config.cacheInputs;
         } ''
-          for test in ${../../operations/kernel}/test*.py; do python3 -B "$test"; done
-          for test in ${../../operations/kernel}/test-*.sh; do bash "$test"; done
-          python3 -B ${./.}/test_notify_hook.py
+          for test in ${kernelTests}/test*.py; do python3 -B "$test"; done
+          for test in ${kernelTests}/test-*.sh; do bash "$test"; done
+          python3 -B ${hooks}/test_notify_hook.py
           export fixture_requests='${builtins.toJSON
             (delivery {
               jay = null;

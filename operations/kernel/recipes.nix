@@ -4,7 +4,12 @@
     pkgs,
     system,
     ...
-  }: {
+  }: let
+    recipes = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [./justfile ./proposal.py ./build.sh ./warm.sh];
+    };
+  in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       kernel-recipes =
         pkgs.runCommand "kernel-recipes" {
@@ -12,7 +17,7 @@
         } ''
           cp ${../../justfile} justfile
           mkdir operations
-          cp -r ${./.} operations/kernel
+          cp -r ${recipes} operations/kernel
           just kernel > help
           just --list kernel > recipes
           diff -u recipes help

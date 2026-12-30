@@ -33,6 +33,10 @@ in {
     system,
     ...
   }: let
+    tools = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [./inspect_config.py ./inspect-feature.nix ./inspect-hosts.nix ./feature_graph.py];
+    };
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
@@ -59,7 +63,7 @@ in {
           bash ${./test-feature-browser.sh} ${./feature-browser.sh}
           cp ${../../justfile} justfile
           cp ${../../operations/kernel/justfile} operations/kernel/justfile
-          cp -r ${./.} operations/inspection
+          cp -r ${tools} operations/inspection
           bash ${./test-inspect-config.sh}
           touch "$out"
         '';

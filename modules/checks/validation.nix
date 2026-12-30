@@ -1,4 +1,4 @@
-{self, ...}: {
+{...}: {
   perSystem = {
     pkgs,
     lib,
@@ -6,6 +6,16 @@
     system,
     ...
   }: let
+    root = ../..;
+    markdown = lib.fileset.fileFilter (file: file.hasExt "md") root;
+    pages = lib.fileset.toSource {
+      inherit root;
+      fileset = markdown;
+    };
+    # Lychee needs the existence of non-Markdown targets, not their contents.
+    destinations =
+      map (path: lib.path.removePrefix root path)
+      (lib.fileset.toList (lib.fileset.difference root markdown));
     deferredChecks = lib.mapAttrs (_: entry: {inherit (entry) reason runBy;}) config.deferredChecks;
     patched = lib.attrNames config.patchedChecks;
     registeredChecks = removeAttrs config.checks ["validation"];
@@ -38,18 +48,26 @@
       config.patchedChecks
       (lib.optionalAttrs (system == "x86_64-linux") {
         ci-plan = pkgs.runCommand "ci-plan" {nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];} ''
-          python3 -B ${../../operations/ci-selection}/test_plan.py
+          python3 -B ${lib.fileset.toSource {
+            root = ../../operations/ci-selection;
+            fileset = lib.fileset.unions [../../operations/ci-selection/plan.py ../../operations/ci-selection/test_plan.py];
+          }}/test_plan.py
           touch "$out"
         '';
 
         # The pinned nixpkgs package owns Markdown parsing and local URL resolution.
         docs =
           pkgs.runCommand "documentation-links" {
-            nativeBuildInputs = [pkgs.lychee];
+            nativeBuildInputs = [pkgs.lychee pkgs.jq];
             # Lychee initializes its TLS client even for an offline link check.
             SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
           } ''
-            cd ${self}
+            cp -r ${pages}/. .
+            chmod -R u+w .
+            while IFS= read -r -d "" path; do
+              mkdir -p -- "$(dirname -- "$path")"
+              touch -- "$path"
+            done < <(jq -j '.[] | ., "\u0000"' ${pkgs.writeText "link-targets.json" (builtins.toJSON destinations)})
             lychee --offline --hidden --include-fragments=anchor-only --root-dir "$PWD" '**/*.md'
             check_index() {
               local index=$1

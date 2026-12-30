@@ -7,6 +7,10 @@
     ...
   }: let
     inherit (desktopFixture) host user hm package;
+    actions = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [./test-actions.py ./cclip-picker.sh ./jay-screenshot.sh ./jay-native-screenshot.sh ./rofi-actions.sh];
+    };
     primary = host.config;
     capture = hm.local.features.cclip.enable or false;
     picker = capture && (hm.local.features.rofi.enable or false);
@@ -53,7 +57,7 @@
         pkgs.runCommand "jay-actions" {
           nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.util-linux];
         } ''
-          python3 ${./.}/test-actions.py
+          python3 ${actions}/test-actions.py
           touch "$out"
         '';
 

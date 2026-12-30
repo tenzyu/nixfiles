@@ -5,6 +5,13 @@
     system,
     ...
   }: let
+    tests = lib.fileset.toSource {
+      root = ./.;
+      fileset =
+        lib.fileset.difference
+        (lib.fileset.fileFilter (f: f.hasExt "py" || f.hasExt "sh") ./.)
+        (lib.fileset.unions [./test-update.sh ./update.sh ./test-parallel-substitution.sh]);
+    };
     gc = pkgs.writeShellApplication {
       name = "nixfiles-store-gc";
       runtimeInputs = [pkgs.coreutils pkgs.less pkgs.util-linux];
@@ -68,10 +75,10 @@
       patchedChecks.operator-interface =
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"
-          bash ${./.}/test-remote-realise.sh ${./.}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../justfile} ${../../operations/kernel/justfile}
-          bash ${./.}/test-os.sh ${./.}/os.sh ${lifecycleFixture "fixture" "26.11"} ${lifecycleFixture "fixture" "26.12"}
-          bash ${./.}/test-phase.sh ${./.}/phase.sh
-          python3 ${./.}/test-progress.py
+          bash ${tests}/test-remote-realise.sh ${tests}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../justfile} ${../../operations/kernel/justfile}
+          bash ${tests}/test-os.sh ${tests}/os.sh ${lifecycleFixture "fixture" "26.11"} ${lifecycleFixture "fixture" "26.12"}
+          bash ${tests}/test-phase.sh ${tests}/phase.sh
+          python3 ${tests}/test-progress.py
 
           touch "$out"
         '';
