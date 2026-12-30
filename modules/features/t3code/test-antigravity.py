@@ -99,6 +99,18 @@ try:
     key = re.search(r"hash=([0-9a-f]+)", summary)[1]
     assert len(summary) < len(logs)
     assert subprocess.check_output(["headroom_retrieve", key]).decode() == logs
+    # Signed-in agy 1.6.4 emits LF metadata and CRLF terminal output.
+    metadata = "Created At: 2026-12-30T23:33:54+09:00\nCompleted At: 2026-12-30T23:33:54+09:00\n"
+    status = "Command exited with code 0.\n\nCommand output:\n"
+    body = "".join(f"2026-01-01 INFO server response code=200 id={i}\r\n" for i in range(130))
+    for prefix in (metadata + status, status):
+        result = post(prefix + body)["overwriteResult"]
+        assert result.startswith(prefix) and len(result) < len(body)
+        marker = re.search(r"hash=([0-9a-f]+)", result)[1]
+        assert subprocess.check_output(["headroom_retrieve", marker]) == body.encode()
+    assert post(status.replace("code 0", "code 1") + body) == {}
+    assert post(status + "diff --git a/x b/x\n" + body) == {}
+    assert post(status + body, "git status --porcelain") == {}
     for cmd in ("rg --json x", "rtk bypass build", "headroom_retrieve " + key):
         assert post(logs, cmd) == {}
     for text in ("def f():\n    pass\n" * 400, "diff --git a/x b/x\n" + logs, json.dumps([logs])):

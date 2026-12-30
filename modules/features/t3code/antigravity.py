@@ -30,6 +30,12 @@ def compress(event, command):
     text = event.get("result", "")
     if event.get("error") or not 4096 <= len(text) <= 1_000_000:
         return {}
+    # ACP includes command metadata in the result. Keep it outside the CCR store.
+    header = re.match(
+        r"(?:Created At: [^\r\n]+\r?\nCompleted At: [^\r\n]+\r?\n)?"
+        r"Command exited with code 0\.\r?\n\r?\nCommand output:\r?\n", text)
+    prefix = header[0] if header else ""
+    text = text[len(prefix):]
     # Only homogeneous log streams. Never resummarize recovery or machine output.
     if "headroom_retrieve" in command or "rtk bypass" in command:
         return {}
@@ -45,7 +51,7 @@ def compress(event, command):
     })["messages"][0]["content"]
     marker = re.search(r"hash=([0-9a-f]+)", compressed)
     if marker and len(compressed) < len(text) and retrieve(marker[1]) == text:
-        return {"overwriteResult": compressed}
+        return {"overwriteResult": prefix + compressed}
     return {}
 
 
