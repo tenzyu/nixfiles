@@ -8,6 +8,7 @@
   guest = nixpkgs.lib.nixosSystem {
     inherit system;
     modules = [
+      {nixpkgs.pkgs = pkgs;}
       "${nixpkgs}/nixos/maintainers/scripts/incus/incus-virtual-machine-image.nix"
       ({lib, ...}: {
         networking.hostName = "neko7-${name}";

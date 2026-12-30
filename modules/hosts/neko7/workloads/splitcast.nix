@@ -1,19 +1,15 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{inputs, ...}: {
   # Production placement belongs here, not in the generic execution platform.
   # Evaluate the original upstream module in isolation; take its native unit
   # and TOML as a single deployable profile. No second Home Manager activation.
   perSystem = {
+    pkgs,
     system,
     lib,
     ...
   }: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-splitcast-runtime = let
-        pkgs = self.nixosConfigurations.neko7.pkgs;
         hm = inputs.home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           modules = [

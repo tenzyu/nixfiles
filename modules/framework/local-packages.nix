@@ -1,16 +1,12 @@
 {
-  withSystem,
+  config,
   inputs,
   ...
 }: let
-  localPackages = {
-    inputs',
-    system,
-    ...
-  }:
+  localPackages = inputs.nixpkgs.lib.genAttrs config.systems (system:
     if system == "x86_64-linux"
     then let
-      pkgs = inputs'.nixpkgs.legacyPackages;
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
       newScope = extra: pkgs.newScope (extra // {inherit inputs;});
       scope = pkgs.lib.filesystem.packagesFromDirectoryRecursive {
         inherit newScope;
@@ -19,11 +15,11 @@
       };
     in
       scope.packages scope
-    else {};
+    else {});
 in {
   flake.overlays.local-packages = _final: prev:
     if prev.stdenv.hostPlatform.system == "x86_64-linux"
-    then withSystem prev.stdenv.hostPlatform.system localPackages
+    then localPackages.${prev.stdenv.hostPlatform.system}
     else {};
 
   perSystem = {
@@ -32,7 +28,7 @@ in {
     lib,
     ...
   }: let
-    packages = localPackages {inherit inputs' system;};
+    packages = localPackages.${system};
   in
     {inherit packages;}
     // lib.optionalAttrs (system == "x86_64-linux") (import ../../tests/packages {
