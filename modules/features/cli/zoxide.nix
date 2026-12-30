@@ -1,12 +1,15 @@
-{
+{self, ...}: {
+  perSystem = {pkgs, ...}: {packages.zoxide = pkgs.zoxide;};
   flake.modules.homeManager.zoxide = {
     config,
     lib,
+    pkgs,
     ...
   }: {
     config = lib.mkIf config.local.features.zoxide.enable {
       programs.zoxide = {
         enable = true;
+        package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.zoxide;
       };
     };
   };

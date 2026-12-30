@@ -29,6 +29,8 @@
         ${fzf.changeDirWidget.command} | sort > ../dirs
         diff -u ../expected ../default
         diff -u ../expected ../files
+        test -r ${fzf.package}/share/fzf/key-bindings.zsh
+        ${fzf.package}/bin/fzf --version
         diff -u <(echo .hidden/) ../dirs
         touch "$out"
       '';

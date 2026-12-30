@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   flake.modules.homeManager.gitui = {
     config,
     lib,
@@ -7,12 +7,17 @@
     ...
   }: {
     config = lib.mkIf config.local.features.gitui.enable {
-      home.packages = [pkgs.gitui];
+      home.packages = [self.packages.${pkgs.stdenv.hostPlatform.system}.gitui];
       programs.zsh.shellAliases.lg = lib.mkIf (helpers.featureEnabled "zsh" config.local.features) "gitui";
     };
   };
 
-  perSystem = {adapterFixture, ...}: {
+  perSystem = {
+    adapterFixture,
+    pkgs,
+    ...
+  }: {
+    packages.gitui = pkgs.gitui;
     frameworkSuites.configurations.testGituiAlias = let
       alias = enabled:
         (adapterFixture.active.extendModules {
