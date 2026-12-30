@@ -89,4 +89,6 @@ Broad searches such as `rg .` and `grep -R . .` are checked separately.
 Pipelines, redirected reads and unsupported shell syntax can pass through.
 Keep sensitive data out of tool input.
 
+For check derivations use `just eval-checks` or a single `nix eval`. The Bash hook rejects direct invocation of the memory-intensive jobs evaluator, including literal shell wrappers. This guard cannot resolve arbitrary runtime-generated commands or inspect external scripts.
+
 The hook refuses blanket Git staging, skipped commit checks and explicit force pushes to main or master. Structured output bypasses RTK for the whole command. Unchanged whole-file reads receive a reminder on the second attempt and a redirect on the third. Use line ranges or a filtered search. Set `AGENT_HOOKS_OBSERVE_ONLY=1` in the Codex environment to record exploration decisions without intervening. Inspect `$XDG_CACHE_HOME/agent-hooks/audit.jsonl` with a bounded reader. Session records expire logically after 15 minutes or ten turns. Without a turn ID each eligible invocation counts as a turn. XDG cache paths default to `~/.cache`.

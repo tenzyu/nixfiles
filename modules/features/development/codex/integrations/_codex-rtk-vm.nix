@@ -284,9 +284,9 @@ in
       store = "/nix/store/" + "0" * 32
       repeated = invoke(f"G={store}-git; D={store}-delta; git status")["hookSpecificOutput"]
       assert repeated["permissionDecision"] == "deny" and "nix shell" in repeated["permissionDecisionReason"]
-      for cmd in ["rg .", "grep -R . .", "cat -- run.jsonl", 'cd $P; cat "$d/doctor.log"; ls integration']:
+      for cmd in ["nix-eval-jobs --flake .", "rg .", "grep -R . .", "cat -- run.jsonl", 'cd $P; cat "$d/doctor.log"; ls integration']:
           assert invoke(cmd)["hookSpecificOutput"]["permissionDecision"] == "deny"
-      for cmd in ["rg --files", "cat README.md", "cat run.log | tail -n 2", "rg . > out", "tail -n 40 run.log"]:
+      for cmd in ["echo nix-eval-jobs", "rg --files", "cat README.md", "cat run.log | tail -n 2", "rg . > out", "tail -n 40 run.log"]:
           assert invoke(cmd).get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
       for cmd in ["git status --porcelain", "rg --json foo", "git diff | jq .", "cat data.json"]:
           assert not invoke(cmd), cmd

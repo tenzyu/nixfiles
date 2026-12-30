@@ -14,6 +14,37 @@ def invoke(cmd, hook="pipeline"):
     return json.loads(raw)["hookSpecificOutput"] if raw.strip() else {}
 
 
+# Payloads only. The evaluator is never launched.
+blocked = [
+    "nix-eval-jobs --flake .", "X=1 nix-eval-jobs --json | jq .",
+    "true && /opt/bin/nix-eval-jobs > out", "echo $(nix-eval-jobs --help)",
+    "env FOO=bar command -- nix-eval-jobs", "timeout 60s nix-eval-jobs",
+    "nix shell nixpkgs#nix-eval-jobs --command nix-eval-jobs --flake .",
+    "nix --offline shell nixpkgs#nix-eval-jobs -c nix-eval-jobs",
+    "nix run nixpkgs#nix-eval-jobs -- --flake .", "rtk bypass nix-eval-jobs",
+    "systemd-run --user --scope -p MemoryMax=15G nix-eval-jobs",
+    "bash -lc 'true && nix-eval-jobs --flake . | jq .'",
+    "sudo -n /usr/bin/nix-eval-jobs", "rtk proxy env nix-eval-jobs",
+    "iets nix-eval-jobs --flake .", "'nix-eval-'jobs --flake .",
+]
+allowed = [
+    "echo nix-eval-jobs", "printf '%s' 'nix-eval-jobs --flake .'",
+    "rg nix-eval-jobs justfile", "command -v nix-eval-jobs",
+    "nix shell nixpkgs#nix-eval-jobs -c echo nix-eval-jobs",
+    "nix eval .#nix-eval-jobs", "my-nix-eval-jobs --help",
+    "sh -c 'echo nix-eval-jobs'", "bash -c 'rg nix-eval-jobs .'",
+    "git log --grep=nix-eval-jobs", "true # nix-eval-jobs",
+]
+for hook in ("pipeline", "noRtk"):
+    for cmd in blocked:
+        result = invoke(cmd, hook)
+        assert result["permissionDecision"] == "deny", (cmd, result)
+        reason = result["permissionDecisionReason"]
+        assert all(s in reason for s in ("GC_DONT_GC=1", "OOM", "just eval-checks", "just check", "nix eval"))
+    for cmd in allowed:
+        assert invoke(cmd, hook).get("permissionDecision") != "deny", cmd
+print(f"Evaluator guard: {len(blocked)} blocked, {len(allowed)} allowed, with and without RTK")
+
 for cmd in ["git status", "ls -la", "rg foo", "git log --format=%H"]:
     result = invoke(cmd)
     print(cmd, result, flush=True)

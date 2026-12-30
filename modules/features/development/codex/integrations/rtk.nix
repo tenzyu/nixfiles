@@ -1,7 +1,24 @@
 {lib, ...}: let
   commandPolicy = pkgs:
     pkgs.writeShellScript "codex-command-policy" ''
-      ${lib.getExe pkgs.shfmt} -ln bash --to-json 2>/dev/null | ${lib.getExe pkgs.jq} -r -f ${./command-policy.jq}
+      policy() {
+        ${lib.getExe pkgs.jq} "$@" -f ${./command-policy.jq}
+      }
+      inspect() {
+        local ast script reason
+        ast=$(${lib.getExe pkgs.shfmt} -ln bash --to-json 2>/dev/null) || return 0
+        if [[ $ast == *nix-eval-jobs* ]]; then
+          while IFS= read -r -d "" script; do
+            reason=$(inspect nested <<< "$script")
+            if [[ -n $reason ]]; then
+              printf '%s\n' "$reason"
+              return
+            fi
+          done < <(policy --raw-output0 --arg mode scripts <<< "$ast")
+        fi
+        policy -r --arg mode "$1" <<< "$ast"
+      }
+      inspect top
     '';
 
   dispatcher = pkgs: rtk:
