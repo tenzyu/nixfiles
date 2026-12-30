@@ -17,6 +17,7 @@ from websockets.sync.server import serve
 
 
 upstream, start, ready = sys.argv[1:]
+assert os.environ["HEADROOM_PROTECT_RECENT"] == "4"
 target = urlsplit(upstream)
 runtime = Path(os.environ["XDG_RUNTIME_DIR"])
 (runtime / "headroom").mkdir()
@@ -152,6 +153,23 @@ with serve(receive, target.hostname, target.port) as server:
         assert len(output) < len(data)
         key = re.search(r"hash=([a-f0-9]+)", output).group(1)
         assert asyncio.run(retrieve(cfg["mcp_servers"]["headroom"], key)) == data
+        for label, body in {
+            "source": "".join(f"def lookup_{i}(x):\n    return x + {i}\n" for i in range(200)),
+            "patch": "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-old()\n+new()\n" + "+added()\n" * 500,
+            "json": json.dumps({"items": [True, None, {"key": "日本語", "n": list(range(1500))}]}),
+        }.items():
+            with connect(f"ws://{url.netloc}/v1/responses", additional_headers=headers, proxy=None) as client:
+                client.send(json.dumps({
+                    "type": "response.create", "model": "mock-model", "stream": True, "store": False,
+                    "input": [
+                        {"type": "function_call", "name": "exec_command", "call_id": "c", "arguments": "{}"},
+                        {"type": "function_call_output", "call_id": "c", "output": body},
+                        {"role": "user", "content": label},
+                    ],
+                }))
+                assert json.loads(client.recv(timeout=30))["type"] == "response.completed"
+            (_, observed), = requests.pop(label)
+            assert observed["input"][1]["output"] == body, label
         print(f"Tool result compressed from {len(data)} to {len(output)} characters")
     finally:
         proxy.terminate()

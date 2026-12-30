@@ -1,0 +1,19 @@
+--- a/headroom/proxy/handlers/openai.py
++++ b/headroom/proxy/handlers/openai.py
+@@ -2700,6 +2700,16 @@
+                 call_id = item.get("call_id")
+                 if isinstance(call_id, str) and call_id in headroom_retrieve_call_ids:
+                     continue
++                # Responses compresses individual slots outside ContentRouter.apply.
++                if len(items) - idx <= (profile_kwargs.get("protect_recent") or 0):
++                    from headroom.transforms.content_router import ContentType, _detect_content
++                    text = _responses_part_text(item.get("output")) or ""
++                    if (text.lstrip().startswith(("{", "[", "diff --git ", "--- ", "@@ "))
++                            or _detect_content(text).content_type == ContentType.SOURCE_CODE):
++                        if isinstance(call_id, str):
++                            read_protected_call_ids.add(call_id)
++                        continue
++
+                 if isinstance(call_id, str) and call_id in read_command_by_call_id:
+                     # Finalize by CONTENT (same gate as ContentRouter.apply):
+                     # protect unless the output is confidently non-code DATA.

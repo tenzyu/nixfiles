@@ -1,6 +1,12 @@
 {computeNetwork, ...}: let
   inherit (computeNetwork.endpoints) headroom codex-lb;
-  upstream = "${codex-lb.url}/backend-api/codex";
+  providers.tenzyu = {
+    upstream = "${codex-lb.url}/backend-api/codex";
+    target = codex-lb.url;
+    endpoint = "${headroom.url}/v1";
+  };
+  provider = "tenzyu";
+  route = providers.${provider};
 in {
   flake.modules.homeManager.codex-headroom = {
     config,
@@ -9,7 +15,24 @@ in {
     ...
   }: let
     # 0.46.0 in nixos-unstable fails pythonMetadataCheck (headroom-ai).
-    package = pkgs.stable.headroom;
+    # Drop once Responses honors protect_recent for tool output slots.
+    base = pkgs.stable.headroom;
+    # Reuse the pinned native extension and dependencies for this Python-only fix.
+    package = pkgs.symlinkJoin {
+      inherit (base) name meta;
+      paths = [base];
+      nativeBuildInputs = [pkgs.patch];
+      postBuild = ''
+        site=${pkgs.stable.python3.sitePackages}
+        handler=headroom/proxy/handlers/openai.py
+        cp --remove-destination "${base}/$site/$handler" "$out/$site/$handler"
+        patch -d "$out/$site" -p1 < ${./headroom-responses.patch}
+        rm "$out/bin/headroom"
+        substitute ${lib.getExe base} "$out/bin/headroom" \
+          --replace-fail "${base}/$site" "$out/$site"
+        chmod +x "$out/bin/headroom"
+      '';
+    };
     cli = lib.getExe package;
     codex = pkgs.llm-agents.codex;
     probe = "${lib.getExe pkgs.curl} -q -fs --noproxy '*' --max-time 2";
@@ -25,13 +48,13 @@ in {
       settings="''${CODEX_HOME:-$HOME/.codex}/config.toml"
       if [[ -n "$XDG_RUNTIME_DIR" && -f "$settings" && -f "$XDG_RUNTIME_DIR/headroom/ready" ]] &&
         ${lib.getExe pkgs.jaq} --from toml -e '
-          .mcp_servers.headroom == null and (.model_providers.tenzyu |
-            .base_url == "${upstream}" and .requires_openai_auth == false and
+          .mcp_servers.headroom == null and (.model_providers.${provider} |
+            .base_url == "${route.upstream}" and .requires_openai_auth == false and
             .http_headers == null and .env_http_headers == null and
             (.experimental_bearer_token | type == "string" and length > 0 and (contains(".") | not)))
         ' "$settings" >/dev/null 2>&1 &&
         ${probe} -o /dev/null ${headroom.url}/readyz; then
-        set -- -c 'model_providers.tenzyu.base_url="${headroom.url}/v1"' \
+        set -- -c 'model_providers.${provider}.base_url="${route.endpoint}"' \
           -c 'mcp_servers.headroom={${recovery}}' "$@"
       fi
       exec ${codex}/bin/codex "$@"
@@ -46,15 +69,16 @@ in {
       home.packages = [package];
       systemd.user.services.headroom = {
         Unit = {
-          Description = "Headroom proxy for the tenzyu Codex provider";
+          Description = "Headroom proxy for the ${provider} Codex provider";
         };
         Service = {
           Environment = [
             "HEADROOM_OFFLINE=1"
+            "HEADROOM_PROTECT_RECENT=4"
             "HEADROOM_DISABLE_KOMPRESS=1"
             "HEADROOM_SKIP_UPSTREAM_CHECK=1"
           ];
-          ExecStart = "${cli} proxy --host ${headroom.address} --port ${toString headroom.port} --openai-api-url ${codex-lb.url} --stateless --no-cache --no-rate-limit --no-subscription-tracking";
+          ExecStart = "${cli} proxy --host ${headroom.address} --port ${toString headroom.port} --openai-api-url ${route.target} --stateless --no-cache --no-rate-limit --no-subscription-tracking";
           RuntimeDirectory = "headroom";
           UMask = "0077";
           ExecStartPost = "${probe} --retry 30 --retry-connrefused --retry-delay 1 -o %t/headroom/ready ${headroom.url}/readyz";
@@ -100,7 +124,7 @@ in {
         } ''
           export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR" ${lib.escapeShellArgs service.Environment}
-          timeout 180 python3 ${./test-headroom.py} '${upstream}' ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
+          timeout 180 python3 ${./test-headroom.py} '${route.upstream}' ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
           touch "$out"
         '';
     };
