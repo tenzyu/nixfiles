@@ -21,10 +21,10 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "quiet-md";
-  version = "0.2.3";
+  version = "0.2.17";
   src = fetchurl {
     url = "https://github.com/s1dashu/quiet-md/releases/download/v${finalAttrs.version}/quiet-md-bin-${finalAttrs.version}-1-x86_64.pkg.tar.zst";
-    hash = "sha256-uOm1Kd/xAVuhuPA6lr2JG4QOEE9ZOq7AmvZHW6q7c3M=";
+    hash = "sha256-qieOHU0hjEJAUrF+kpbharc0Z5O241m6bb/UiXFPKLM=";
   };
   nativeBuildInputs = [autoPatchelfHook zstd makeWrapper];
   buildInputs = [stdenv.cc.cc.lib libxkbcommon libxcb fontconfig];
