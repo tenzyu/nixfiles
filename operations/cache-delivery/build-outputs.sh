@@ -11,16 +11,23 @@ options=(--no-update-lock-file --no-write-lock-file --no-accept-flake-config
          --option allow-import-from-derivation false)
 build=(nix build "${options[@]}" --cores "$KERNEL_CORES" --builders "" --print-out-paths)
 requests=$(nix eval "${options[@]}" --json "$producer.requests" |
-    jq -er '.[] | [.root, .outputs] | @tsv')
+    jq -er '.[] | [.root, .outputs, .seed] | @tsv')
 
 status=0
-while IFS=$'\t' read -r root outputs; do
+seedRoot=
+while IFS=$'\t' read -r root outputs seedOutput; do
     [[ $root =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
+    if [[ -n $seedOutput ]]; then
+        [[ -z $seedRoot && $seedOutput =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
+        seedRoot=$root
+        output=$seedOutput
+    fi
     "${build[@]}" --max-jobs 1 --out-link "$root" "$producer.targets.$root$outputs" || status=1
 done <<< "$requests"
 
-if "${build[@]}" --max-jobs 0 --out-link result "$producer.targets.result^kcache"; then
-    seed=$(readlink -e result-kcache)
+[[ -n $seedRoot ]] || exit 1
+if "${build[@]}" --max-jobs 0 --out-link "$seedRoot" "$producer.targets.$seedRoot^$output"; then
+    seed=$(readlink -e "$seedRoot-$output")
     if [[ ! $seed -ef current-kcache || ! -r shared/index ]]; then
         nix store verify "$seed"
         nix path-info --json --json-format 1 "$seed" |

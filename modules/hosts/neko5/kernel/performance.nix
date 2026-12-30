@@ -1,4 +1,10 @@
-{self, ...}: {
+{self, ...}: let
+  manifest = ./neko5.modules;
+in {
+  _module.args.kernelTarget = {
+    host = "neko5";
+    manifest = self.inputs.nixpkgs.lib.path.removePrefix ../../../../. manifest;
+  };
   flake.modules.nixos.neko5-hardware = {
     config,
     lib,
@@ -11,7 +17,7 @@
     policy = import ../../../../operations/kernel/profile.nix {
       inherit lib profile;
       inherit (config) boot;
-      observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./neko5.modules));
+      observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile manifest));
     };
     basePatches = [
       {
@@ -90,7 +96,7 @@
     hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     tuned = builtins.any (p: !builtins.elem (p.name or "") (map (patch: patch.name) patches)) config.boot.kernelPatches;
     mounts = import ../../../../operations/kernel/cache.nix;
-    codec = "${kernelPkgs.python3}/bin/python3 ${../../../../operations/kernel/seed.py}";
+    codec = "${kernelPkgs.python3}/bin/python3 ${self.lib.kernelSeed}";
     baseline =
       (extendModules {
         modules = [{boot.kernelPatches = lib.mkForce patches;}];

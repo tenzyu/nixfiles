@@ -1,4 +1,9 @@
-{config, ...}: let
+{
+  config,
+  self,
+  ...
+}: let
+  inherit (self.lib) cacheProducer;
   port = config.networking.hosts.neko7.endpoints.kernel-notify.port;
 in {
   configurations.nixos.neko7.module = {
@@ -6,11 +11,11 @@ in {
     pkgs,
     ...
   }: let
-    mounts = import ../../../../operations/kernel/cache.nix;
+    inherit (cacheProducer) mounts;
     tailnet = config.services.tailscale.interfaceName;
     queue = "/run/neko5-kernel-queue";
     hook = builtins.path {
-      path = ../../../../operations/cache-delivery/notify_hook.py;
+      path = cacheProducer.hook;
       name = "kernel_hook.py";
     };
     trigger = {
@@ -94,10 +99,10 @@ in {
         GIT_TERMINAL_PROMPT = "0";
         HOME = state;
         KERNEL_CORES = toString mounts.cores;
-        SEED_CODEC = "${../../../../operations/kernel/seed.py}";
+        SEED_CODEC = "${self.lib.kernelSeed}";
       };
       preStart = "if [[ -d ${queue}/pending ]]; then rmdir ${queue}/pending; fi";
-      script = builtins.readFile ../../../../operations/cache-delivery/build-outputs.sh;
+      inherit (cacheProducer) script;
       serviceConfig =
         trigger
         // {

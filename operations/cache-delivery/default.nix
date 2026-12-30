@@ -3,6 +3,11 @@
   computeNetwork,
   ...
 }: {
+  flake.lib.cacheProducer = {
+    hook = ./notify_hook.py;
+    script = builtins.readFile ./build-outputs.sh;
+    mounts = import ../kernel/cache.nix;
+  };
   perSystem = {
     pkgs,
     lib,

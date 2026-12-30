@@ -2,14 +2,15 @@
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import re
 import socket
 import subprocess
 import sys
 
-KERNEL = ".#nixosConfigurations.neko5.config.boot.kernelPackages.kernel"
-MANIFEST = Path("modules/hosts/neko5/kernel/neko5.modules")
+KERNEL = f".#nixosConfigurations.{os.environ.get('KERNEL_TARGET', '')}.config.boot.kernelPackages.kernel"
+MANIFEST = Path(os.environ.get("KERNEL_MANIFEST", "."))
 
 
 def read(path):
@@ -123,4 +124,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if not all(os.environ.get(key) for key in ("KERNEL_TARGET", "KERNEL_MANIFEST")):
+        raise SystemExit("Run via nix run .#kernel-proposal -- MODE")
     raise SystemExit(main())

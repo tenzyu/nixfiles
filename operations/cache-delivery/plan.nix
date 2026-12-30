@@ -24,6 +24,7 @@ in {
   requests =
     map (job: {
       root = job.name;
+      seed = lib.optionalString (job.name == kernelRoot) "kcache";
       outputs = lib.optionalString (job.name == kernelRoot) "^${lib.concatStringsSep "," (lib.attrValues kernelOutputs)}";
     })
     jobs;
