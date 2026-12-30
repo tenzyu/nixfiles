@@ -19,6 +19,21 @@ Run `just check codex-headroom` for isolated WebSocket coverage.
 For [T3 changes](../../../modules/features/t3code/), run `just check t3-serve`
 for the listener, route restoration, monitoring and isolation from other endpoints, and `just check workload-admission` for profile readiness.
 
+Run `just check t3-antigravity` for ACP initialization and a signed-out
+session rejection. The check reads the generated guide and feeds synthetic
+events to the configured hooks, including a local Headroom round trip.
+Only a signed-in turn can verify that agy loads the guide, invokes those
+hooks and passes their results to the model.
+
+### Antigravity after an approved release
+
+Check PATH discovery in provider settings. With the signed-in instance start
+a fresh thread. Verify the hook notice on `git status` and original output on
+`git status --porcelain`. Confirm CCE, Graphify, diff-blast and the Git hook
+path in that environment. Check the private hook audit for repeated reads,
+then recover a synthetic compressed log by hash. Never exercise a dangerous
+command against a live shell. Repeat for a new instance before claiming parity.
+
 ### RTK after approved activation
 
 Start fresh T3 app-servers and threads.

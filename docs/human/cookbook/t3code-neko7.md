@@ -9,6 +9,20 @@ Use Home Manager's `codex` (`pkgs.llm-agents.codex` pinned in `flake.lock`).
 With monitoring enabled, only disabling the local service removes the
 `t3-control-plane` probe and Grafana link. Disabling the Tailnet route keeps both.
 
+## Antigravity on T3
+
+The [T3 profile](workload-releases.md#t3) includes the pinned `llm-agents.antigravity-cli`.
+After an approved profile release, open Settings → Providers → Antigravity on neko7.
+Use PATH discovery, enable the instance and sign in with Google account.
+Leave the custom executable blank. A managed download or a direct store binary
+can bypass the profile wrapper. Finish browser consent in T3 and keep callback
+URLs private. Each instance has its own credentials.
+
+The wrapper installs the shared guide and native hooks in the private ACP
+profile. A conflicting user file stops startup. Preserve it and review ownership
+before retrying. Use `headroom_retrieve HASH` for compressed log evidence.
+See [verification](../../agent/playbooks/t3code-neko7.md#antigravity-after-an-approved-release).
+
 ## Automatic Headroom compression
 
 [codex-headroom](../../../modules/features/development/codex/integrations/headroom.nix)

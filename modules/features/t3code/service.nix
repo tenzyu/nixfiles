@@ -10,12 +10,41 @@ in {
   perSystem = {
     system,
     config,
+    computeFixture,
     lib,
     ...
   }: {
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
+      t3-antigravity = let
+        home = computeFixture.host.config.home-manager.users.${computeFixture.user};
+        service = home.systemd.user.services.headroom.Service;
+        pkgs = inputs.nixpkgs.legacyPackages.${system};
+      in
+        pkgs.runCommand "check-t3-antigravity" {
+          nativeBuildInputs = [pkgs.python3];
+          runtime = config.packages.neko7-t3-runtime;
+          inherit (service) ExecStart ExecStartPost;
+        } ''
+          export PATH="$runtime/bin:$PATH"
+          export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
+          export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt ${lib.escapeShellArgs service.Environment}
+          export XDG_CONFIG_HOME="$TMPDIR/config"
+          mkdir -p "$XDG_CONFIG_HOME/git"
+          ln -s ${home.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
+          test "$(git config core.hooksPath)" = "${config.packages.git-hooks-dispatcher}/hooks"
+          timeout 150 python3 ${./test-antigravity.py} ${../development/agent-policy/checks.py}
+          touch "$out"
+        '';
+    };
+
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
         pkgs = inputs.nixpkgs.legacyPackages.${system};
+        antigravity = import ./_antigravity.nix {
+          inherit pkgs lib;
+          agents = inputs.llm-agents.packages.${system};
+          inherit (computeNetwork.endpoints) headroom;
+        };
         t3code = pkgs.t3code.override {
           enableCodex = false;
           enableOpencode = false;
@@ -23,7 +52,7 @@ in {
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
-          paths = [t3code pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
+          paths = [t3code antigravity pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
           passthru.info = {
             inherit (t3code) version;

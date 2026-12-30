@@ -1,4 +1,4 @@
-"""Fail-open feedback for repeated, unbounded reads in a Codex session."""
+"""Fail-open feedback for repeated, unbounded reads in an agent session."""
 import fcntl
 import json
 import os

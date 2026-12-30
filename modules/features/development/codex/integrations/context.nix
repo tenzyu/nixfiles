@@ -9,17 +9,13 @@
     codex = import ../_home.nix lib config;
     blast = (features.code-context-engine.enable or false) && (features.graphify.enable or false);
     managedRtk = osConfig != null && (osConfig.local.features.codex-rtk.enable or false) && (features.rtk.enable or false);
-    recovery =
-      lib.optional (features.codex-headroom.enable or false) "`headroom_retrieve` by hash"
-      ++ lib.optional managedRtk "`rtk bypass COMMAND`";
-    review =
-      lib.optional blast "Review changes with `diff-blast`."
-      ++ lib.optional (recovery != []) "Recover missing output with ${lib.concatStringsSep " or " recovery}.";
-    guide = lib.concatMapStrings (line: line + "\n") (
-      lib.optional (features.code-context-engine.enable or false) ''Find code with `cce-search "question"`.''
-      ++ lib.optional (features.graphify.enable or false) "Trace dependencies with `graphify-search NAME`."
-      ++ lib.optional (review != []) (lib.concatStringsSep " " review)
-    );
+    guide = import ../../agent-policy/_guide.nix {
+      inherit lib;
+      cce = features.code-context-engine.enable or false;
+      graphify = features.graphify.enable or false;
+      headroom = features.codex-headroom.enable or false;
+      rtk = managedRtk;
+    };
   in {
     config = lib.mkIf features.codex.enable {
       home.packages = lib.optional blast pkgs.diff-blast;
