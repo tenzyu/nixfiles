@@ -1,12 +1,15 @@
 set -euo pipefail
-[[ $(uname -n) == neko7 && $# == 2 && -n $1 && -n $2 ]] || {
-    echo "Run just kernel connect CLIENT_ID AUDIENCE on neko7" >&2
+identity=modules/hosts/neko7/network/identity.json
+host=$(jq -er .host "$identity")
+key_name=$(jq -er .keyName "$identity")
+[[ $(uname -n) == "$host" && $# == 2 && -n $1 && -n $2 ]] || {
+    echo "Run just kernel connect CLIENT_ID AUDIENCE on $host" >&2
     exit 2
 }
 repo=tenzyu/nixfiles
 gh auth status --hostname github.com >/dev/null
 pin=$(nixfiles-cache-key)
-[[ $pin =~ ^neko7-cache-1:[A-Za-z0-9+/]{43}=$ ]] || {
+[[ $pin =~ ^"$key_name":[A-Za-z0-9+/]{43}=$ ]] || {
     echo "Unexpected Harmonia public key" >&2
     exit 1
 }
@@ -16,4 +19,4 @@ set_variable() {
 set_variable NEKO7_CACHE_KEY "$pin"
 set_variable TS_CLIENT_ID "$1"
 set_variable TS_AUDIENCE "$2"
-echo "Public settings registered. After activating neko7, run the main kernel workflow."
+echo "Public settings registered. After activating $host, run the main kernel workflow."

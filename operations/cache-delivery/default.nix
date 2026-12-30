@@ -15,9 +15,10 @@
     system,
     ...
   }: let
+    identity = ../../modules/hosts/neko7/network/identity.json;
     hooks = lib.fileset.toSource {
-      root = ./.;
-      fileset = lib.fileset.unions [./notify_hook.py ./receive_cache.py ./test_notify_hook.py];
+      root = ../..;
+      fileset = lib.fileset.unions [identity ./notify_hook.py ./receive_cache.py ./test_notify_hook.py];
     };
     kernelTests = lib.fileset.toSource {
       root = ../kernel;
@@ -39,6 +40,16 @@
       default = {};
       description = "Additional named outputs requested alongside the kernel.";
     };
+    config.packages = lib.optionalAttrs (system == "x86_64-linux") {
+      cache-delivery = pkgs.writeShellApplication {
+        name = "cache-delivery";
+        runtimeInputs = [pkgs.nix pkgs.gitMinimal pkgs.tailscale pkgs.python3];
+        text = ''exec python3 -B ${lib.fileset.toSource {
+            root = ../..;
+            fileset = lib.fileset.unions [identity ./receive_cache.py];
+          }}/operations/cache-delivery/receive_cache.py "$@"'';
+      };
+    };
     config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       cache-producer = assert import ../../operations/kernel/test-profile.nix lib;
         kernelPkgs.runCommandCC "ci-cache-producer" {
@@ -47,7 +58,7 @@
         } ''
           for test in ${kernelTests}/test*.py; do python3 -B "$test"; done
           for test in ${kernelTests}/test-*.sh; do bash "$test"; done
-          python3 -B ${hooks}/test_notify_hook.py
+          python3 -B ${hooks}/operations/cache-delivery/test_notify_hook.py
           export fixture_requests='${builtins.toJSON
             (delivery {
               jay = null;

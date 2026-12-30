@@ -7,6 +7,8 @@ import re
 import subprocess
 import time
 
+IDENTITY = json.loads((Path(__file__).resolve().parents[2] / "modules/hosts/neko7/network/identity.json").read_text())
+HOST = IDENTITY["host"]
 MAX_NAR_BYTES = 4_000_000_000
 STORE_PATH = re.compile(r"/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9+._?=-]+")
 READ_OPTIONS = [
@@ -84,12 +86,12 @@ def notify(address, port):
         reason = str(error)
     finally:
         connection.close()
-    print(f"::warning::neko7 notification failed ({reason}). Run just kernel notify on neko7.")
+    print(f"::warning::{HOST} notification failed ({reason}). Run just kernel notify on {HOST}.")
 
 
 def producer_key():
     key = os.environ.get("NEKO7_CACHE_KEY", "")
-    require(re.fullmatch(r"neko7-cache-1:[A-Za-z0-9+/]{43}=", key),
+    require(re.fullmatch(re.escape(IDENTITY["keyName"]) + r":[A-Za-z0-9+/]{43}=", key),
             "Set NEKO7_CACHE_KEY to the verified public key from just cache-key")
     return key
 
@@ -103,7 +105,7 @@ def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
         except subprocess.CalledProcessError:
             if time.monotonic() >= deadline:
                 raise
-            print(f"Awaiting {paths} on neko7", flush=True)
+            print(f"Awaiting {paths} on {HOST}", flush=True)
             time.sleep(60)
     run("nix", "store", "verify", "--store", store, "--no-contents",
         "--sigs-needed", "1", "--option", "trusted-public-keys", key,
@@ -119,9 +121,9 @@ def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
 def main():
     check_context(os.environ, run("git", "rev-parse", "HEAD"))
     key = producer_key()
-    address = run("tailscale", "ip", "-4", "neko7")
+    address = run("tailscale", "ip", "-4", HOST)
     require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
-            "Expected neko7 tailnet IPv4 address")
+            f"Expected {HOST} tailnet IPv4 address")
     plan = load_plan()
     notify(address, plan["notifyPort"])
     config = Path(plan["config"]).read_text().splitlines()

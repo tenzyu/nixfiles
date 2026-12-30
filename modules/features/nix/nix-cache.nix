@@ -1,12 +1,13 @@
 {
   inputs,
   computeNetwork,
+  computeIdentity,
   ...
 }: let
   endpoint = computeNetwork.endpoints.nix-cache;
   serverUrl = "${endpoint.url}/";
   serverPriority = 90;
-  keyName = "neko7-cache-1";
+  inherit (computeIdentity) keyName;
   signingUnit = "nix-cache-signing";
   keyDir = "/var/lib/${signingUnit}";
   enrollment = "/var/lib/nix-cache-client/nix.conf";

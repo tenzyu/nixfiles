@@ -1,4 +1,5 @@
 {config, ...}: {
+  _module.args.computeIdentity = builtins.fromJSON (builtins.readFile ./identity.json);
   _module.args.computeNetwork = config.networking.hosts.neko7;
 
   networking.hosts.neko7 = {

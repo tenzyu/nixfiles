@@ -13,6 +13,9 @@
     client = (host "neko5").config;
     server = (host "neko7").config;
     shared = (builtins.fromJSON (builtins.readFile ./shared-caches.json)).numtide;
+    provision = pkgs.writeShellScript "provision-fixture" (builtins.replaceStrings
+      ["/var/lib/nix-cache-signing"] ["$TMPDIR/identity"]
+      server.systemd.services.nix-cache-signing.script);
     listenerNixConfig = server.systemd.services.neko7-mcp.environment.NIX_CONFIG;
     selector = client.services.selector4nix;
     cache = computeNetwork.endpoints.nix-cache;
@@ -113,6 +116,31 @@
           extra-substituters = https://cache.numtide.com
           !include $NIX_CONF_DIR/enrolled.conf
           CONF
+          mkdir -m700 "$TMPDIR/identity"
+          (
+            cd "$TMPDIR/identity"
+            ${provision}
+            grep -q '^neko7-cache-1:' public
+            cp secret original
+            cp public expected
+            ${provision}
+            cmp secret original
+            cmp public expected
+            rm public
+            ${provision}
+            cmp public expected
+            echo mismatch > public
+            if ${provision}; then exit 1; fi
+            cmp secret original
+            grep -Fx mismatch public
+            rm secret
+            if ${provision}; then exit 1; fi
+            test ! -e secret
+            rm public
+            touch secret
+            if ${provision}; then exit 1; fi
+            test ! -s secret
+          )
           nix config show > before
           grep -Fx 'substituters = https://cache.nixos.org/ https://cache.numtide.com' before
           key=neko7-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
