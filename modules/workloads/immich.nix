@@ -1,11 +1,15 @@
-{inputs, ...}: let
+{
+  inputs,
+  computeIdentity,
+  ...
+}: let
   inherit (inputs) nixpkgs;
   module = {
     config,
     pkgs,
     ...
   }: {
-    environment.etc."neko7/readiness".source = pkgs.writeShellScript "immich-ready" ''
+    environment.etc."${computeIdentity.host}/readiness".source = pkgs.writeShellScript "immich-ready" ''
       set -euo pipefail
       # Incus VM agent exec is not a login shell: do not depend on PATH.
       ${pkgs.systemd}/bin/systemctl is-active --quiet immich-server.service
@@ -63,7 +67,7 @@ in {
             workload.wait_for_unit("redis-immich.service")
             workload.succeed("jq -e '.res == \"pong\"' /tmp/response")
             workload.succeed("test -d /var/lib/immich")
-            workload.succeed("env -i PATH=/nonexistent /etc/neko7/readiness")
+            workload.succeed("env -i PATH=/nonexistent /etc/${computeIdentity.host}/readiness")
             peer.fail("nc -z -w 2 workload 5432")
             peer.fail("nc -z -w 2 workload 6379")
           '';

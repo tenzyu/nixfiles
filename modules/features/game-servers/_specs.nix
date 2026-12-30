@@ -1,4 +1,4 @@
-networks: {
+host: networks: {
   ark = {
     key = "ark";
     user = "game-ark";
@@ -6,11 +6,11 @@ networks: {
     gid = 27007;
     home = "/var/lib/game-containers/ark";
     gameDir = "/srv/ark";
-    containerName = "neko7-ark";
+    containerName = "${host}-ark";
     guestService = "ark-survival-evolved";
     backupSource = "server/ShooterGame/Saved";
     inherit (networks.ark) hostAddress localAddress;
-    tailscaleHostname = "neko7-ark";
+    tailscaleHostname = "${host}-ark";
 
     udpPorts = [
       7777
@@ -34,11 +34,11 @@ networks: {
     gid = 27008;
     home = "/var/lib/game-containers/rust";
     gameDir = "/srv/rust";
-    containerName = "neko7-rust";
+    containerName = "${host}-rust";
     guestService = "rust-dedicated";
     backupSource = "server/server";
     inherit (networks.rust) hostAddress localAddress;
-    tailscaleHostname = "neko7-rust";
+    tailscaleHostname = "${host}-rust";
 
     udpPorts = [
       # Rust game / query.
@@ -61,11 +61,11 @@ networks: {
     gid = 27009;
     home = "/var/lib/game-containers/minecraft";
     gameDir = "/srv/minecraft";
-    containerName = "neko7-mc";
+    containerName = "${host}-mc";
     guestService = "minecraft-server-survival";
     backupSource = "survival";
     inherit (networks.minecraft) hostAddress localAddress;
-    tailscaleHostname = "neko7-minecraft";
+    tailscaleHostname = "${host}-minecraft";
     autoStart = true;
     udpPorts = [];
     tcpPorts = [25565];

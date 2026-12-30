@@ -1,4 +1,8 @@
-{computeNetwork, ...}: let
+{
+  computeIdentity,
+  computeNetwork,
+  ...
+}: let
   inherit (computeNetwork) links;
 in {
   flake.local.featurePolicies.game-ark.unfree = import ./_steam-unfree.nix;
@@ -9,7 +13,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    spec = (import ./_specs.nix links).ark;
+    spec = (import ./_specs.nix computeIdentity.host links).ark;
     inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
     mkArkModule = spec: {pkgs, ...}: let
       dirs = layout.mkGameDirectories spec;
@@ -36,7 +40,7 @@ in {
             set -euo pipefail
 
             : "''${ARK_MAP:=TheIsland}"
-            : "''${ARK_SESSION_NAME:=neko7-ark}"
+            : "''${ARK_SESSION_NAME:=${spec.containerName}}"
             : "''${ARK_SERVER_PASSWORD:=}"
             : "''${ARK_ADMIN_PASSWORD:?Set ARK_ADMIN_PASSWORD in ${envFile}}"
             : "''${ARK_GAME_PORT:=7777}"

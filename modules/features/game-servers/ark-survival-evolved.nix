@@ -1,4 +1,4 @@
-{
+{computeIdentity, ...}: {
   flake.local.featurePolicies.ark-survival-evolved.unfree = import ./_steam-unfree.nix;
 
   flake.modules.nixos.ark-survival-evolved = {
@@ -31,7 +31,7 @@
           RWA_ADMIN = "TRUE";
 
           RWA_GAME = "other";
-          RWA_SERVER_NAME = "neko7-ark";
+          RWA_SERVER_NAME = "${computeIdentity.host}-ark";
 
           RWA_RCON_HOST = "127.0.0.1";
           RWA_RCON_PORT = "27020";
@@ -107,7 +107,7 @@
           set -euo pipefail
 
           : "''${ARK_MAP:=TheIsland}"
-          : "''${ARK_SESSION_NAME:=neko7-ark}"
+          : "''${ARK_SESSION_NAME:=${computeIdentity.host}-ark}"
           : "''${ARK_SERVER_PASSWORD:=}"
           : "''${ARK_ADMIN_PASSWORD:?Set ARK_ADMIN_PASSWORD in /var/lib/ark/ark-survival-evolved.env}"
           : "''${ARK_GAME_PORT:=7777}"

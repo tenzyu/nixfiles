@@ -1,4 +1,8 @@
-{computeNetwork, ...}: let
+{
+  computeIdentity,
+  computeNetwork,
+  ...
+}: let
   inherit (computeNetwork) links;
 in {
   flake.local.featurePolicies.game-rust.unfree = import ./_steam-unfree.nix;
@@ -9,7 +13,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    spec = (import ./_specs.nix links).rust;
+    spec = (import ./_specs.nix computeIdentity.host links).rust;
     inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
     mkRustModule = spec: {pkgs, ...}: let
       dirs = layout.mkGameDirectories spec;
@@ -215,11 +219,11 @@ in {
           script = ''
             set -euo pipefail
 
-            : "''${RUST_SERVER_HOSTNAME:=neko7-rust}"
+            : "''${RUST_SERVER_HOSTNAME:=${spec.containerName}}"
             : "''${RUST_SERVER_DESCRIPTION:=Private Rust server via Tailscale}"
             : "''${RUST_SERVER_URL:=}"
             : "''${RUST_SERVER_HEADER_IMAGE:=}"
-            : "''${RUST_SERVER_IDENTITY:=neko7-rust}"
+            : "''${RUST_SERVER_IDENTITY:=${spec.containerName}}"
             : "''${RUST_SERVER_PORT:=28015}"
             : "''${RUST_SERVER_QUERY_PORT:=28017}"
             : "''${RUST_RCON_PORT:=28016}"
@@ -267,11 +271,11 @@ in {
             steam.prepare
             + ''
 
-              identity="neko7-rust"
+              identity="${spec.containerName}"
               if [ -f ${envFile} ]; then
                 # shellcheck disable=SC1090
                 . ${envFile}
-                identity="''${RUST_SERVER_IDENTITY:-neko7-rust}"
+                identity="''${RUST_SERVER_IDENTITY:-${spec.containerName}}"
               fi
 
               if [ -d ${installDir}/server/"$identity" ]; then

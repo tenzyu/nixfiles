@@ -1,8 +1,10 @@
 {
   inputs,
   computeNetwork,
+  computeIdentity,
   ...
 }: let
+  unit = "t3code-${computeIdentity.host}";
   endpoint = computeNetwork.endpoints.t3code;
 in {
   perSystem = {
@@ -52,9 +54,9 @@ in {
 
       # A separate unit avoids overwriting T3's own t3code.service or the
       # existing, manually managed OpenCode service on neko7.
-      systemd.user.services.t3code-neko7 = {
+      systemd.user.services.${unit} = {
         Unit = {
-          Description = "T3 Code control plane (neko7)";
+          Description = "T3 Code control plane (${computeIdentity.host})";
           After = ["network-online.target"] ++ lib.optional (config.systemd.user.services ? headroom) "headroom.service";
         };
         Service = {

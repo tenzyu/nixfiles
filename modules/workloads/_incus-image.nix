@@ -1,5 +1,6 @@
 {
   nixpkgs,
+  host,
   system,
   name,
   module,
@@ -11,7 +12,7 @@
       {nixpkgs.pkgs = pkgs;}
       "${nixpkgs}/nixos/maintainers/scripts/incus/incus-virtual-machine-image.nix"
       ({lib, ...}: {
-        networking.hostName = "neko7-${name}";
+        networking.hostName = "${host}-${name}";
         system.stateVersion = "26.11";
         documentation.enable = lib.mkForce false;
         documentation.nixos.enable = lib.mkForce false;

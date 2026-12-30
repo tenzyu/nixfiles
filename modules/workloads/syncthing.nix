@@ -1,4 +1,8 @@
-{inputs, ...}: let
+{
+  inputs,
+  computeIdentity,
+  ...
+}: let
   nixpkgs = inputs.nixpkgs;
   syncPort = 22000;
   module = {
@@ -21,7 +25,7 @@
         listenAddresses = ["tcp://0.0.0.0:${toString syncPort}" "quic://0.0.0.0:${toString syncPort}"];
       };
     };
-    environment.etc."neko7/readiness".source = pkgs.writeShellScript "syncthing-ready" ''
+    environment.etc."${computeIdentity.host}/readiness".source = pkgs.writeShellScript "syncthing-ready" ''
       set -euo pipefail
       # Incus VM agent exec is not a login shell: do not depend on PATH.
       ${pkgs.systemd}/bin/systemctl is-active --quiet syncthing.service
@@ -67,7 +71,7 @@ in {
             workload.succeed("test -d /var/lib/syncthing && test -s /var/lib/syncthing/.config/syncthing/config.xml")
             # Defaults templates are not actual replication folders.
             workload.succeed("python3 -c 'import xml.etree.ElementTree as E; r=E.parse(\"/var/lib/syncthing/.config/syncthing/config.xml\").getroot(); print(\"folders\", [f.attrib for f in r.findall(\"./folder\")]); print(\"defaults\", len(r.findall(\"./defaults/folder\"))); assert not r.findall(\"./folder\"); assert len(r.findall(\"./device\")) <= 1; o=r.find(\"options\"); assert all(o.findtext(k)==\"false\" for k in [\"globalAnnounceEnabled\",\"localAnnounceEnabled\",\"relaysEnabled\",\"natEnabled\"])'")
-            workload.succeed("env -i PATH=/nonexistent /etc/neko7/readiness")
+            workload.succeed("env -i PATH=/nonexistent /etc/${computeIdentity.host}/readiness")
             peer.fail("nc -z -w 2 workload ${toString syncPort}")
           '';
         };

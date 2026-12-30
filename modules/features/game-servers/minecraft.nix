@@ -1,12 +1,13 @@
 {
   inputs,
   self,
+  computeIdentity,
   computeNetwork,
   ...
 }: let
   inherit (computeNetwork) links;
   spec =
-    (import ./_specs.nix links).minecraft
+    (import ./_specs.nix computeIdentity.host links).minecraft
     // {
       extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
     };
@@ -19,8 +20,8 @@ in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       # Build independently; never make the host generation a GC root for
       # the current application release.
-      neko7-minecraft-system =
-        self.nixosConfigurations.neko7.config.containers.${spec.containerName}.config.system.build.toplevel;
+      "${computeIdentity.host}-minecraft-system" =
+        self.nixosConfigurations.${computeIdentity.host}.config.containers.${spec.containerName}.config.system.build.toplevel;
     };
   };
 

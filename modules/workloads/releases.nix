@@ -1,4 +1,8 @@
-{lib, ...}: {
+{
+  lib,
+  computeIdentity,
+  ...
+}: {
   perSystem = {
     pkgs,
     config,
@@ -7,8 +11,8 @@
   }: let
     release = name: {
       inherit name;
-      image = "neko7-${name}-image";
-      guest = "neko7-${name}-system";
+      image = "${computeIdentity.host}-${name}-image";
+      guest = "${computeIdentity.host}-${name}-system";
       check = "personal-workload-${name}";
     };
     entries = map release (lib.attrNames config.workloads);
@@ -16,6 +20,7 @@
     outputs = entry: let
       workload = config.workloads.${entry.name};
       build = import ./_incus-image.nix {
+        inherit (computeIdentity) host;
         inherit system;
         inherit (entry) name;
         inherit (workload) nixpkgs module;

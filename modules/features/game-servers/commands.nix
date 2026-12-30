@@ -1,4 +1,8 @@
-{computeNetwork, ...}: let
+{
+  computeIdentity,
+  computeNetwork,
+  ...
+}: let
   inherit (computeNetwork) links;
 in {
   perSystem = {
@@ -44,7 +48,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    specs = import ./_specs.nix links;
+    specs = import ./_specs.nix computeIdentity.host links;
     steamGames = removeAttrs specs ["minecraft"];
     steamOperations = lib.mapAttrs (_: layout.mkGameOperation) steamGames;
     gameRecord = name: spec: let
