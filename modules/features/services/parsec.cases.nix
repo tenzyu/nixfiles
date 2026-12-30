@@ -1,6 +1,22 @@
 {lib, ...}: {
-  perSystem = {desktopFixture, ...}: let
-    inherit (desktopFixture) host user;
+  perSystem = {
+    desktopFixture,
+    frameworkBase,
+    ...
+  }: let
+    inherit (desktopFixture) user;
+    host =
+      (frameworkBase.extendModules {
+        modules = [
+          ./parsec.nix
+          {
+            configurations.nixos.parsec-probe.module = {
+              system.stateVersion = desktopFixture.host.config.system.stateVersion;
+              local.users.${user}.accountModule.home = desktopFixture.hm.home.homeDirectory;
+            };
+          }
+        ];
+      }).config.flake.nixosConfigurations.parsec-probe;
   in {
     frameworkSuites.native-policy = let
       isInstalled = name: packages: lib.any (pkg: lib.getName pkg == name) packages;
@@ -34,6 +50,7 @@
               ];
             }).config;
         in {
+          desktop = parsecState desktopFixture.host.config;
           enabled = parsecState enabledHost;
           disabled = parsecState disabled;
         };
@@ -44,7 +61,11 @@
             homeDirectory = desktopFixture.hm.home.homeDirectory;
             userUnit = false;
           };
-        in {
+        in rec {
+          desktop =
+            if desktopFixture.hm.local.features.parsec.enable
+            then enabled
+            else disabled;
           enabled =
             common
             // {

@@ -3,7 +3,11 @@
   self,
   ...
 }: {
-  perSystem = {computeFixture, ...}: {
+  perSystem = {
+    computeFixture,
+    frameworkBase,
+    ...
+  }: {
     frameworkSuites.codex-rtk = let
       inherit (computeFixture) user;
       summarize = cfg: let
@@ -23,12 +27,30 @@
         rtkPackage = lib.any (p: lib.getName p == "rtk") home.home.packages;
       };
 
-      extend = modules: (computeFixture.host.extendModules {inherit modules;}).config;
+      extend = modules: (probe.extendModules {inherit modules;}).config;
+      probe = providers.nixosConfigurations.codex-rtk-probe;
+      splitFixture = providers.nixosConfigurations.codex-rtk-split.config;
+      priorityFixture = providers.nixosConfigurations.codex-rtk-priority.config;
+      standaloneFixture = providers.homeConfigurations.codex-rtk-standalone.config;
 
-      splitFixture =
-        (self.debug.extendModules {
+      # Share the provider registry, retaining independent native fixpoints.
+      providers =
+        (frameworkBase.extendModules {
           modules = [
             {
+              flake.modules = {
+                homeManager = {inherit (self.modules.homeManager) codex rtk codex-headroom;};
+                nixos = {inherit (self.modules.nixos) codex-rtk;};
+              };
+              configurations.nixos.codex-rtk-probe.module = {
+                system.stateVersion = computeFixture.host.config.system.stateVersion;
+                local.features.codex-rtk.enable = true;
+                local.users.${user}.features = {
+                  codex.enable = true;
+                  rtk.enable = true;
+                  codex-headroom.enable = true;
+                };
+              };
               configurations.nixos.codex-rtk-split.module = {
                 system.stateVersion = "26.11";
                 local.features.codex-rtk.enable = true;
@@ -47,14 +69,6 @@
                   };
                 };
               };
-            }
-          ];
-        }).config.flake.nixosConfigurations.codex-rtk-split.config;
-
-      priorityFixture =
-        (self.debug.extendModules {
-          modules = [
-            {
               configurations.nixos.codex-rtk-priority.module = {
                 system.stateVersion = "26.11";
                 local.features.codex-rtk.enable = lib.mkDefault false;
@@ -64,17 +78,6 @@
                   rtk.enable = true;
                 };
               };
-            }
-            {
-              configurations.nixos.codex-rtk-priority.module.local.features.codex-rtk.enable = lib.mkForce true;
-            }
-          ];
-        }).config.flake.nixosConfigurations.codex-rtk-priority.config;
-
-      standaloneFixture =
-        (self.debug.extendModules {
-          modules = [
-            {
               configurations.homeManager.codex-rtk-standalone.module = {
                 home = {
                   username = "alice";
@@ -87,8 +90,9 @@
                 };
               };
             }
+            {configurations.nixos.codex-rtk-priority.module.local.features.codex-rtk.enable = lib.mkForce true;}
           ];
-        }).config.flake.homeConfigurations.codex-rtk-standalone.config;
+        }).config.flake;
 
       conflictFixture = extend [
         {environment.etc."codex/config.toml".text = "fixture";}

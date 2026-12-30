@@ -34,10 +34,26 @@
   perSystem = {
     lib,
     pkgs,
+    frameworkBase,
     system,
     ...
   }: let
-    inherit (self.nixosConfigurations) neko7;
+    # Test admission against the native adapter and both profile owners.
+    neko7 =
+      (frameworkBase.extendModules {
+        modules = [
+          {
+            flake.modules = {
+              nixos = {inherit (self.modules.nixos) neko7-workload-profiles;};
+              homeManager = {inherit (self.modules.homeManager) t3code-neko7 splitcast-production-profile;};
+            };
+            configurations.nixos.neko7.module = {
+              local.features.neko7-workload-profiles.enable = true;
+              system.stateVersion = self.nixosConfigurations.neko7.config.system.stateVersion;
+            };
+          }
+        ];
+      }).config.flake.nixosConfigurations.neko7;
     admission = t3: split: let
       host =
         (neko7.extendModules {
