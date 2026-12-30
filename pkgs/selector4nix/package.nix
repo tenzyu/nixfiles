@@ -1,10 +1,11 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   fetchurl,
   inputs,
 }:
-stdenvNoCC.mkDerivation rec {
+withPackageTest "selector4nix" ./test.nix (stdenvNoCC.mkDerivation rec {
   pname = "selector4nix";
   version = (builtins.fromTOML (builtins.readFile "${inputs.selector4nix}/Cargo.toml")).workspace.package.version;
   # Upstream's release tarball contains a statically linked musl executable.
@@ -36,4 +37,4 @@ stdenvNoCC.mkDerivation rec {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-}
+})

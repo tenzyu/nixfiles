@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   inputs,
   stdenv,
   lib,
@@ -20,7 +21,7 @@
     "tokenizer_config.json" = "sha256-CynHv8iJ5Ts22d0+aG3UMA9lJREOqpjHal2vzrICn1M=";
   });
 in
-  python.buildPythonApplication rec {
+  withPackageTest "code-context-engine" ./test.nix (python.buildPythonApplication rec {
     pname = "code-context-engine";
     version = "0.4.26";
     pyproject = true;
@@ -84,4 +85,4 @@ in
     makeWrapperArgs = ["--set" "HF_HUB_OFFLINE" "1" "--set" "CCE_EMBED_BACKEND" "fastembed"];
     meta.mainProgram = "cce";
     meta.license = lib.licenses.mit;
-  }
+  })

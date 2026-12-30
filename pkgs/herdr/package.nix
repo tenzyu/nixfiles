@@ -1,6 +1,7 @@
 {
+  withPackageTest,
   inputs,
   stdenv,
   ...
 }:
-inputs.llm-agents.packages.${stdenv.hostPlatform.system}.herdr
+withPackageTest "herdr" ./test.nix (inputs.llm-agents.packages.${stdenv.hostPlatform.system}.herdr)

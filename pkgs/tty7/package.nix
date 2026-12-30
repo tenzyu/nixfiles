@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   stdenv,
@@ -24,7 +25,7 @@
   openssh,
   xdg-utils,
 }:
-stdenvNoCC.mkDerivation (finalAttrs: {
+withPackageTest "tty7" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "tty7";
   version = "26.10.0";
   src = fetchurl {
@@ -79,4 +80,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-})
+}))

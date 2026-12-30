@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenv,
   fetchFromGitHub,
@@ -12,7 +13,7 @@
   sqlite,
   xxhash,
 }:
-stdenv.mkDerivation (finalAttrs: {
+withPackageTest "cclip" ./test.nix (stdenv.mkDerivation (finalAttrs: {
   pname = "cclip";
   version = "3.3.1";
 
@@ -50,4 +51,4 @@ stdenv.mkDerivation (finalAttrs: {
     platforms = lib.platforms.linux;
     mainProgram = "cclip";
   };
-})
+}))

@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   stdenv,
@@ -16,7 +17,7 @@
   libxrandr,
   libxcb,
 }:
-stdenvNoCC.mkDerivation (finalAttrs: {
+withPackageTest "aviary" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "aviary";
   version = "0.3.3";
   src = fetchurl {
@@ -62,4 +63,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-})
+}))

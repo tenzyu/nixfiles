@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   stdenv,
@@ -25,7 +26,7 @@
   fileChooser ? false,
   defaultFileManager ? false,
 }:
-stdenvNoCC.mkDerivation (finalAttrs: {
+withPackageTest "skwir" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "skwir";
   version = (builtins.fromTOML (builtins.readFile "${inputs.skwir}/Cargo.toml")).workspace.package.version;
   src = fetchurl {
@@ -82,4 +83,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-})
+}))

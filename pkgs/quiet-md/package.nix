@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   stdenv,
@@ -19,7 +20,7 @@
   makeWrapper,
   xdg-utils,
 }:
-stdenvNoCC.mkDerivation (finalAttrs: {
+withPackageTest "quiet-md" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "quiet-md";
   version = "0.2.17";
   src = fetchurl {
@@ -66,4 +67,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-})
+}))

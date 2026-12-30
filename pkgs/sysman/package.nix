@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   stdenv,
@@ -16,7 +17,7 @@
   libxrandr,
   libxcb,
 }:
-stdenvNoCC.mkDerivation (finalAttrs: {
+withPackageTest "sysman" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "sysman";
   version = "0.3.0";
   src = fetchurl {
@@ -63,4 +64,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-})
+}))

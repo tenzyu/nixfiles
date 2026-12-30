@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   inputs,
   stdenv,
   fetchurl,
@@ -10,7 +11,7 @@
     hash = "sha256-V2u4h3M+sBu1LudbkO9G2BhFTeX921thb7iimNMHyhI=";
   };
 in
-  stable.graphify.overridePythonAttrs (old: {
+  withPackageTest "graphify" ./test.nix (stable.graphify.overridePythonAttrs (old: {
     patches = (old.patches or []) ++ [./nix.patch];
     dependencies = old.dependencies ++ [stable.python3Packages.tree-sitter-grammars.tree-sitter-nix];
     # Avoid re-exec outside the wrapped Python environment.
@@ -30,4 +31,4 @@ in
         html.write_text(source.replace(url, "data:text/javascript;base64," + base64.b64encode(Path("${vis}").read_bytes()).decode()))
         PY
       '';
-  })
+  }))

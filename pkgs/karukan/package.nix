@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   rustPlatform,
   fetchFromGitHub,
   cmake,
@@ -9,7 +10,7 @@
   aws-lc,
   oniguruma,
 }:
-rustPlatform.buildRustPackage {
+withPackageTest "karukan" ./test.nix (rustPlatform.buildRustPackage {
   pname = "fcitx5-karukan";
   version = "0.1.0-unstable-2026-12-06";
 
@@ -51,4 +52,4 @@ rustPlatform.buildRustPackage {
     cmake --install build
     runHook postInstall
   '';
-}
+})

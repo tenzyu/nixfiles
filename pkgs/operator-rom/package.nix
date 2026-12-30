@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   rom,
   runCommand,
 }: let
@@ -12,11 +13,11 @@
       '';
   });
 in
-  runCommand "nixfiles-rom-${rom.version}" {
-    inherit (rom) version;
-    passthru = {inherit monitor;};
-    meta = monitor.meta // {mainProgram = "nixfiles-rom";};
-  } ''
-    mkdir -p "$out/bin"
-    ln -s ${monitor}/bin/rom "$out/bin/nixfiles-rom"
-  ''
+  withPackageTest "operator-rom" ./test.nix (runCommand "nixfiles-rom-${rom.version}" {
+      inherit (rom) version;
+      passthru = {inherit monitor;};
+      meta = monitor.meta // {mainProgram = "nixfiles-rom";};
+    } ''
+      mkdir -p "$out/bin"
+      ln -s ${monitor}/bin/rom "$out/bin/nixfiles-rom"
+    '')

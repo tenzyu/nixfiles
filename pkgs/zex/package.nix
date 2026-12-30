@@ -1,4 +1,5 @@
 {
+  withPackageTest,
   lib,
   stdenvNoCC,
   stdenv,
@@ -19,7 +20,7 @@
   makeWrapper,
   xdg-utils,
 }:
-stdenvNoCC.mkDerivation (finalAttrs: {
+withPackageTest "zex" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "zex";
   version = "1.4.0";
   src = fetchurl {
@@ -67,4 +68,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = ["x86_64-linux"];
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
   };
-})
+}))
