@@ -22,7 +22,7 @@ class Admission(unittest.TestCase):
 
     def commit(self, message):
         self.git("add", ".")
-        self.git("commit", "--allow-empty", "-qm", message)
+        self.git("commit", "--allow-empty", "-qm", "test: " + message)
 
     def selected(self, event="pull_request", cwd=None, *, repo="tenzyu/nixfiles", branch="topic"):
         output = subprocess.check_output(
@@ -75,7 +75,7 @@ class Admission(unittest.TestCase):
         self.git("checkout", "-q", "main")
         (self.root / "flake.nix").write_text("changed on main")
         self.commit("main")
-        self.git("merge", "--no-ff", "topic", "-m", "merge")
+        self.git("merge", "--no-ff", "topic", "-m", "test: merge topic")
         with tempfile.TemporaryDirectory() as checkout:
             self.git("clone", "-q", "--depth=2", self.root.as_uri(), checkout)
             self.assertEqual(self.selected(cwd=checkout), ({"docs"}, "false"))

@@ -1,28 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Leave 3 GiB outside the hard limit on this shared, swapless builder.
+# Leave headroom outside the scope on this shared, swapless builder.
 awk '/^MemAvailable:/ { ok = $2 >= 18 * 1024 * 1024 } END { exit !ok }' /proc/meminfo || {
   echo "eval-checks requires 18 GiB available" >&2
   exit 75
 }
 
 target='.#checks.x86_64-linux'
-flags=(--option allow-import-from-derivation false --option eval-cache false)
+flags=(--option allow-import-from-derivation false --json)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-# The aggregate would re-evaluate all focused jobs in a single worker.
-select='checks: builtins.removeAttrs checks ["validation"]'
-nix eval "${flags[@]}" --json "$target" --apply "checks: builtins.attrNames (($select) checks)" >"$tmp/names"
-nix shell --inputs-from . --no-update-lock-file --option allow-import-from-derivation false nixpkgs#nix-eval-jobs --command \
-  nix-eval-jobs "${flags[@]}" --workers 2 --max-memory-size 6144 \
-  --select "$select" --gc-roots-dir "$tmp/roots" --flake "$target" >"$tmp/jobs"
 
-# Evaluation errors can be successful process exits. Reject incomplete streams too.
+# Compare against native membership without forcing derivations in Nix.
+nix eval "${flags[@]}" --no-update-lock-file "$target" \
+  --apply 'checks: builtins.attrNames (builtins.removeAttrs checks ["validation"])' >"$tmp/names"
+
+# Separate processes release framework fixtures before the other checks.
+export IETS_NIX_FALLBACK=never
+for group in framework remaining; do
+  iets eval "${flags[@]}" --readonly-mode --workers 1 \
+    "$target.validation.evalGroups.$group" >"$tmp/$group"
+done
+
 jq -es --slurpfile names "$tmp/names" '
-  if any(has("error")) then error(map(select(has("error"))) | tostring)
-  elif (map(.attrPath) | sort) != ($names[0] | map([.]) | sort)
-    then error("missing, duplicate or unexpected checks")
-  elif any(.drvPath | endswith(".drv") | not) then error("invalid derivation")
-  else map({key: .attrPath[0], value: .drvPath}) | from_entries end
-' "$tmp/jobs"
+  if length != 2 or any(.[]; type != "array") then error("invalid evaluator response") else add end
+  | if (map(.name) | sort) != $names[0] then error("missing, duplicate or unexpected checks")
+    elif any(.[]; has("error") or (.drvPath | test("^/nix/store/[0-9a-z]{32}-.+[.]drv$") | not))
+      then error("invalid check derivation")
+    else map({key: .name, value: .drvPath}) | from_entries end
+' "$tmp/framework" "$tmp/remaining"

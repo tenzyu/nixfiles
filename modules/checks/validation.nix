@@ -19,6 +19,10 @@
     deferredChecks = lib.mapAttrs (_: entry: {inherit (entry) reason runBy;}) config.deferredChecks;
     patched = lib.attrNames config.patchedChecks;
     registeredChecks = removeAttrs config.checks ["validation"];
+    drvPaths = lib.mapAttrsToList (name: check: {
+      inherit name;
+      inherit (check) drvPath;
+    });
     focusedChecks = removeAttrs registeredChecks (lib.attrNames deferredChecks);
     conflicts = lib.intersectLists patched (lib.attrNames deferredChecks);
   in {
@@ -47,6 +51,11 @@
       (lib.mapAttrs (_: entry: entry.check) config.deferredChecks)
       config.patchedChecks
       (lib.optionalAttrs (system == "x86_64-linux") {
+        eval-checks = pkgs.runCommand "eval-checks" {nativeBuildInputs = [pkgs.jq];} ''
+          bash ${../../operations/ci-selection/test-eval-checks.sh} ${../../operations/ci-selection/eval-checks.sh}
+          touch "$out"
+        '';
+
         ci-plan = pkgs.runCommand "ci-plan" {nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];} ''
           python3 -B ${lib.fileset.toSource {
             root = ../../operations/ci-selection;
@@ -100,6 +109,10 @@
                 stateful =
                   pkgs.linkFarm "validation-stateful" (lib.mapAttrs (_: entry: entry.check)
                     (lib.filterAttrs (_: entry: entry.runBy == "stateful") config.deferredChecks));
+                evalGroups = {
+                  framework = drvPaths {inherit (registeredChecks) framework;};
+                  remaining = drvPaths (removeAttrs registeredChecks ["framework"]);
+                };
                 plan = {
                   focused = lib.attrNames focusedChecks;
                   inherit patched;

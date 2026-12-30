@@ -151,10 +151,10 @@ _git-flake:
 check name="validation": _git-flake
     @nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false ".#checks.x86_64-linux.$1"
 
-# Evaluate individual checks without building under a shared memory limit on neko7.
+# Evaluate individual checks with the installed iets client in a bounded scope.
 [group('Checks')]
 eval-checks: _git-flake
-    @systemd-run --user --scope -q -p MemoryHigh=13G -p MemoryMax=15G bash operations/ci-selection/eval-checks.sh
+    @systemd-run --user --scope -q -p MemoryHigh=13G -p MemoryMax=15G -p MemorySwapMax=0 bash operations/ci-selection/eval-checks.sh
 
 # Run all flake checks, including integration tests.
 [group('Checks')]
