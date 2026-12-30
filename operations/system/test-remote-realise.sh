@@ -96,11 +96,12 @@ stub ssh 'exit 77'
 stub sudo '
 if [[ $* == "-n -v" ]]; then
   echo auth-check >> "$FIXTURE/events"
-  [[ ${AUTH_REQUIRED:-0} == 0 ]]
+  [[ ${AUTH_REQUIRED:-0} == 0 && ! -e "$FIXTURE/expired" ]]
   exit $?
 fi
 if [[ $* == -v ]]; then
   echo auth-prompt >> "$FIXTURE/events"
+  rm -f "$FIXTURE/expired"
   if [[ ${TTY_PROMPT:-0} == 1 ]]; then
     printf "remote authentication: " >&2
     read -r response </dev/tty
@@ -111,6 +112,7 @@ if [[ $* == -v ]]; then
   exit $?
 fi
 [[ $1 == -n ]] || exit 68
+[[ ! -e "$FIXTURE/expired" ]] || exit 77
 shift
 if [[ $1 == -- && $2 == */ssh && ${*: -2:1} == nixfiles-retain-neko5-v1 ]]; then
   [[ ${*: -1} == "$OUT" && $* == *"-i /root/.ssh/neko7-nixbuilder -- nixbuilder@neko7 "* ]] || exit 75
@@ -163,6 +165,7 @@ case "$1" in
     fi
     if [[ ${10:-} == "$K.drv^out,modules" && $5 == "$peer" ]]; then
       echo kernel >> "$FIXTURE/events"
+      if [[ ${EXPIRE_AFTER_KERNEL:-0} == 1 ]]; then touch "$FIXTURE/expired"; fi
       echo "$K"
       exit 0
     fi
@@ -220,10 +223,13 @@ bash "$script" "$DRV" > out
 expect plan auth-check remote auth-check import root
 reset
 KERNEL=missing bash "$script" .#fixture > out
-expect plan auth-check kernel remote auth-check import root
+expect plan auth-check kernel auth-check remote auth-check import root
+reset
+EXPIRE_AFTER_KERNEL=1 KERNEL=missing bash "$script" .#fixture > out
+expect plan auth-check kernel auth-check auth-prompt remote auth-check import root
 reset
 DENIED=1 bash "$script" .#fixture > out
-expect plan auth-check remote fetch auth-check seed remote auth-check import root
+expect plan auth-check remote fetch auth-check seed auth-check remote auth-check import root
 reset
 DENIED=1 FETCHED=$JAY fail .#fixture
 expect plan auth-check remote fetch

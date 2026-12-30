@@ -70,14 +70,13 @@ remote_realise() (
       local stage=$1
       if ! sudo -n -v 2>/dev/null; then
         phase_event pause "$stage" "Enter sudo password"
-        if [[ -z ${NIXFILES_UI_FD:-} ]]; then
+        local prompt_fd=2
+        if [[ -n ${NIXFILES_UI_FD:-} ]]; then
+          prompt_fd=$NIXFILES_TTY_FD
+        else
           echo "==> authentication (sudo): enter password" >&2
         fi
-        if [[ -n ${NIXFILES_UI_FD:-} ]]; then
-          sudo -v >&"$NIXFILES_TTY_FD" 2>&1 || die "Authentication failed; no further store operations attempted."
-        else
-          sudo -v || die "Authentication failed; no further store operations attempted."
-        fi
+        sudo -v >&"$prompt_fd" 2>&1 || die "Authentication failed; no further store operations attempted."
         phase_event resume "$stage" "sudo authorised; awaiting native activity"
       fi
     }
@@ -99,6 +98,8 @@ remote_realise() (
         remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
           --no-link --print-out-paths "$kernel^out,modules" >&2 || return
         kernel=
+        # The kernel build may outlive the timestamp for the next sudo -n.
+        authenticate remote || return
       fi
       remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
         --no-link --print-out-paths "$drv^$output"
@@ -117,11 +118,12 @@ remote_realise() (
       (( status < 128 )) || exit "$status"
       sources=$(python3 "$operator_dir/recovery.py" recover "$drv" "$failures") || exit "$status"
       [[ -n $sources ]] || exit "$status"
-      authenticate remote || exit "$status"
       while read -r path; do
         [[ $path =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._=-]+$ ]] || exit "$status"
+        authenticate remote || exit "$status"
         remote_nix copy --to "$peer" "$path" >&2 || exit "$status"
       done <<< "$sources"
+      authenticate remote || exit "$status"
       build_remote
     )
     actual=$(phase_interval=0 phase_run "remote-realisation (builder)" realise_with_recovery)
