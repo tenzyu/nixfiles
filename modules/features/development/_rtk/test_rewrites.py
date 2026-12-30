@@ -22,6 +22,8 @@ CI_VARS = (
     "RTK_TELEMETRY_DISABLED",
 )
 EXCLUDED = (
+    "jq . foo.json",
+    "nix eval .#x",
     "biome --version",
     "npx biome check .",
     "bunx biome check .",

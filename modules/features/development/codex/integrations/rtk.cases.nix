@@ -164,7 +164,7 @@
         };
       };
 
-      testSplitSelectionIsNotEligible = {
+      testCodexGuardIsIndependentOfRtk = {
         expr = let
           codexOnly = summarize (extend [
             {home-manager.users.${user}.local.features.rtk.enable = lib.mkForce false;}
@@ -201,7 +201,7 @@
         expected = {
           codexOnly = {
             enabled = true;
-            systemFile = false;
+            systemFile = true;
             agents = false;
             rtkFile = false;
             codexPackage = true;
@@ -217,7 +217,7 @@
           };
           split = {
             enabled = true;
-            systemFile = false;
+            systemFile = true;
             codexonly = {
               codex = true;
               rtk = false;

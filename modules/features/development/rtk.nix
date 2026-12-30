@@ -1,6 +1,8 @@
 {inputs, ...}: let
   settings = {
     hooks.exclude_commands = [
+      "jq"
+      "nix eval"
       "biome"
       "bunx biome"
       "bun x biome"

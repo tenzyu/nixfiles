@@ -43,6 +43,8 @@ For pinned tools, run `nix shell .#graphify .#code-context-engine`. In a disposa
 
 Reindex the same copy after moves. Both tools resolve relative imports within indexed files. Evaluate dynamic imports and final values separately.
 
+In a trusted checkout, use `graphify-index` after manual edits, then `graphify-search services.openssh --depth 1 --budget 800`. The wrapper writes below `$XDG_CACHE_HOME/graphify` and creates an absent index on first query. Git events refresh both indexes in the [automatic scope](../adr/0006-agent-context.md). Use `diff-blast` for unstaged changes, `diff-blast --staged` for staged changes or `diff-blast BASE..HEAD` for a range. Caller and test hints describe the current checkout. The output byte ceiling conservatively bounds tokens.
+
 In trusted checkouts, try `cce-search "SSH host key persistence"` in English. Allow minutes for initial indexing. Later queries refresh changes. Widen the default three hits with `--top-k 8` only for a specific gap. This limits hits, not bytes.
 
 Search indexes selected tracked source and Markdown up to 1 MiB, including edits. Check exact names, deletions and untracked files with Git. Keep sensitive inputs out despite exclusions for symlinks, secrets directories and .env names.
@@ -86,3 +88,5 @@ newlines, `;`, `&&` or `||`. Use `tail -n 40` or a targeted search.
 Broad searches such as `rg .` and `grep -R . .` are checked separately.
 Pipelines, redirected reads and unsupported shell syntax can pass through.
 Keep sensitive data out of tool input.
+
+The hook refuses blanket Git staging, skipped commit checks and explicit force pushes to main or master. Structured output bypasses RTK for the whole command. Unchanged whole-file reads receive a reminder on the second attempt and a redirect on the third. Use line ranges or a filtered search. Set `AGENT_HOOKS_OBSERVE_ONLY=1` in the Codex environment to record exploration decisions without intervening. Inspect `$XDG_CACHE_HOME/agent-hooks/audit.jsonl` with a bounded reader. Session records expire logically after 15 minutes or ten turns. Without a turn ID each eligible invocation counts as a turn. XDG cache paths default to `~/.cache`.

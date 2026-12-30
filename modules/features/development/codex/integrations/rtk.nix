@@ -8,32 +8,43 @@
       ${lib.getExe pkgs.shfmt} -ln bash --to-json 2>/dev/null | ${lib.getExe pkgs.jq} -r -f ${./command-policy.jq}
     '';
 
-  guardedHook = pkgs: names:
-    assert names != [];
-      pkgs.writeShellScript "codex-rtk-hook" ''
-        account="$(${pkgs.coreutils}/bin/id -un 2>/dev/null || true)"
-        case "$account" in
-          ${lib.concatMapStringsSep "|" lib.escapeShellArg names})
-            IFS= read -r -d "" payload || :
-            cmd=$(${lib.getExe pkgs.jq} -r '
-              select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
-              | .tool_input.command | strings
-            ' <<< "$payload" 2>/dev/null) || cmd=
-            reason=
-            if [[ $cmd == *"/nix/store/"*"/nix/store/"* || $cmd == *cat* && ( $cmd == *.log* || $cmd == *.jsonl* ) ]]; then
-              reason=$(${commandPolicy pkgs} <<< "$cmd") || reason=
-            fi
-            if [[ -n $reason ]]; then
-              ${lib.getExe pkgs.jq} -n --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
-            elif [[ $cmd == "rg ." || $cmd == 'rg ".*"' || $cmd == "grep -R . ." || $cmd == "grep -r . ." ]]; then
-              echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Scope the search to an identifier or path. Use rg --files for names."}}'
-            else
-              exec ${pkgs.llm-agents.rtk}/bin/rtk hook codex <<< "$payload"
-            fi
-            ;;
-        esac
+  dispatcher = pkgs: rtk:
+    pkgs.writeShellScript "codex-dispatch" ''
+      IFS= read -r -d "" payload || :
+      cmd=$(${lib.getExe pkgs.jq} -er '
+        select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
+        | .tool_input.command | strings
+      ' <<< "$payload" 2>/dev/null) || exit 0
+      reason=$(${commandPolicy pkgs} <<< "$cmd") || exit 0
+      if [[ $reason == bypass ]]; then
         exit 0
-      '';
+      elif [[ -n $reason ]]; then
+        ${lib.getExe pkgs.jq} -n --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+        exit 0
+      fi
+      result=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./nudge.py} <<< "$payload") || exit 0
+      if [[ -n $result ]]; then
+        [[ $result == pass ]] || printf '%s\n' "$result"
+        exit 0
+      fi
+      ${lib.optionalString (rtk != null) ''exec ${rtk}/bin/rtk hook codex <<< "$payload"''}
+      exit 0
+    '';
+
+  guardedHook = pkgs: users:
+    pkgs.writeShellScript "codex-rtk-hook" ''
+      account="$(${pkgs.coreutils}/bin/id -un 2>/dev/null || true)"
+      case "$account" in
+        ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: home: let
+          rtk =
+            if home.local.features.rtk.enable or false
+            then pkgs.llm-agents.rtk
+            else null;
+        in "${lib.escapeShellArg name}) exec ${dispatcher pkgs rtk} ;;")
+        users)}
+      esac
+      exit 0
+    '';
 
   instructions = pkgs: rtkConfig:
     pkgs.runCommand "rtk-codex-instructions" {
@@ -63,22 +74,20 @@ in {
     pkgs,
     ...
   }: let
-    names = builtins.attrNames (
-      lib.filterAttrs (_: home: eligible home) config.home-manager.users
-    );
+    users = lib.filterAttrs (_: home: home.local.features.codex.enable or false) config.home-manager.users;
     settings.hooks.PreToolUse = [
       {
         matcher = "Bash";
         hooks = [
           {
             type = "command";
-            command = "${guardedHook pkgs names}";
+            command = "${guardedHook pkgs users}";
           }
         ];
       }
     ];
   in {
-    config = lib.mkIf (config.local.features.codex-rtk.enable && names != []) {
+    config = lib.mkIf (config.local.features.codex-rtk.enable && users != {}) {
       environment.etc."codex/config.toml".source =
         (pkgs.formats.toml {}).generate "codex-system.toml" settings;
     };
@@ -136,6 +145,8 @@ in {
           inherit systemConfig rtkMd agentsText;
           codexHome = codex.path;
           policy = commandPolicy pkgs;
+          pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk;
+          noRtk = dispatcher pkgs null;
         } ''
           python3 - <<'PY'
           import json
@@ -185,6 +196,8 @@ in {
           expected = "@" + os.environ["codexHome"] + "/RTK.md"
           assert expected in os.environ["agentsText"].splitlines()
           PY
+          export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
+          python3 ${./test-dispatch.py}
           touch "$out"
         '';
     };
