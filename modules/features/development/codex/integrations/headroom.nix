@@ -73,6 +73,7 @@ in {
     system,
     ...
   }: let
+    current = computeFixture.host.config.home-manager.users.${computeFixture.user};
     host = computeFixture.host.extendModules {
       modules = [
         {
@@ -83,7 +84,10 @@ in {
         }
       ];
     };
-    home = host.config.home-manager.users.${computeFixture.user};
+    home =
+      if current.local.features.codex.enable && current.local.features.codex-headroom.enable
+      then current
+      else host.config.home-manager.users.${computeFixture.user};
     service = home.systemd.user.services.headroom.Service;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {

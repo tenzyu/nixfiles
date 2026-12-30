@@ -1,5 +1,6 @@
 {
   adapterFixture,
+  homeWith,
   lib,
   pkgs,
   self',
@@ -8,23 +9,17 @@
 }: let
   inherit (self'.packages) git delta;
   home = themed:
-    (adapterFixture.active.extendModules {
-      modules = [
-        {
-          home-manager.users.alice = {
-            local.features = {
-              git.enable = true;
-              common.enable = true;
-              catppuccin.enable = themed;
-            };
-            programs.git.settings.user = lib.mkIf themed {
-              name = "Test User";
-              email = "test@example.invalid";
-            };
-          };
-        }
-      ];
-    }).config.home-manager.users.alice;
+    homeWith adapterFixture.active "alice" {
+      local.features = {
+        git.enable = true;
+        common.enable = true;
+        catppuccin.enable = themed;
+      };
+      programs.git.settings.user = lib.mkIf themed {
+        name = "Test User";
+        email = "test@example.invalid";
+      };
+    };
   themed = home true;
   plain = home false;
   custom = adapterFixture.standaloneWith {

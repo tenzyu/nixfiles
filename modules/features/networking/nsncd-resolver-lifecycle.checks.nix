@@ -7,10 +7,17 @@
     ...
   }: let
     inherit (desktopFixture) host;
-    resolver = enabled:
-      (host.extendModules {
-        modules = [{local.features.nsncd-resolver-lifecycle.enable = lib.mkForce enabled;}];
-      }).config.environment.etc."resolvconf.conf".text;
+    resolver = enabled: let
+      selected = host.config.local.features.nsncd-resolver-lifecycle.enable;
+      candidate =
+        if selected == enabled
+        then host
+        else
+          host.extendModules {
+            modules = [{local.features.nsncd-resolver-lifecycle.enable = lib.mkForce enabled;}];
+          };
+    in
+      candidate.config.environment.etc."resolvconf.conf".text;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       resolver-lifecycle = pkgs.runCommand "resolver-lifecycle" {} ''

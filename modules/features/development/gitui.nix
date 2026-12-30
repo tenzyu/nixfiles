@@ -14,23 +14,20 @@
 
   perSystem = {
     adapterFixture,
+    homeWith,
     pkgs,
     ...
   }: {
     packages.gitui = pkgs.gitui;
     frameworkSuites.configurations.testGituiAlias = let
       alias = enabled:
-        (adapterFixture.active.extendModules {
-          modules = [
-            {
-              home-manager.users.alice.local.features = {
-                zsh.enable = true;
-                git-tools.enable = true;
-                gitui.enable = enabled;
-              };
-            }
-          ];
-        }).config.home-manager.users.alice.programs.zsh.shellAliases.lg;
+        (homeWith adapterFixture.active "alice" {
+          local.features = {
+            zsh.enable = true;
+            git-tools.enable = true;
+            gitui.enable = enabled;
+          };
+        }).programs.zsh.shellAliases.lg;
     in {
       expr = [(alias true) (alias false)];
       expected = ["gitui" "lazygit"];

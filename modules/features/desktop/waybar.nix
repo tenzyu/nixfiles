@@ -158,18 +158,18 @@
     };
   };
 
-  perSystem = {desktopFixture, ...}: let
+  perSystem = {
+    desktopFixture,
+    homeWith,
+    ...
+  }: let
     inherit (desktopFixture) host user;
   in {
     frameworkSuites.configurations = {
       testWaybarDoesNotAdvertiseDisabledProviders = {
         expr = let
           hm =
-            (host.extendModules {
-              modules = [{home-manager.users.${user}.local.features.waybar.enable = lib.mkForce true;}];
-            }).config.home-manager.users.${
-              user
-            };
+            homeWith host user {local.features.waybar.enable = lib.mkForce true;};
           bar = hm.programs.waybar.settings.main;
         in {
           workspaces = bar.modules-left;

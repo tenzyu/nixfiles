@@ -1,6 +1,7 @@
 {
   perSystem = {
     desktopFixture,
+    homeWith,
     lib,
     pkgs,
     system,
@@ -16,12 +17,7 @@
     picker = capture && (hm.local.features.rofi.enable or false);
     toml = home: builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text;
     parse = home: builtins.fromTOML (toml home);
-    withHome = settings:
-      (host.extendModules {
-        modules = [{home-manager.users.${user} = settings;}];
-      }).config.home-manager.users.${
-        user
-      };
+    withHome = homeWith host user;
     idleHome = withHome {local.jay.idleLockMinutes = 10;};
   in {
     cacheInputs = lib.optionalAttrs (system == "x86_64-linux" && primary.local.features.jay.enable) {

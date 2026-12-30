@@ -1,6 +1,7 @@
 {lib, ...}: {
   perSystem = {
     adapterFixture,
+    homeWith,
     config,
     pkgs,
     ...
@@ -83,25 +84,18 @@
 
       testZshAliasesFollowOptionalPrograms = let
         aliases = enabled: let
-          home =
-            (active.extendModules {
-              modules = [
-                {
-                  home-manager.users.alice = {
-                    local.features = {
-                      zsh.enable = true;
-                      fastfetch.enable = enabled;
-                    };
-                    home.sessionVariables = lib.optionalAttrs enabled {EDITOR = "fixture-editor";};
-                    programs = {
-                      tmux.enable = enabled;
-                      zoxide.enable = enabled;
-                      yazi.enable = enabled;
-                    };
-                  };
-                }
-              ];
-            }).config.home-manager.users.alice;
+          home = homeWith adapterFixture.active "alice" {
+            local.features = {
+              zsh.enable = true;
+              fastfetch.enable = enabled;
+            };
+            home.sessionVariables = lib.optionalAttrs enabled {EDITOR = "fixture-editor";};
+            programs = {
+              tmux.enable = enabled;
+              zoxide.enable = enabled;
+              yazi.enable = enabled;
+            };
+          };
         in
           lib.getAttrs (lib.intersectLists ["ta" "tn" "tls" "nf" "cd" "yy" "v" "n"] (lib.attrNames home.programs.zsh.shellAliases)) home.programs.zsh.shellAliases;
       in {
