@@ -23,9 +23,9 @@ for the listener, route restoration, monitoring and isolation from other endpoin
 
 Start fresh T3 app-servers and threads.
 
-1. Check for the `PreToolUse` Bash hook in `/etc/codex/config.toml` and the absolute
-   `@/home/tenzyu/.codex/RTK.md` import in `~/.codex/AGENTS.md`. Expect
-   `rtk-owned`, `# Command output` and `rtk bypass` in `~/.codex/RTK.md`.
+1. Check for one `PreToolUse` Bash hook in `/etc/codex/config.toml` and the
+   three-line exploration guide in `~/.codex/AGENTS.md`. Confirm the guide
+   mentions `rtk bypass` without importing `RTK.md`.
 2. In `codex app-server`, check that `hooks/list` reports `source: "system"`,
    `isManaged: true`, `trustStatus: "managed"` and `enabled: true` for RTK.
 3. Request bare `git status` with an available Codex provider. Verify one

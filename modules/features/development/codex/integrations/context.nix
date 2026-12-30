@@ -1,23 +1,25 @@
 {lib, ...}: {
   flake.modules.homeManager.codex = {
     config,
+    osConfig ? null,
     pkgs,
     ...
   }: let
     features = config.local.features;
     codex = import ../_home.nix lib config;
     blast = (features.code-context-engine.enable or false) && (features.graphify.enable or false);
-    guide =
-      lib.optionalString (features.code-context-engine.enable or false) ''
-        Start with `rg` for known names and untracked files. Read the matching definitions and callers in small ranges. Reuse unchanged passages.
-        If the location is unclear in a trusted Git checkout, try `cce-search "question"` once in English. It indexes tracked sources per checkout. If indexing stalls or misses, continue with direct search.
-      ''
-      + lib.optionalString (features.graphify.enable or false) ''
-        For dependency questions that direct search leaves open, run `graphify update .` on a disposable snapshot of shareable sources. Reuse it until edits. Try `graphify affected FILE::NAME --depth 1` or `graphify query NAME --depth 1 --budget 800`. Verify dynamic dependencies by evaluation or tests.
-      ''
-      + lib.optionalString (features.codex-headroom.enable or false) ''
-        When Headroom omits needed evidence, use `headroom_retrieve` with the supplied hash and inspect the relevant original passages.
-      '';
+    managedRtk = osConfig != null && (osConfig.local.features.codex-rtk.enable or false) && (features.rtk.enable or false);
+    recovery =
+      lib.optional (features.codex-headroom.enable or false) "`headroom_retrieve` by hash"
+      ++ lib.optional managedRtk "`rtk bypass COMMAND`";
+    review =
+      lib.optional blast "Review changes with `diff-blast`."
+      ++ lib.optional (recovery != []) "Recover missing output with ${lib.concatStringsSep " or " recovery}.";
+    guide = lib.concatMapStrings (line: line + "\n") (
+      lib.optional (features.code-context-engine.enable or false) ''Find code with `cce-search "question"`.''
+      ++ lib.optional (features.graphify.enable or false) "Trace dependencies with `graphify-search NAME`."
+      ++ lib.optional (review != []) (lib.concatStringsSep " " review)
+    );
   in {
     config = lib.mkIf features.codex.enable {
       home.packages = lib.optional blast pkgs.diff-blast;

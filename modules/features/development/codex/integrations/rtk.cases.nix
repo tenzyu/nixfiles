@@ -18,7 +18,7 @@
         agents = let
           text = home.home.file.".codex/AGENTS.md".text or "";
         in
-          lib.elem "@${home.home.homeDirectory}/.codex/RTK.md" (lib.splitString "\n" text);
+          lib.hasInfix "rtk bypass" text;
         rtkFile = home.home.file ? ".codex/RTK.md";
         rtkConfig = home.xdg.configFile ? "rtk/config.toml";
         managedHook = home.home.file ? ".codex/hooks.json";
@@ -118,7 +118,7 @@
           enabled = true;
           systemFile = true;
           agents = true;
-          rtkFile = true;
+          rtkFile = false;
           rtkConfig = true;
           codexPackage = true;
           rtkPackage = true;
@@ -243,7 +243,7 @@
           enabled = true;
           systemFile = true;
           agents = true;
-          rtkFile = true;
+          rtkFile = false;
         };
       };
 
@@ -270,7 +270,7 @@
           conflict = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
         };
         expected = {
-          linked = "@/home/alice/.local/share/codex/RTK.md\n";
+          linked = "Recover missing output with `rtk bypass COMMAND`.\n";
           conflict = false;
         };
       };

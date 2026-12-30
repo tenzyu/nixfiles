@@ -33,8 +33,8 @@ disable `codex-headroom` and apply the reviewed change. RTK and private settings
 
 ## Codex RTK hook
 
-Each managed account needs Codex and RTK for the [system hook](../../../modules/features/development/codex/integrations/rtk.nix).
-[Verify rewrites](../../agent/playbooks/t3code-neko7.md#rtk-after-approved-activation).
+Each managed account needs Codex for the [system hook](../../../modules/features/development/codex/integrations/rtk.nix).
+Enable RTK for command rewrites. [Verify rewrites](../../agent/playbooks/t3code-neko7.md#rtk-after-approved-activation).
 Use `rtk bypass` for original output.
 
 Preserve `~/.codex/config.toml`, unrelated hooks, trust, authentication and

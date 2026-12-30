@@ -1,8 +1,4 @@
 {lib, ...}: let
-  eligible = home:
-    (home.local.features.codex.enable or false)
-    && (home.local.features.rtk.enable or false);
-
   commandPolicy = pkgs:
     pkgs.writeShellScript "codex-command-policy" ''
       ${lib.getExe pkgs.shfmt} -ln bash --to-json 2>/dev/null | ${lib.getExe pkgs.jq} -r -f ${./command-policy.jq}
@@ -45,28 +41,6 @@
       esac
       exit 0
     '';
-
-  instructions = pkgs: rtkConfig:
-    pkgs.runCommand "rtk-codex-instructions" {
-      nativeBuildInputs = [pkgs.llm-agents.rtk];
-    } ''
-      export HOME="$TMPDIR/home"
-      export CODEX_HOME="$TMPDIR/codex"
-      export XDG_CONFIG_HOME="$TMPDIR/config"
-      export XDG_DATA_HOME="$TMPDIR/data"
-      export XDG_CACHE_HOME="$TMPDIR/cache"
-      export XDG_STATE_HOME="$TMPDIR/state"
-      mkdir -p "$HOME" "$CODEX_HOME" "$XDG_CONFIG_HOME/rtk" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
-      ln -s ${rtkConfig} "$XDG_CONFIG_HOME/rtk/config.toml"
-      unset CI GITHUB_ACTIONS GITLAB_CI JENKINS_URL BUILDKITE RTK_TELEMETRY_DISABLED
-      rtk init -g --codex >/dev/null
-      test -s "$CODEX_HOME/RTK.md"
-      cp "$CODEX_HOME/RTK.md" "$out"
-      cat >> "$out" <<'EOF'
-
-      Let the hook filter normal commands. Narrow output at the source. Wrapping a shell in `rtk proxy` bypasses filtering.
-      EOF
-    '';
 in {
   flake.modules.nixos.codex-rtk = {
     config,
@@ -93,27 +67,6 @@ in {
     };
   };
 
-  flake.modules.homeManager.codex = {
-    config,
-    lib,
-    osConfig ? null,
-    pkgs,
-    ...
-  }: let
-    codex = import ../_home.nix lib config;
-    rtkConfig = config.xdg.configFile."rtk/config.toml".source;
-    enabled =
-      osConfig
-      != null
-      && (osConfig.local.features.codex-rtk.enable or false)
-      && eligible config;
-  in {
-    config = lib.mkIf enabled {
-      home.file."${codex.relative}/AGENTS.md".text = "@${codex.path}/RTK.md\n";
-      home.file."${codex.relative}/RTK.md".source = instructions pkgs rtkConfig;
-    };
-  };
-
   perSystem = {
     computeFixture,
     pkgs,
@@ -124,14 +77,13 @@ in {
     home = host.config.home-manager.users.${computeFixture.user};
     codex = import ../_home.nix lib home;
     systemConfig = host.config.environment.etc."codex/config.toml".source;
-    rtkMd = home.home.file."${codex.relative}/RTK.md".source;
     agentsText = home.home.file."${codex.relative}/AGENTS.md".text;
   in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-rtk.runBy = "on-demand";
       codex-rtk.reason = "Codex system hook VM integration";
       codex-rtk.check = import ./_codex-rtk-vm.nix {
-        inherit pkgs systemConfig rtkMd agentsText;
+        inherit pkgs systemConfig agentsText;
         reviewer = home.home.file."${codex.relative}/agents/diff-reviewer.toml".source;
         rtkConfig = home.xdg.configFile."rtk/config.toml".source;
         codex = home.programs.codex.package;
@@ -142,8 +94,7 @@ in {
       codex-rtk-artifacts =
         pkgs.runCommand "check-codex-rtk-artifacts" {
           nativeBuildInputs = [pkgs.python3];
-          inherit systemConfig rtkMd agentsText;
-          codexHome = codex.path;
+          inherit systemConfig agentsText;
           policy = commandPolicy pkgs;
           pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk;
           noRtk = dispatcher pkgs null;
@@ -192,9 +143,10 @@ in {
           assert not decision('cat build.log$extension')
           assert not decision('printf "%s" "cat output.log"')
           assert not decision('echo "$(cat output.log)" | head -3')
-          assert os.path.getsize(os.environ["rtkMd"]) > 0
-          expected = "@" + os.environ["codexHome"] + "/RTK.md"
-          assert expected in os.environ["agentsText"].splitlines()
+          guide = os.environ["agentsText"]
+          assert len(guide.splitlines()) == 3 and "RTK.md" not in guide, guide
+          for tool in ("cce-search", "graphify-search", "diff-blast", "headroom_retrieve", "rtk bypass"):
+              assert tool in guide, tool
           PY
           export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
           python3 ${./test-dispatch.py}

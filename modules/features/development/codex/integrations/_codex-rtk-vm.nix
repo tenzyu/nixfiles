@@ -2,7 +2,6 @@
   pkgs,
   systemConfig,
   rtkConfig,
-  rtkMd,
   agentsText,
   reviewer,
   codex,
@@ -222,7 +221,6 @@ in
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/rtk-config.toml /home/tenzyu/.config/rtk/config.toml
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex/agents
         ln -s ${reviewer} /home/tenzyu/.codex/agents/diff-reviewer.toml
-        ln -s ${rtkMd} /home/tenzyu/.codex/RTK.md
         cat > /home/tenzyu/.codex/hooks.json <<'EOF'
         {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo user-hook"}]}]}}
         EOF
@@ -231,11 +229,10 @@ in
       """))
 
       agents = machine.succeed("cat /home/tenzyu/.codex/AGENTS.md").strip()
-      assert "@/home/tenzyu/.codex/RTK.md" in agents.splitlines(), repr(agents)
-      assert machine.succeed("readlink -f /home/tenzyu/.codex/RTK.md").strip() == "${rtkMd}"
-      rtk_md = machine.succeed("cat /home/tenzyu/.codex/RTK.md")
-      for needle in ("rtk-owned", "# Command output", "rtk bypass"):
-          assert needle in rtk_md, (needle, rtk_md)
+      assert len(agents.splitlines()) == 3 and "RTK.md" not in agents, agents
+      machine.succeed("test ! -e /home/tenzyu/.codex/RTK.md")
+      for needle in ("cce-search", "graphify-search", "diff-blast", "headroom_retrieve", "rtk bypass"):
+          assert needle in agents, (needle, agents)
 
       app_server = json.loads(machine.succeed(
           "timeout 90 runuser -u tenzyu -- env "
@@ -291,6 +288,12 @@ in
           assert invoke(cmd)["hookSpecificOutput"]["permissionDecision"] == "deny"
       for cmd in ["rg --files", "cat README.md", "cat run.log | tail -n 2", "rg . > out", "tail -n 40 run.log"]:
           assert invoke(cmd).get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
+      for cmd in ["git status --porcelain", "rg --json foo", "git diff | jq .", "cat data.json"]:
+          assert not invoke(cmd), cmd
+      machine.succeed("echo hello > /home/tenzyu/work/sample.py")
+      assert not invoke("cat sample.py")
+      assert "additionalContext" in invoke("cat sample.py")["hookSpecificOutput"]
+      assert invoke("cat sample.py")["hookSpecificOutput"]["permissionDecision"] == "deny"
       guarded = invoke("git status")
       specific = guarded["hookSpecificOutput"]
       assert specific["permissionDecision"] == "allow", guarded
@@ -331,7 +334,6 @@ in
         ln -s /home/tenzyu/.codex/config.toml /home/tenzyu/.codex-shadow/config.toml
         ln -s /home/tenzyu/.codex/hooks.json /home/tenzyu/.codex-shadow/hooks.json
         ln -s /home/tenzyu/.codex/AGENTS.md /home/tenzyu/.codex-shadow/AGENTS.md
-        ln -s /home/tenzyu/.codex/RTK.md /home/tenzyu/.codex-shadow/RTK.md
       """))
 
       shadow_server = json.loads(machine.succeed(
