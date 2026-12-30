@@ -23,6 +23,8 @@ in {
     ...
   }: let
     users = lib.filterAttrs (_: home: home.local.features.codex.enable or false) config.home-manager.users;
+    # Proxy inference does not need the separate ChatGPT Apps OAuth session.
+    settings.features.apps = false;
     settings.hooks.PreToolUse = [
       {
         matcher = "Bash";
@@ -81,6 +83,7 @@ in {
 
           with open(os.environ["systemConfig"], "rb") as handle:
               settings = tomllib.load(handle)
+          assert settings["features"]["apps"] is False
           groups = settings["hooks"]["PreToolUse"]
           assert len(groups) == 1, groups
           group = groups[0]

@@ -47,6 +47,12 @@ disable `codex-headroom` and apply the reviewed change. RTK and private settings
 
 ## Codex RTK hook
 
+The system Codex configuration defaults `features.apps` to `false` on neko7.
+This skips the separate ChatGPT Apps sign-in for `codex_apps`. Proxy inference,
+Headroom and explicitly configured MCP servers keep their own settings.
+After approved activation, start a fresh Codex app-server and check that
+`codex features list` reports `apps` as false. Keep existing credentials intact.
+
 Each managed account needs Codex for the [system hook](../../../modules/features/development/codex/integrations/rtk.nix).
 Enable RTK for command rewrites. [Verify rewrites](../../agent/playbooks/t3code-neko7.md#rtk-after-approved-activation).
 Use `rtk bypass` for original output.

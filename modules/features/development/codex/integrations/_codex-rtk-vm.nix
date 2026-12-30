@@ -72,6 +72,11 @@
         })
         wait_for(1, 60)
         send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        send({"jsonrpc": "2.0", "id": 3, "method": "config/read", "params": {}})
+        assert wait_for(3, 60)["result"]["config"]["features"]["apps"] is False
+        send({"jsonrpc": "2.0", "id": 4, "method": "mcpServerStatus/list", "params": {}})
+        servers = wait_for(4, 60)["result"]["data"]
+        assert all(server["name"] != "codex_apps" for server in servers)
         send({
             "jsonrpc": "2.0",
             "id": 2,
