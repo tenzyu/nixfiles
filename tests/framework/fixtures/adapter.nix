@@ -1,8 +1,9 @@
 {
   flake,
   lib,
+  base ? flake.debug,
 }: let
-  fixture = flake.debug.extendModules {
+  fixture = base.extendModules {
     modules = [
       {
         flake.modules.nixos.adapter-check = {config, ...}: {

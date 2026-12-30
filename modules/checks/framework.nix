@@ -4,19 +4,28 @@
   ...
 }: {
   perSystem = {
-    adapterFixture,
     config,
     pkgs,
     system,
     ...
   }: let
     inherit (inputs.nixpkgs) lib;
+    # Exercise the native NixOS/HM adapter without installing the production
+    # feature registry in every synthetic account and priority probe.
+    frameworkBase = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
+      imports = [
+        ../framework/flake-parts.nix
+        ../framework/configurations.nix
+      ];
+      systems = [system];
+      flake.lib.nixfilesOverlays = self.lib.nixfilesOverlays;
+    };
     suitesRoot = ../../tests/framework;
     sharedSuites =
       lib.mapAttrs' (file: _:
         lib.nameValuePair (lib.removeSuffix ".nix" file)
         (import (suitesRoot + "/${file}") {
-          inherit lib adapterFixture;
+          inherit lib frameworkBase;
           flake = self;
         }))
       (lib.filterAttrs (file: _: lib.hasSuffix ".nix" file) (builtins.readDir suitesRoot));
@@ -77,6 +86,19 @@
       default = {};
       description = "Behavioral cases grouped by the existing framework suite name.";
     };
+    config._module.args.frameworkBase = frameworkBase;
+    # Replay the native HM submodule with the same OS, projections and packages.
+    # Use host.extendModules when a change feeds back into system policy.
+    config._module.args.homeWith = host: user: settings: let
+      users = host.options.home-manager.users;
+      extra = {
+        file = "homeWith";
+        value.${user} = settings;
+      };
+      merged = users.type.merge users.loc (users.definitionsWithLocations ++ [extra]);
+    in
+      assert users.highestPrio == lib.modules.defaultOverridePriority;
+        merged.${user};
     config._module.args.adapterFixture = import ../../tests/framework/fixtures/adapter.nix {
       inherit lib;
       flake = self;

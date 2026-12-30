@@ -1,4 +1,5 @@
 {
+  frameworkBase,
   flake,
   lib,
   ...
@@ -89,7 +90,7 @@ in {
   testNativeSamePriorityConflictIsRejected = {
     expr = let
       resolve = other:
-        (flake.debug.extendModules {
+        (frameworkBase.extendModules {
           modules = [
             {configurations.nixos.conflict.module.environment.variables.PROBE = "a";}
             {configurations.nixos.conflict.module.environment.variables.PROBE = other;}
@@ -107,7 +108,7 @@ in {
   testUnknownLocalFieldRejectedByActualTarget = {
     expr = let
       resolve = field:
-        (flake.debug.extendModules {
+        (frameworkBase.extendModules {
           modules = [
             {
               configurations.homeManager.invalid-local.module = {

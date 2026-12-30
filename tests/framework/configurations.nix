@@ -1,18 +1,31 @@
 {
   flake,
-  adapterFixture,
+  frameworkBase,
   ...
 }: let
   inherit (flake.inputs.nixpkgs) lib;
-  inherit (adapterFixture) fixture outputs active embedded;
+  inherit (import ./fixtures/adapter.nix {
+    inherit flake lib;
+    base = frameworkBase;
+  }) fixture outputs active embedded;
   conflict = outputs.nixosConfigurations.adapter-conflict.config;
   disabledHost = outputs.nixosConfigurations.adapter-disabled;
   disabled = disabledHost.config;
   standalone = outputs.homeConfigurations.adapter-standalone.config;
-  nativeStateVersion = definition:
-    (active.extendModules {
-      modules = [{system.stateVersion = definition;}];
-    }).config.system.stateVersion;
+  # Replay the winning definitions with their native priority and type.
+  # Lower priorities already lost and adding one definition cannot revive them.
+  nativeStateVersion = definition: let
+    option = active.options.system.stateVersion;
+    original = map (d: d // {value = lib.mkOverride option.highestPrio d.value;}) option.definitionsWithLocations;
+  in
+    (lib.modules.mergeDefinitions option.loc option.type
+      (original
+        ++ [
+          {
+            file = "priority-probe";
+            value = definition;
+          }
+        ])).mergedValue;
   crossScopeFailures = config:
     builtins.filter
     (entry:
@@ -25,7 +38,7 @@
     unrelatedAllowed = config.nixpkgs.config.allowUnfreePredicate {pname = "unrelated";};
   };
   unknownUserFeatures =
-    (flake.debug.extendModules {
+    (frameworkBase.extendModules {
       modules = [
         {
           configurations.nixos.adapter-unknown.module.local.users.alice.features.adapter-unregistered.enable = true;
@@ -260,7 +273,7 @@ in {
     expr = let
       observe = name: let
         h =
-          (flake.debug.extendModules {
+          (frameworkBase.extendModules {
             modules = [
               {
                 configurations.nixos.managed-user-probe.module.local.users.${name} = {
@@ -324,7 +337,7 @@ in {
   testNativeHomeOverridesAccountDefault = {
     expr = let
       h =
-        (flake.debug.extendModules {
+        (frameworkBase.extendModules {
           modules = [{configurations.nixos.account-default-probe.module.local.users.alice = {};}];
         }).config.flake.nixosConfigurations.account-default-probe;
       c = (h.extendModules {modules = [{users.users.alice.home = "/native/alice";}];}).config;
@@ -377,7 +390,7 @@ in {
   testPackageAdmissionUsesEffectiveHomeFeature = {
     expr = let
       host =
-        (flake.debug.extendModules {
+        (frameworkBase.extendModules {
           modules = [
             {
               flake.modules.homeManager.policy-probe.local.features.policy-probe.enable = lib.mkDefault true;
@@ -438,7 +451,7 @@ in {
     expr = let
       probe = name: registration: let
         policies =
-          (flake.debug.extendModules {
+          (frameworkBase.extendModules {
             modules = [registration {flake.local.featurePolicies.${name}.unfree = ["probe"];}];
           }).config.flake.local.featurePolicies;
       in
