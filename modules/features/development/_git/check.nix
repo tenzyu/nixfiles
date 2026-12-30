@@ -112,6 +112,7 @@ in {
           export HOME="$TMPDIR/managed"
           mkdir "$HOME"
           ln -s ${managed.source} "$xdg"
+          test "$(git config core.hooksPath)" = "${self'.packages.git-hooks-dispatcher}/hooks"
           test "$(${native} config --global user.email)" = test@example.invalid
           test "$(git config --global user.email)" = test@example.invalid
           test "$(git config user.name)" = "Test User"

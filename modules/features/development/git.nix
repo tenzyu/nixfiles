@@ -160,6 +160,7 @@
 
       xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI {
         include.path = git.configuration.constructFiles.gitconfig.outPath;
+        core.hooksPath = "${packages.git-hooks-dispatcher}/hooks";
       });
     };
   };
