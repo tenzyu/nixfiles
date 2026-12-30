@@ -36,8 +36,7 @@
   build = guest.config.system.build;
   # Both pinned nixpkgs releases use the native repart builder. Its
   # unshare --map-root-user requires a nested uid_map which a CI build
-  # sandbox need not permit. Keep the original image builder and run it
-  # inside Nixpkgs' KVM build environment, not outside the Nix sandbox.
+  # sandbox need not permit.
   # The vmTools initrd ships xz and zstd but lacks libz for kmod.
   vmTools = pkgs.vmTools.override {
     kmod = pkgs.kmod.overrideAttrs (old: {
@@ -48,8 +47,6 @@
     memSize = 8192;
     # vmTools starts with a tmpfs root and a separate tmpfs /tmp by default.
     # Repart makes a temporary filesystem before writing the final image.
-    # Give it sparse, disk-backed workspace in the guest, not guest RAM.
-    # The 128 GiB logical capacity does not preallocate host disk blocks.
     mountDisk = "1";
     preVM =
       (old.preVM or "")

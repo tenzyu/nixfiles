@@ -44,7 +44,6 @@
       type = lib.types.package;
       default = pkgs.jay.overrideAttrs (old: {
         # CQ event waits are not necessarily storage I/O.
-        # Remove when Jay negotiates NO_IOWAIT with fallback on unsupported kernels. Verify both paths and jay-package without this patch.
         patches = (old.patches or []) ++ [./no-iowait.patch];
       });
       description = "Jay compositor, portal, client commands and matching configuration schema.";
@@ -84,9 +83,7 @@
       runtimeInputs = [pkgs.still pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.coreutils];
       text = builtins.readFile ./jay-screenshot.sh;
     };
-    # Application scopes are optional and distinct from Jay's own session.
     appPrefix = config.local.app2unit.scope.argv;
-    # Native actions are data; one encoder owns the TOML boundary.
     inherit (config.local) jay;
     jayPackage =
       if osConfig == null
@@ -105,7 +102,6 @@
       };
     };
     named = name: "$" + name;
-    # One ordered ring owns workspace identity, shortcut keys and neighbours.
     workspaceKeys = ["1" "2" "3" "4" "5" "6" "7" "8" "9" "0"];
     workspaceCount = builtins.length workspaceKeys;
     workspaces = assert lib.assertMsg (workspaceCount > 0 && lib.length (lib.unique workspaceKeys) == workspaceCount)
@@ -257,7 +253,6 @@
     };
     modeExit = modeTheme normalBarColor;
     # The pinned ShortcutFnBuilder cancels a latch before running its action.
-    # Project that transition to the bar without querying state or adding a timer.
     modeAction = action:
       if action == "none"
       then action
@@ -441,8 +436,8 @@
         on-idle = "$lock";
       };
     render = import ./_toml.nix {inherit lib;};
+    renderValidatedSettings = shortcuts: cfg: builtins.seq shortcuts (render cfg);
   in {
-    # Each integration contributes action data and owns its shortcut keys.
     options.local.jay = {
       startupActions = lib.mkOption {
         type = lib.types.listOf lib.types.anything;
@@ -493,8 +488,7 @@
         }
         (lib.mapAttrs (_: argv: exec (appPrefix ++ argv)) jay.applicationShortcuts)
       ];
-      # Check ownership before forcing unrelated command paths in the encoder.
-      xdg.configFile."jay/config.toml".text = builtins.seq allShortcuts (render settings);
+      xdg.configFile."jay/config.toml".text = renderValidatedSettings allShortcuts settings;
     };
   };
 }

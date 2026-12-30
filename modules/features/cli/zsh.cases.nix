@@ -84,7 +84,7 @@
 
       testZshAliasesFollowOptionalPrograms = let
         aliases = enabled: let
-          home = homeWith adapterFixture.active "alice" {
+          home = homeWith active "alice" {
             local.features = {
               zsh.enable = true;
               fastfetch.enable = enabled;

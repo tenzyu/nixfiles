@@ -8,7 +8,7 @@ Hosts select hooks and services. Keep `NH_OS_FLAKE` in the session, credentials 
 
 ## Maintain a package recipe
 
-Wrap the derivation in `pkgs/NAME/package.nix` with `withPackageTest "NAME" ./test.nix`. The [shared contract](../../../tests/packages/default.nix) runs through `passthru.tests.nixfiles`.
+Wrap the derivation in `pkgs/NAME/package.nix` with `withPackageTest "NAME" ./test.nix`.
 Run `just check package-NAME`. Use `patched = true;` for the CI import store, as in [operator-rom](../../../pkgs/operator-rom/test.nix).
 
 Host overrides do not affect these derivations. Use `callPackage` for sibling dependencies. Hosts own permissions and handlers.
@@ -28,11 +28,9 @@ root.
 
 Match the fetcher. cclip builds from source. Verify the artifact, version and hash. For a release file that cannot be prefetched during an isolated build, use the SHA-256 SRI from `nix store prefetch-file --json URL`. That flat hash cannot authenticate a tree fetched by `fetchFromGitHub`.
 
-For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `pkgs/skwir/package.nix`. Keep the upstream Home Manager module in sync.
+For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `pkgs/skwir/package.nix`.
 
-Herdr ships the upstream static Linux release binary and the matching
-source archive's integration assets and skill. Update both hashes for
-its new tag; no Rust or Zig compilation is required.
+Update [Herdr](../../../pkgs/herdr/package.nix) through the pinned `llm-agents` input.
 
 Review and test the change before activation. For zex, run these checks.
 

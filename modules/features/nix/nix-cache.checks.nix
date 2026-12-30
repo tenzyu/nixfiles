@@ -40,8 +40,6 @@
       lib.getExe (lib.findFirst (p: lib.getName p == "nixfiles-cache-trust")
         (throw "Missing cache enrollment command")
         cfg.environment.systemPackages);
-    # The command and /etc file are actual evaluated artifacts, not mock
-    # copies of the two extra-substituters lines.
     staticConfig = cfg: cfg.environment.etc."nix/nixfiles-cache.conf".source;
     ingress = cfg: port: let
       iface = cfg.services.tailscale.interfaceName;
@@ -150,7 +148,6 @@
             "$program" --render "$key" > record
             grep -Fx '!include /etc/nix/nixfiles-cache.conf' record
             grep -Fx "extra-trusted-public-keys = $key" record
-            # Relocate only the /etc path for the hermetic Nix config parser.
             sed "s|/etc/nix/nixfiles-cache.conf|$config|" record > "$NIX_CONF_DIR/enrolled.conf"
             nix config show > after
             grep -Fx "substituters = https://cache.nixos.org/ https://cache.numtide.com $expected" after
@@ -159,8 +156,6 @@
           }
           verify_enrollment ${trust client} ${staticConfig client} 'http://127.0.0.1:${toString proxy.port}/?priority=10 ${cache.url}/?priority=90'
           verify_enrollment ${trust changedClient} ${staticConfig changedClient} 'http://127.0.0.1:15496/?priority=10 http://neko7:15000/?priority=90'
-          # Removing enrollment removes the cache routes without changing the
-          # immutable generation config or the public cache configuration.
           rm "$NIX_CONF_DIR/enrolled.conf"
           nix config show > after
           grep -Fx 'substituters = https://cache.nixos.org/ https://cache.numtide.com' after

@@ -140,7 +140,8 @@ def inspect(name, retire, base):
     if not rows and not retire:
         raise ValueError(f"Unknown feature: {name}")
     registered = {file for row in rows for file in row["sources"]["registration"]}
-    print(f"{name} — {'retirement report (read only)' if retire else 'impact'}")
+    label = "retirement report (read only)" if retire else "impact"
+    print(f"{label} {name}")
     print("Effective selections (including disabled scopes)")
     for row in sorted(rows, key=scope):
         print(f"  {scope(row)}  {'on' if row['enabled'] else 'off'}")

@@ -50,7 +50,6 @@ withPackageTest "zex" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
   dontUnpack = true;
   installPhase = ''
     runHook preInstall
-    # Unpack without executing the AppImage runtime or bundled drivers.
     root="${appimageTools.extract {inherit (finalAttrs) pname version src;}}"
     install -Dm755 "$root/usr/bin/zex" "$out/bin/zex"
     mkdir -p "$out/share"

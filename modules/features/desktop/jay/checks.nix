@@ -57,8 +57,6 @@
           touch "$out"
         '';
 
-      # Negative fixtures demand the rendered TOML itself, not just an
-      # assertion evaluated later when building a system.
       jay-composition = let
         renderWith = definitions: toml (withHome {local.jay = definitions;});
         rejects = definitions: !(builtins.tryEval (builtins.deepSeq (renderWith definitions) true)).success;
@@ -126,8 +124,6 @@
       jay-config-schema = let
         python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
         upstream = primary.local.jay.package.src;
-        # Schema validation reads argv as data; never realize application closures.
-        # Actual Home Manager configuration retains every store reference.
         daily = pkgs.writeText "jay-desktop.toml" (toml hm);
         idle = pkgs.writeText "jay-idle-lock-fixture.toml" (toml idleHome);
       in

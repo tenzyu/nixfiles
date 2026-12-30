@@ -1,10 +1,7 @@
-# Without a private output link, return the plan and skip realisation.
 remote_realise() (
   set -euo pipefail
   local target=$1 evaluator=$2 output=$3 link=${4:-}
 
-  # Use only the native system's existing one-machine policy. No new key or
-  # trust configuration, and no implicit selection among different builders.
   if [[ -n $link ]]; then
     mapfile -t machines < <(grep -vE '^[[:space:]]*(#|$)' /etc/nix/machines)
     (( ${#machines[@]} == 1 )) || die 'Expected one configured remote builder.'
@@ -34,7 +31,6 @@ remote_realise() (
   fi
   phase_event start evaluation "Resolve and register the locked derivation"
   if [[ $evaluator == iets && $target != /nix/store/*.drv ]]; then
-    # One job registers its sources and returns the drvPath from that evaluation.
     # With worker recycling off, iets uses its parallel evaluator in-process.
     target=$(phase_run "instantiate (iets)" iets eval-jobs --flake --max-memory-size 0 \
       --eval-store daemon --log-format "$log_format" "$target" |
@@ -43,8 +39,6 @@ remote_realise() (
         elif .attr == "" and (.drvPath // "" | test("^/nix/store/[0-9a-z]{32}-[^/]+[.]drv$")) then .drvPath
         else error("Expected a single derivation at the requested attribute") end')
   fi
-  # Native derivation show handles both a flake and an already instantiated drv.
-  # Select a single static output explicitly; dynamic/CA outputs are not guessed.
   plan=$(phase_run "inspect derivation" nix derivation show --store daemon --no-update-lock-file --no-write-lock-file "$target" |
     jq -ce --arg output "$output" '
       def absolute: if startswith("/nix/store/") then . else "/nix/store/" + . end;
@@ -84,7 +78,6 @@ remote_realise() (
       sudo -n -- env 'NIX_SSHOPTS=-oBatchMode=yes -oStrictHostKeyChecking=yes -oIdentitiesOnly=yes' \
         /run/current-system/sw/bin/nix "$@"
     }
-    # The remote daemon uses its own capacity settings, not the laptop's.
     phase_event start remote "Awaiting native build activity"
     authenticate remote
     phase_event telemetry remote "$destination $key"
@@ -92,8 +85,6 @@ remote_realise() (
 
     kernel=$(jq -r '.kernel // empty' <<< "$plan")
     build_remote() {
-      # One direct kernel derivation per request. Its build hook owns the
-      # make jobserver. Keep download recovery around both requests.
       if [[ -n $kernel ]]; then
         remote_nix build --log-format "$build_log_format" --store "$peer" --eval-store daemon \
           --no-link --print-out-paths "$kernel^out,modules" >&2 || return
@@ -108,7 +99,6 @@ remote_realise() (
       local failures status sources path
       failures=$(mktemp) || exit 1
       trap 'rm -f -- "$failures"' EXIT
-      # Preserve stdout for the exact output comparison and stream diagnostics.
       if { build_remote 2>&1 1>&3 | python3 "$operator_dir/recovery.py" observe "$failures" >&2; } 3>&1; then
         exit 0
       else
@@ -129,14 +119,11 @@ remote_realise() (
     actual=$(phase_interval=0 phase_run "remote-realisation (builder)" realise_with_recovery)
     [[ $actual == "$out" ]] || die 'Remote output differs from the evaluated plan.'
     phase_event done remote "Remote output verified"
-    # Signed HTTP caches (including an enrolled selector4nix/Harmonia)
-    # share the native scheduler; SSH-NG remains the last-resort provider.
     # The SSH-NG AddMultipleToStore RPC is single threaded. Treat the
     # authenticated builder as a low-priority, per-invocation substituter
     # instead, so native Nix schedules missing dependencies in parallel.
     # Use the local Store directly here: SSH options must reach the process
     # opening the connections, rather than being lost at the daemon boundary.
-    # Only the already trusted builder may provide unsigned outputs.
     phase_event start import "Awaiting native substitution activity"
     authenticate import
     phase_interval=0 phase_run "runtime-closure-import (parallel substitution)" remote_nix build --log-format "$build_log_format" \

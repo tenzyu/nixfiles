@@ -107,6 +107,24 @@ async def retrieve(server, key):
         return json.loads(result.content[0].text)["original_content"]
 
 
+def send_tool_output(url, label, body):
+    headers = {"Authorization": "Bearer synthetic-local-test"}
+    with connect(f"ws://{url.netloc}/v1/responses", additional_headers=headers, proxy=None) as client:
+        client.send(json.dumps({
+            "type": "response.create", "model": "mock-model", "stream": True, "store": False,
+            "input": [
+                {"type": "function_call", "name": "exec_command", "call_id": "call_1", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "call_1", "output": body},
+                {"role": "user", "content": label},
+            ],
+        }))
+        assert json.loads(client.recv(timeout=30))["type"] == "response.completed"
+    (path, request), = requests.pop(label)
+    assert path == "/v1/responses"
+    assert request["input"][-1]["content"] == label
+    return request["input"][1]["output"]
+
+
 with serve(receive, target.hostname, target.port) as server:
     Thread(target=server.serve_forever, daemon=True).start()
     turn("before startup", "/backend-api/codex/responses")
@@ -135,21 +153,7 @@ with serve(receive, target.hostname, target.port) as server:
             assert "headroom" not in unchanged.get("mcp_servers", {})
         os.environ["CODEX_HOME"] = str(shadow)
         data = "\n".join(f"2026-01-01 INFO server response code=200 id={i}" for i in range(800))
-        headers = {"Authorization": "Bearer synthetic-local-test"}
-        with connect(f"ws://{url.netloc}/v1/responses", additional_headers=headers, proxy=None) as client:
-            client.send(json.dumps({
-                "type": "response.create", "model": "mock-model", "stream": True, "store": False,
-                "input": [
-                    {"type": "function_call", "name": "exec_command", "call_id": "call_1", "arguments": "{}"},
-                    {"type": "function_call_output", "call_id": "call_1", "output": data},
-                    {"role": "user", "content": "summarize"},
-                ],
-            }))
-            assert json.loads(client.recv(timeout=30))["type"] == "response.completed"
-        (path, request), = requests.pop("summarize")
-        assert path == "/v1/responses"
-        assert request["input"][-1]["content"] == "summarize"
-        output = request["input"][1]["output"]
+        output = send_tool_output(url, "summarize", data)
         assert len(output) < len(data)
         key = re.search(r"hash=([a-f0-9]+)", output).group(1)
         assert asyncio.run(retrieve(cfg["mcp_servers"]["headroom"], key)) == data
@@ -158,18 +162,7 @@ with serve(receive, target.hostname, target.port) as server:
             "patch": "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-old()\n+new()\n" + "+added()\n" * 500,
             "json": json.dumps({"items": [True, None, {"key": "日本語", "n": list(range(1500))}]}),
         }.items():
-            with connect(f"ws://{url.netloc}/v1/responses", additional_headers=headers, proxy=None) as client:
-                client.send(json.dumps({
-                    "type": "response.create", "model": "mock-model", "stream": True, "store": False,
-                    "input": [
-                        {"type": "function_call", "name": "exec_command", "call_id": "c", "arguments": "{}"},
-                        {"type": "function_call_output", "call_id": "c", "output": body},
-                        {"role": "user", "content": label},
-                    ],
-                }))
-                assert json.loads(client.recv(timeout=30))["type"] == "response.completed"
-            (_, observed), = requests.pop(label)
-            assert observed["input"][1]["output"] == body, label
+            assert send_tool_output(url, label, body) == body, label
         print(f"Tool result compressed from {len(data)} to {len(output)} characters")
     finally:
         proxy.terminate()

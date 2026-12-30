@@ -33,7 +33,6 @@
       priorityFixture = providers.nixosConfigurations.codex-rtk-priority.config;
       standaloneFixture = providers.homeConfigurations.codex-rtk-standalone.config;
 
-      # Share the provider registry, retaining independent native fixpoints.
       providers =
         (frameworkBase.extendModules {
           modules = [
@@ -98,6 +97,15 @@
         {environment.etc."codex/config.toml".text = "fixture";}
       ];
 
+      guideTools = text:
+        lib.filter (tool: lib.hasInfix tool text) [
+          "cce-search"
+          "graphify-search"
+          "diff-blast"
+          "headroom_retrieve"
+          "rtk bypass"
+        ];
+
       summaryOf = cfg: {
         enabled = cfg.local.features.codex-rtk.enable;
         systemFile = cfg.environment.etc ? "codex/config.toml";
@@ -107,13 +115,7 @@
       };
     in {
       testComputeHostEnablesCodexRtk = {
-        expr = let
-          observed = summarize computeFixture.host.config;
-        in {
-          inherit (observed) enabled systemFile agents rtkFile rtkConfig codexPackage rtkPackage;
-          noManagedHook = !observed.managedHook;
-          noManagedConfig = !observed.managedConfig;
-        };
+        expr = summarize computeFixture.host.config;
         expected = {
           enabled = true;
           systemFile = true;
@@ -122,8 +124,8 @@
           rtkConfig = true;
           codexPackage = true;
           rtkPackage = true;
-          noManagedHook = true;
-          noManagedConfig = true;
+          managedHook = false;
+          managedConfig = false;
         };
       };
 
@@ -236,13 +238,13 @@
         expr = {
           enabled = priorityFixture.local.features.codex-rtk.enable;
           systemFile = priorityFixture.environment.etc ? "codex/config.toml";
-          agents = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/AGENTS.md";
+          agents = guideTools priorityFixture.home-manager.users.alice.home.file.".local/share/codex/AGENTS.md".text;
           rtkFile = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/RTK.md";
         };
         expected = {
           enabled = true;
           systemFile = true;
-          agents = true;
+          agents = ["rtk bypass"];
           rtkFile = false;
         };
       };
@@ -264,15 +266,39 @@
         };
       };
 
-      testCompetingSystemConfigSurfacesConflict = {
+      testGuideCapabilities = let
+        guide = enabled:
+          import ../../agent-policy/_guide.nix ({
+              inherit lib;
+              cce = false;
+              graphify = false;
+              headroom = false;
+              rtk = false;
+            }
+            // enabled);
+      in {
         expr = {
-          linked = priorityFixture.home-manager.users.alice.home.file.".local/share/codex/AGENTS.md".text;
-          conflict = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
+          none = guide {};
+          cce = guideTools (guide {cce = true;});
+          graphify = guideTools (guide {graphify = true;});
+          both = guideTools (guide {
+            cce = true;
+            graphify = true;
+          });
+          headroom = guideTools (guide {headroom = true;});
         };
         expected = {
-          linked = "Recover missing output with `rtk bypass COMMAND`.\n";
-          conflict = false;
+          none = "";
+          cce = ["cce-search"];
+          graphify = ["graphify-search"];
+          both = ["cce-search" "graphify-search" "diff-blast"];
+          headroom = ["headroom_retrieve"];
         };
+      };
+
+      testCompetingSystemConfigSurfacesConflict = {
+        expr = (builtins.tryEval (builtins.deepSeq conflictFixture.environment.etc."codex/config.toml".source true)).success;
+        expected = false;
       };
     };
   };

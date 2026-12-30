@@ -9,6 +9,8 @@ def calls:
     else empty end
   ) | select(.Cmd.Type == "CallExpr");
 
+def unredirected_calls: calls | select(.Redirs == null);
+
 def literal(index):
   .Parts[index] | if .Type == "DblQuoted" then .Parts[index] else . end
   | select(.Type == "Lit" or .Type == "SglQuoted") | .Value;
@@ -17,7 +19,6 @@ def argv:
   (.Args // []) | map([.Parts[] | if .Type == "DblQuoted" then .Parts[] else . end
     | if .Type == "Lit" or .Type == "SglQuoted" then .Value else "\u0000" end] | join(""));
 def commands: .. | objects | select(.Type == "CallExpr") | argv;
-# Follow literal executable positions only. Never match an ordinary data argument.
 def program: (.[0] // "") | split("/") | last;
 def skip_options($takes_value):
   until(length == 0 or (.[0] | startswith("-") | not);
@@ -75,7 +76,7 @@ elif $ARGS.named.mode == "nested" then empty
 elif [calls | .Cmd.Assigns[]? | .Value? | objects | literal(0)
     | select(test("^/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-"))] | length >= 2
 then "Use nix shell .#git .#delta -c COMMAND or nix build -o DIR/name .#name. For pinned inputs, save nix flake archive --dry-run --json once and query .inputs[\"NAME\"].path with jq."
-elif any(calls | select(.Redirs == null and .Cmd.Args[0].Parts[0].Value == "cat")
+elif any(unredirected_calls | select(.Cmd.Args[0].Parts[0].Value == "cat")
          | .Cmd.Args[1:][] | literal(-1); test("[.](log|jsonl)$"))
 then "Select log lines with rg -n or tail -n 40. For byte-exact input use a file argument or redirection."
 elif any(commands | git_args; .[0] == "add" and any(.[]; . == "--all" or test("^-[a-zA-Z]*A")))
@@ -84,7 +85,7 @@ elif any(commands | git_args; .[0] == "commit" and any(.[]; . == "--no-verify" o
 then "Run git commit with verification enabled."
 elif any(commands | git_args; unsafe_push)
 then "Use a fast-forward git push to main or master."
-elif any(calls | select(.Redirs == null) | .Cmd | argv; . == ["rg","."] or . == ["rg",".*"] or
+elif any(unredirected_calls | .Cmd | argv; . == ["rg","."] or . == ["rg",".*"] or
          . == ["grep","-R",".","."] or . == ["grep","-r",".","."])
 then "Scope the search to an identifier or path. Use rg --files for names."
 elif any(commands; raw) then "bypass"

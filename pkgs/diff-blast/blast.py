@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, "@checkout@")
-from checkout import checkout
+from checkout import cache_dir, checkout_root
 
 
 def git(*args):
@@ -19,31 +19,31 @@ def git(*args):
 
 
 def callers(graph, files, symbols, depth):
+    changed_files = set(files)
     nodes = {node["id"]: node.get("source_file") for node in graph["nodes"]}
-    # Rank edges to changed symbols before file-level import hints.
-    direct = {n["id"] for n in graph["nodes"] if n.get("source_file") in files
-              and n.get("label", "").split("(")[0] in symbols}
-    priority = set()
+    changed_symbol_ids = {
+        node["id"] for node in graph["nodes"]
+        if node.get("source_file") in changed_files and node.get("label", "").split("(")[0] in symbols
+    }
+    symbol_callers = set()
     reverse = defaultdict(set)
     for link in graph["links"]:
         src, dst = nodes.get(link["source"]), nodes.get(link["target"])
         if src and dst and src != dst:
             reverse[dst].add(src)
-            if link["target"] in direct:
-                priority.add(src)
-    seen = set(files)
+            if link["target"] in changed_symbol_ids:
+                symbol_callers.add(src)
+    frontier = changed_files
+    seen = changed_files.copy()
     for hop in range(1, depth + 1):
-        files = {src for name in files for src in reverse[name]} - seen
-        seen.update(files)
-        for path in sorted(files, key=lambda p: (p not in priority, p)):
+        frontier = {src for name in frontier for src in reverse[name]} - seen
+        seen.update(frontier)
+        for path in sorted(frontier, key=lambda p: (p not in symbol_callers, p)):
             yield hop, path
 
 
 def run(*args):
-    result = subprocess.run(args, capture_output=True, text=True, errors="replace")
-    if result.returncode:
-        return f"{args[0]} failed ({result.returncode})"
-    return result.stdout
+    return subprocess.run(args, capture_output=True, text=True, errors="replace")
 
 
 def main():
@@ -57,7 +57,8 @@ def main():
     if args.budget < 1:
         parser.error("budget must be positive")
     os.umask(0o077)
-    os.chdir(git("rev-parse", "--show-toplevel").rstrip("\n"))
+    root = checkout_root("@git@")
+    os.chdir(root)
     diff = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames"]
     if args.staged:
         diff.append("--cached")
@@ -74,11 +75,11 @@ def main():
         r"^(?:@@ .*? @@ |[+-](?![+-]))\s*(?:(?:pub|export|async|def|fn|function|class|const|let|var)\s+)*([\w.]+)",
         patch, re.M)))
     lines = ["Changed: " + ", ".join(paths), "Symbols: " + ", ".join(symbols[:20])]
-    _, home = checkout("@git@", "graphify")
-    status = run("@graphify-index@")
+    home = cache_dir(root, "graphify", create=False)
+    result = run("@graphify-index@")
     affected = []
-    if status:
-        lines.append(status)
+    if result.returncode:
+        lines.append(f"graphify-index failed ({result.returncode})")
     elif (home / "graph.json").exists():
         with (home / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
@@ -90,11 +91,11 @@ def main():
     lines.append("Tests: " + ", ".join(tests[:8]))
     lines.extend(f"Caller +{hop}: {path}" for hop, path in affected[:20])
     query = " ".join(symbols[:8] + paths[:4] + ["tests"])
-    chunks = run("@cce-search@", "--top-k", "4", "--", query)
-    # A byte upper bound also covers non-ASCII code and uncommon identifiers.
+    result = run("@cce-search@", "--top-k", "4", "--", query)
+    chunks = f"cce-search failed ({result.returncode})" if result.returncode else result.stdout
     prefix = "\n".join(lines).encode()[:args.budget * 2 // 3]
-    result = prefix + b"\nCCE:\n" + chunks.encode()
-    sys.stdout.write(result[:args.budget].decode(errors="ignore"))
+    output = prefix + b"\nCCE:\n" + chunks.encode()
+    sys.stdout.write(output[:args.budget].decode(errors="ignore"))
 
 
 if __name__ == "__main__":

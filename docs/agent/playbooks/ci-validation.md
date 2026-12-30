@@ -13,7 +13,7 @@ Use `.#` for worktree checks. `path:$PWD` includes untracked inputs that Git fla
 
 Run `just check NAME` for one target. The [plan](../../../modules/checks/validation.nix) identifies patched and deferred checks. Record skips. Use `just check-all` for all declared checks.
 
-On neko7, `just eval-checks` returns individual check derivation paths as JSON, including deferred checks. It requires 18 GiB available and a systemd user manager. The installed [iets client](iets.md) evaluates the framework and the remaining checks serially with one worker per process. The scope limits memory to 13/15 GiB (soft/hard) and disables swap. The recipe verifies the complete name set against native Nix, rejects failed or malformed results and prints paths without instantiating them. First use may fetch locked sources. Set `IETS_OFFLINE=1` once its inputs are cached. Run `just check` separately for the `validation` aggregate and builds.
+On neko7, `just eval-checks` returns individual check derivation paths as JSON, including deferred checks. It requires 18 GiB available and a systemd user manager. The [iets client](iets.md) may fetch locked sources on first use. Set `IETS_OFFLINE=1` once its inputs are cached. Run `just check` separately for the `validation` aggregate and builds.
 
 ## Add a check
 

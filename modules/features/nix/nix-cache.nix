@@ -54,7 +54,6 @@ in {
           enable_compression = true;
         };
       };
-      # Keep key material outside the store. Do not rotate an existing key.
       systemd.services.${signingUnit} = {
         description = "Provision the private Nix cache signing identity";
         wantedBy = ["multi-user.target"];
@@ -153,13 +152,9 @@ in {
           message = "The cache resolver must listen only on IPv4 loopback.";
         }
       ];
-      # Enrollment is explicit, so initial deployment has no new cache
-      # dependency and no unauthenticated key discovery over HTTP.
       nix.extraOptions = ''
         !include ${enrollment}
       '';
-      # Static topology follows the active generation. Only a root-owned,
-      # authenticated enrollment enables this include.
       environment.etc.${cacheConfigRelative}.text = ''
         extra-substituters = ${proxyUrl}?priority=${toString selector.cache_info.priority} ${serverUrl}?priority=${toString serverPriority}
       '';

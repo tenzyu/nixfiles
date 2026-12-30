@@ -1,7 +1,4 @@
 {inputs, ...}: {
-  # Production placement belongs here, not in the generic execution platform.
-  # Evaluate the original upstream module in isolation; take its native unit
-  # and TOML as a single deployable profile. No second Home Manager activation.
   perSystem = {
     pkgs,
     system,

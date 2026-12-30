@@ -1,5 +1,3 @@
-# Supporting subdomain: read-only projection of the real configuration/module
-# definitions. No stored registry, feature evaluator or precedence simulation.
 {lib}: {
   flake,
   hostDefinitions,
@@ -16,9 +14,6 @@
     then relative
     else null;
   localFiles = locations: lib.unique (builtins.filter (p: p != null) (map localFile locations));
-  # Invert source definitions once per scope instead of scanning every
-  # definition again for every feature row. Values remain lazy: selection
-  # only checks the existence of enable, registration only its key.
   sourceIndex = definitions: path: include:
     lib.zipAttrsWith (_: lib.unique) (lib.concatMap (
         d: let
@@ -145,7 +140,6 @@ in {
   checkSources = sourceIndex checkDefinitions [] (_: true);
   claims = lib.mapAttrs (_: host: host.claims) (import ./inspect-hosts.nix hosts);
   features = lib.concatLists (hostRows ++ standaloneRows);
-  # Lazy per-scope lookup; the browser requests origins only for a selected row.
   origins = {
     nixos =
       lib.mapAttrs (_: host: {

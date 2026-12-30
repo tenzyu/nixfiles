@@ -8,8 +8,6 @@
     profiles = "${home.xdg.stateHome}/nix/profiles";
   in {
     config = lib.mkIf config.local.features.neko7-workload-profiles.enable {
-      # Admission only, not a deployment script. An unseeded profile must
-      # never silently replace the working user service during host activation.
       system.preSwitchChecks.neko7-workload-profiles = ''
         ${lib.optionalString home.local.features.t3code-neko7.enable ''
           if ! test -L ${lib.escapeShellArg home.local.t3code.profile} ||
@@ -38,7 +36,6 @@
     system,
     ...
   }: let
-    # Test admission against the native adapter and both profile owners.
     neko7 =
       (frameworkBase.extendModules {
         modules = [

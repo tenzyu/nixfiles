@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Isolate the CLI protocol from host memory and installed evaluators.
+(
+  awk() { return 1; }
+  nix() { touch evaluator-called; }
+  iets() { touch evaluator-called; }
+  export -f awk nix iets
+  result=0
+  bash "$1" >output 2>err || result=$?
+  test "$result" -eq 75
+  test ! -s output
+  test ! -e evaluator-called
+)
+
 awk() { return 0; }
 nix() { echo '["framework","sample"]'; }
 iets() {

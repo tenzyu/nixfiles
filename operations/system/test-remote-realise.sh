@@ -1,4 +1,3 @@
-# Offline boundary test. Never use the real daemon, SSH identity, or sudo.
 set -euo pipefail
 export TERM=dumb
 script=$(realpath "$1")
@@ -8,9 +7,12 @@ kernel_recipes=$(realpath "$4")
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
-mkdir bin
+mkdir bin blocked
+for tool in ssh nix nix-store iets sudo nh; do
+  ln -s "$(type -P false)" "blocked/$tool"
+done
 export XDG_CACHE_HOME="$scratch/cache"
-export FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
+export FIXTURE="$scratch" PATH="$scratch/bin:$scratch/blocked:$PATH"
 export DRV=/nix/store/11111111111111111111111111111111-system.drv
 export OUT=/nix/store/22222222222222222222222222222222-system
 export OPERATOR_DIR=$(dirname "$script") REAL_GREP=$(type -P grep)
@@ -261,8 +263,6 @@ touch result
 fail .#fixture
 test ! -e events
 reset
-# Exercise the public recipe, including the real OS adapter and the remote
-# adapter in the same invocation. Only the native commands are stubbed.
 export OUT=$lifecycle_fixture
 export TARGET=.#nixosConfigurations.neko5.config.system.build.toplevel
 stub hostname 'echo neko5'
@@ -390,7 +390,6 @@ expect instantiate plan auth-check remote auth-check import root retain nh
 reset
 python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
 expect instantiate plan auth-check remote
-# While another checkout activates, remote builds and plans still work.
 reset
 exec {held}<"$FIXTURE/profiles"
 flock -n "$held"

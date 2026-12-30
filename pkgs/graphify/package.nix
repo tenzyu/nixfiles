@@ -13,7 +13,6 @@
   };
 in
   withPackageTest "graphify" ./test.nix (stable.graphify.overridePythonAttrs (old: {
-    # Remove when Graphify follows Nix inputs during build and refresh. Verify package-graphify and inspection without this patch.
     patches = (old.patches or []) ++ [./nix.patch];
     dependencies = old.dependencies ++ [stable.python3Packages.tree-sitter-grammars.tree-sitter-nix];
     # Avoid re-exec outside the wrapped Python environment.

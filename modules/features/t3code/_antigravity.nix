@@ -2,6 +2,7 @@
   pkgs,
   lib,
   agents,
+  capabilities,
   headroom,
 }: let
   inherit (import ../development/agent-policy/_pipeline.nix {inherit lib;}) dispatcher commandPolicy;
@@ -24,10 +25,7 @@
   });
   guide = pkgs.writeText "t3-agy-AGENTS.md" (import ../development/agent-policy/_guide.nix {
     inherit lib;
-    cce = true;
-    graphify = true;
-    rtk = true;
-    headroom = true;
+    inherit (capabilities) cce graphify rtk headroom;
     retrieve = "`headroom_retrieve HASH`";
   });
   agy = pkgs.writeShellScriptBin "agy" ''

@@ -38,7 +38,7 @@ Keep nixpkgs#549241 compatibility local to neko5. Never restore implicit profile
 just check neko5-dbus-activation-contract
 ```
 
-Build the real system after fixture validation. Compare D-Bus names per bus against the old profile. Reject duplicates, omissions, policy loss and changed definitions.
+Build the real system after fixture validation.
 After switching, reboot and compare `journalctl -b -t dbus-broker-launch`.
 Test portals, IME, Wi-Fi, RTKit, GameMode and Secret Service.
 
@@ -96,11 +96,11 @@ printf '\033]52;c;%s\a' "$(printf 'Herdr clipboard 日本語\nsecond line' | bas
 Paste both lines into Firefox. Test Herdr mouse and keyboard copy locally and over
 the actual remote route. Restore with Super+V and verify delivery beyond the toast.
 
-Compare Jay full capture with frozen selection for freeze, resolution, cursor, color, multiple outputs and clipboard on failure/cancel. Preserve [portal permissions and lifecycle](../memory/neko5-service-lifecycle.md).
+Compare full-screen captures in Jay with frozen selections. Check when the image freezes, resolution, cursor visibility and color across multiple outputs. Check the clipboard after a failed or cancelled capture. Preserve [portal permissions and lifecycle](../memory/neko5-service-lifecycle.md).
 
 ## Test native applications
 
-Run `just check`. Follow [official releases](../../human/cookbook/local-packages.md) for native Zex and Aviary. Verify Skwir minimal deb and worker against upstream HM settings, validation, mutable state, default manager and chooser. Exclude Cargo, skwird, installers and optional portals.
+Run `just check`. Follow [official releases](../../human/cookbook/local-packages.md) for native Zex and Aviary. Compare Skwir’s minimal deb and worker with the upstream Home Manager module. Check settings, validation, mutable state, the default file manager and the file chooser. Exclude Cargo, skwird, installers and optional portals.
 
 Check .osz/.osk defaults (`osu-lazer %F`) in Home Manager's MIME database.
 Preserve ZIP typing, standalone Ark and other MIME policies.

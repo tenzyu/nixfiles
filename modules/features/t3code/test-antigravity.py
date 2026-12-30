@@ -25,7 +25,6 @@ with subprocess.Popen(acp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=T
               file=child.stdin, flush=True)
         response = json.loads(child.stdout.readline())["result"]
         assert "oauth-personal" in {method["id"] for method in response["authMethods"]}
-        # A real signed-out session must stop before the first model turn.
         print(json.dumps(dict(jsonrpc="2.0", id=2, method="session/new",
                               params=dict(cwd=os.getcwd(), mcpServers=[]))),
               file=child.stdin, flush=True)
@@ -41,10 +40,8 @@ subprocess.run(["agy", "acp", "--gemini-dir", str(other), "--app-data-dir", "ant
                env=dict(os.environ, GEMINI_HOME=str(other)), check=True, capture_output=True)
 for name in ("AGENTS.md", "hooks.json"):
     assert (other / "config" / name).samefile(config / name)
-guide = (config / "AGENTS.md").read_text()
-assert len(guide.splitlines()) == 3
-assert all(name in guide for name in ("diff-blast", "cce-search", "graphify-search",
-                                     "rtk bypass", "headroom_retrieve HASH"))
+checks = runpy.run_path(sys.argv[1])
+checks["check_guide"]((config / "AGENTS.md").read_text(), "headroom_retrieve HASH")
 hooks = json.loads((config / "hooks.json").read_text())["nixfiles"]
 for name in ("PreToolUse", "PostToolUse"):
     assert re.fullmatch(hooks[name][0]["matcher"], "run_command")
@@ -67,7 +64,7 @@ def invoke(cmd, session="fixture"):
     return {}
 
 
-runpy.run_path(sys.argv[1])["check_pipeline"](invoke, "agy-fixture.json")
+checks["check_pipeline"](invoke, "agy-fixture.json")
 assert re.fullmatch(hooks["PreToolUse"][0]["matcher"], "read_file")
 
 

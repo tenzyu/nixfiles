@@ -1,4 +1,3 @@
-"""Fail-open feedback for repeated, unbounded reads in an agent session."""
 import fcntl
 import json
 import os
@@ -18,12 +17,12 @@ def candidate(command, cwd):
         path = (cwd / args[1]).resolve(strict=True)
         if path.is_file():
             stat = path.stat()
-            return str(path), stat.st_mtime_ns, stat.st_size
+            return "file", str(path), stat.st_mtime_ns, stat.st_size
     if args in (["rg", "--files"], ["find", "."], ["ls", "-R"]):
         if any((p / ".git").exists() for p in (cwd, *cwd.parents)) and (
-            shutil.which("cce-search") or shutil.which("graphify-index")
+            shutil.which("cce-search") or shutil.which("graphify-search") or shutil.which("graphify-index")
         ):
-            return str(cwd), 0, 0
+            return "scan", str(cwd), 0, 0
 
 
 def decide(payload):
@@ -50,7 +49,7 @@ def decide(payload):
                    if 0 <= now - v["time"] < 900 and turn - v["turn"] < 10}
         count = 0
         if item:
-            path, mtime, size = item
+            kind, path, mtime, size = item
             old = records.get(path, {})
             same = old.get("mtime") == mtime and old.get("size") == size
             count = 1 + (old["count"] if same else 0)
@@ -60,7 +59,7 @@ def decide(payload):
                                  turn=old["turn"] if same else turn,
                                  time=old["time"] if same else now)
         tmp = state.with_suffix(".tmp")
-        tmp.write_text(json.dumps(dict(turn=turn, id=turn_id, last=item[0] if item else None, records=records)))
+        tmp.write_text(json.dumps(dict(turn=turn, id=turn_id, last=path if item else None, records=records)))
         tmp.replace(state)
     if not item:
         return
@@ -71,8 +70,12 @@ def decide(payload):
     if count < 2 or observe:
         print("pass")
         return
-    message = ("Recently read unchanged file. Use cce-search 'symbol' or sed -n '1,60p' -- FILE."
-               if mtime else "Limit the scan with rg --files -g '*.py' or graphify-search NAME.")
+    if kind == "file":
+        search = "cce-search 'symbol' or " if shutil.which("cce-search") else ""
+        message = f"Recently read unchanged file. Use {search}sed -n '1,60p' -- FILE."
+    else:
+        search = " or graphify-search NAME" if shutil.which("graphify-search") else ""
+        message = f"Limit the scan with rg --files -g '*.py'{search}."
     output = dict(hookEventName="PreToolUse")
     if count == 2:
         output["additionalContext"] = message

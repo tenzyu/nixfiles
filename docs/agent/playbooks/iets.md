@@ -20,9 +20,8 @@ On NixOS, run `iets build --builder daemon .#checks.x86_64-linux.host-policy` an
 
 ## Check evaluation on neko7
 
-Use `just eval-checks` for individual check paths. Keep the single-worker
-framework process separate from the remaining checks. Build the aggregate
-with `just check`. Recheck parity against native Nix when changing the pin.
+Use `just eval-checks` for individual check paths and `just check` to build the aggregate.
+Recheck parity against native Nix when changing the pin.
 
 At `081ae774`, Nix 2.35.6 and iets 0.4.1 agreed on all three system paths,
 66 packages and 87 checks, including deferred checks and validation. With
@@ -31,4 +30,4 @@ soft/hard limits with swap disabled, native checks took 166.116 s
 (9.03 GiB peak RSS). Serial framework, remaining and validation evaluations
 took 92.115 s cold (10.54 GiB peak) and 0.213 s on tracing-cache hits.
 Unsplit checks exceeded the soft limit with both one and four workers and
-were stopped after 170 s. A cache hit alone does not establish parity.
+were stopped after 170 s.

@@ -52,7 +52,6 @@ withPackageTest "sysman" ./test.nix (stdenvNoCC.mkDerivation (finalAttrs: {
     cp -r usr/share/icons "$out/share/"
     install -Dm644 -t "$out/share/applications" usr/share/applications/sysman.desktop
     sed -i '/^MimeType=/d' "$out/share/applications/sysman.desktop"
-    # Never install upstream privileged helpers, services or autostart files.
     runHook postInstall
   '';
 

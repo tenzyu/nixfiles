@@ -10,8 +10,6 @@
     ...
   }: let
     inherit (inputs.nixpkgs) lib;
-    # Exercise the native NixOS/HM adapter without installing the production
-    # feature registry in every synthetic account and priority probe.
     frameworkBase = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
       imports = [
         ../framework/flake-parts.nix
@@ -32,7 +30,6 @@
     suiteChecks =
       lib.mapAttrs (name: cases: let
         # runTests ordinarily filters by name and permits a selection list.
-        # At the admission boundary every case is mandatory.
         failures = lib.runTests (cases // {tests = lib.attrNames cases;});
       in
         assert lib.assertMsg (cases != {} && !(cases ? tests)) ("Invalid or empty framework suite: " + name);
@@ -87,8 +84,6 @@
       description = "Behavioral cases grouped by the existing framework suite name.";
     };
     config._module.args.frameworkBase = frameworkBase;
-    # Replay the native HM submodule with the same OS, projections and packages.
-    # Use host.extendModules when a change feeds back into system policy.
     config._module.args.homeWith = host: user: settings: let
       users = host.options.home-manager.users;
       extra = {
@@ -100,8 +95,8 @@
       assert users.highestPrio == lib.modules.defaultOverridePriority;
         merged.${user};
     config._module.args.adapterFixture = import ../../tests/framework/fixtures/adapter.nix {
+      base = self.debug;
       inherit lib;
-      flake = self;
     };
     config.frameworkSuites = sharedSuites;
     config.checks = lib.optionalAttrs (system == "x86_64-linux") {

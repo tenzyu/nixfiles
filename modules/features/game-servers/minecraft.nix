@@ -18,8 +18,6 @@ in {
     ...
   }: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
-      # Build independently; never make the host generation a GC root for
-      # the current application release.
       "${computeIdentity.host}-minecraft-system" =
         self.nixosConfigurations.${computeIdentity.host}.config.containers.${spec.containerName}.config.system.build.toplevel;
     };
@@ -75,14 +73,10 @@ in {
           # NixOS nspawn binds the host per-container profiles directory over
           # /nix/var/nix/profiles inside the guest. SYSTEM_PATH is resolved
           # there, not at the host's own /nix/var/nix/profiles/system.
-          # Keep config as the build input, but deploy through a native Nix
-          # generation profile (the explicit path wins over the derived path).
           containers.${spec.containerName} = {
             path = lib.mkForce "/nix/var/nix/profiles/system";
             # NixOS configures the host veth in ExecStartPost. Waiting for
             # guest boot readiness first deadlocks with tailscaled-autoconnect.
-            # Admit the nspawn init process, then configure networking.
-            # Application readiness remains a separate guest-level check.
             extraFlags = ["--notify-ready=no"];
           };
           systemd.services."container@${spec.containerName}".unitConfig.ConditionPathExists = "${profile}/init";

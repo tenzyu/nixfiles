@@ -1,45 +1,36 @@
-{
-  config,
-  inputs,
-  ...
-}: let
-  localPackages = inputs.nixpkgs.lib.genAttrs config.systems (system:
-    if system == "x86_64-linux"
-    then let
-      pkgs = inputs.nixpkgs.legacyPackages.${system};
-      withPackageTest = name: test: package: let
-        tests =
-          (package.tests or {})
-          // {
-            nixfiles = import ../../tests/packages {inherit name test package pkgs;};
-          };
-      in
-        package
+{inputs, ...}: let
+  localPackages.x86_64-linux = let
+    pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+    withPackageTest = name: test: package: let
+      tests =
+        (package.tests or {})
         // {
-          inherit tests;
-          passthru = (package.passthru or {}) // {inherit tests;};
+          nixfiles = import ../../tests/packages {inherit name test package pkgs;};
         };
-      newScope = extra: pkgs.newScope (extra // {inherit inputs withPackageTest;});
-      scope = pkgs.lib.filesystem.packagesFromDirectoryRecursive {
-        inherit newScope;
-        callPackage = newScope {};
-        directory = ../../pkgs;
-      };
     in
-      scope.packages scope
-    else {});
+      package
+      // {
+        inherit tests;
+        passthru = (package.passthru or {}) // {inherit tests;};
+      };
+    newScope = extra: pkgs.newScope (extra // {inherit inputs withPackageTest;});
+    scope = pkgs.lib.filesystem.packagesFromDirectoryRecursive {
+      inherit newScope;
+      callPackage = newScope {};
+      directory = ../../pkgs;
+    };
+  in
+    scope.packages scope;
 in {
   flake.overlays.local-packages = _final: prev:
-    if prev.stdenv.hostPlatform.system == "x86_64-linux"
-    then localPackages.${prev.stdenv.hostPlatform.system}
-    else {};
+    localPackages.${prev.stdenv.hostPlatform.system} or {};
 
   perSystem = {
     system,
     lib,
     ...
   }: let
-    packages = localPackages.${system};
+    packages = localPackages.${system} or {};
     tests =
       lib.mapAttrs' (name: package:
         lib.nameValuePair "package-${name}" package.passthru.tests.nixfiles)
@@ -47,7 +38,7 @@ in {
     select = patched: lib.filterAttrs (_: test: test.patched == patched) tests;
   in
     {inherit packages;}
-    // lib.optionalAttrs (system == "x86_64-linux") {
+    // lib.optionalAttrs (packages != {}) {
       checks = select false;
       patchedChecks = select true;
     };

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# This fixture has its own flake. Exercise the surrounding build's CLI.
 just() { command just --set inspect_config "$INSPECT_CONFIG" "$@"; }
 git init -q
 git config user.name fixture
@@ -65,13 +64,13 @@ test "$(just hosts)" = fixture
 test "$(just value fixture services.test.enable)" = true
 test "$(just origins fixture services.test.enable)" = fixture.nix
 test "$(just feature-data | jq -r '.[].feature')" = radio
-graph=$(python3 -B operations/inspection/inspect_config.py graph)
+graph=$("$INSPECT_CONFIG" graph)
 jq -e 'any(.links[]; .source == "file:radio.nix" and .relation == "declares" and .target == "check:connectivity" and .confidence == "EXTRACTED") and
        any(.links[]; .source == "file:effective.nix" and .relation == "defines")' "$graph"
 git ls-files | sort > expected
 jq -r '.nodes[] | select(.community_name == "file") | .source_file' "$graph" | sort > actual
 diff -u expected actual
-graph=$(python3 -B operations/inspection/inspect_config.py graph radio)
+graph=$("$INSPECT_CONFIG" graph radio)
 jq -e 'any(.links[]; .relation == "preserves" and .target == "claim:fixture:/persist/var/lib/radio")' "$graph"
 jq -e 'any(.links[]; .source == "file:radio.nix" and .target == "directory:assets") and
        any(.links[]; .source == "file:radio.nix" and .target == "file:assets/theme.toml") and
@@ -89,7 +88,7 @@ grep -F 'assets/theme.toml:1' report
 if grep -F 'unrelated.nix' report; then exit 1; fi
 if just impact unknown; then exit 1; fi
 sed -i 's/before.drv/after.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
-graph=$(python3 -B operations/inspection/inspect_config.py graph radio)
+graph=$("$INSPECT_CONFIG" graph radio)
 jq -e 'any(.links[]; .relation == "disables") and all(.links[]; .relation != "preserves")' "$graph"
 just diff-config > changes
 grep -F 'system/fixture  before.drv -> after.drv' changes
@@ -100,5 +99,5 @@ grep -F 'fixture /persist/var/lib/radio  current or overlapping: receiver' repor
 grep -F 'Enabled in: none' report
 just diff-config HEAD "$(git rev-parse HEAD)" | grep -F 'No changes'
 sed -i 's/checks.x86_64-linux = {/checks = throw "checks forced"; unused = {/;s/"after.drv"/throw "build forced"/' flake.nix
-python3 -B operations/inspection/inspect_config.py graph radio > /dev/null
+"$INSPECT_CONFIG" graph radio > /dev/null
 if just diff-config WORKTREE WORKTREE; then exit 1; fi

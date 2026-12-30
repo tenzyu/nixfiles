@@ -9,7 +9,8 @@ withPackageTest "git-hooks-dispatcher" ./test.nix (runCommand "git-hooks-dispatc
   mkdir -p "$out/hooks"
   substitute ${./dispatch.py} "$out/dispatch" \
     --replace-fail '@python@' '${python3.interpreter}' \
-    --replace-fail '@git@' '${gitMinimal}/bin/git'
+    --replace-fail '@git@' '${gitMinimal}/bin/git' \
+    --replace-fail '@checkout@' '${../../lib/agent_index}'
   chmod +x "$out/dispatch"
   for hook in applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit \
     prepare-commit-msg commit-msg post-commit pre-rebase post-checkout post-merge \

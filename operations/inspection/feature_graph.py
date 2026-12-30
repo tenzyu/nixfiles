@@ -61,7 +61,7 @@ def render(root, name, rows, inventory, check_sources):
             link(node("file", path), "registers", feature)
         for path in row["sources"]["selection"]:
             link(node("file", path), "selects", feature)
-        for path in row.get("effective", []):
+        for path in row["effective"]:
             link(node("file", path), "defines", feature)
     for host, claims in inventory.items():
         for claim in claims:
@@ -71,7 +71,7 @@ def render(root, name, rows, inventory, check_sources):
 
     registered = {path for row in rows for path in row["sources"]["registration"]}
     tracked = set(paths(root, "--cached"))
-    evaluated = registered | {path for row in rows for path in row.get("effective", [])}
+    evaluated = registered | {path for row in rows for path in row["effective"]}
     seeds = evaluated.copy()
     if name:
         for path in registered:

@@ -70,7 +70,6 @@ in {
           bash ${./test-feature-browser.sh} ${./feature-browser.sh}
           cp ${../../justfile} justfile
           cp ${../../operations/kernel/justfile} operations/kernel/justfile
-          cp -r ${tools} operations/inspection
           export INSPECT_CONFIG=${lib.getExe config.packages.inspect-config}
           bash ${./test-inspect-config.sh}
           touch "$out"

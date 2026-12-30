@@ -1,6 +1,7 @@
 {
   perSystem = {
     desktopFixture,
+    homeWith,
     lib,
     pkgs,
     system,
@@ -10,12 +11,7 @@
     fzf =
       if desktopFixture.hm.local.features.fzf.enable
       then desktopFixture.hm.programs.fzf
-      else
-        (host.extendModules {
-          modules = [{home-manager.users.${user}.local.features.fzf.enable = lib.mkForce true;}];
-        }).config.home-manager.users.${
-          user
-        }.programs.fzf;
+      else (homeWith host user {local.features.fzf.enable = lib.mkForce true;}).programs.fzf;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       fzf-search = pkgs.runCommand "fzf-search" {nativeBuildInputs = [pkgs.diffutils];} ''

@@ -106,7 +106,6 @@ in {
       boot.kernelPackages = kernelPkgs.linuxPackages_zen.extend (_: prev: {
         kernel = prev.kernel.overrideAttrs (old: let
           restoreSource = ''
-            # Return the patched sources before nixpkgs cleans and exports the SDK.
             test "$PWD" = "$NIX_BUILD_TOP/source"
             mv -T "$PWD" "$kernelDevDir/source"
             cd "$kernelDevDir/source"
@@ -114,7 +113,6 @@ in {
           '';
           original = old.passthru.configfile;
           required = kernelPkgs.writeText "neko5.modules" (lib.concatLines policy.modules);
-          # Filter nixpkgs' validated config in the same patched Kbuild tree.
           filtered = original.overrideAttrs (_: {
             LSMOD = required;
             LMC_KEEP = policy.keepWithout [];
@@ -218,7 +216,6 @@ in {
           outputChecks.kcache.allowedReferences = [];
         });
       });
-      # Service module requests validate the built kernel without changing Kconfig.
       system.checks = lib.optionals hasInventory (let
         kernel = config.boot.kernelPackages.kernel;
         requested = pkgs.writeText "runtime.modules" (lib.concatLines policy.runtimeModules);
@@ -272,13 +269,9 @@ in {
         "vm.vfs_cache_pressure" = 100;
       };
 
-      # Keep native store maintenance off the interactive import path. The
-      # upstream optimiser runs at idle CPU/I/O priority; missed calendar
-      # runs must not be replayed when this laptop next starts.
       nix = {
         settings = {
           auto-optimise-store = lib.mkForce false;
-          # Offload ordinary builds; Nix still honors preferLocalBuild.
           max-jobs = 0;
         };
         gc.persistent = false;

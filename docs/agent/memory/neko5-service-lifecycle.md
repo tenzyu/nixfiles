@@ -2,7 +2,7 @@
 
 Check [locked inputs](../../../flake.lock) and [measure the active session](neko5-capability-paths.md#reproducible-evidence).
 
-## GCR: the eager edge is a distribution default
+## Why GCR starts at login
 
 [nixpkgs](https://github.com/NixOS/nixpkgs/blob/ff8c1669a92f2e940794464130164ea73ed8c9a6/nixos/modules/services/desktops/gnome/gcr-ssh-agent.nix) ties GCR to Keyring and starts both service and socket. The socket exports SSH_AUTH_SOCK. Secret Service is independent.
 
@@ -14,7 +14,7 @@ At fresh login expect a listening socket and inactive service unless a client al
 
 [GTK](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/1.15.3/data/gtk.portal.in) also handles settings, permissions and app choice. A file chooser alone cannot replace it.
 
-[Frontend initialization](https://github.com/flatpak/xdg-desktop-portal/blob/1.22.1/src/xdp-context.c) can start Settings and ScreenCast backends through synchronous GDBus proxies before user requests. Independently, [Jay](https://github.com/mahkoh/jay/blob/v1.15.1/src/compositor.rs) forks its [portal](https://github.com/mahkoh/jay/blob/v1.15.1/src/portal.rs) and connects to PipeWire. Its CLI tails logs, complicating foreground supervision.
+[Frontend initialization](https://github.com/flatpak/xdg-desktop-portal/blob/1.22.1/src/xdp-context.c) can start Settings and ScreenCast backends through synchronous GDBus proxies before user requests. Independently, [Jay](https://github.com/mahkoh/jay/blob/v1.15.1/src/compositor.rs) forks its [portal](https://github.com/mahkoh/jay/blob/v1.15.1/src/portal.rs) and connects to PipeWire. Jay's CLI tails logs, so systemd cannot supervise the portal directly through that command.
 
 Frontend startup can reactivate the backend. Never rely on removing the fork, periodic kills or disabling all interfaces. Keep experimental forks off production. Upstream needs foreground activation, lazy proxies with property updates, session/request ownership and reconnect/shutdown rules. Defer PipeWire until capture only if AvailableSourceTypes/AvailableCursorModes and failures stay accurate. Preserve grants, cursor modes, window/workspace/output capture and RemoteDesktop input authorization.
 
@@ -26,7 +26,7 @@ just portal-audit 30
 
 Test open/save, notification activation, settings clients and sharing in separate windows. Review bus names and object paths before sharing. Match live clients to PIDs with busctl --user list --no-legend. GetAll/Introspect show discovery. OpenFile, Read/ReadAll and CreateSession better indicate use. Missing calls cannot rule out use. If monitoring fails, keep policy intact. Never use regular dbus-monitor or collect credentials or payloads.
 
-## PipeWire-Pulse: keep
+## Keep PipeWire-Pulse
 
 Reviewers observed Firefox using Pulse in [PR #190](https://github.com/tenzyu/nixfiles/pull/190). Keep nixpkgs socket activation, Pulse, native PipeWire, ALSA plugins and WirePlumber. Preserve Firefox's backend, osu! ALSA quantum, clock and hardware policy. Require equivalent native playback, capture, conferencing, routing and latency evidence before removal.
 

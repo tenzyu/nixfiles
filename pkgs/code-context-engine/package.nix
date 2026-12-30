@@ -58,7 +58,6 @@ in
         tree-sitter-java
         tree-sitter-c-sharp
       ]);
-    # Remove when CCE discovers pinned grammars and refreshes incremental imports. Verify package-code-context-engine without this patch.
     patches = [./grammars.patch];
     postPatch = ''
       cp ${../../lib/nix_syntax.py} src/context_engine/nix_syntax.py

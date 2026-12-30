@@ -13,14 +13,14 @@ With monitoring enabled, only disabling the local service removes the
 
 The [T3 profile](workload-releases.md#t3) includes the pinned `llm-agents.antigravity-cli`.
 After an approved profile release, open Settings → Providers → Antigravity on neko7.
-Use PATH discovery, enable the instance and sign in with Google account.
+Use PATH discovery and enable the instance. Sign in with your Google account.
 Leave the custom executable blank. A managed download or a direct store binary
 can bypass the profile wrapper. Finish browser consent in T3 and keep callback
 URLs private. Each instance has its own credentials.
 
-The wrapper installs the shared guide and native hooks in the private ACP
-profile. A conflicting user file stops startup. Preserve it and review ownership
-before retrying. Use `headroom_retrieve HASH` for compressed log evidence.
+The launcher refuses to overwrite existing user files. Preserve any conflicting
+file and review its ownership before retrying. Use `headroom_retrieve HASH`
+for compressed log evidence.
 See [verification](../../agent/playbooks/t3code-neko7.md#antigravity-after-an-approved-release).
 
 ## Automatic Headroom compression
@@ -48,8 +48,8 @@ disable `codex-headroom` and apply the reviewed change. RTK and private settings
 ## Codex RTK hook
 
 The system Codex configuration defaults `features.apps` to `false` on neko7.
-This skips the separate ChatGPT Apps sign-in for `codex_apps`. Proxy inference,
-Headroom and explicitly configured MCP servers keep their own settings.
+Requests through the proxy do not require a separate ChatGPT Apps sign-in
+for `codex_apps`. Headroom and explicitly configured MCP servers keep their own settings.
 After approved activation, start a fresh Codex app-server and check that
 `codex features list` reports `apps` as false. Keep existing credentials intact.
 
@@ -63,7 +63,7 @@ Never use `--dangerously-bypass-hook-trust` or enroll per-home RTK trust.
 
 ## Preflight before approval
 
-Inspect first. Obtain explicit approval before live edits or activation.
+Obtain explicit approval before live edits or activation.
 
 1. For unmanaged `/etc/codex/config.toml` or another system hook owner, stop.
    Merge reviewed settings into typed TOML first.
@@ -94,7 +94,7 @@ Review `just build` or `just realise nixosConfigurations.neko7.config.system.bui
 Keep the system on failure. Never switch or reboot automatically.
 Get separate user approval for OS activation.
 
-## After explicitly approved activation on neko7
+## After activation on neko7
 
 ```sh
 just t3-status
@@ -135,10 +135,18 @@ for diagnosis.
 
 Keep writers stopped. Revoke system trust first. Disable `codex-rtk` in
 `modules/hosts/neko7/configuration.nix`, rebuild and get activation approval.
-Verify removal of the hook and both managed links. Check intervening edits,
-then restore only displaced originals from private backups. Generation rollback cannot
-restore moved files. Repeat adoption expects zero user RTK registrations
-and the same two managed targets.
+After activation, verify that the system hook is gone in a fresh Codex app-server.
+
+Home Manager still manages [`~/.codex/AGENTS.md`](../../../modules/features/development/codex/integrations/context.nix)
+if CCE, Graphify or Headroom remains enabled. Check that the guide retains
+their instructions and omits `rtk bypass`. Verify ownership of
+`~/.config/rtk/config.toml` separately. The [`rtk` feature](../../../modules/features/development/rtk.nix)
+manages it independently of `codex-rtk`.
+
+Check for intervening edits. Restore only displaced originals from private
+backups after confirming that each file's current owner has released it.
+Generation rollback cannot restore moved files. Before enabling the hook
+again, confirm that no user RTK registrations remain.
 
 ### T3 and remote access
 

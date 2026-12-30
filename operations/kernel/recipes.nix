@@ -11,7 +11,7 @@ in {
   }: let
     recipes = lib.fileset.toSource {
       root = ./.;
-      fileset = lib.fileset.unions [./justfile ./proposal.py ./build.sh ./warm.sh];
+      fileset = lib.fileset.unions [./justfile ./build.sh ./warm.sh];
     };
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {

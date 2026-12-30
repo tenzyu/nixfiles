@@ -1,4 +1,3 @@
-"""Translate native ACP hooks without forwarding provider requests or credentials."""
 import http.client
 import json
 import re
@@ -36,7 +35,6 @@ def compress(event, command):
         r"Command exited with code 0\.\r?\n\r?\nCommand output:\r?\n", text)
     prefix = header[0] if header else ""
     text = text[len(prefix):]
-    # Only homogeneous log streams. Never resummarize recovery or machine output.
     if "headroom_retrieve" in command or "rtk bypass" in command:
         return {}
     if not all(re.match(r"^(?:\d{4}-\d\d-\d\d[ T:0-9.,Z+-]*\s+)?\[?(?:INFO|DEBUG|WARN|ERROR|TRACE)\b", line)

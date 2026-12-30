@@ -1,19 +1,24 @@
 {lib, ...}: {
   flake.modules.homeManager.codex = {
     config,
+    helpers,
     osConfig ? null,
     pkgs,
     ...
   }: let
     features = config.local.features;
     codex = import ../_home.nix lib config;
-    blast = (features.code-context-engine.enable or false) && (features.graphify.enable or false);
-    managedRtk = osConfig != null && (osConfig.local.features.codex-rtk.enable or false) && (features.rtk.enable or false);
+    cce = helpers.featureEnabled "code-context-engine" features;
+    graphify = helpers.featureEnabled "graphify" features;
+    headroom = helpers.featureEnabled "codex-headroom" features;
+    managedRtk =
+      osConfig
+      != null
+      && helpers.featureEnabled "codex-rtk" osConfig.local.features
+      && helpers.featureEnabled "rtk" features;
+    blast = cce && graphify;
     guide = import ../../agent-policy/_guide.nix {
-      inherit lib;
-      cce = features.code-context-engine.enable or false;
-      graphify = features.graphify.enable or false;
-      headroom = features.codex-headroom.enable or false;
+      inherit lib cce graphify headroom;
       rtk = managedRtk;
     };
   in {

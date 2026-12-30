@@ -31,8 +31,6 @@
       ${pkgs.systemd}/bin/systemctl is-active --quiet syncthing.service
       ${pkgs.curl}/bin/curl -fsS --max-time 5 http://${config.services.syncthing.guiAddress}/ >/dev/null
     '';
-    # The peer device IDs, folder membership, GUI password and Tailnet
-    # enrollment are operator-owned runtime data, not image inputs.
     networking.firewall.interfaces.tailscale0 = {
       allowedTCPPorts = [syncPort];
       allowedUDPPorts = [syncPort];

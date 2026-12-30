@@ -1,7 +1,6 @@
 {
-  flake,
+  base,
   lib,
-  base ? flake.debug,
 }: let
   fixture = base.extendModules {
     modules = [
@@ -18,7 +17,6 @@
         }: {
           config = lib.mkIf config.local.features.adapter-check.enable {
             home.sessionVariables.ADAPTER_HOME = "enabled";
-            # A native default applies when the host has no explicit metadata.
             local.user.email = lib.mkDefault "fallback@example.invalid";
             home.sessionVariables.ADAPTER_SCOPE =
               if osConfig == null
@@ -28,7 +26,6 @@
         };
         flake.modules.homeManager.adapter-home-default.local.features.adapter-home-default.enable =
           lib.mkDefault true;
-        # Registered Home Manager modules with no host selection.
         flake.modules.homeManager.adapter-unselected-on.local.features.adapter-unselected-on.enable =
           lib.mkDefault true;
         flake.modules.homeManager.adapter-unselected-off.local.features.adapter-unselected-off.enable =
@@ -95,7 +92,6 @@
         };
       }
       {
-        # A second contribution to the same registered aspect.
         flake.modules.homeManager.adapter-check = {config, ...}: {
           config = lib.mkIf config.local.features.adapter-check.enable {
             home.sessionVariables.ADAPTER_EXTRA = "included";

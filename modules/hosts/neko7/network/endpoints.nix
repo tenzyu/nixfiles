@@ -61,7 +61,6 @@
       };
     };
 
-    # A declaration does not install or publish a Serve route.
     tailnetHttpsRoutes.t3code = {
       endpoint = "t3code";
       port = 8445;

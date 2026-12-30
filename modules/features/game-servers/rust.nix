@@ -39,9 +39,6 @@ in {
         steam-run
       ];
 
-      # Keep Tailscale in nodivert mode so the existing per-interface NixOS
-      # firewall remains authoritative. We provide only the forwarding/NAT
-      # rules needed for the shared-exit-node identity path below.
       services.tailscale.useRoutingFeatures = "server";
       boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
 
@@ -103,8 +100,6 @@ in {
           }
 
           cleanup_owned_rules() {
-            # These three hooks are owned by this service while Tailscale runs
-            # in netfilter-mode=nodivert.
             iptables -w -t nat -D PREROUTING -j RUST_STEAM_ID_PRE 2>/dev/null || true
             iptables -w -D FORWARD -j ts-forward 2>/dev/null || true
             iptables -w -t nat -D POSTROUTING -j ts-postrouting 2>/dev/null || true
@@ -170,9 +165,6 @@ in {
               tailscale_ready=1
             fi
 
-            # Rust-specific interception: only traffic that has already arrived
-            # through tailscale0 and targets the Steam-visible identity address
-            # is redirected into the local Rust listener.
             iptables -w -t nat -N RUST_STEAM_ID_PRE 2>/dev/null || true
 
             if ! iptables -w -t nat -C RUST_STEAM_ID_PRE \
@@ -194,10 +186,6 @@ in {
                 -j DNAT --to-destination "$tailscale_ip:$RUST_SERVER_QUERY_PORT"
             fi
 
-            # Runtime-proven nodivert topology:
-            #   PREROUTING  -> RUST_STEAM_ID_PRE
-            #   FORWARD     -> ts-forward
-            #   POSTROUTING -> ts-postrouting
             iptables -w -t nat -C PREROUTING -j RUST_STEAM_ID_PRE 2>/dev/null \
               || iptables -w -t nat -I PREROUTING 1 -j RUST_STEAM_ID_PRE
             iptables -w -C FORWARD -j ts-forward 2>/dev/null \
@@ -205,8 +193,6 @@ in {
             iptables -w -t nat -C POSTROUTING -j ts-postrouting 2>/dev/null \
               || iptables -w -t nat -I POSTROUTING 1 -j ts-postrouting
 
-            # Reconcile periodically so firewall/tailscaled reloads cannot leave
-            # the exit-node advertisement alive while the hooks are missing.
             sleep 5
           done
         '';

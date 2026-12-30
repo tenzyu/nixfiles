@@ -64,7 +64,6 @@
           touch "$out"
         '';
 
-        # The pinned nixpkgs package owns Markdown parsing and local URL resolution.
         docs =
           pkgs.runCommand "documentation-links" {
             nativeBuildInputs = [pkgs.lychee pkgs.jq];

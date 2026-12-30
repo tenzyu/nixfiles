@@ -26,5 +26,10 @@
     git commit -qm 'feat: rename'
     "$root/bin/diff-blast" HEAD~1..HEAD | grep -F 'Symbols: newSymbol'
     test -z "$(git status --porcelain)"
+    git mv lib.nix 日本語.nix
+    "$root/bin/diff-blast" --staged --budget 38 > ../utf8
+    test "$(wc -c < ../utf8)" -le 38
+    grep -F '日本' ../utf8
+    ${pkgs.python3}/bin/python3 -c 'import sys; sys.stdin.buffer.read().decode("utf-8")' < ../utf8
   '';
 }

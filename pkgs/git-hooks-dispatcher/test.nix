@@ -46,21 +46,23 @@
     done
     git init -q "$HOME/dev/repo"
     cd "$HOME/dev/repo"
+    wait_for_events() {
+      for i in {1..100}; do
+        if test -f "$HOME/events" && test "$(wc -l < "$HOME/events")" = "$1"; then
+          return 0
+        fi
+        sleep .05
+      done
+      return 1
+    }
     for event in post-checkout post-merge post-commit; do "$root/hooks/$event"; done
-    for i in {1..100}; do
-      if grep -qs graphify "$HOME/events"; then break; fi
-      sleep .05
-    done
+    wait_for_events 2
     grep -Fx 'cce-search --index-only' "$HOME/events"
-    test "$(wc -l < "$HOME/events")" = 2
+    grep -E '^graphify-index *$' "$HOME/events"
     cd "$HOME/wt"
     key=$(printf %s "$PWD" | sha256sum | cut -d' ' -f1)
     mkdir -p "$HOME/.cache/graphify/$key"
     "$root/hooks/post-merge" 0
-    for i in {1..100}; do
-      if test "$(wc -l < "$HOME/events")" = 4; then break; fi
-      sleep .05
-    done
-    test "$(wc -l < "$HOME/events")" = 4
+    wait_for_events 4
   '';
 }

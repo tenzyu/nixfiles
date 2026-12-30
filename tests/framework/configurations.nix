@@ -1,20 +1,17 @@
 {
-  flake,
+  lib,
   frameworkBase,
   ...
 }: let
-  inherit (flake.inputs.nixpkgs) lib;
   inherit (import ./fixtures/adapter.nix {
-    inherit flake lib;
     base = frameworkBase;
+    inherit lib;
   }) fixture outputs active embedded;
   conflict = outputs.nixosConfigurations.adapter-conflict.config;
   disabledHost = outputs.nixosConfigurations.adapter-disabled;
   disabled = disabledHost.config;
   standalone = outputs.homeConfigurations.adapter-standalone.config;
-  # Replay the winning definitions with their native priority and type.
-  # Lower priorities already lost and adding one definition cannot revive them.
-  nativeStateVersion = definition: let
+  mergeStateVersionDefinition = definition: let
     option = active.options.system.stateVersion;
     original = map (d: d // {value = lib.mkOverride option.highestPrio d.value;}) option.definitionsWithLocations;
   in
@@ -88,11 +85,11 @@ in {
 
   testSystemStateVersionNativePriorities = {
     expr = {
-      default = nativeStateVersion (lib.mkDefault "23.11");
-      invalid = (builtins.tryEval (nativeStateVersion (lib.mkForce 2405))).success;
-      same = nativeStateVersion "24.05";
-      conflict = (builtins.tryEval (nativeStateVersion "23.11")).success;
-      force = nativeStateVersion (lib.mkForce "23.11");
+      default = mergeStateVersionDefinition (lib.mkDefault "23.11");
+      invalid = (builtins.tryEval (mergeStateVersionDefinition (lib.mkForce 2405))).success;
+      same = mergeStateVersionDefinition "24.05";
+      conflict = (builtins.tryEval (mergeStateVersionDefinition "23.11")).success;
+      force = mergeStateVersionDefinition (lib.mkForce "23.11");
     };
     expected = {
       default = "24.05";

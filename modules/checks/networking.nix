@@ -6,6 +6,10 @@
   ...
 }: let
   inherit (computeNetwork) endpoints;
+  assertContracts = label: contracts: body: let
+    failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);
+  in
+    assert lib.assertMsg (failures == []) ("${label} violations: " + builtins.toJSON failures); body;
   mcpCandidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
     imports = [../.];
     networking.hosts.neko7.endpoints.mcp.port = lib.mkForce 18789;
@@ -94,10 +98,8 @@ in {
           in
             lib.elem "headroom.service" services.t3code-neko7.Unit.After == (services ? headroom);
         };
-        failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);
       in
-        assert lib.assertMsg (failures == []) ("T3 networking violations: " + builtins.toJSON failures);
-          pkgs.runCommand "t3-serve-contract" {
+        assertContracts "T3 networking" contracts (pkgs.runCommand "t3-serve-contract" {
             nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
           } ''
             cp ${../features/t3code/test-restore.sh} test.sh
@@ -109,7 +111,7 @@ in {
             jq -e '.links | any(.url == "http://localhost:${toString endpoints.t3code.port}/")' ${dashboard withoutRoute}/platform.json
             jq -e '.links | all(.title | startswith("T3 Code") | not)' ${dashboard withoutT3}/platform.json
             touch "$out"
-          '';
+          '');
 
       network-authority = let
         contracts = {
@@ -127,10 +129,8 @@ in {
           mcp-incus-unchanged = baseline.virtualisation.incus.preseed == mcpChanged.virtualisation.incus.preseed;
           mcp-preview-unchanged = baseline.systemd.services.preview-gateway.serviceConfig.ExecStart == mcpChanged.systemd.services.preview-gateway.serviceConfig.ExecStart;
         };
-        failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);
       in
-        assert lib.assertMsg (failures == []) ("Network authority violations: " + builtins.toJSON failures);
-          pkgs.runCommand "network-authority" {} "touch $out";
+        assertContracts "Network authority" contracts (pkgs.runCommand "network-authority" {} "touch $out");
     };
   };
 }

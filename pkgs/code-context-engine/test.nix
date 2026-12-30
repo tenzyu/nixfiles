@@ -43,7 +43,8 @@
     "$root/bin/cce-search" exampleFeature > ../result
     grep -F second.nix ../result
     if grep -F renamed.nix ../result; then exit 1; fi
-    for ext in toml yaml yml cs csproj cpp c h sql svelte vue json; do
+    extensions=(toml yaml yml cs csproj cpp c h sql svelte vue json)
+    for ext in "''${extensions[@]}"; do
       echo "multiLanguageFixture$ext" > "probe.$ext"
       git add "probe.$ext"
     done
@@ -52,10 +53,24 @@
       git add "$private"
     done
     truncate -s 1048577 oversized.json
-    git add oversized.json
+    ln -s probe.json link.json
+    git add oversized.json link.json
+    ${pkgs.python3}/bin/python3 -I - "''${extensions[@]}" <<'PY'
+    from pathlib import Path
+    import sys
+
+    sys.path.insert(0, "${../../lib/agent_index}")
+    from checkout import copy_sources
+
+    project = Path("../copied")
+    copy_sources("git", Path.cwd(), project)
+    expected = {"second.nix", *(f"probe.{ext}" for ext in sys.argv[1:])}
+    copied = {path.name for path in project.iterdir()}
+    assert copied == expected, copied ^ expected
+    PY
     "$root/bin/cce-search" --index-only
     "$root/bin/cce-search" --top-k 30 multiLanguageFixture > ../hits
-    for ext in toml yaml yml cs csproj cpp c h sql svelte vue json; do
+    for ext in "''${extensions[@]}"; do
       grep -F "probe.$ext:" ../hits
     done
     if grep -E 'forbiddenFixture|oversized' ../hits; then exit 1; fi

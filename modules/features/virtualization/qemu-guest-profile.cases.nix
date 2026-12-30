@@ -6,8 +6,6 @@
   perSystem = {computeFixture, ...}: {
     frameworkSuites.configurations = {
       testQemuGuestFollowsSelectionAndNativeOverride = let
-        # The host exercises the real initrd merge. Only the boolean
-        # priority probes need a separate module fixpoint.
         native = computeFixture.host.options.services.qemuGuest.enable;
         agent = enabled: overrides:
           (lib.evalModules {

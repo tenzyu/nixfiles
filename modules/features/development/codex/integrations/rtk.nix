@@ -1,13 +1,13 @@
 {lib, ...}: let
   inherit (import ../../agent-policy/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
 
-  guardedHook = pkgs: users:
+  guardedHook = helpers: pkgs: users:
     pkgs.writeShellScript "codex-rtk-hook" ''
       account="$(${pkgs.coreutils}/bin/id -un 2>/dev/null || true)"
       case "$account" in
         ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: home: let
           rtk =
-            if home.local.features.rtk.enable or false
+            if helpers.featureEnabled "rtk" home.local.features
             then pkgs.llm-agents.rtk
             else null;
         in "${lib.escapeShellArg name}) exec ${dispatcher pkgs rtk} ;;")
@@ -18,11 +18,12 @@
 in {
   flake.modules.nixos.codex-rtk = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
   }: let
-    users = lib.filterAttrs (_: home: home.local.features.codex.enable or false) config.home-manager.users;
+    users = lib.filterAttrs (_: home: helpers.featureEnabled "codex" home.local.features) config.home-manager.users;
     # Proxy inference does not need the separate ChatGPT Apps OAuth session.
     settings.features.apps = false;
     settings.hooks.PreToolUse = [
@@ -31,7 +32,7 @@ in {
         hooks = [
           {
             type = "command";
-            command = "${guardedHook pkgs users}";
+            command = "${guardedHook helpers pkgs users}";
           }
         ];
       }
@@ -78,6 +79,7 @@ in {
           python3 - <<'PY'
           import json
           import os
+          import runpy
           import subprocess
           import tomllib
 
@@ -108,6 +110,7 @@ in {
           assignments = f"hm={store}-source; np={store}-nixpkgs; rg foo $hm $np"
           assert "nix flake archive" in decision(assignments)
           assert "nix shell" in decision(f'G="{store}-git"; D={store}-delta; "$G/bin/git" st')
+          assert "nix shell" in decision(f'G="{store}-git" D="{store}-delta" "$G/bin/git" st > out')
           assert not decision(f"echo '{assignments}'")
           assert not decision(f"nix derivation show {store}-git.drv {store}-delta.drv")
           assert not decision('G=$(nix build --no-link --print-out-paths .#git); "$G/bin/git" st')
@@ -120,10 +123,8 @@ in {
           assert not decision('cat build.log$extension')
           assert not decision('printf "%s" "cat output.log"')
           assert not decision('echo "$(cat output.log)" | head -3')
-          guide = os.environ["agentsText"]
-          assert len(guide.splitlines()) == 3 and "RTK.md" not in guide, guide
-          for tool in ("cce-search", "graphify-search", "diff-blast", "headroom_retrieve", "rtk bypass"):
-              assert tool in guide, tool
+          checks = runpy.run_path("${../../agent-policy/checks.py}")
+          checks["check_guide"](os.environ["agentsText"], "headroom_retrieve")
           PY
           export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
           python3 ${./test-dispatch.py} ${../../agent-policy/checks.py}

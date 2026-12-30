@@ -15,10 +15,6 @@
       ${pkgs.systemd}/bin/systemctl is-active --quiet immich-server.service
       ${pkgs.curl}/bin/curl -fsS --max-time 5 http://${config.services.immich.host}:${toString config.services.immich.port}/api/server/ping | ${pkgs.jq}/bin/jq -e '.res == "pong"' >/dev/null
     '';
-    # The existing guest was provisioned with stateVersion 26.05 and
-    # PostgreSQL 17. Raising stateVersion must not silently select a new
-    # database cluster at /var/lib/postgresql/18. Upgrade the database
-    # explicitly, with backup/restore evidence, in a separate migration.
     services.postgresql.package = pkgs.postgresql_17;
     services.immich = {
       enable = true;
@@ -26,8 +22,6 @@
       port = 2283;
       openFirewall = false;
       mediaLocation = "/var/lib/immich";
-      # Baseline CPU-only service; enable ML/GPU in a reviewed guest release
-      # after actual resource availability and device parity are verified.
       machine-learning.enable = false;
       accelerationDevices = [];
       database.enable = true;
@@ -57,20 +51,23 @@ in {
           testScript = {nodes, ...}: let
             service = nodes.workload.services.immich;
             port = toString service.port;
-          in ''
-            start_all()
-            workload.wait_for_unit("immich-server.service")
-            workload.wait_until_succeeds("curl -fsS --max-time 5 http://127.0.0.1:${port}/api/server/ping >/tmp/response", timeout=180)
-            peer.fail("curl -fsS --connect-timeout 2 --max-time 4 http://workload:${port}/api/server/ping")
-            workload.wait_for_unit("postgresql.service")
-            workload.succeed("test -f /var/lib/postgresql/17/PG_VERSION && grep -Fx 17 /var/lib/postgresql/17/PG_VERSION")
-            workload.wait_for_unit("redis-immich.service")
-            workload.succeed("jq -e '.res == \"pong\"' /tmp/response")
-            workload.succeed("test -d /var/lib/immich")
-            workload.succeed("env -i PATH=/nonexistent /etc/${computeIdentity.host}/readiness")
-            peer.fail("nc -z -w 2 workload 5432")
-            peer.fail("nc -z -w 2 workload 6379")
-          '';
+          in
+            assert lib.assertMsg
+            (lib.versions.major nodes.workload.services.postgresql.package.version == "17")
+            "Immich uses PostgreSQL 17; run an explicit major-version migration with backup and restore evidence before upgrading."; ''
+              start_all()
+              workload.wait_for_unit("immich-server.service")
+              workload.wait_until_succeeds("curl -fsS --max-time 5 http://127.0.0.1:${port}/api/server/ping >/tmp/response", timeout=180)
+              peer.fail("curl -fsS --connect-timeout 2 --max-time 4 http://workload:${port}/api/server/ping")
+              workload.wait_for_unit("postgresql.service")
+              workload.succeed("test -f /var/lib/postgresql/17/PG_VERSION && grep -Fx 17 /var/lib/postgresql/17/PG_VERSION")
+              workload.wait_for_unit("redis-immich.service")
+              workload.succeed("jq -e '.res == \"pong\"' /tmp/response")
+              workload.succeed("test -d /var/lib/immich")
+              workload.succeed("env -i PATH=/nonexistent /etc/${computeIdentity.host}/readiness")
+              peer.fail("nc -z -w 2 workload 5432")
+              peer.fail("nc -z -w 2 workload 6379")
+            '';
         };
       };
     };

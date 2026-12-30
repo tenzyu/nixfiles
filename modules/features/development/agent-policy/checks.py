@@ -1,11 +1,11 @@
-"""Behavioral cases shared by harness-specific hook tests."""
 import fcntl
 import json
 import os
 from pathlib import Path
+import time
+from unittest.mock import patch
 
 
-# Payloads only. The evaluator is never launched.
 blocked = [
     "nix-eval-jobs --flake .", "X=1 nix-eval-jobs --json | jq .",
     "true && /opt/bin/nix-eval-jobs > out", "echo $(nix-eval-jobs --help)",
@@ -28,6 +28,14 @@ allowed = [
 ]
 
 
+def check_guide(guide, retrieve_marker):
+    lines = guide.splitlines()
+    assert len(lines) == 3 and "RTK.md" not in guide, guide
+    assert "cce-search" in lines[0] and "graphify-search" in lines[1], guide
+    for marker in ("diff-blast", "rtk bypass", retrieve_marker):
+        assert marker in lines[2], guide
+
+
 def check_guard(invoke):
     for cmd in blocked:
         result = invoke(cmd)
@@ -43,8 +51,7 @@ def check_pipeline(invoke, state_name):
     check_guard(invoke)
     for cmd in ["git status", "ls -la", "rg foo", "git log --format=%H"]:
         result = invoke(cmd)
-        print(cmd, result, flush=True)
-        assert result["rewrite"] == "rtk " + cmd
+        assert result.get("rewrite") == "rtk " + cmd, (cmd, result)
     for cmd in [
         "gh pr list --json number,title", "gh pr list --json number | jq .", "rg --json foo",
         "jq . foo.json", "nix eval .#x", "nix eval --json .#x", "git diff | jq .", "cat foo.json",
@@ -54,8 +61,7 @@ def check_pipeline(invoke, state_name):
         "git status | jq -r .",
     ]:
         result = invoke(cmd)
-        print(cmd, result, flush=True)
-        assert not result
+        assert not result, (cmd, result)
     for cmd in [
         "cat foo.log", "rg .", 'rg ".*"', "grep -R . .", "git add -A",
         'git commit --no-verify -m "x"', "git push --force origin main",
@@ -63,8 +69,7 @@ def check_pipeline(invoke, state_name):
         "git commit -n", "git push -f origin master | cat",
     ]:
         result = invoke(cmd)
-        print(cmd, result, flush=True)
-        assert "deny" in result
+        assert "deny" in result, (cmd, result)
     for cmd in ["rg . > out", "git add -- -A", "git push --force-with-lease origin main"]:
         assert "deny" not in invoke(cmd)
     path = Path("example.py")
@@ -97,14 +102,34 @@ def check_pipeline(invoke, state_name):
     assert last["observe"] and last["decision"] == "deny"
     del os.environ["AGENT_HOOKS_OBSERVE_ONLY"]
     Path(".git").mkdir(exist_ok=True)
+    os.utime(path, (0, 0))
     path.chmod(0o700)
-    Path("cce-search").symlink_to(path)
-    os.environ["PATH"] += ":" + os.getcwd()
-    assert not invoke("rg --files")
-    assert "advice" in invoke("rg --files")
-    assert "deny" in invoke("rg --files")
+    for tool in ("cce-search", "graphify-search", "none"):
+        tools = Path.cwd() / tool
+        tools.mkdir()
+        if tool != "none":
+            (tools / tool).symlink_to(path.resolve())
+        with patch.dict(os.environ, PATH=str(tools)):
+            assert not invoke(cmd, tool)
+            advice = invoke(cmd, tool)["advice"]
+            assert "sed -n '1,60p' -- FILE" in advice, advice
+            assert ("cce-search" in advice) == (tool == "cce-search"), advice
+            assert "graphify-search" not in advice, advice
+            if tool == "none":
+                for _ in range(3):
+                    assert invoke("rg --files", tool).keys() <= {"rewrite"}
+                continue
+            assert not invoke("rg --files", tool)
+            advice = invoke("rg --files", tool)["advice"]
+            assert "rg --files -g '*.py'" in advice, advice
+            assert ("graphify-search" in advice) == (tool == "graphify-search"), advice
+            assert "cce-search" not in advice, advice
+            assert "deny" in invoke("rg --files", tool)
 
-    # Contended state must time out without an RTK rewrite or a denial.
-    with state.with_suffix(".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        assert not invoke("rg --files")
+    with patch.dict(os.environ, PATH=str(Path.cwd() / "cce-search")):
+        with state.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            start = time.monotonic()
+            result = invoke("rg --files")
+            elapsed = time.monotonic() - start
+            assert not result and elapsed < 2, (result, elapsed)

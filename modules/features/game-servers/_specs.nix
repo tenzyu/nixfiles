@@ -1,4 +1,7 @@
-host: networks: {
+host: networks: let
+  arkName = "${host}-ark";
+  rustName = "${host}-rust";
+in {
   ark = {
     key = "ark";
     user = "game-ark";
@@ -6,11 +9,11 @@ host: networks: {
     gid = 27007;
     home = "/var/lib/game-containers/ark";
     gameDir = "/srv/ark";
-    containerName = "${host}-ark";
+    containerName = arkName;
     guestService = "ark-survival-evolved";
     backupSource = "server/ShooterGame/Saved";
     inherit (networks.ark) hostAddress localAddress;
-    tailscaleHostname = "${host}-ark";
+    tailscaleHostname = arkName;
 
     udpPorts = [
       7777
@@ -19,8 +22,7 @@ host: networks: {
     ];
 
     tcpPorts = [
-      # ARK RCON / optional browser RCON UI.
-      # Tailscale policy should expose these to owner/admin only.
+      # External Tailscale ACL must restrict these management ports to owner/admin.
       27020
       4326
       4327
@@ -34,21 +36,19 @@ host: networks: {
     gid = 27008;
     home = "/var/lib/game-containers/rust";
     gameDir = "/srv/rust";
-    containerName = "${host}-rust";
+    containerName = rustName;
     guestService = "rust-dedicated";
     backupSource = "server/server";
     inherit (networks.rust) hostAddress localAddress;
-    tailscaleHostname = "${host}-rust";
+    tailscaleHostname = rustName;
 
     udpPorts = [
-      # Rust game / query.
       28015
       28017
     ];
 
     tcpPorts = [
-      # Rust RCON / Rust+.
-      # Tailscale policy should expose these to owner/admin only.
+      # External Tailscale ACL must restrict these management ports to owner/admin.
       28016
       28082
     ];

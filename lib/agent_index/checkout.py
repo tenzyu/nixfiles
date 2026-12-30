@@ -1,4 +1,3 @@
-"""A tracked, private working copy for local code indexes."""
 import hashlib
 import os
 from pathlib import Path
@@ -7,14 +6,30 @@ import shutil
 import subprocess
 
 
+def checkout_root(git):
+    path = subprocess.check_output([git, "rev-parse", "--show-toplevel"])
+    return Path(os.fsdecode(path.rstrip(b"\n"))).resolve()
+
+
+def cache_root():
+    return Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache").resolve()
+
+
+def cache_key(root):
+    return hashlib.sha256(os.fsencode(root)).hexdigest()
+
+
+def cache_dir(root, tool, *, create=True):
+    home = cache_root() / tool / cache_key(root)
+    if create:
+        home.mkdir(parents=True, exist_ok=True)
+    return home
+
+
 def checkout(git, tool):
-    root = Path(os.fsdecode(subprocess.check_output([git, "rev-parse", "--show-toplevel"]).rstrip(b"\n"))).resolve()
+    root = checkout_root(git)
     os.chdir(root)
-    key = hashlib.sha256(os.fsencode(root)).hexdigest()
-    cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache").resolve()
-    home = cache / tool / key
-    home.mkdir(parents=True, exist_ok=True)
-    return root, home
+    return root, cache_dir(root, tool)
 
 
 def copy_sources(git, root, project):

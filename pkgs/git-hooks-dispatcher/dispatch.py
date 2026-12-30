@@ -1,6 +1,5 @@
 #!@python@ -I
 import fcntl
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -29,10 +28,13 @@ def validate(path):
 
 
 def schedule():
-    root = Path(git("rev-parse", "--show-toplevel")).resolve()
-    key = hashlib.sha256(os.fsencode(root)).hexdigest()
+    sys.path.insert(0, "@checkout@")
+    from checkout import cache_key, cache_root, checkout_root
+
+    root = checkout_root("@git@")
+    key = cache_key(root)
     home = Path.home().resolve()
-    cache = Path(os.getenv("XDG_CACHE_HOME") or home / ".cache").resolve()
+    cache = cache_root()
     if not (root.is_relative_to(home / ".nixfiles") or home / "dev" in root.parents
             or any((cache / tool / key).is_dir() for tool in ("graphify", "cce-search"))):
         return
@@ -57,7 +59,7 @@ def refresh(state):
         pending.unlink()
         for command in (["cce-search", "--index-only"], ["graphify-index"]):
             if shutil.which(command[0]):
-                subprocess.run(command, check=False)
+                subprocess.run(command)
 
 
 hook = Path(sys.argv[0]).name
