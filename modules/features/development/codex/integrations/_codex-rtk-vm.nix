@@ -290,10 +290,10 @@ in
           assert invoke(cmd).get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
       for cmd in ["git status --porcelain", "rg --json foo", "git diff | jq .", "cat data.json"]:
           assert not invoke(cmd), cmd
-      machine.succeed("echo hello > /home/tenzyu/work/sample.py")
-      assert not invoke("cat sample.py")
-      assert "additionalContext" in invoke("cat sample.py")["hookSpecificOutput"]
-      assert invoke("cat sample.py")["hookSpecificOutput"]["permissionDecision"] == "deny"
+      machine.succeed("echo hello > /tmp/sample.py")
+      assert not invoke("cat /tmp/sample.py")
+      assert "additionalContext" in invoke("cat /tmp/sample.py")["hookSpecificOutput"]
+      assert invoke("cat /tmp/sample.py")["hookSpecificOutput"]["permissionDecision"] == "deny"
       guarded = invoke("git status")
       specific = guarded["hookSpecificOutput"]
       assert specific["permissionDecision"] == "allow", guarded
