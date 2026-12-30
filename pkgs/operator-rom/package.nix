@@ -4,6 +4,8 @@
   runCommand,
 }: let
   monitor = rom.overrideAttrs (old: {
+    # Remove when ROM exposes phase events and stable live output. Verify operator-interface and package-operator-rom without this patch.
+    # Remove when ROM preserves SSH store identity across transfers. Verify operator-interface and package-operator-rom without this patch.
     patches = (old.patches or []) ++ [./ssh-store-identity.patch ./operator.patch];
     patchFlags = (old.patchFlags or ["-p1"]) ++ ["--fuzz=0"];
     postPatch =

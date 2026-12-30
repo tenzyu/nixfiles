@@ -1,3 +1,4 @@
+# Remove when Graphify follows Nix inputs during build and refresh. Verify package-graphify and inspection without this patch.
 --- a/graphify/build.py
 +++ b/graphify/build.py
 @@ -619,2 +619,3 @@

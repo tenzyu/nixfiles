@@ -24,6 +24,7 @@ withPackageTest "cclip" ./test.nix (stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-rjDCYag0aG9mZuwzWNS5z/CzeEtpdjc9iMypKqIZK60=";
   };
 
+  # Remove when cclipd drains the queue at shutdown without locking during writes. Verify burst/stop and package-cclip without this patch.
   patches = [./db-queue.patch];
 
   # Direct ext-data-control-v1 client bindings. PRIMARY is supported at v1

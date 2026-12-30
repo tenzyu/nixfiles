@@ -1,3 +1,4 @@
+# Remove when CCE discovers pinned grammars and refreshes incremental imports. Verify package-code-context-engine without this patch.
 --- a/src/context_engine/indexer/chunker.py
 +++ b/src/context_engine/indexer/chunker.py
 @@ -3,4 +3,6 @@

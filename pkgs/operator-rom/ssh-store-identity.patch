@@ -1,3 +1,4 @@
+# Remove when ROM preserves SSH store identity across transfers. Verify operator-interface and package-operator-rom without this patch.
 diff --git a/rom/src/event.rs b/rom/src/event.rs
 index 6ef82fb..672448b 100644
 --- a/rom/src/event.rs

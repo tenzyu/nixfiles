@@ -1,3 +1,4 @@
+# Remove when cclipd drains the queue at shutdown without locking during writes. Verify burst/stop and package-cclip without this patch.
 --- a/src/cclipd/sql.c
 +++ b/src/cclipd/sql.c
 @@ -305,26 +305,17 @@

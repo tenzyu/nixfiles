@@ -1,3 +1,4 @@
+# Remove when Jay negotiates NO_IOWAIT with fallback on unsupported kernels. Verify both paths and jay-package without this patch.
 --- a/src/io_uring/sys.rs
 +++ b/src/io_uring/sys.rs
 @@ -292,6 +292,7 @@

@@ -1,3 +1,4 @@
+# Remove when ROM exposes phase events and stable live output. Verify operator-interface and package-operator-rom without this patch.
 diff --git a/rom/src/cli.rs b/rom/src/cli.rs
 index ee12190..6b5f756 100644
 --- a/rom/src/cli.rs

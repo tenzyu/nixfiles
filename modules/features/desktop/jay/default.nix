@@ -44,6 +44,7 @@
       type = lib.types.package;
       default = pkgs.jay.overrideAttrs (old: {
         # CQ event waits are not necessarily storage I/O.
+        # Remove when Jay negotiates NO_IOWAIT with fallback on unsupported kernels. Verify both paths and jay-package without this patch.
         patches = (old.patches or []) ++ [./no-iowait.patch];
       });
       description = "Jay compositor, portal, client commands and matching configuration schema.";
