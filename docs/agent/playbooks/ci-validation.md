@@ -13,7 +13,7 @@ Use `.#` for worktree checks. `path:$PWD` includes untracked inputs that Git fla
 
 Run `just check NAME` for one target. The [plan](../../../modules/checks/validation.nix) identifies patched and deferred checks. Record skips. Use `just check-all` for all declared checks.
 
-On neko7, `just eval-checks` returns individual check derivation paths as JSON, including deferred checks. It requires 18 GiB available and a systemd user manager. Two workers share a 12 GiB budget inside a 13/15 GiB soft/hard scope. Run `just check` separately for the `validation` aggregate and builds.
+On neko7, `just eval-checks` returns individual check derivation paths as JSON, including deferred checks. The two evaluation workers share a budget equal to physical RAM. There is no free-memory threshold or systemd scope. Avoid simultaneous memory-intensive jobs on swapless machines. Run `just check` separately for the `validation` aggregate and builds.
 
 ## Add a check
 
