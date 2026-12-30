@@ -36,7 +36,7 @@ def inputs(root, tracked, seeds):
                     pending.add(target)
 
 
-def render(root, name, rows, inventory):
+def render(root, name, rows, inventory, check_sources):
     nodes, links = {}, {}
 
     def link(source, relation, target, inferred=False):
@@ -48,16 +48,15 @@ def render(root, name, rows, inventory):
         key = f"{kind}:{label}"
         nodes[key] = dict(id=key, label=label, file_type="code",
                           source_file=label if kind == "file" else "",
-                          community=["scope", "feature", "file", "claim", "directory", "local"].index(kind),
+                          community=["scope", "feature", "file", "claim", "directory", "local", "check"].index(kind),
                           community_name=kind)
         return key
 
     for row in rows:
-        if not (name or row["enabled"] or row["sources"]["selection"]):
-            continue
         feature = node("feature", row["feature"])
-        owner = node("scope", scope(row))
-        link(owner, "enables" if row["enabled"] else "disables", feature)
+        if row["enabled"] or row["sources"]["selection"]:
+            owner = node("scope", scope(row))
+            link(owner, "enables" if row["enabled"] else "disables", feature)
         for path in row["sources"]["registration"]:
             link(node("file", path), "registers", feature)
         for path in row["sources"]["selection"]:
@@ -72,7 +71,8 @@ def render(root, name, rows, inventory):
 
     registered = {path for row in rows for path in row["sources"]["registration"]}
     tracked = set(paths(root, "--cached"))
-    seeds = set()
+    evaluated = registered | {path for row in rows for path in row.get("effective", [])}
+    seeds = evaluated.copy()
     if name:
         for path in registered:
             owner = Path(path)
@@ -80,8 +80,13 @@ def render(root, name, rows, inventory):
                 seeds.update(f for f in tracked if f.startswith(str(owner.parent) + "/"))
             else:
                 seeds.update(f for f in tracked if f.startswith(path.removesuffix(".nix") + "."))
-        for path in sorted(seeds - registered):
+        for path in sorted(seeds - evaluated):
             link(node("file", path), "colocated", node("feature", name), inferred=True)
+
+    for check, sources in check_sources.items():
+        for source in sources:
+            if not name or source in seeds:
+                link(node("file", source), "declares", node("check", check))
 
     folders = set()
     for source, relation, kind, target, inferred in inputs(root, tracked, seeds if name else tracked):

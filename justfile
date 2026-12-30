@@ -3,7 +3,7 @@ set positional-arguments
 
 memory_snapshot := "operations/desktop/memory-snapshot.py"
 
-inspect_config := "operations/inspection/inspect_config.py"
+inspect_config := "nix run .#inspect-config --"
 
 [private]
 default:
@@ -190,7 +190,7 @@ feature-data path="features":
 # Show feature selections, registrations, checks, claims and reference candidates.
 [group('LLM & code review')]
 impact feature:
-    @python3 -B {{inspect_config}} impact "$@"
+    @{{inspect_config}} impact "$@"
 
 # Explore all checkout files or trace a feature to definitions, inputs and state.
 [group('LLM & code review')]
@@ -198,7 +198,7 @@ graph feature="":
     #!/usr/bin/env bash
     set -euo pipefail
     tool=$(nix build --no-link --print-out-paths .#feature-graph)
-    file=$("$tool/bin/python3" -B {{inspect_config}} graph "${1:-}")
+    file=$({{inspect_config}} graph "${1:-}")
     "$tool/bin/graphify" export html --graph "$file" >&2
     test -s "${file%.json}.html"
     echo "${file%.json}.html"
@@ -206,12 +206,12 @@ graph feature="":
 # Compare evaluated configurations at Git revisions or WORKTREE.
 [group('LLM & code review')]
 diff-config base="HEAD" target="WORKTREE":
-    @python3 -B {{inspect_config}} diff-config "$@"
+    @{{inspect_config}} diff-config "$@"
 
 # Report references and storage claims before or after retirement. Never delete.
 [group('LLM & code review')]
 retire feature base="":
-    @python3 -B {{inspect_config}} retire "$@"
+    @{{inspect_config}} retire "$@"
 
 # Resolve one installable without building or importing it.
 [group('System')]

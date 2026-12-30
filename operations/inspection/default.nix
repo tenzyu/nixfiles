@@ -49,6 +49,13 @@ in {
           (ps.toPythonModule config.packages.graphify)
         ]);
         feature-browser = browser;
+        inspect-config = pkgs.writeShellApplication {
+          name = "inspect-config";
+          runtimeInputs = [pkgs.gitMinimal pkgs.nix];
+          text = ''
+            exec ${config.packages.feature-graph}/bin/python3 -B ${tools}/inspect_config.py "$@"
+          '';
+        };
       };
       checks.inspection = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
       "Feature inventory has no navigable system or managed home selection";
@@ -64,6 +71,7 @@ in {
           cp ${../../justfile} justfile
           cp ${../../operations/kernel/justfile} operations/kernel/justfile
           cp -r ${tools} operations/inspection
+          export INSPECT_CONFIG=${lib.getExe config.packages.inspect-config}
           bash ${./test-inspect-config.sh}
           touch "$out"
         '';

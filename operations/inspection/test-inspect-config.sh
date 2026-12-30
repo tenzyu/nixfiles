@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# This fixture has its own flake. Exercise the surrounding build's CLI.
+just() { command just --set inspect_config "$INSPECT_CONFIG" "$@"; }
 git init -q
 git config user.name fixture
 git config user.email fixture@example.invalid
@@ -47,6 +49,7 @@ echo '{ local.features.receiver.enable = true; source = ./assets; theme = "${./a
 echo 'local.features.radio.enable' > host.nix
 echo 'local.features.radio-tools.enable' > unrelated.nix
 mkdir -p tests assets
+touch effective.nix
 echo radio > tests/receiver.ts
 echo radio > assets/theme.toml
 echo true > assets/test-radio.sh
@@ -63,6 +66,8 @@ test "$(just value fixture services.test.enable)" = true
 test "$(just origins fixture services.test.enable)" = fixture.nix
 test "$(just feature-data | jq -r '.[].feature')" = radio
 graph=$(python3 -B operations/inspection/inspect_config.py graph)
+jq -e 'any(.links[]; .source == "file:radio.nix" and .relation == "declares" and .target == "check:connectivity" and .confidence == "EXTRACTED") and
+       any(.links[]; .source == "file:effective.nix" and .relation == "defines")' "$graph"
 git ls-files | sort > expected
 jq -r '.nodes[] | select(.community_name == "file") | .source_file' "$graph" | sort > actual
 diff -u expected actual

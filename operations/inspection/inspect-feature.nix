@@ -8,12 +8,9 @@ in {
   inherit (inventory) claims;
   rows =
     if name == null
-    then inventory.features
+    then map effective inventory.features
     else map effective (builtins.filter (row: row.feature == name) inventory.features);
-  checkSources =
-    if graph
-    then {}
-    else inventory.checkSources;
+  inherit (inventory) checkSources;
   checks =
     if graph
     then []

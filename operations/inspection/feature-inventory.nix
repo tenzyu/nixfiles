@@ -12,7 +12,7 @@
     clean = builtins.head (lib.splitString ", via option " (builtins.head (lib.splitString "#" (toString file))));
     relative = lib.removePrefix root clean;
   in
-    if lib.hasPrefix root clean && lib.hasPrefix "modules/" relative
+    if lib.hasPrefix root clean && (lib.hasPrefix "modules/" relative || lib.hasPrefix "operations/" relative)
     then relative
     else null;
   localFiles = locations: lib.unique (builtins.filter (p: p != null) (map localFile locations));

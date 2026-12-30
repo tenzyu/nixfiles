@@ -10,7 +10,7 @@ import sys
 from feature_graph import scope
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 HOSTS = (HERE / "inspect-hosts.nix").read_text()
 FEATURE = (HERE / "inspect-feature.nix").read_text()
 
@@ -200,7 +200,7 @@ def main():
         rows = result["rows"]
         if args.feature and not rows:
             parser.error(f"Unknown feature: {args.feature}")
-        print(render(ROOT, args.feature, rows, result["claims"]))
+        print(render(ROOT, args.feature, rows, result["claims"], result["checkSources"]))
     elif args.command == "diff-config":
         diff_config(args.base, args.target)
     else:
