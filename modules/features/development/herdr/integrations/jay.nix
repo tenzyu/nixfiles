@@ -12,8 +12,8 @@
     # Only the exact native copy call from the stock Herdr executable on
     # Jay is rejected; other wl-copy callers retain their normal behavior.
     clipboardFallback = pkgs.writeShellScriptBin "wl-copy" (lib.replaceStrings
-      ["@HERDR@" "@WL_COPY@" "@READLINK@"]
-      ["${stock}/bin/herdr" "${pkgs.wl-clipboard}/bin/wl-copy" "${pkgs.coreutils}/bin/readlink"]
+      ["@HERDR@" "@HERDR_DIR@" "@WL_COPY@" "@READLINK@"]
+      ["${stock}/bin/herdr" "${stock}/bin" "${pkgs.wl-clipboard}/bin/wl-copy" "${pkgs.coreutils}/bin/readlink"]
       (builtins.readFile ./herdr-wl-copy.sh));
     jayHerdr = pkgs.symlinkJoin {
       name = "${stock.name}-jay";

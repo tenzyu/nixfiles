@@ -3,7 +3,7 @@
 if [[ "${XDG_CURRENT_DESKTOP:-}" == jay && -n "${WAYLAND_DISPLAY:-}" &&
       "$#" == 2 && "$1" == --type && "$2" == 'text/plain;charset=utf-8' ]]; then
   caller="$(@READLINK@ -f "/proc/$PPID/exe" 2>/dev/null)" || caller=
-  if [[ "$caller" == "$(@READLINK@ -f @HERDR@)" ]]; then
+  if [[ -n "$caller" && ( "$caller" -ef @HERDR@ || "$caller" -ef @HERDR_DIR@/.herdr-wrapped ) ]]; then
     exit 1
   fi
 fi

@@ -1,6 +1,7 @@
 {
   perSystem = {
     pkgs,
+    config,
     lib,
     system,
     ...
@@ -15,6 +16,7 @@
         pkgs.runCommand "herdr-clipboard" {
           nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils];
         } ''
+          export HOME="$TMPDIR" HERDR=${config.packages.herdr}/bin/herdr
           python3 ${clipboard}/test-clipboard.py
           touch "$out"
         '';
