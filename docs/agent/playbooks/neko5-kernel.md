@@ -5,9 +5,7 @@ Keep the bootable generation and recovery entry. Obtain approval for activation 
 
 ## Update the kernel
 
-Update apps and modules across hosts with `nix flake update nixpkgs` (nixos-unstable).
-For both neko5 kernels and neko7 update `nixpkgs-stable` with `nix flake update nixpkgs-stable`.
-`just update` can advance both. Review kernel and config derivations before building.
+Use `nix flake update nixpkgs` for apps and modules, `nix flake update nixpkgs-stable` for both neko5 kernels and neko7. Review both after `just update`.
 
 ## Resolve before compiling
 
@@ -46,10 +44,7 @@ Resolve unknown mappings, missing capabilities and unexpected losses before buil
 
 ## Check build and cache isolation
 
-On neko5, `just switch` requests Zen image and modules together on neko7 first
-(the registered plan's only single kernel root request). Store hits skip compilation.
-Cold Kbuild uses the [shared thread count](../../../operations/kernel/cache.nix) when CPUs suffice
-except in two-core CI. Daemon limits govern prerequisites and unrelated builds.
+`just switch` requests image and modules together on neko7. Check [cold-build concurrency](../../../operations/kernel/cache.nix) separately from daemon limits and two-core CI.
 
 Use neko7's Nix daemon sandbox. Stable `/build/source` and `/build/build` paths protect
 DWARF and preprocessor keys from changing dev paths. Keep SDK restoration from
@@ -63,13 +58,7 @@ Export only fresh local hits and misses, prioritising keys absent from the share
 then recent hits. Standalone seeds can omit older hits.
 Compare export `new_keys` with subsequent remote hits and cacheable misses.
 
-Allow up to 2 GiB decoded in [main producer](../../human/cookbook/ci-cache.md)
-`/var/lib/neko5-kernel/shared/raw` and 1 GiB framed per [transport](../../human/cookbook/ci-cache.md#neko5-kernel)
-generation. Budget separately for index, filesystem overhead, one staged import, roots and scratch.
-Promotions refresh mtimes and evict oldest first. Racing readers may compile misses.
-Builds never write through the backend. The producer validates the entire layout before
-atomic per-file replacement and skips unchanged decodes. Export reuses encodings
-when raw and encoded SHA-256 hashes match.
+Budget [producer storage](../../human/cookbook/ci-cache.md) for 2 GiB decoded in `/var/lib/neko5-kernel/shared/raw`, 1 GiB framed per generation, index, staged import, roots, filesystem overhead and scratch. Expect racing readers to miss during oldest-first eviction. Never write through the backend. Require full layout verification before atomic replacement and both hashes before reusing encodings.
 
 ## Kernel experiments
 

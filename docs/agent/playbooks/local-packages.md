@@ -8,12 +8,12 @@ Hosts select hooks and services. Keep `NH_OS_FLAKE` in the session, credentials 
 
 ## Maintain a package recipe
 
-Put the recipe in `pkgs/NAME/package.nix` and its required [test contract](../../../tests/packages/default.nix) in `pkgs/NAME/test.nix`.
+Wrap the derivation in `pkgs/NAME/package.nix` with `withPackageTest "NAME" ./test.nix`. The [shared contract](../../../tests/packages/default.nix) runs through `passthru.tests.nixfiles`.
 Run `just check package-NAME`. Use `patched = true;` for the CI import store, as in [operator-rom](../../../pkgs/operator-rom/test.nix).
 
 Host overrides do not affect these derivations. Use `callPackage` for sibling dependencies. Hosts own permissions and handlers.
 
-Prefer nixpkgs, then official binaries or substitutable upstream packages. Commit pins and hashes. Keep compilers out of binary packages. Never enable `accept-flake-config` or disable signature checks.
+Prefer pinned `llm-agents` where available, then nixpkgs and official releases. Verify integration and signed cache availability. Commit pins and hashes. Keep compilers out of binary packages. Never enable `accept-flake-config` or disable signature checks.
 
 ## Update on demand
 

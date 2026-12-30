@@ -4,17 +4,17 @@ Compare daily use with Gamescope on neko5.
 
 | Capability | Compatibility and evidence |
 | --- | --- |
-| Wi-Fi | iwd owns association and IP for iwmenu/Rofi and iwctl over system D-Bus and nl80211/cfg80211/mac80211. Evaluation covers wheel access and removal of old units and registrations (NetworkManager, wpa_supplicant). Test profiles, EAP, reconnect, DNS and captive portals on hardware. |
+| Wi-Fi | Verify iwd association and IP via iwmenu/Rofi and iwctl, including wheel access, EAP, reconnect, DNS and captive portals. Reject competing managers. |
 | Ethernet, DNS, Tailnet | Keep dhcpcd Ethernet-only to avoid duplicate Wi-Fi DHCP. Preserve shared resolvconf arbitration, glibc NSS/nsncd, tailscaled TUN/routing and SSH/firewall policy. |
 | Display and games | Jay runs native Wayland (DRM/KMS, GPU, evdev) without Xwayland or XWayland-only Parsec. X11 libraries cannot establish server use. Preserve osu!lazer tearing, mode, scanout, tablet/input and graphics policy. |
-| Clipboard history | cclipd (SQLite history, cclip-picker/Rofi) and cclip build against official ext-data-control-v1 XML (ext_data_control_manager_v1 v1) without bridging or negotiation. Keep source version, schema, MIME selection, secret hint and CLI. The ext-only synthetic test covers normal and PRIMARY capture/restore, real FD transfer and secret exclusion followed by another commit. Jay retains legacy support. |
+| Clipboard history | Require ext-data-control-v1 without a bridge. Preserve SQLite schema, MIME, secret hints and CLI. Exercise normal and PRIMARY restore, FD transfer and another commit after excluding secrets. |
 | Clipboard ownership | Keep wl-copy or cclip ownership after application exit. Never overwrite history with an empty selection. Test native OSC 52 through Alacritty before removing Herdr's private PATH shim (#6035). |
 | Screenshots | Print defaults to Jay PNG capture and wl-copy. Keep grim full capture and still/slurp/grim frozen selection pending physical parity. Avoid persistent helpers and polling. |
 | Audio | Keep socket activation, PipeWire, pipewire-pulse, ALSA plugins, WirePlumber, RTKit and osu! policy. Check Pulse socket peers under Firefox, Discord, osu!, Steam and OBS. Linkage cannot establish use. Require equivalent native paths for every supported workload before removal. |
 | Files | Verify GVFS services and activation packages are absent. Preserve XDG MIME associations (Zex, Ark, osu!), chooser and udisks2 volumes. Test remote URIs, trash and recents on hardware. Roll back if needed. |
 | FileChooser | Skwir v0.9.1 offers only OpenFile/SaveFile/SaveFiles. Keep GTK/dconf and sandbox document grants pending GTK/Qt/browser tests through org.freedesktop.portal.Desktop and document/permission stores. |
-| ScreenCast and RemoteDesktop | Preserve authorized Jay portal streams over PipeWire for browser/OBS/Discord. Screenshots and raw capture lack these semantics. Jay v1.15.1 starts its portal eagerly. Changing D-Bus activation alone cannot help. Require upstream-compatible lifecycle control and real portal tests. |
-| Secrets and SSH | Preserve GNOME Keyring unlock, credentials and consent. Inspect owned and activatable names and socket peers without reading secrets or tracing authentication. Identify consumers and prove alternative signing before removing the gcr/keyring agent. |
+| ScreenCast and RemoteDesktop | Require authorized Jay streams in browser, OBS and Discord. Raw capture bypasses consent. See [startup causes](neko5-service-lifecycle.md#gtk-and-jay-portals-two-separate-eager-start-causes). |
+| Secrets and SSH | Preserve unlock, consent and credentials. Inspect names and socket peers without tracing auth. Prove replacement signing for each consumer before [agent removal](neko5-service-lifecycle.md). |
 | IME | Keep verified privileged Fcitx5/Mozc startup on Jay/Wayland until equivalent input works. Preserve GTK text-input-v3, Qt fcitx, dictionaries, preedit/commit and candidate window. |
 | Launch | Replacing app2unit for Jay/Rofi requires equivalent systemd scope ownership, cgroup policy, activation environment, termination and desktop entry handling. |
 | Transcript archive | tenzyudotcom owns loopback receiver socket activation. nixfiles does not own the archive. Live deployment and Node 22 validation remain pending. |
