@@ -3,6 +3,7 @@
   inputs,
   stdenv,
   fetchurl,
+  gitMinimal,
   ...
 }: let
   stable = inputs.nixpkgs-stable.legacyPackages.${stdenv.hostPlatform.system};
@@ -17,6 +18,17 @@ in
     dependencies = old.dependencies ++ [stable.python3Packages.tree-sitter-grammars.tree-sitter-nix];
     # Avoid re-exec outside the wrapped Python environment.
     makeWrapperArgs = (old.makeWrapperArgs or []) ++ ["--set" "PYTHONHASHSEED" "0"];
+    postFixup =
+      (old.postFixup or "")
+      + ''
+        substitute ${./index.py} "$out/bin/graphify-index" \
+          --replace-fail '@python@' '${stable.python3.interpreter}' \
+          --replace-fail '@git@' '${gitMinimal}/bin/git' \
+          --replace-fail '@checkout@' '${../../lib/agent_index}' \
+          --replace-fail '@graphify@' "$out/bin/graphify"
+        chmod +x "$out/bin/graphify-index"
+        ln -s graphify-index "$out/bin/graphify-search"
+      '';
     postPatch =
       (old.postPatch or "")
       + ''

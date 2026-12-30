@@ -77,6 +77,7 @@ in
     postInstall = ''
       substitute ${./search.py} "$out/bin/cce-search" \
         --replace-fail '@git@' '${lib.getExe gitMinimal}' \
+        --replace-fail '@checkout@' '${../../lib/agent_index}' \
         --replace-fail '@site@' "$out/${python.python.sitePackages}" \
         --replace-fail '@cp@' '${coreutils}/bin/cp' \
         --replace-fail '@cce@' "$out/bin/cce"

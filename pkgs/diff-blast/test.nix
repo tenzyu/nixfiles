@@ -1,0 +1,30 @@
+{pkgs, ...}: {
+  nativeBuildInputs = [pkgs.gitMinimal];
+  script = ''
+    export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
+    git init -q repo
+    cd repo
+    git config user.name Fixture
+    git config user.email test@example.invalid
+    echo '{ oldSymbol = 1; }' > lib.nix
+    echo 'import ./lib.nix' > caller.nix
+    echo 'import ./caller.nix' > test-lib.nix
+    git add lib.nix caller.nix test-lib.nix
+    git commit -qm 'test: seed'
+    printf '{\n  newSymbol = 2;\n}\n' > lib.nix
+    "$root/bin/diff-blast" > ../working
+    grep -F 'Symbols: newSymbol' ../working
+    grep -F 'Caller +1: caller.nix' ../working
+    grep -F 'Caller +2: test-lib.nix' ../working
+    grep -F 'Tests: test-lib.nix' ../working
+    grep -F 'lib.nix:' ../working
+    git add lib.nix
+    "$root/bin/diff-blast" --staged --depth 1 --budget 240 > ../staged
+    grep -F 'Caller +1:' ../staged
+    if grep -F 'Caller +2:' ../staged; then exit 1; fi
+    test "$(wc -c < ../staged)" -le 240
+    git commit -qm 'feat: rename'
+    "$root/bin/diff-blast" HEAD~1..HEAD | grep -F 'Symbols: newSymbol'
+    test -z "$(git status --porcelain)"
+  '';
+}

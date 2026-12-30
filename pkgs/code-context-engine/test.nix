@@ -43,5 +43,21 @@
     "$root/bin/cce-search" exampleFeature > ../result
     grep -F second.nix ../result
     if grep -F renamed.nix ../result; then exit 1; fi
+    for ext in toml yaml yml cs csproj cpp c h sql svelte vue json; do
+      echo "multiLanguageFixture$ext" > "probe.$ext"
+      git add "probe.$ext"
+    done
+    for private in package-lock.json pnpm-lock.yaml .env.json secrets.json; do
+      echo forbiddenFixture > "$private"
+      git add "$private"
+    done
+    truncate -s 1048577 oversized.json
+    git add oversized.json
+    "$root/bin/cce-search" --index-only
+    "$root/bin/cce-search" --top-k 30 multiLanguageFixture > ../hits
+    for ext in toml yaml yml cs csproj cpp c h sql svelte vue json; do
+      grep -F "probe.$ext:" ../hits
+    done
+    if grep -E 'forbiddenFixture|oversized' ../hits; then exit 1; fi
   '';
 }

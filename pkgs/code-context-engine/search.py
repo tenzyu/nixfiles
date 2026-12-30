@@ -3,7 +3,6 @@
 import argparse
 from contextlib import ExitStack, contextmanager
 import fcntl
-import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -16,8 +15,8 @@ sys.path.insert(0, "@site@")
 from context_engine.utils import project_storage_dir
 
 
-def git(*args):
-    return subprocess.check_output(["@git@", *args])
+sys.path.insert(0, "@checkout@")
+from checkout import checkout, copy_sources
 
 
 @contextmanager
@@ -48,16 +47,11 @@ def reader_workspace(home):
 
 
 def search(query, top_k):
-    root = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
-    os.chdir(root)
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    key = hashlib.sha256(os.fsencode(root)).hexdigest()
-    home = cache.resolve() / "cce-search" / key
-    home.mkdir(parents=True, exist_ok=True)
+    root, home = checkout("@git@", "cce-search")
     with reader_workspace(home) as (reader, lease):
         source = reader / "source"
         source.mkdir()
-        copy_sources(root, source)
+        copy_sources("@git@", root, source)
         writer = home / "source"
         with (home / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -67,6 +61,8 @@ def search(query, top_k):
             try:
                 fds = (lock.fileno(), lease)
                 run_cce(home, "index", stdout=subprocess.DEVNULL, pass_fds=fds)
+                if query is None:
+                    return
                 # CCE search writes statistics and opens SQLite databases for writing.
                 snapshot = storage(reader)
                 snapshot.parent.mkdir(parents=True)
@@ -89,31 +85,14 @@ def run_cce(home, *args, **kwargs):
     subprocess.run(["@cce@", *args], cwd=home / "source", env=env, check=True, **kwargs)
 
 
-def copy_sources(root, project):
-    paths = git(
-        "ls-files", "-z", "--cached", "--", "*.nix", "*.py", "*.sh",
-        "*.md", "*.js", "*.mjs", "*.ts", "*.tsx", "*.go", "*.rs", "justfile",
-    )
-    for name in paths.split(b"\0"):
-        if not name:
-            continue
-        relative = Path(os.fsdecode(name))
-        if any(part.lower() in {"secrets", ".secrets"} or part.startswith(".env") for part in relative.parts):
-            continue
-        src = root / relative
-        if not src.is_file() or src.resolve() != src or src.stat().st_size > 1024 * 1024:
-            continue
-        dst = project / src.relative_to(root)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--top-k", type=int, default=3, help="Maximum results (default 3)")
-    parser.add_argument("query")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--index-only", action="store_true")
+    group.add_argument("query", nargs="?")
     args = parser.parse_args()
-    if not args.query.strip() or args.top_k < 1:
+    if (args.query is not None and not args.query.strip()) or args.top_k < 1:
         parser.error("provide a nonempty query and a positive result limit")
     os.umask(0o077)
     try:
