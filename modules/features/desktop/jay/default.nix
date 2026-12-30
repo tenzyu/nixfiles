@@ -492,7 +492,8 @@
         }
         (lib.mapAttrs (_: argv: exec (appPrefix ++ argv)) jay.applicationShortcuts)
       ];
-      xdg.configFile."jay/config.toml".text = render settings;
+      # Check ownership before forcing unrelated command paths in the encoder.
+      xdg.configFile."jay/config.toml".text = builtins.seq allShortcuts (render settings);
     };
   };
 }

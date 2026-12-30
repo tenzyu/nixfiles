@@ -4,6 +4,7 @@
   ...
 }: {
   perSystem = {
+    adapterFixture,
     config,
     pkgs,
     system,
@@ -15,7 +16,7 @@
       lib.mapAttrs' (file: _:
         lib.nameValuePair (lib.removeSuffix ".nix" file)
         (import (suitesRoot + "/${file}") {
-          inherit lib;
+          inherit lib adapterFixture;
           flake = self;
         }))
       (lib.filterAttrs (file: _: lib.hasSuffix ".nix" file) (builtins.readDir suitesRoot));

@@ -1,6 +1,10 @@
-{flake, ...}: let
+{
+  flake,
+  adapterFixture,
+  ...
+}: let
   inherit (flake.inputs.nixpkgs) lib;
-  inherit (import ./fixtures/adapter.nix {inherit flake lib;}) fixture outputs active embedded;
+  inherit (adapterFixture) fixture outputs active embedded;
   conflict = outputs.nixosConfigurations.adapter-conflict.config;
   disabledHost = outputs.nixosConfigurations.adapter-disabled;
   disabled = disabledHost.config;
@@ -159,25 +163,24 @@ in {
 
   testEmbeddedHomeNativePriorities = {
     expr = let
-      withModule = module:
-        (active.extendModules {modules = [module];}).config.home-manager.users.alice.local.features;
+      selections = priority:
+        (active.extendModules {
+          modules = [
+            {
+              home-manager.users.alice.local.features = {
+                adapter-home-default.enable = priority true;
+                adapter-check.enable = priority false;
+              };
+            }
+          ];
+        }).config.home-manager.users.alice.local.features;
+      forced = selections lib.mkForce;
+      normal = selections lib.id;
     in {
-      forceOverExplicitFalse =
-        (withModule {home-manager.users.alice.local.features.adapter-home-default.enable = lib.mkForce true;})
-          .adapter-home-default.enable;
-      forceOverExplicitTrue =
-        (withModule {home-manager.users.alice.local.features.adapter-check.enable = lib.mkForce false;})
-          .adapter-check.enable;
-      normalTrueConflictsWithFalse =
-        (builtins.tryEval (
-          (withModule {home-manager.users.alice.local.features.adapter-home-default.enable = true;})
-            .adapter-home-default.enable
-        )).success;
-      normalFalseConflictsWithTrue =
-        (builtins.tryEval (
-          (withModule {home-manager.users.alice.local.features.adapter-check.enable = false;})
-            .adapter-check.enable
-        )).success;
+      forceOverExplicitFalse = forced.adapter-home-default.enable;
+      forceOverExplicitTrue = forced.adapter-check.enable;
+      normalTrueConflictsWithFalse = (builtins.tryEval normal.adapter-home-default.enable).success;
+      normalFalseConflictsWithTrue = (builtins.tryEval normal.adapter-check.enable).success;
     };
     expected = {
       forceOverExplicitFalse = true;
@@ -189,24 +192,29 @@ in {
 
   testEmbeddedHomeRespectsNativeUserEvaluation = {
     expr = let
-      withModule = module:
-        (active.extendModules {modules = [module];}).config.home-manager.users.alice.local.features;
+      selected =
+        (active.extendModules {
+          modules = [
+            {
+              local.users.alice.features = {
+                adapter-home-default.enable = lib.mkForce true;
+                adapter-check.enable = lib.mkForce false;
+                adapter-unselected-empty.enable = lib.mkDefault true;
+                adapter-unselected-on.enable = lib.mkForce false;
+              };
+            }
+          ];
+        }).config.home-manager.users.alice.local.features;
+      reset =
+        (active.extendModules {
+          modules = [{local.users.alice.features.adapter-home-default.enable = lib.mkForce null;}];
+        }).config.home-manager.users.alice.local.features;
     in {
-      forceTrueOverHostFalse =
-        (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce true;})
-          .adapter-home-default.enable;
-      forceFalseOverHostTrue =
-        (withModule {local.users.alice.features.adapter-check.enable = lib.mkForce false;})
-          .adapter-check.enable;
-      nativePositiveWithoutHostSelection =
-        (withModule {local.users.alice.features.adapter-unselected-empty.enable = lib.mkDefault true;})
-          .adapter-unselected-empty.enable;
-      nativeFalseWithoutHostSelectionSuppressesHmDefault =
-        (withModule {local.users.alice.features.adapter-unselected-on.enable = lib.mkForce false;})
-          .adapter-unselected-on.enable;
-      resetSelectionToHomeDefault =
-        (withModule {local.users.alice.features.adapter-home-default.enable = lib.mkForce null;})
-          .adapter-home-default.enable;
+      forceTrueOverHostFalse = selected.adapter-home-default.enable;
+      forceFalseOverHostTrue = selected.adapter-check.enable;
+      nativePositiveWithoutHostSelection = selected.adapter-unselected-empty.enable;
+      nativeFalseWithoutHostSelectionSuppressesHmDefault = selected.adapter-unselected-on.enable;
+      resetSelectionToHomeDefault = reset.adapter-home-default.enable;
     };
     expected = {
       resetSelectionToHomeDefault = true;
@@ -382,7 +390,10 @@ in {
           ];
         }).config.flake.nixosConfigurations.policy-host;
       observe = modules: let
-        c = (host.extendModules {inherit modules;}).config;
+        c =
+          if modules == []
+          then host.config
+          else (host.extendModules {inherit modules;}).config;
       in {
         enabled = c.home-manager.users.alice.local.features.policy-probe.enable;
         unfree = c.nixpkgs.config.allowUnfreePredicate {pname = "policy-probe-unfree";};

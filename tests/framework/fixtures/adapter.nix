@@ -113,7 +113,7 @@ in {
   inherit fixture outputs active;
   embedded = active.config.home-manager.users.alice;
   standaloneWith = module:
-    (fixture.extendModules {
-      modules = [{configurations.homeManager.adapter-standalone = {inherit module;};}];
-    }).config.flake.homeConfigurations.adapter-standalone.config;
+    (outputs.homeConfigurations.adapter-standalone.extendModules {
+      modules = [module];
+    }).config;
 }

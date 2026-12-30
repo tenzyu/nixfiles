@@ -8,11 +8,14 @@
   }: let
     inherit (desktopFixture) host user;
     fzf =
-      (host.extendModules {
-        modules = [{home-manager.users.${user}.local.features.fzf.enable = lib.mkForce true;}];
-      }).config.home-manager.users.${
-        user
-      }.programs.fzf;
+      if desktopFixture.hm.local.features.fzf.enable
+      then desktopFixture.hm.programs.fzf
+      else
+        (host.extendModules {
+          modules = [{home-manager.users.${user}.local.features.fzf.enable = lib.mkForce true;}];
+        }).config.home-manager.users.${
+          user
+        }.programs.fzf;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       fzf-search = pkgs.runCommand "fzf-search" {nativeBuildInputs = [pkgs.diffutils];} ''
