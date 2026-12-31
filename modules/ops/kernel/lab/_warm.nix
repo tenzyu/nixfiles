@@ -8,7 +8,7 @@
   host = (builtins.getFlake (builtins.getEnv "PWD")).nixosConfigurations.neko5;
   k = host.config.boot.kernelPackages.kernel;
   pkgs = host.pkgs.stable;
-  mounts = import ./_cache.nix;
+  mounts = import ../_cache.nix;
   python = "${pkgs.python3}/bin/python3";
   ccache = "${pkgs.ccache}/bin/ccache";
   replay = k.overrideAttrs (old:
@@ -19,7 +19,7 @@
       warmRun = run;
       preUnpack =
         ''
-          ${python} ${./seed.py} promote ${k.kcache} "$TMPDIR/snapshot"
+          ${python} ${../seed.py} promote ${k.kcache} "$TMPDIR/snapshot"
           ${pkgs.lib.optionalString trace ''export CCACHE_LOGFILE="$TMPDIR/ccache.log"''}
         ''
         + k.preUnpackWith {

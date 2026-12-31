@@ -1,5 +1,5 @@
 set -euo pipefail
-kernel_dir=$(dirname -- "${BASH_SOURCE[0]}")
+kernel_dir=$(dirname -- "${BASH_SOURCE[0]}")/..
 export CCACHE_MAXSIZE=5G CCACHE_COMPILERCHECK=content
 if [[ $target == bench ]]; then
     mkdir -p "$base"

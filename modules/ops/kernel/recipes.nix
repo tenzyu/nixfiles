@@ -24,20 +24,24 @@ in {
             || (lib.hasPrefix "test-" f.name && f.hasExt "sh"))
           ./.)
         ./generation.sh
-        ./incremental.py
+        ./lab/incremental.py
         ./inventory.py
-        ./kbuild.sh
+        ./lab/kbuild.sh
         ./latency.py
         ./proposal.py
         ./scan.py
-        ./seed-report.py
+        ./lab/seed-report.py
         ./seed.py
-        ./warm.py
+        ./lab/warm.py
       ];
     };
     recipes = lib.fileset.toSource {
       root = ./.;
-      fileset = lib.fileset.unions [./justfile ./build.sh ./warm.sh];
+      fileset = lib.fileset.unions [
+        ./justfile
+        ./build.sh
+        ./lab/warm.sh
+      ];
     };
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
@@ -60,8 +64,9 @@ in {
         kernelPkgs.runCommandCC "ci-cache-producer-kernel" {
           nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.util-linux];
         } ''
-          for test in ${kernelTests}/test*.py; do python3 -B "$test"; done
-          for test in ${kernelTests}/test-*.sh; do bash "$test"; done
+          shopt -s nullglob
+          for test in ${kernelTests}/{,lab/}test*.py; do python3 -B "$test"; done
+          for test in ${kernelTests}/{,lab/}test-*.sh; do bash "$test"; done
           touch "$out"
         '';
       kernel-recipes =

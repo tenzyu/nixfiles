@@ -26,7 +26,7 @@ cmp cold-keep.o changed-keep.o
 cmp cold-change.o warm-change.o
 if cmp -s cold-change.o changed-change.o; then exit 1; fi
 
-python3 -B "$here/seed-report.py" "$work/cold-packed" "$previous" > report
+PYTHONPATH="$here" python3 -B "$here/lab/seed-report.py" "$work/cold-packed" "$previous" > report
 grep -q '"shared_results": 1,' report
 grep -q '"new_results": 1,' report
 
@@ -80,7 +80,7 @@ ccache gcc -c keep.c -o keep.o
 ccache gcc -g -MD -c dependent.c -o dependent.o
 unset CCACHE_LOGFILE
 ccache --print-stats > counters
-PYTHONPATH="$here" python3 -B - <<'PYTHON'
+PYTHONPATH="$here/lab" python3 -B - <<'PYTHON'
 from pathlib import Path
 import shutil
 from warm import summarize, check_modules

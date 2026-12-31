@@ -14,7 +14,7 @@ let
           else prev.kcache;
       in
         pkgs.lib.optionalString (prev != null) ''
-          ${pkgs.python3}/bin/python3 ${./seed.py} promote ${seedSource} "$TMPDIR/shared"
+          ${pkgs.python3}/bin/python3 ${../seed.py} promote ${seedSource} "$TMPDIR/shared"
         ''
         + k.preUnpackWith {
           inherit seedSource;

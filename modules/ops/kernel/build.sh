@@ -3,8 +3,11 @@ kernel_dir=$(dirname -- "${BASH_SOURCE[0]}")
 if (( $# )); then
     case $1 in sched|full|bench) ;; *) echo "Usage: just kernel lab [sched|full|bench]" >&2; exit 2 ;; esac
 fi
-kernel=.#nixosConfigurations.neko5.config.boot.kernelPackages.kernel
-[[ $(uname -n) == neko7 ]] || { echo 'Run in the matching checkout on neko7' >&2; exit 1; }
+COMPUTE_HOST=${COMPUTE_HOST:-$(nix eval --raw --no-write-lock-file .#debug.config.local.compute.host)}
+[[ $(uname -n) == "$COMPUTE_HOST" ]] || { echo "Run in the matching checkout on $COMPUTE_HOST" >&2; exit 1; }
+KERNEL_TARGET=${KERNEL_TARGET:-$(nix eval --raw --no-write-lock-file .#debug.config.local.kernelTarget.host)}
+host=".#nixosConfigurations.$KERNEL_TARGET"
+kernel="$host.config.boot.kernelPackages.kernel"
 KERNEL_CORES=$(nix eval --json -f "$kernel_dir"/_cache.nix cores)
 export KERNEL_CORES
 build=(nix build --no-link --no-update-lock-file --no-write-lock-file
@@ -14,13 +17,14 @@ if [[ $# == 0 ]]; then
     mkdir -p "$state"
     # Only use a realised store output. Never realise an old kernel to obtain a seed.
     previous=$(readlink -e "$state/last-kcache" || true)
-    if [[ $previous =~ ^/nix/store/[a-z0-9]{32}-linux-zen-[0-9.]+-kcache$ && -d $previous ]] &&
+    pattern=$(nix eval --raw -f "$kernel_dir"/_cache.nix kcachePattern)
+    if [[ $previous =~ $pattern && -d $previous ]] &&
        nix-store --check-validity "$previous"; then
         echo "Requesting local kernel seed: $previous" >&2
         mount=$(nix eval --raw -f "$kernel_dir"/_cache.nix manual)
         build+=(--option extra-sandbox-paths "$mount=$previous")
     fi
-    "${build[@]}" "$kernel^out,modules" .#nixosConfigurations.neko5.config.system.build.initialRamdisk
+    "${build[@]}" "$kernel^out,modules" "$host.config.system.build.initialRamdisk"
     # Register an indirect GC root only after kernel and initrd both succeeded.
     seed=$(nix eval --raw --no-write-lock-file "$kernel.kcache.outPath")
     if [[ -d $seed ]] && nix-store --check-validity "$seed"; then
@@ -40,6 +44,6 @@ else
 fi
 base="${XDG_CACHE_HOME:-$HOME/.cache}/nixfiles/kernel/${src##*/}"
 export base
-exec nix-shell -I nixpkgs="$(nix eval --raw .#nixosConfigurations.neko5.pkgs.path)" \
+exec nix-shell -I nixpkgs="$(nix eval --raw "$host.pkgs.path")" \
     -p gcc gnumake binutils flex bison perl bc openssl elfutils pkg-config ccache python3 util-linux pahole kmod zstd xz zlib \
-    --run "bash $(printf %q "$kernel_dir/kbuild.sh")"
+    --run "bash $(printf %q "$kernel_dir/lab/kbuild.sh")"

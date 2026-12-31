@@ -22,12 +22,12 @@ lab target="sched":
 # Full isolated Kbuild from its own seed, with a traced repeat on misses.
 [group('Build')]
 warm mode="full":
-    @bash {{kernel_dir}}/warm.sh "$1"
+    @bash {{kernel_dir}}/lab/warm.sh "$1"
 
 # Compare ccache use between two builds.
 [group('Diagnostics')]
 seed-report before after:
-    @python3 {{kernel_dir}}/seed-report.py "$1" "$2"
+    @PYTHONPATH={{kernel_dir}} python3 -B {{kernel_dir}}/lab/seed-report.py "$1" "$2"
 
 # Capture the running hardware and module set locally.
 [group('Diagnostics')]
@@ -37,7 +37,7 @@ inventory *args:
 # Compare cold and inherited Kbuild objects in separate derivations on neko7.
 [group('Build')]
 probe:
-    @nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./{{kernel_dir}}/_probe.nix'
+    @nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./{{kernel_dir}}/lab/_probe.nix'
 
 # Record a private snapshot of the running kernel.
 [group('Diagnostics')]
@@ -62,7 +62,7 @@ config *args:
 # Measure the marginal cost of each protected group using only Kconfig.
 [group('Configuration')]
 cost:
-    @cat "$(nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./{{kernel_dir}}/_cost.nix')"
+    @cat "$(nix build --impure --no-link --print-out-paths --max-jobs 1 --expr 'import ./{{kernel_dir}}/lab/_cost.nix')"
 
 # Compare two scans against the selected boot output.
 [group('Diagnostics')]

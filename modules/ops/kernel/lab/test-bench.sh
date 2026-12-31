@@ -3,8 +3,6 @@ here=$(dirname "$(realpath "$0")")
 export base=$(mktemp -d)
 trap 'rm -rf "$base"' EXIT
 cd "$base"
-mkdir -p modules/ops
-ln -s "$here" modules/ops/kernel
 export CCACHE_DIR="$base/ccache"
 export src="$base/src" config="$base/config" target=bench KERNEL_CORES=1
 mkdir -p "$src" "$base/daily/obj/mm"
@@ -22,8 +20,8 @@ MAKE
 echo 'int keep(void) { return 1; }' >"$src/keep.c"
 exec 9>"$base/daily/lock"
 flock -n 9
-bash modules/ops/kernel/kbuild.sh >a.log & first=$!
-bash modules/ops/kernel/kbuild.sh >b.log & second=$!
+bash "$here/kbuild.sh" >a.log & first=$!
+bash "$here/kbuild.sh" >b.log & second=$!
 wait "$first"
 wait "$second"
 test "$(sort -u "$src/dirs" | wc -l)" = 2

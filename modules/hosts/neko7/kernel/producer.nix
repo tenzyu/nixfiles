@@ -34,7 +34,7 @@ in {
       [[ -r ${state}/shared/index ]] || exit 0
       printf 'extra-sandbox-paths\n${mounts.shared}=%s\n\n' "${state}/shared"
       previous=$(${pkgs.coreutils}/bin/readlink -e ${state}/current-kcache) || exit 0
-      [[ $previous =~ ^/nix/store/[a-z0-9]{32}-linux-zen-[0-9.]+-kcache$ ]] || exit 0
+      [[ $previous =~ ${mounts.kcachePattern} ]] || exit 0
       printf 'extra-sandbox-paths\n${mounts.wire}=%s\n\n' "$previous"
     '');
 
