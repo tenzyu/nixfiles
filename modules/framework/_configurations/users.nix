@@ -72,7 +72,15 @@ in {
       lib.mapAttrs (_: user: {...}: {
         imports = [user.homeModule] ++ hostHomeModules;
         local.context.flakePath = config.local.context.flakePath;
-        local.features = features.compactFeatureSet user.features;
+        local.features = lib.mapAttrs (name: selection: {
+          # Keep the account declaration's source when projecting into the profile.
+          enable = lib.mkMerge (map (file:
+              lib.mkDefinition {
+                inherit file;
+                value = selection.enable;
+              })
+            user.featureSelectionLocations.${name});
+        }) (features.compactFeatureSet user.features);
       })
       accounts;
   };

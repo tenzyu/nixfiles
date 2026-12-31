@@ -1,7 +1,6 @@
 {lib}: {
   flake,
   checks,
-  hostDefinitions,
   options,
   moduleDefinitions,
 }: let
@@ -17,7 +16,7 @@
       else relative
     else null;
   localFiles = locations: lib.unique (builtins.filter (p: p != null) (map localFile locations));
-  sourceIndex = definitions: path: include:
+  sourceIndex = definitions: path:
     lib.zipAttrsWith (_: lib.unique) (lib.concatMap (
         d: let
           file = localFile d.file;
@@ -27,12 +26,12 @@
             else {};
         in
           lib.optional (file != null && builtins.isAttrs entries)
-          (lib.mapAttrs (_: _: file) (lib.filterAttrs (_: include) entries))
+          (lib.mapAttrs (_: _: file) entries)
       )
       definitions);
   registrationSources =
     lib.genAttrs ["nixos" "user"]
-    (class: sourceIndex moduleDefinitions ["modules" class] (_: true));
+    (class: sourceIndex moduleDefinitions ["modules" class]);
   nativeOrigins = opts:
     lib.mapAttrs (_: option: let
       locations = lib.unique (map (d: toString d.file) option.enable.definitionsWithLocations);
@@ -66,22 +65,20 @@
     user,
     scope,
     features,
-    selections,
+    definitions,
+    accountSelections ? {},
     moduleClass,
     originPrefix,
-  }: let
-    selectionSources =
-      map (s:
-        sourceIndex s.definitions s.path
-        (value: builtins.isAttrs value && value ? enable))
-      selections;
-  in
+  }:
     lib.mapAttrsToList (feature: value: {
       inherit configuration user scope feature moduleClass;
       enabled = value.enable;
       originPath = originPrefix ++ [feature];
       sources = {
-        selection = lib.unique (lib.concatMap (index: index.${feature} or []) selectionSources);
+        selection = lib.filter (lib.hasPrefix "modules/hosts/${configuration}/") (lib.unique (
+          definitions.${feature}.files
+          ++ localFiles (accountSelections.${feature} or [])
+        ));
         registration = registrationSources.${moduleClass}.${feature} or [];
       };
     })
@@ -90,53 +87,49 @@
   hostRows =
     lib.mapAttrsToList (configuration: host: let
       inherit (host) config;
-      seed = path: {
-        definitions = hostDefinitions;
-        path = [configuration "module"] ++ path;
-      };
+      hostOrigins = origins.nixos.${configuration};
     in
       rowsFor {
         inherit configuration;
         user = null;
         scope = "system";
         features = config.local.features;
-        selections = [(seed ["local" "features"])];
+        definitions = hostOrigins.system;
         moduleClass = "nixos";
         originPrefix = ["nixos" configuration "system"];
       }
-      ++ lib.concatLists (lib.mapAttrsToList (user: home:
+      ++ lib.concatLists (lib.mapAttrsToList (user: home: let
+          account = config.local.users.${user} or {};
+        in
           rowsFor {
             inherit configuration user;
             scope = "home";
             features = home.local.features;
-            selections = [
-              (seed ["local" "users" user "features"])
-              (seed ["local" "users" user "homeModule" "local" "features"])
-              (seed ["local" "profiles" user "local" "features"])
-            ];
+            definitions = hostOrigins.home.${user};
+            accountSelections =
+              lib.filterAttrs (feature: _: (account.features.${feature}.enable or null) != null)
+              (account.featureSelectionLocations or {});
             moduleClass = "user";
             originPrefix = ["nixos" configuration "home" user];
           })
         config.local.profiles))
     hosts;
 
-  checkSources = sourceIndex options.checks.definitionsWithLocations [] (_: true);
+  origins.nixos =
+    lib.mapAttrs (_: host: {
+      system = nativeOrigins host.options.local.features;
+      home = lib.mapAttrs (_: home: home.local.operatorFeatureOrigins) host.config.local.profiles;
+    })
+    hosts;
+  checkSources = sourceIndex options.checks.definitionsWithLocations [];
 in {
-  inherit checkSources;
+  inherit checkSources origins;
   checkOwners = let
-    forwarded = sourceIndex (options.patchedChecks.definitionsWithLocations ++ options.deferredChecks.definitionsWithLocations) [] (_: true);
+    forwarded = sourceIndex (options.patchedChecks.definitionsWithLocations ++ options.deferredChecks.definitionsWithLocations) [];
     packageChecks = lib.filter (lib.hasPrefix "package-") (lib.attrNames checkSources);
   in
     forwarded
     // lib.genAttrs packageChecks (name: [(lib.removePrefix root (toString checks.${name}.passthru.testSource))]);
   claims = lib.mapAttrs (_: host: host.claims) (import ./_inspect-hosts.nix hosts);
   features = lib.concatLists hostRows;
-  origins = {
-    nixos =
-      lib.mapAttrs (_: host: {
-        system = nativeOrigins host.options.local.features;
-        home = lib.mapAttrs (_: home: home.local.operatorFeatureOrigins) host.config.local.profiles;
-      })
-      hosts;
-  };
 }

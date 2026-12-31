@@ -149,7 +149,7 @@
 
     users = mkOption {
       default = {};
-      type = types.attrsOf (types.submodule {
+      type = types.attrsOf (types.submodule ({options, ...}: {
         options = {
           enable = mkOption {
             type = types.bool;
@@ -166,8 +166,16 @@
             description = "Native user profile module for this managed user.";
           };
           features = features.selectionOptions userFeatureNames;
+          featureSelectionLocations = mkOption {
+            type = types.lazyAttrsOf (types.listOf types.str);
+            internal = true;
+            readOnly = true;
+          };
         };
-      });
+        config.featureSelectionLocations =
+          lib.mapAttrs (_: feature: map (definition: toString definition.file) feature.enable.definitionsWithLocations)
+          options.features;
+      }));
     };
   };
 in {

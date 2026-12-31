@@ -11,7 +11,6 @@
     flake = self;
     inherit (systemConfig) checks;
     inherit (systemConfig.allModuleArgs) options;
-    hostDefinitions = options.configurations.nixos.definitionsWithLocations;
     # flake is a submodule option; the outer definitions retain the original
     # declaration locations, unlike the synthetic evaluated module wrappers.
     moduleDefinitions = options.flake.definitionsWithLocations;
@@ -24,7 +23,7 @@
     && row.sources.selection != []
     && row.sources.registration != []
     && lib.all (path: builtins.pathExists (self.outPath + "/" + path)) sources
-    && (origin.locations or []) != [];
+    && lib.any (path: lib.elem path (origin.files or [])) row.sources.selection;
   hasOrigins = scope: lib.any (row: row.scope == scope && navigable row) domain.features;
 in {
   flake.featureInventory = domain;

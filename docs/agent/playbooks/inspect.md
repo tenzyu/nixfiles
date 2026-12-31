@@ -15,6 +15,8 @@ Use the checkout's direnv shell. Keep credentials, private media, indexes and gr
 
 Check `options.<path>.definitionsWithLocations` for surviving definitions. Keep the source index under `$XDG_CACHE_HOME/cce-search` private.
 
+For managed home features, query `just feature-data origins.nixos.neko7.home.tenzyu.zoxide`. The `selection` paths in `just impact zoxide` identify host declarations, including managed-user selections in `configuration.nix` and definitions from host fragments. The `effective` paths identify the definitions that survive evaluation.
+
 ## Change or retire a feature
 
 1. Check disabled selections and imports with `just retire bluetooth` and `git grep -F -- bluetooth.nix`. Indexes, literal edges and surviving definitions can miss consumers.
