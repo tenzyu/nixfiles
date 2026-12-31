@@ -27,20 +27,24 @@
     pkgs.writeShellScript "agent-dispatch" ''
       IFS= read -r -d "" payload || :
       ${lib.optionalString (harness != null) ''
-      guard_out=$(${harness}/bin/harness guard hook --format codex --only guard <<< "$payload") || exit 2
-      if [[ -n $guard_out ]]; then
-        printf '%s\n' "$guard_out"
-        exit 0
-      fi
-      play() {
-        ${harness}/bin/harness guard hook --format codex --only play <<< "$payload"
-      }
+        guard_out=$(${harness}/bin/harness guard hook --format codex --only guard <<< "$payload") || exit 2
+        if [[ -n $guard_out ]]; then
+          printf '%s\n' "$guard_out"
+          exit 0
+        fi
+        play() {
+          ${harness}/bin/harness guard hook --format codex --only play <<< "$payload"
+        }
       ''}
       if ! cmd=$(${lib.getExe pkgs.jq} -er '
         select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
         | .tool_input.command | strings
       ' <<< "$payload" 2>/dev/null); then
-        ${if harness == null then "exit 0" else "play"}
+        ${
+        if harness == null
+        then "exit 0"
+        else "play"
+      }
         exit $?
       fi
       emit_telemetry() {
@@ -59,11 +63,11 @@
         exit 0
       fi
       ${lib.optionalString (harness != null) ''
-      deck_out=$(play) || exit 2
-      if [[ -n $deck_out ]]; then
-        printf '%s\n' "$deck_out"
-        exit 0
-      fi
+        deck_out=$(play) || exit 2
+        if [[ -n $deck_out ]]; then
+          printf '%s\n' "$deck_out"
+          exit 0
+        fi
       ''}
       result=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./nudge.py} <<< "$payload") || exit 0
       if [[ -n $result ]]; then

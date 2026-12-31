@@ -192,8 +192,9 @@ in {
           inherit harness;
           dispatch = pipeline.dispatcher pkgs null harness;
           skillLinks = builtins.toJSON (lib.mapAttrsToList (_: file: {
-            inherit (file) target source;
-          }) skillFiles);
+              inherit (file) target source;
+            })
+            skillFiles);
         } ''
           export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache" XDG_CONFIG_HOME="$TMPDIR/config"
           python3 - <<'PY'
