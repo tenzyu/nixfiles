@@ -1,7 +1,3 @@
-# Use the same NAR-based store address as a static source file with this name
-# and contents. Existing consumers can keep their source path after templating.
-name: text:
-builtins.path {
-  path = builtins.toFile name text;
-  inherit name;
-}
+# toFile already returns a store path. Re-importing it with builtins.path
+# changes its address under Nix and fails under iets.
+builtins.toFile
