@@ -106,16 +106,23 @@ in {
       };
     };
   in {
-    options.local.headroom.instances = lib.mkOption {
-      type = lib.types.attrsOf instanceType;
-      default = {};
-      description = "Isolated single-upstream Headroom listeners keyed by provider/API family.";
+    options.local.headroom = {
+      defaultDescription = lib.mkOption {
+        type = lib.types.str;
+        default = "Default Headroom proxy";
+        description = "systemd unit description for the default listener.";
+      };
+      instances = lib.mkOption {
+        type = lib.types.attrsOf instanceType;
+        default = {};
+        description = "Isolated single-upstream Headroom listeners keyed by provider/API family.";
+      };
     };
 
     config = lib.mkMerge [
       (lib.mkIf config.local.features.headroom.enable {
         local.headroom.instances.default = lib.mkDefault {
-          description = "Headroom proxy for the tenzyu Codex provider";
+          description = cfg.defaultDescription;
           address = headroom.address;
           port = headroom.port;
           apiFamily = "openai";

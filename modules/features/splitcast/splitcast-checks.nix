@@ -10,6 +10,7 @@
     ...
   }: let
     runtime = self.lib.splitcastRuntime pkgs;
+    peerHost = "peer.example.invalid";
     capture = runtime {
       role = "capture";
       homeDirectory = "/home/fixture";
@@ -19,7 +20,7 @@
     production = runtime {
       role = "production";
       homeDirectory = "/home/fixture";
-      settings.peer.ssh_host = "neko5";
+      settings.peer.ssh_host = peerHost;
     };
   in {
     deferredChecks = lib.optionalAttrs (inputs.splitcast.checks ? ${system}) {
@@ -37,7 +38,7 @@
         grep -F 'disabled pending Rust parity' gate
         grep -F -- 'stop --config /run/splitcast/capture.toml' ${capture.unit.Service.ExecStop}
         grep -F -- 'cleanup --config /run/splitcast/capture.toml' ${capture.unit.Service.ExecStopPost}
-        grep -F 'neko5' ${production.generated}
+        grep -F ${lib.escapeShellArg peerHost} ${production.generated}
         grep -F '~/.config/splitcast/production.token' ${production.generated}
         touch "$out"
       '';

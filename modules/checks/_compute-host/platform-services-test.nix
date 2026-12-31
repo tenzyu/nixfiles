@@ -56,8 +56,8 @@ in
       machine.succeed("systemd-run --unit=preview-fixture ${pkgs.python3}/bin/python3 -m http.server 8080 --bind 10.77.41.2 --directory /tmp/fixture")
       machine.wait_until_succeeds("curl -fsS http://10.77.41.2:8080/ | grep -Fx fixture-preview")
       machine.fail("curl -fsS http://127.0.0.1:18080/p/fixture/")
-      api = "curl -fsS --unix-socket /run/neko7-preview/admin.sock http://localhost"
-      machine.fail("su - observer -c 'test -w /run/neko7-preview/admin.sock'")
+      api = "curl -fsS --unix-socket /run/preview-gateway/admin.sock http://localhost"
+      machine.fail("su - observer -c 'test -w /run/preview-gateway/admin.sock'")
       machine.succeed(api + "/config/ >/dev/null")
       machine.succeed(api + "/config/apps/http/servers/preview/routes/0 -X PUT -H 'Content-Type: application/json' --data-binary @${route}")
       machine.wait_until_succeeds("curl -fsS http://127.0.0.1:18080/p/fixture/ | grep -Fx fixture-preview")

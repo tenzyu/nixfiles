@@ -10,7 +10,7 @@ Usage:
   game send minecraft 'COMMAND'
   game exec GAME COMMAND [ARGS...]
 
-The 'game' command runs on the neko7 host.
+The 'game' command runs on the @hostName@ host.
 HELP
 }
 

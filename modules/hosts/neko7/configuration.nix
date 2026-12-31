@@ -25,6 +25,8 @@
   system.stateVersion = "26.11";
 
   local = {
+    incus.lockName = "neko7-instances";
+    previewGateway.stateName = "neko7-preview";
     context = {
       flakePath = "/home/tenzyu/.nixfiles";
     };
@@ -85,6 +87,7 @@
     enable = true;
     accountModule.extraGroups = ["wheel"];
     homeModule = {
+      local.headroom.defaultDescription = "Headroom proxy for the tenzyu Codex provider";
       local.user.email = "tenzyu.on@gmail.com";
     };
 

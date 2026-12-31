@@ -35,7 +35,7 @@
         pkgs.runCommand "neko5-ucsi-recovery-test" {
           nativeBuildInputs = [pkgs.python3];
         } ''
-          python3 ${./_fixtures/test-ucsi-recovery.py} ${../../../features/ucsi-recovery/_assets/neko5-ucsi-recover.py}
+          python3 ${./_fixtures/test-ucsi-recovery.py} ${primary.local.features.ucsi-recovery.script}
           touch "$out"
         '';
     };

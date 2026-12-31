@@ -2,7 +2,7 @@
 # objects. No polling, resets, unbinding, USB speed changes or global PCI policy.
 set -uo pipefail
 shopt -s nullglob
-root=${NEKO5_USB_SYSFS_ROOT:-/sys}
+root=${@sysfsRootVariable@:-/sys}
 mode=${1:-}
 status=0
 
@@ -90,7 +90,7 @@ case "$mode" in
     esac
     ;;
   *)
-    printf 'usage: neko5-usb-policy apply|check\n' >&2
+    printf 'usage: @commandName@ apply|check\n' >&2
     exit 2
     ;;
 esac

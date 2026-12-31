@@ -1,4 +1,4 @@
-"""Bounded recovery of neko5's observed UCSI initialization failure."""
+"""Bounded recovery of @hostName@'s observed UCSI initialization failure."""
 import argparse
 import fcntl
 import json
@@ -116,7 +116,7 @@ def main():
     if os.geteuid() != 0:
         parser.error("recovery requires root")
     try:
-        with open("/run/lock/neko5-ucsi-recover.lock", "a", encoding="utf-8") as lock:
+        with open("@lockFile@", "a", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return recover(kernel)
     except (OSError, RuntimeError, ValueError, KeyError) as exc:

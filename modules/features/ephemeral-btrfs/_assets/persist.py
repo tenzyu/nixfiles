@@ -42,7 +42,7 @@ def retained(profiles, current):
             if (system / "etc/preservation.json").exists():
                 for path, owner in claims(system).items():
                     owners.setdefault(path, set()).add(f"{owner}@{link.name.split('-')[1]}")
-            elif (system / "etc/neko5-state-layout").exists():
+            elif (system / "@layoutPath@").exists():
                 unknown.append(link.name)
     return owners, sorted(set(unknown))
 

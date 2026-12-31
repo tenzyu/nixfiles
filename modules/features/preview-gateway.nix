@@ -9,9 +9,10 @@ in {
     ...
   }: let
     lab = computeNetwork.bridges.incus-lab;
+    inherit (config.local.previewGateway) stateName;
     cfg = pkgs.writeText "preview-gateway.json" (builtins.toJSON {
       admin = {
-        listen = "unix//run/neko7-preview/admin.sock|0600";
+        listen = "unix//run/${stateName}/admin.sock|0600";
         config.persist = false;
       };
       apps.http.servers.preview = {
@@ -32,6 +33,12 @@ in {
       };
     });
   in {
+    options.local.previewGateway.stateName = lib.mkOption {
+      type = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9_.-]*";
+      default = "preview-gateway";
+      description = "Name of the runtime and state directories used by Caddy.";
+    };
+
     config = lib.mkIf config.local.features.preview-gateway.enable {
       # Native Caddy API owns ephemeral routes. No application registry,
       # no wildcard listener, no delegated daemon admin or public tunnel.
@@ -42,10 +49,10 @@ in {
         serviceConfig = {
           ExecStart = "${lib.getExe pkgs.caddy} run --config ${cfg}";
           DynamicUser = true;
-          RuntimeDirectory = "neko7-preview";
+          RuntimeDirectory = stateName;
           RuntimeDirectoryMode = "0700";
-          StateDirectory = "neko7-preview";
-          Environment = ["XDG_DATA_HOME=/var/lib/neko7-preview" "XDG_CONFIG_HOME=/var/lib/neko7-preview"];
+          StateDirectory = stateName;
+          Environment = ["XDG_DATA_HOME=/var/lib/${stateName}" "XDG_CONFIG_HOME=/var/lib/${stateName}"];
           NoNewPrivileges = true;
           ProtectSystem = "strict";
           ProtectHome = true;

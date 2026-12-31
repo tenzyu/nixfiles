@@ -25,6 +25,8 @@ Keep simple features in one file and inputs beside owners. Jay owns bindings eve
 
 Services own native Preservation groups. Evaluate them for inventory. Disabling releases claims without deleting data. Machines own physical mounts, recovery and account provisioning. Separate guest and host storage contracts.
 
+Host modules supply the deployed Incus lock, preview gateway state and socket, D-Bus contract, Btrfs rescue and layout, USB policy, and UCSI recovery names. The neko7 profile also supplies its existing Headroom unit description. The reusable feature defaults use generic names. Keep the deployed names documented in the operator cookbooks when changing these options. `neko7-mcp`, `t3code-neko7`, and `hyprland-tenzyu` remain public feature names. The MCP provisioning paths and execution discovery environment variable remain part of their existing operator interfaces.
+
 ## Checks and startup requirements
 
 Owners supply [check placement](../playbooks/ci-validation.md) with derivations. Shared checks collect named host contracts without feature imports. Services own credential [boot requirements](0004-neko5-system-state.md) inside preserved directories without extra storage claims.

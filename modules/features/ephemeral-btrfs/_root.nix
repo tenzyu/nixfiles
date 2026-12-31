@@ -5,7 +5,12 @@ preservation: {
   utils,
   ...
 }: let
-  inherit (config.local.features.ephemeral-btrfs) enable loginUser;
+  inherit (config.local.features.ephemeral-btrfs) enable loginUser rescueSpecialisation layoutFile preSwitchCheckName;
+  renderSourceFile = import ../../../public/lib/render-source-file.nix;
+  persistScript = renderSourceFile "persist.py" (
+    builtins.replaceStrings [''"@layoutPath@"''] [(builtins.toJSON "etc/${layoutFile}")]
+    (builtins.readFile ./_assets/persist.py)
+  );
   loginSecret = "${loginUser}-password";
   device = config.fileSystems."/".device;
   deviceUnit = "${utils.escapeSystemdPath device}.device";
@@ -28,8 +33,14 @@ in {
       };
     })
   ];
+  options.local.features.ephemeral-btrfs.persistScript = lib.mkOption {
+    type = lib.types.pathInStore;
+    default = persistScript;
+    readOnly = true;
+    internal = true;
+  };
   config = lib.mkIf enable {
-    specialisation.neko5-rescue = {
+    specialisation.${rescueSpecialisation} = {
       inheritParentConfig = false;
       configuration = import ./_rescue.nix {
         inherit device;
@@ -91,13 +102,13 @@ in {
         name = "persist";
         runtimeInputs = [pkgs.coreutils];
         text = ''
-          exec ${pkgs.python3}/bin/python3 -I ${./_assets/persist.py} "$@"
+          exec ${pkgs.python3}/bin/python3 -I ${persistScript} "$@"
         '';
       })
     ];
-    environment.etc."neko5-state-layout".text = layout;
-    system.preSwitchChecks.neko5State = ''
-      if [[ "$2" != boot && $(</etc/neko5-state-layout) != "${layout}" ]]; then
+    environment.etc.${layoutFile}.text = layout;
+    system.preSwitchChecks.${preSwitchCheckName} = ''
+      if [[ "$2" != boot && $(</etc/${layoutFile}) != "${layout}" ]]; then
         echo "Storage layout changed. Stage the boot entry and reboot." >&2
         exit 1
       fi

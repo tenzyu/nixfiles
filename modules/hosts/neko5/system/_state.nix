@@ -1,5 +1,10 @@
 {lib, ...}: {
-  local.features.ephemeral-btrfs.loginUser = "tenzyu";
+  local.features.ephemeral-btrfs = {
+    loginUser = "tenzyu";
+    rescueSpecialisation = "neko5-rescue";
+    layoutFile = "neko5-state-layout";
+    preSwitchCheckName = "neko5State";
+  };
 
   boot.initrd.systemd.services.check-state.script = lib.mkAfter ''
     require_file /home/tenzyu/.nixfiles/flake.nix

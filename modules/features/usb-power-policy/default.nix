@@ -6,13 +6,40 @@
     pkgs,
     ...
   }: let
+    cfg = config.local.features.usb-power-policy;
+    name = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9_.-]*";
     policy = pkgs.writeShellApplication {
-      name = "neko5-usb-policy";
+      name = cfg.commandName;
       runtimeInputs = [pkgs.coreutils];
-      text = builtins.readFile ./_assets/neko5-usb-policy.sh;
+      text =
+        builtins.replaceStrings ["@commandName@" "@sysfsRootVariable@"] [cfg.commandName cfg.sysfsRootVariable]
+        (builtins.readFile ./_assets/usb-power-policy.sh);
     };
   in {
-    config = lib.mkIf config.local.features.usb-power-policy.enable {
+    options.local.features.usb-power-policy = {
+      commandName = lib.mkOption {
+        type = name;
+        default = "usb-power-policy";
+        description = "Name of the USB power policy command.";
+      };
+      unitName = lib.mkOption {
+        type = name;
+        default = cfg.commandName;
+        description = "Name of the USB power policy systemd service without the unit suffix.";
+      };
+      description = lib.mkOption {
+        type = lib.types.str;
+        default = "Apply USB reliability-first power policy";
+        description = "Description of the USB power policy systemd service.";
+      };
+      sysfsRootVariable = lib.mkOption {
+        type = lib.types.strMatching "[A-Z_][A-Z0-9_]*";
+        default = "USB_POLICY_SYSFS_ROOT";
+        description = "Environment variable used to select a sysfs root for fixtures.";
+      };
+    };
+
+    config = lib.mkIf cfg.enable {
       # Set the initial autosuspend delay before userspace starts. Hub/driver
       # defaults can override it, so enforce the final policy on bind as well.
       boot.kernelParams = ["usbcore.autosuspend=-1"];
@@ -29,8 +56,8 @@
 
       # Reconcile existing devices on boot and switch, not just new hotplugs.
       # No persistent worker or polling; normal system suspend is unaffected.
-      systemd.services.neko5-usb-policy = {
-        description = "Apply neko5 USB reliability-first power policy";
+      systemd.services.${cfg.unitName} = {
+        inherit (cfg) description;
         wantedBy = ["multi-user.target"];
         after = ["systemd-udevd.service" "systemd-udev-trigger.service"];
         restartTriggers = [policy];

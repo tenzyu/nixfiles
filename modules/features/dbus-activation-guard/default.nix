@@ -6,16 +6,17 @@
     ...
   }: let
     enabled = config.local.features.dbus-activation-guard.enable;
+    inherit (config.local.dbusActivationGuard) derivationPrefix;
     dbusPaths = ["/etc/dbus-1" "/share/dbus-1"];
     legacyProfile = pkgs.buildEnv {
-      name = "neko5-legacy-dbus-projection";
+      name = "${derivationPrefix}-legacy-dbus-projection";
       paths = config.environment.systemPackages;
       inherit (config.environment) extraOutputsToInstall;
       pathsToLink = dbusPaths;
       ignoreCollisions = true;
     };
     contract =
-      pkgs.runCommand "neko5-dbus-activation-contract" {
+      pkgs.runCommand "${derivationPrefix}-dbus-activation-contract" {
         nativeBuildInputs = [pkgs.python3];
         providers = map toString config.services.dbus.packages;
       } ''
@@ -23,6 +24,12 @@
         touch "$out"
       '';
   in {
+    options.local.dbusActivationGuard.derivationPrefix = lib.mkOption {
+      type = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9_.-]*";
+      default = "system";
+      description = "Prefix for the legacy D-Bus projection and contract derivations.";
+    };
+
     # Backport the ownership boundary from nixpkgs#549241 without vendoring the
     # upstream module. Transform the merged values, not individual definitions.
     options.environment.pathsToLink = lib.mkOption {

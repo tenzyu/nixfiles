@@ -36,7 +36,7 @@
         assert claims (probe false) == claims neko5;
         assert lib.sort builtins.lessThan (map (item: item.path) added) == ["/etc/fixture" "/var/lib/fixture"];
           pkgs.runCommand "preservation" {} ''
-            cp ${../../../features/ephemeral-btrfs/_assets/persist.py} persist.py
+            cp ${neko5.config.local.features.ephemeral-btrfs.persistScript} persist.py
             cp ${./_fixtures/test-persist.py} test-persist.py
             ${pkgs.python3}/bin/python3 test-persist.py > "$out"
           '';

@@ -20,13 +20,24 @@
   system.stateVersion = "26.11";
 
   local = {
+    dbusActivationGuard.derivationPrefix = "neko5";
     context = {
       flakePath = "/home/tenzyu/.nixfiles";
     };
     features = {
       ephemeral-btrfs.enable = true;
-      usb-power-policy.enable = true;
-      ucsi-recovery.enable = true;
+      usb-power-policy = {
+        enable = true;
+        commandName = "neko5-usb-policy";
+        description = "Apply neko5 USB reliability-first power policy";
+        sysfsRootVariable = "NEKO5_USB_SYSFS_ROOT";
+      };
+      ucsi-recovery = {
+        enable = true;
+        commandName = "neko5-ucsi-recover";
+        unitName = "neko5-ucsi-recovery";
+        lockName = "neko5-ucsi-recover.lock";
+      };
       dbus-activation-guard.enable = true;
       laptop-input.enable = true;
 

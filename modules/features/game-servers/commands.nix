@@ -78,7 +78,7 @@ in {
               readonly operator_sudo=${lib.escapeShellArg "${config.security.wrapperDir}/sudo"}
             ''
             + gameLoader
-            + builtins.readFile ./game.sh;
+            + builtins.replaceStrings ["@hostName@"] [config.networking.hostName] (builtins.readFile ./game.sh);
         })
       ];
     };

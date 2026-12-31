@@ -41,11 +41,17 @@ in {
       };
     };
   in {
+    options.local.incus.lockName = lib.mkOption {
+      type = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9_.-]*";
+      default = "incus-instances";
+      description = "Instance operation lock directory name under /run/lock.";
+    };
+
     config = lib.mkIf config.local.features.incus.enable {
       # The NixOS Incus module requires nftables with the host firewall.
       networking.nftables.enable = true;
       environment.systemPackages = [pkgs.just pkgs.jq pkgs.util-linux];
-      systemd.tmpfiles.rules = ["d /run/lock/neko7-instances 0770 root wheel -"];
+      systemd.tmpfiles.rules = ["d /run/lock/${config.local.incus.lockName} 0770 root wheel -"];
       networking.firewall.interfaces = lib.genAttrs [production.interface lab.interface] (_: {
         allowedTCPPorts = [53];
         allowedUDPPorts = [53 67];
