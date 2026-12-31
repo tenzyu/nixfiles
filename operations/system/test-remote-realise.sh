@@ -195,67 +195,51 @@ case "$1" in
   *) exit 73 ;;
 esac'
 reset() { rm -f events valid result seeded; }
-expect() { printf '%s\n' "$@" > expected; cmp expected events; }
-fail() { if bash "$script" "$@" > out; then echo 'unexpected success' >&2; exit 1; fi; }
+expect() {
+  local -a steps
+  read -ra steps <<< "$1"
+  printf '%s\n' "${steps[@]}" > expected
+  cmp expected events
+}
+remote() { bash "$script" "$@" > out; }
+fail() { if remote "$@"; then echo 'unexpected success' >&2; exit 1; fi; }
+run_case() {
+  local steps=$1
+  shift
+  reset
+  "$@"
+  expect "$steps"
+}
+cold='plan auth-check remote auth-check import root'
+
 touch result
 bash "$script" --plan .#fixture | jq -e --arg drv "$DRV" --arg out "$OUT" '.drv == $drv and .out == $out' >/dev/null
 expect plan
 [[ -f result && ! -L result ]]
-reset
-bash "$script" .#fixture > out
-expect plan auth-check remote auth-check import root
+run_case "$cold" remote .#fixture
 test "$(cat out)" = "$OUT"
 [[ $(readlink result) == "$OUT" ]]
 rm events
-bash "$script" .#fixture > out
-expect plan root
-reset
-JOB_ERROR=1 fail --iets .#fixture 2> diagnostic
+remote .#fixture
+expect 'plan root'
+JOB_ERROR=1 run_case instantiate fail --iets .#fixture 2> diagnostic
 "$REAL_GREP" -F "fixture failure" diagnostic
-expect instantiate
-reset
-EXTRA_JOB=1 fail --iets .#fixture 2> diagnostic
+EXTRA_JOB=1 run_case instantiate fail --iets .#fixture 2> diagnostic
 "$REAL_GREP" -F "Expected one flake job, got 2" diagnostic
-expect instantiate
-reset
-bash "$script" --iets .#fixture > out
-expect instantiate plan auth-check remote auth-check import root
-reset
-bash "$script" "$DRV" > out
-expect plan auth-check remote auth-check import root
-reset
-KERNEL=missing bash "$script" .#fixture > out
-expect plan auth-check kernel auth-check remote auth-check import root
-reset
-EXPIRE_AFTER_KERNEL=1 KERNEL=missing bash "$script" .#fixture > out
-expect plan auth-check kernel auth-check auth-prompt remote auth-check import root
-reset
-DENIED=1 bash "$script" .#fixture > out
-expect plan auth-check remote fetch auth-check seed auth-check remote auth-check import root
-reset
-DENIED=1 FETCHED=$JAY fail .#fixture
-expect plan auth-check remote fetch
-reset
-WRONG_OUT=/nix/store/wrong fail .#fixture
-expect plan auth-check remote
-reset
-FAIL_REMOTE=1 fail .#fixture
-expect plan auth-check remote
-reset
-FAIL_COPY=1 fail .#fixture
-expect plan auth-check remote auth-check import
-reset
-AUTH_REQUIRED=1 bash "$script" .#fixture > out
-expect plan auth-check auth-prompt remote auth-check auth-prompt import root
-reset
-AUTH_REQUIRED=1 AUTH_FAIL=1 fail .#fixture
-expect plan auth-check auth-prompt
-reset
-MISSING_DRV=1 fail .#fixture
-expect plan
-reset
-NO_OUTPUT=1 fail .#fixture
-expect plan
+run_case "instantiate $cold" remote --iets .#fixture
+run_case "$cold" remote "$DRV"
+KERNEL=missing run_case 'plan auth-check kernel auth-check remote auth-check import root' remote .#fixture
+EXPIRE_AFTER_KERNEL=1 KERNEL=missing run_case 'plan auth-check kernel auth-check auth-prompt remote auth-check import root' remote .#fixture
+DENIED=1 run_case "plan auth-check remote fetch auth-check seed auth-check remote auth-check import root" remote .#fixture
+DENIED=1 FETCHED=$JAY run_case 'plan auth-check remote fetch' fail .#fixture
+WRONG_OUT=/nix/store/wrong run_case 'plan auth-check remote' fail .#fixture
+FAIL_REMOTE=1 run_case 'plan auth-check remote' fail .#fixture
+FAIL_COPY=1 run_case 'plan auth-check remote auth-check import' fail .#fixture
+authenticated='plan auth-check auth-prompt remote auth-check auth-prompt import root'
+AUTH_REQUIRED=1 run_case "$authenticated" remote .#fixture
+AUTH_REQUIRED=1 AUTH_FAIL=1 run_case 'plan auth-check auth-prompt' fail .#fixture
+MISSING_DRV=1 run_case plan fail .#fixture
+NO_OUTPUT=1 run_case plan fail .#fixture
 reset
 MULTIPLE=1 fail .#fixture
 test ! -e events
@@ -288,33 +272,45 @@ echo "Starting [systemd-run] $OUT/bin/switch-to-configuration test..."
 echo "restarting the following user units: nixos-activation.service"
 printf "> Adding configuration to bootloader\n"
 '
-FAIL_COPY=1 fail "$TARGET"
-expect plan auth-check remote auth-check import
-reset
-RETAIN_STATUS=1 bash "$script" "$TARGET" > out 2> warning
-expect plan auth-check remote auth-check import root retain
+FAIL_COPY=1 run_case 'plan auth-check remote auth-check import' fail "$TARGET"
+RETAIN_STATUS=1 run_case "$cold retain" remote "$TARGET" 2> warning
 "$REAL_GREP" -F "could not retain" warning
 test "$(cat out)" = "$OUT"
 reset
 cp "$justfile" justfile
 mkdir -p operations/kernel
 cp "$kernel_recipes" operations/kernel/justfile
-printf 'fixture-response\nfixture-response\n' |
-  TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-log
-if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-log "$OPERATOR_EVIDENCE/cold.ansi"; fi
-expect instantiate plan auth-check auth-prompt remote auth-check auth-prompt import root retain nh
-"$REAL_GREP" -F 'Building on neko7' ui-log >/dev/null
-"$REAL_GREP" -F 'RX 500 Mbps' ui-log >/dev/null
-"$REAL_GREP" -F 'CPU 40%' ui-log >/dev/null
-"$REAL_GREP" -F 'RX 59.6 MiB observed over 1.0s' ui-log >/dev/null
-"$REAL_GREP" -F 'Nix HTTP(obs)' ui-log >/dev/null
-"$REAL_GREP" -F 'Nix HTTP (remote phase) | 29.8 MiB observed' ui-log >/dev/null
-"$REAL_GREP" -F 'Importing system closure' ui-log >/dev/null
-"$REAL_GREP" -F 'ffmpeg' ui-log >/dev/null
-"$REAL_GREP" -F 'Switch complete' ui-log >/dev/null
-if "$REAL_GREP" -F 'is not in the store' ui-log >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
-"$REAL_GREP" -F 'nixos-activation.service' ui-log >/dev/null
-if "$REAL_GREP" -F 'Starting [systemd-run]' ui-log >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
+capture_ui() { TERM=xterm script -qec "stty rows 30 cols 100; just $2" /dev/null > "$1"; }
+authenticate_ui() {
+  printf 'fixture-response\nfixture-response\n' | AUTH_REQUIRED=1 TTY_PROMPT=1 capture_ui "$@"
+}
+save_evidence() {
+  if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp "$1" "$OPERATOR_EVIDENCE/$2.ansi"; fi
+}
+require_text() {
+  local log=$1 needle
+  shift
+  for needle; do
+    "$REAL_GREP" -F -- "$needle" "$log" >/dev/null || { echo "Missing output in $log: $needle" >&2; return 1; }
+  done
+}
+reject_text() {
+  local log=$1 needle
+  shift
+  for needle; do
+    if "$REAL_GREP" -F -- "$needle" "$log" >/dev/null; then
+      echo "Unexpected output in $log: $needle" >&2
+      return 1
+    fi
+  done
+}
+authenticate_ui ui-log switch
+save_evidence ui-log cold
+expect "instantiate $authenticated retain nh"
+require_text ui-log 'Building on neko7' 'RX 500 Mbps' 'CPU 40%' 'RX 59.6 MiB observed over 1.0s' \
+  'Nix HTTP(obs)' 'Nix HTTP (remote phase) | 29.8 MiB observed' 'Importing system closure' \
+  'ffmpeg' 'Switch complete' 'nixos-activation.service'
+reject_text ui-log 'is not in the store' 'Starting [systemd-run]'
 python3 - ui-log <<'CHECK'
 import pathlib, sys
 log = pathlib.Path(sys.argv[1]).read_text()
@@ -325,7 +321,7 @@ CHECK
 rm events
 export XDG_STATE_HOME="$scratch/profile-state"
 TERM=dumb just switch --profile > profile-log 2>&1
-expect instantiate plan root nh
+expect 'instantiate plan root nh'
 python3 - <<'CHECK'
 import json, os, pathlib
 path, = pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")
@@ -338,32 +334,30 @@ assert [s["name"] for s in r["steps"]] == [
     "instantiate (iets)", "inspect derivation", "local-root"], r
 CHECK
 rm events
-TERM=xterm script -qec 'stty rows 30 cols 100; just build > ui-out' /dev/null > ui-hit
-if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-hit "$OPERATOR_EVIDENCE/hit.ansi"; fi
-expect instantiate plan root
+capture_ui ui-hit 'build > ui-out'
+save_evidence ui-hit hit
+expect 'instantiate plan root'
 test "$(cat ui-out)" = "$OUT"
-"$REAL_GREP" -F 'System closure already available' ui-hit >/dev/null
-if "$REAL_GREP" -F 'Importing system closure' ui-hit >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
-"$REAL_GREP" -F 'Build complete' ui-hit >/dev/null
+require_text ui-hit 'System closure already available' 'Build complete'
+reject_text ui-hit 'Importing system closure'
 rm events
-TERM=xterm CURRENT_SAME=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-switch-hit
-expect instantiate plan root nh
-if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-switch-hit "$OPERATOR_EVIDENCE/switch-hit.ansi"; fi
-"$REAL_GREP" -F 'No package changes (same system closure)' ui-switch-hit >/dev/null
-if "$REAL_GREP" -F 'PATHS:' ui-switch-hit >/dev/null; then echo "Unexpected routine output" >&2; exit 1; fi
+CURRENT_SAME=1 capture_ui ui-switch-hit switch
+expect 'instantiate plan root nh'
+save_evidence ui-switch-hit switch-hit
+require_text ui-switch-hit 'No package changes (same system closure)'
+reject_text ui-switch-hit 'PATHS:'
 reset
 status=0
-TERM=xterm FAIL_REMOTE=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-fail || status=$?
-if [[ -n ${OPERATOR_EVIDENCE:-} ]]; then cp ui-fail "$OPERATOR_EVIDENCE/fail.ansi"; fi
+FAIL_REMOTE=1 capture_ui ui-fail switch || status=$?
+save_evidence ui-fail fail
 test "$status" = 70 || test "$status" = 1
 # just maps recipe failures to its own status; the view retains the native code.
-expect instantiate plan auth-check remote
-"$REAL_GREP" -F 'Switch failed (exit 70,' ui-fail >/dev/null
+expect 'instantiate plan auth-check remote'
+require_text ui-fail 'Switch failed (exit 70,'
 python3 "$OPERATOR_DIR/test-progress.py" --screen ui-switch-hit ui-log ui-fail
 reset
-printf 'fixture-response\nfixture-response\n' |
-  TERM=xterm AUTH_REQUIRED=1 TTY_PROMPT=1 script -qec 'stty rows 30 cols 100; just switch --profile' /dev/null > ui-profile
-expect instantiate plan auth-check auth-prompt remote auth-check auth-prompt import root retain nh
+authenticate_ui ui-profile 'switch --profile'
+expect "instantiate $authenticated retain nh"
 python3 - <<'CHECK'
 import json, os, pathlib
 reports = [json.loads(p.read_text()) for p in pathlib.Path(os.environ["XDG_STATE_HOME"]).glob("nixfiles/operator/profile-*/profile.json")]
@@ -377,32 +371,18 @@ rows = r["projection_observations"]
 assert [row["phase"] for row in rows] == ["remote", "import"], rows
 assert all(row["state"] == "finished" and row["pending_bytes"] == 0 for row in rows), rows
 CHECK
-"$REAL_GREP" -F 'Switch profile:' ui-profile >/dev/null
-reset
-TERM=xterm TELEMETRY_FAIL=1 script -qec 'stty rows 30 cols 100; just switch' /dev/null > ui-telemetry-fail
-expect instantiate plan auth-check remote auth-check import root retain nh
-"$REAL_GREP" -F 'telemetry unavailable' ui-telemetry-fail >/dev/null
-"$REAL_GREP" -F 'Nix HTTP (remote phase) | 29.8 MiB observed' ui-telemetry-fail >/dev/null
-"$REAL_GREP" -F 'Switch complete' ui-telemetry-fail >/dev/null
-reset
-python3 "$OPERATOR_DIR/test-progress.py" --exercise resize
-expect instantiate plan auth-check remote auth-check import root retain nh
-reset
-python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
-expect instantiate plan auth-check remote
-reset
+require_text ui-profile 'Switch profile:'
+TELEMETRY_FAIL=1 run_case "instantiate $cold retain nh" capture_ui ui-telemetry-fail switch
+require_text ui-telemetry-fail 'telemetry unavailable' 'Nix HTTP (remote phase) | 29.8 MiB observed' 'Switch complete'
+run_case "instantiate $cold retain nh" python3 "$OPERATOR_DIR/test-progress.py" --exercise resize
+run_case 'instantiate plan auth-check remote' python3 "$OPERATOR_DIR/test-progress.py" --exercise interrupt
 exec {held}<"$FIXTURE/profiles"
 flock -n "$held"
-bash "$script" .#fixture > out
-expect plan auth-check remote auth-check import root
+run_case "$cold" remote .#fixture
 reset
 if bash operations/system/os.sh switch > out; then exit 1; fi
 test ! -L result
-reset
-bash "$script" --plan .#fixture > out
-expect plan
+run_case plan remote --plan .#fixture
 exec {held}<&-
-reset
-bash "$script" .#fixture > out
-expect plan auth-check remote auth-check import root
+run_case "$cold" remote .#fixture
 echo 'Remote realisation boundary tests passed.'

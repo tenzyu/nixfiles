@@ -6,8 +6,15 @@ class Lifecycle:
         self.action = action
         self.plan = ()
         self.index = 0
-        self.current = None
-        self.paused = False
+        self._state = None
+
+    @property
+    def current(self):
+        return self.plan[self.index] if self._state is not None else None
+
+    @property
+    def paused(self):
+        return self._state == "paused"
 
     @property
     def complete(self):
@@ -25,22 +32,13 @@ class Lifecycle:
         if self.index >= len(self.plan) or key != self.plan[self.index]:
             raise ValueError("out-of-order operator phase")
         optional = key in ("remote", "import")
-        if self.current is None:
-            if verb == "start":
-                self.current = key
-                return
-            if verb == "skip" and optional:
+        match self._state, verb:
+            case (None, "start") | ("paused", "resume"):
+                self._state = "running"
+            case "running", "pause" if optional:
+                self._state = "paused"
+            case ("running", "done") | (None, "skip") if verb == "done" or optional:
+                self._state = None
                 self.index += 1
-                return
-        elif self.paused:
-            if verb == "resume":
-                self.paused = False
-                return
-        elif verb == "pause" and optional:
-            self.paused = True
-            return
-        elif verb == "done":
-            self.current = None
-            self.index += 1
-            return
-        raise ValueError(f"invalid operator transition: {verb} {key}")
+            case _:
+                raise ValueError(f"invalid operator transition: {verb} {key}")

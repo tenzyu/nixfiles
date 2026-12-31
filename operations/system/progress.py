@@ -43,21 +43,17 @@ def native_record(line):
 
 def native_message(line, event):
     """Decode only diagnostic messages; activity records belong to ROM."""
-    if event is None:
-        return line.decode(errors="replace").rstrip("\r\n")
-    if event.get("action") == "msg" and isinstance(event.get("msg"), str):
-        return event["msg"]
-    if event.get("action") == "result" and event.get("type") == 101:
-        fields = event.get("fields", [])
-        if isinstance(fields, list) and fields and isinstance(fields[0], str):
-            return fields[0]
-    if event.get("action") in ("start", "stop", "result"):
-        return None
+    if event is not None:
+        action = event.get("action")
+        if action == "msg" and isinstance(event.get("msg"), str):
+            return event["msg"]
+        if action == "result" and event.get("type") == 101:
+            fields = event.get("fields", [])
+            if isinstance(fields, list) and fields and isinstance(fields[0], str):
+                return fields[0]
+        if action in ("start", "stop", "result"):
+            return None
     return line.decode(errors="replace").rstrip("\r\n")
-
-
-def message(line):
-    return native_message(line, native_record(line))
 
 
 def progress_key(event):
@@ -190,25 +186,21 @@ class ProjectionBuffer:
     def offer(self, data, key):
         self.received_records += 1
         self.received_bytes += len(data)
-        if key is None:
-            if self.size() + len(data) > self.capacity:
-                raise BufferError("ROM structural event backlog")
-            self.seal()
-            self.pending.extend(data)
-            self.peak_bytes = max(self.peak_bytes, self.size())
-            return
         previous = self.latest.get(key, b"")
         size = self.size() - len(previous) + len(data)
         if size > self.capacity:
-            raise BufferError("ROM distinct activity backlog")
-        # Move replacement to the end to preserve the order of the surviving
-        # observations. No conflation crosses a structural ordering barrier.
-        if key in self.latest:
-            self.conflated_records += 1
-        self.latest.pop(key, None)
-        self.latest[key] = data
-        self.snapshot_bytes += len(data) - len(previous)
-        self.peak_bytes = max(self.peak_bytes, self.size())
+            backlog = "structural event" if key is None else "distinct activity"
+            raise BufferError(f"ROM {backlog} backlog")
+        if key is None:
+            self.seal()
+            self.pending.extend(data)
+        else:
+            # Reinsert at the end to preserve the order of surviving observations.
+            if self.latest.pop(key, None) is not None:
+                self.conflated_records += 1
+            self.latest[key] = data
+            self.snapshot_bytes += len(data) - len(previous)
+        self.peak_bytes = max(self.peak_bytes, size)
 
     def pump(self, fd):
         # If the pipe is saturated, retain snapshots in replaceable form
@@ -410,24 +402,27 @@ class Transcript:
             self.stop_monitor(verified=not interrupted)
         finally:
             telemetry.close()
-        if os.environ.get("NIXFILES_PROFILE_EVENTS"):
-            try:
-                path = Path(os.environ["NIXFILES_PROFILE_EVENTS"]).with_name("remote-observation.json")
-                path.write_text(json.dumps(record) + "\n")
-            except OSError:
-                self.heading("Remote profile observation unavailable")
+        self.profile_observation("remote-observation.json", record, "Remote")
         self.heading(record["host_summary"])
         self.heading(record["nix_http_summary"])
 
+    def profile_observation(self, filename, data, label):
+        if events := os.environ.get("NIXFILES_PROFILE_EVENTS"):
+            try:
+                Path(events).with_name(filename).write_text(json.dumps(data) + "\n")
+            except OSError:
+                self.heading(f"{label} profile observation unavailable")
+
     def native(self, data):
         event = native_record(data)
-        if self.telemetry is not None and self.lifecycle.current == "remote" and not self.lifecycle.paused:
+        phase = self.lifecycle.current
+        if self.telemetry is not None and phase == "remote" and not self.lifecycle.paused:
             self.telemetry.nix.ingest_record(event)
         text = native_message(data, event)
         if routine(text):
             self.recent.append(text[-4096:])
             return
-        if self.lifecycle.current in HEADINGS and not self.lifecycle.paused and data.strip():
+        if self.monitor is None and phase in HEADINGS and not self.lifecycle.paused and data.strip():
             self.start_monitor()
         if self.monitor is not None:
             try:
@@ -446,12 +441,12 @@ class Transcript:
             raise ValueError("missing operator detail")
         if verb not in ("peer", "telemetry"):
             self.lifecycle.accept(verb, key)
+        elif not self.lifecycle.plan:
+            raise ValueError("event before operator phase plan")
         if verb == "init":
             host, _, self.evaluator = detail.rpartition(" · ")
             self.write(host + "\n")
             return
-        if not self.lifecycle.plan:
-            raise ValueError("event before operator phase plan")
         if verb == "peer":
             self.peer = detail
             return
@@ -500,12 +495,7 @@ class Transcript:
 
     def finish(self, status):
         self.end_remote(interrupted=bool(status))
-        if os.environ.get("NIXFILES_PROFILE_EVENTS"):
-            try:
-                path = Path(os.environ["NIXFILES_PROFILE_EVENTS"]).with_name("projection-observation.json")
-                path.write_text(json.dumps(self.projection_observations) + "\n")
-            except OSError:
-                self.heading("ROM profile observation unavailable")
+        self.profile_observation("projection-observation.json", self.projection_observations, "ROM")
         if status and self.recent:
             self.heading("Recent native diagnostics")
             for text in self.recent:

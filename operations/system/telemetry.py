@@ -161,17 +161,8 @@ class NixHttpObservation:
         self.progress_seen = False
         self.partial = False
 
-    def ingest(self, line):
-        if not line.startswith(b"@nix "):
-            return
-        try:
-            record = json.loads(line[5:])
-        except (ValueError, UnicodeError, RecursionError):
-            return
-        self.ingest_record(record)
-
     def ingest_record(self, record):
-        if not isinstance(record, dict):
+        if record is None:
             return
         ident = record.get("id")
         if type(ident) is not int or not 0 <= ident < 2**64:

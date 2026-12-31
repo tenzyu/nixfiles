@@ -1,39 +1,38 @@
 """Verify the visible terminal, not the presence of strings in an ANSI stream."""
 from contextlib import contextmanager
 import errno
-import fcntl
+import io
 import json
 import os
 import pathlib
 import pty
 import select
 import shutil
-import struct
 import tempfile
 import subprocess
 import sys
 import termios
 import time
+from unittest.mock import patch
 
-from progress import Journal, ProjectionBuffer, Transcript, message, native_record, progress_key, routine
+from progress import Journal, ProjectionBuffer, Transcript, native_message, native_record, progress_key, routine
 from telemetry import NixHttpObservation, Observation, RemoteTelemetry, cpu_counters, decode, delta
-import io
 
 
 def test_diagnostics():
     fetch = "iets: input 'nixpkgs' is not in the store (/nix/store/" + "a" * 32 + "-source), fetching it"
-    record = lambda text: b"@nix " + json.dumps({"action": "msg", "msg": text}).encode()
-    assert routine(message(record(fetch)))
-    assert routine(message(fetch.encode()))
-    assert not routine(message(record("warning: native warning")))
-    assert not routine(message(record("trace: arbitrary diagnostic")))
-    assert message(b"@nix invalid") == "@nix invalid"
+    for text, hidden in [(fetch, True), ("warning: native warning", False), ("trace: arbitrary diagnostic", False)]:
+        data = nix_event(dict(action="msg", msg=text))
+        assert routine(native_message(data, native_record(data))) == hidden, text
+    assert routine(native_message(fetch.encode(), None))
+    malformed = b"@nix invalid"
+    assert native_message(malformed, native_record(malformed)) == "@nix invalid"
     print("Diagnostic admission tests passed")
 
 
 def test_projection_conflation():
     def event(action, ident, kind=None, **kwargs):
-        return b"@nix " + json.dumps(dict(action=action, id=ident, type=kind, **kwargs)).encode() + b"\n"
+        return nix_event(dict(action=action, id=ident, type=kind, **kwargs))
 
     def snapshot(ident, done):
         return event("result", ident, 105, fields=[done, 2_000_000, 0, 0])
@@ -92,7 +91,6 @@ def test_projection_conflation():
 
 
 def test_footer_attachment_lifecycle():
-    from unittest.mock import patch
     with tempfile.TemporaryDirectory() as tmp:
         with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}):
             journal = Journal()
@@ -110,10 +108,9 @@ def test_footer_attachment_lifecycle():
             first = view.monitor
             view.event("telemetry", "remote", "fixture@neko7 /root/.ssh/key")
             assert view.monitor is first and not view.monitor_failed
-            view.native(b'@nix {"action":"result","id":1,"type":105,"fields":[1,2,0,0]}\n')
-            first.offer.assert_called_once_with(
-                b'@nix {"action":"result","id":1,"type":105,"fields":[1,2,0,0]}\n', 1
-            )
+            data = nix_event(dict(action="result", id=1, type=105, fields=[1, 2, 0, 0]))
+            view.native(data)
+            first.offer.assert_called_once_with(data, 1)
             assert view.telemetry is None
             view.event("done", "remote", "verified")
             view.event("start", "import", "import")
@@ -124,19 +121,19 @@ def test_footer_attachment_lifecycle():
     print("Footer attachment: sampler failure preserves the active graph; import gets a fresh footer-free epoch")
 
 
+def rejects(call, *args):
+    try:
+        call(*args)
+    except ValueError:
+        return
+    raise AssertionError(f"{call.__name__} accepted {args!r}")
+
 
 def test_host_telemetry():
     def row(seconds, rx, tx, busy, total, **overrides):
         return {"version": 1, "interface": "ens18", "monotonic_ns": seconds * 10**9,
                 "rx_bytes": rx, "tx_bytes": tx, "cpu_busy": busy,
                 "cpu_total": total, **overrides}
-
-    def reject(record):
-        try:
-            decode(json.dumps(record))
-        except ValueError:
-            return
-        raise AssertionError(f"Accepted malformed telemetry: {record}")
 
     # user/nice already include guest. Exclude idle, iowait, and steal.
     assert cpu_counters("cpu 100 20 30 500 50 10 40 25 100 20") == (200, 775)
@@ -147,7 +144,6 @@ def test_host_telemetry():
     assert "measuring" in obs.live(started)
     assert "unavailable" in obs.live(started + 5)
     obs.ingest(first, started)
-    from unittest.mock import patch
     with patch("telemetry.shutil.which", return_value=None):
         telemetry = RemoteTelemetry("nixbuilder@neko7", "/root/.ssh/neko7-nixbuilder")
     try:
@@ -179,20 +175,14 @@ def test_host_telemetry():
     for bad in (row(1, -1, 0, 0, 1), row(1, True, 0, 0, 1),
                 row(1, 0, 0, 2, 1), row(1, 0, 0, 0, 1, version=2),
                 row(1, 0, 0, 0, 1, interface="ens18\\x1b")):
-        reject(bad)
-    try:
-        delta(first, row(2, 30, 30, 120, 220, interface="eth0"))
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("accepted changed interface")
+        rejects(decode, json.dumps(bad))
+    rejects(delta, first, row(2, 30, 30, 120, 220, interface="eth0"))
     print("Host telemetry rates, CPU, cumulative bytes, stale/reset contracts passed")
 
 
 def test_nix_http_attribution():
     def record(action, ident, kind=None, **kwargs):
-        return b"@nix " + json.dumps(
-            {"action": action, "id": ident, "type": kind, **kwargs}).encode()
+        return dict(action=action, id=ident, type=kind, **kwargs)
 
     def start(ident, url, verb="downloading", kind=101):
         return record("start", ident, kind, text=f"{verb} '{url}'", fields=[url])
@@ -211,18 +201,16 @@ def test_nix_http_attribution():
               progress(2, 25000000), progress(3, 99999999),
               progress(4, 99999999), progress(5, 99999999),
               progress(1, 99999999, kind=101), progress(99, 99999999)):
-        obs.ingest(e)
+        obs.ingest_record(e)
     assert obs.total == 37500000
     assert "300 Mbps" in obs.live(11)
     assert "35.8 MiB" in obs.live(11)
-    obs.ingest(progress(1, 1))  # Retry/reset: never double count.
+    obs.ingest_record(progress(1, 1))  # Retry/reset: never double count.
     assert obs.partial and obs.total == 37500000
     assert ">=35.8 MiB" in obs.live(12)
     assert "0 Mbps" in obs.live(12)
-    obs.ingest(progress(1, 20000000))
-    obs.ingest(record("stop", 1))
-    obs.ingest(record("stop", 2))
-    obs.ingest(progress(1, 99999999))
+    for e in (progress(1, 20000000), record("stop", 1), record("stop", 2), progress(1, 99999999)):
+        obs.ingest_record(e)
     assert obs.total == 45000000
     assert "partial observation" in obs.summary(13)
     assert "42.9 MiB" in obs.summary(13)
@@ -239,28 +227,24 @@ def test_switch_events():
         ("init root,activation;start root;done root;start activation;done activation", False),
     ]:
         view = Transcript(io.StringIO(), "switch")
-        lines = []
-        accepted = True
-        for i, event in enumerate(events.split(";")):
-            verb, key = event.split()
-            lines.append(f"0.{i}\t{verb}\t{key}\t1 2 3 4 5 6 7 8\t- - -")
-            if accepted:
-                try:
-                    view.event(verb, key, "fixture · switch · nix")
-                except ValueError:
-                    accepted = False
-        assert (accepted and view.lifecycle.complete) == valid, events
+        sequence = [event.split() for event in events.split(";")]
+        lines = [f"0.{i}\t{verb}\t{key}\t1 2 3 4 5 6 7 8\t- - -" for i, (verb, key) in enumerate(sequence)]
+        try:
+            for verb, key in sequence:
+                view.event(verb, key, "fixture · switch · nix")
+        except ValueError:
+            assert not valid, events
+        else:
+            assert view.lifecycle.complete == valid, events
         assert report(lines, 0, 1000, 0, "nix")["complete"] == valid, events
 
 
 def test_phase_contract():
     transcript = Transcript(io.StringIO(), "switch")
-    def reject(verb, phase, detail="fixture"):
-        try:
-            transcript.event(verb, phase, detail)
-        except ValueError:
-            return
-        raise AssertionError(f"Accepted invalid {verb} {phase}")
+
+    def reject(verb, phase):
+        rejects(transcript.event, verb, phase, "fixture")
+
     reject("start", "local")
     reject("init", "unknown")
     transcript.event("init", "remote", "fixture · switch · nix")
@@ -325,8 +309,12 @@ def test_rejected_protocol_never_acknowledges_activation():
 ROM_COMMAND = ("nixfiles-rom", "--platform", "nix", "--legend", "compact", "--summary", "concise")
 
 
+def nix_event(event):
+    return b"@nix " + json.dumps(event).encode() + b"\n"
+
+
 def nix_events(events):
-    return b"".join(b"@nix " + json.dumps(event).encode() + b"\n" for event in events)
+    return b"".join(map(nix_event, events))
 
 
 def test_rom_contract():
@@ -404,6 +392,17 @@ def verify_screens(hit_path, cold_path, fail_path):
     print("Terminal cell verification: cold, local hit, failure")
 
 
+def read_pty(fd, timeout):
+    if not select.select([fd], [], [], timeout)[0]:
+        return None
+    try:
+        return os.read(fd, 65536)
+    except OSError as error:
+        if error.errno != errno.EIO:
+            raise
+        return b""
+
+
 def exercise(mode):
     """Use the real terminal renderer in a PTY; drive resize/Ctrl+C externally."""
     import pyte
@@ -411,7 +410,7 @@ def exercise(mode):
     stream = pyte.ByteStream(screen)
     pid, fd = pty.fork()
     if pid == 0:
-        fcntl.ioctl(2, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        termios.tcsetwinsize(2, (30, 100))
         os.environ["TERM"] = "xterm"
         os.execvp("just", ["just", "switch"])
     data = bytearray()
@@ -419,15 +418,9 @@ def exercise(mode):
     deadline = time.monotonic() + 20
     try:
         while time.monotonic() < deadline:
-            ready, _, _ = select.select([fd], [], [], 0.1)
-            if not ready:
+            chunk = read_pty(fd, 0.1)
+            if chunk is None:
                 continue
-            try:
-                chunk = os.read(fd, 65536)
-            except OSError as error:
-                if error.errno == errno.EIO:
-                    break
-                raise
             if not chunk:
                 break
             data.extend(chunk)
@@ -438,7 +431,7 @@ def exercise(mode):
                     os.write(fd, b"\x03")
                 else:
                     screen.resize(lines=20, columns=65)
-                    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 65, 0, 0))
+                    termios.tcsetwinsize(fd, (20, 65))
         else:
             raise RuntimeError("terminal scenario timed out")
         _, status = os.waitpid(pid, 0)
@@ -503,16 +496,8 @@ def test_rom_footer(onlcr=True):
             proc.stdin.flush()
 
         def read():
-            ready, _, _ = select.select([master], [], [], 0.1)
-            if not ready:
-                return
-            try:
-                chunk = os.read(master, 65536)
-            except OSError as error:
-                if error.errno == errno.EIO:
-                    return
-                raise
-            stream.feed(chunk)
+            if chunk := read_pty(master, 0.1):
+                stream.feed(chunk)
 
         def wait_for(predicate, label):
             deadline = time.monotonic() + 8
@@ -593,8 +578,8 @@ def test_rom_log_origin():
         proc.stdin.flush()
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            if select.select([master], [], [], .1)[0]:
-                stream.feed(os.read(master, 65536))
+            if chunk := read_pty(master, 0.1):
+                stream.feed(chunk)
             if all(text in [line.rstrip() for line in screen.display] for text in messages):
                 break
         else:
@@ -685,7 +670,7 @@ def test_observer_isolation():
                    NIXFILES_PROFILE_EVENTS=str(directory / "profile-events"),
                    COUNTERS=str(counters), PRODUCER=str(producer), PRODUCER_DONE=str(marker))
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        termios.tcsetwinsize(slave, (30, 100))
         proc = subprocess.Popen(
             [sys.executable, str(pathlib.Path(__file__).with_name("progress.py")), str(adapter), "build"],
             env=env, stdout=subprocess.PIPE, stderr=slave,
@@ -706,16 +691,12 @@ def test_observer_isolation():
                             snapshots.add(text)
                     except (OSError, ValueError):
                         pass
-                ready, _, _ = select.select([master], [], [], .025)
-                if ready:
-                    try:
-                        chunk = os.read(master, 65536)
-                    except OSError as error:
-                        if error.errno == errno.EIO:
-                            break
-                        raise
+                chunk = read_pty(master, .025)
+                if chunk == b"":
+                    break
+                if chunk is not None:
                     captured.extend(chunk)
-                if proc.poll() is not None and not ready:
+                elif proc.poll() is not None:
                     break
             assert proc.wait(timeout=1) == 0, captured.decode(errors="replace")
             assert producer_elapsed is not None and producer_elapsed < 3, producer_elapsed
