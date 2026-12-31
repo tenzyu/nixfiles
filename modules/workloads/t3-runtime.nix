@@ -27,7 +27,7 @@ in {
           if home.local.features.antigravity.enable
           then home.local.antigravity.package
           else
-            import ../../../features/antigravity/_wrap.nix {
+            import ../features/antigravity/_wrap.nix {
               inherit pkgs lib capabilities headroom;
               agents = inputs.llm-agents.packages.${system};
             };

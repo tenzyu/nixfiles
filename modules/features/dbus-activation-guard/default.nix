@@ -1,11 +1,11 @@
-{self, ...}: {
-  flake.modules.nixos.neko5-hardware = {
+{...}: {
+  flake.modules.nixos.dbus-activation-guard = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    enabled = config.local.features.neko5-hardware.enable;
+    enabled = config.local.features.dbus-activation-guard.enable;
     dbusPaths = ["/etc/dbus-1" "/share/dbus-1"];
     legacyProfile = pkgs.buildEnv {
       name = "neko5-legacy-dbus-projection";
@@ -19,7 +19,7 @@
         nativeBuildInputs = [pkgs.python3];
         providers = map toString config.services.dbus.packages;
       } ''
-        python3 ${./check-dbus-activation.py} ${legacyProfile} $providers
+        python3 ${./_assets/check-dbus-activation.py} ${legacyProfile} $providers
         touch "$out"
       '';
   in {
@@ -53,40 +53,6 @@
         ++ lib.optional config.i18n.inputMethod.enable config.i18n.inputMethod.package;
       # The contract is a build dependency, not a runtime closure dependency.
       system.checks = [contract];
-    };
-  };
-
-  perSystem = {
-    lib,
-    pkgs,
-    system,
-    ...
-  }: let
-    primary = self.nixosConfigurations.neko5.config;
-  in {
-    deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
-      neko5-dbus-activation-contract.runBy = "neko5-system";
-      neko5-dbus-activation-contract.reason = "Full neko5 profile activation coverage (also required by the system build)";
-      neko5-dbus-activation-contract.check =
-        lib.findFirst
-        (p: p.name == "neko5-dbus-activation-contract")
-        (throw "Missing neko5 D-Bus activation contract")
-        primary.system.checks;
-    };
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
-      neko5-dbus-activation =
-        !lib.any (p: toString p == toString primary.system.path) primary.services.dbus.packages
-        && !(lib.elem "/share/dbus-1" primary.environment.pathsToLink)
-        && !(lib.elem "/etc/dbus-1" primary.environment.pathsToLink);
-    };
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      neko5-dbus-activation-fixtures =
-        pkgs.runCommand "neko5-dbus-activation-fixtures" {
-          nativeBuildInputs = [pkgs.python3];
-        } ''
-          python3 ${./test-dbus-activation.py} ${./check-dbus-activation.py}
-          touch "$out"
-        '';
     };
   };
 }

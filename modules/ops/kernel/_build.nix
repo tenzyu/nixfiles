@@ -102,7 +102,7 @@ in {
       unfiltered = original;
       requirements = required;
       inherit restoreSource profile preUnpackWith configureWith;
-      inherit (policy) probes keepWithout;
+      inherit (policy) probes keepWithout runtimeModules;
     };
   configurePhase = configureWith filtered;
   postInstall =

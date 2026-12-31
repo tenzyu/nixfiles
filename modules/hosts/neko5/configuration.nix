@@ -1,35 +1,16 @@
-{
-  inputs,
-  lib,
-  self,
-  ...
-}: {
+{self, ...}: {
   imports = [
     ./audio/pipewire.nix
     ./audio/pipewire-osu-lazer.nix
-    ./desktop/dbus-activation.nix
-    ./desktop/gamescope.nix
     ./hardware-configuration.nix
     ./kernel/performance.nix
     ./kernel/tuning.nix
     ./nix/remote-builds.nix
-    ./storage/checks.nix
     ./storage/disk.nix
-    ./usb/ucsi-recovery.nix
-    ./usb/policy.nix
   ];
-
-  perSystem.frameworkSuites.configurations.testSshAccessKeysAreScopedToTheirTargetHost = {
-    expr = lib.attrNames (lib.filterAttrs (_: host:
-        lib.any (key: lib.hasSuffix "neko7-to-neko5" key)
-        (host.config.users.users.tenzyu.openssh.authorizedKeys.keys or []))
-      self.nixosConfigurations);
-    expected = ["neko5"];
-  };
 
   configurations.nixos.neko5.module = {
     imports = [
-      (import ./storage/ephemeral-root.nix inputs.preservation)
       self.modules.nixos._home-state
       ./storage/home.nix
     ];
@@ -60,6 +41,10 @@
       };
       features = {
         neko5-hardware.enable = true;
+        ephemeral-btrfs.enable = true;
+        usb-power-policy.enable = true;
+        ucsi-recovery.enable = true;
+        dbus-activation-guard.enable = true;
         laptop-input.enable = true;
 
         kernel-latest.enable = false;

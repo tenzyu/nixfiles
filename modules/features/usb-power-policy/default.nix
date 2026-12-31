@@ -1,6 +1,6 @@
-{self, ...}: {
-  # Host-local reliability policy; no VID/PID or physical port allowlist.
-  flake.modules.nixos.neko5-hardware = {
+{...}: {
+  # USB reliability policy; no VID/PID or physical port allowlist.
+  flake.modules.nixos.usb-power-policy = {
     config,
     lib,
     pkgs,
@@ -9,10 +9,10 @@
     policy = pkgs.writeShellApplication {
       name = "neko5-usb-policy";
       runtimeInputs = [pkgs.coreutils];
-      text = builtins.readFile ./neko5-usb-policy.sh;
+      text = builtins.readFile ./_assets/neko5-usb-policy.sh;
     };
   in {
-    config = lib.mkIf config.local.features.neko5-hardware.enable {
+    config = lib.mkIf config.local.features.usb-power-policy.enable {
       # Set the initial autosuspend delay before userspace starts. Hub/driver
       # defaults can override it, so enforce the final policy on bind as well.
       boot.kernelParams = ["usbcore.autosuspend=-1"];
@@ -40,38 +40,6 @@
           ExecStart = "${lib.getExe policy} apply";
         };
       };
-    };
-  };
-
-  perSystem = {
-    lib,
-    pkgs,
-    system,
-    ...
-  }: let
-    hosts = self.nixosConfigurations;
-    primary = self.nixosConfigurations.neko5.config;
-    usbPolicy =
-      lib.findFirst (p: lib.getName p == "neko5-usb-policy")
-      (throw "Missing neko5 USB reliability policy")
-      primary.environment.systemPackages;
-  in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
-      usb-policy-isolation =
-        lib.all (host:
-          !(host.config.systemd.services ? neko5-usb-policy)
-          && !(lib.hasInfix "neko5-usb-policy" host.config.services.udev.extraRules))
-        (lib.attrValues (removeAttrs hosts ["neko5"]));
-    };
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      neko5-usb-policy =
-        pkgs.runCommand "neko5-usb-policy-test" {
-          nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.systemd];
-        } ''
-          bash ${./test-neko5-usb-policy.sh} ${lib.getExe usbPolicy}
-          udevadm verify --resolve-names=late --no-style ${pkgs.writeText "99-neko5-usb-policy.rules" primary.services.udev.extraRules}
-          touch "$out"
-        '';
     };
   };
 }

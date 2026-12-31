@@ -1,21 +1,4 @@
 {
-  perSystem = {
-    lib,
-    pkgs,
-    system,
-    ...
-  }: {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      retain-neko5 =
-        pkgs.runCommand "retain-neko5" {
-          nativeBuildInputs = [pkgs.nix pkgs.jq];
-        } ''
-          bash ${./test-retain-neko5.sh} ${./retain-neko5.sh}
-          touch "$out"
-        '';
-    };
-  };
-
   configurations.nixos.neko7.module = {
     config,
     lib,
@@ -33,7 +16,7 @@
       ''}
       if [[ ''${SSH_ORIGINAL_COMMAND-} == nixfiles-retain-neko5-v1* ]]; then
         export NIX_REMOTE=daemon PATH=${config.nix.package}/bin
-        exec ${pkgs.runtimeShell} ${./retain-neko5.sh} ${state}/neko5
+        exec ${pkgs.runtimeShell} ${../../../ops/system/retain-neko5.sh} ${state}/neko5
       fi
       exec ${config.nix.package}/bin/nix-daemon --stdio
     '';

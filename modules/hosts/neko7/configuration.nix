@@ -10,12 +10,11 @@
     ./kernel/producer.nix
     ./network/endpoints.nix
     ./nix/neko5.nix
-    ./workloads/profiles.nix
-    ./workloads/splitcast.nix
-    ./workloads/t3-runtime.nix
   ];
 
   configurations.nixos.neko7.module = {
+    imports = [./workloads/profiles.nix];
+
     # Keep the T3 user service running after logout and across reboots.
     local.users.tenzyu.accountModule.linger = true;
 
@@ -89,7 +88,6 @@
         game-rust.enable = false;
         game-minecraft.enable = true;
         game-server-tools.enable = true;
-        neko7-workload-profiles.enable = true;
 
         # Common host environment
         time.enable = true;

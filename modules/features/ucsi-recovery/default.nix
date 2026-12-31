@@ -1,21 +1,21 @@
 {
-  flake.modules.nixos.neko5-hardware = {
+  flake.modules.nixos.ucsi-recovery = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    enabled = config.local.features.neko5-hardware.enable;
-    bootRecovery = config.local.features.neko5-hardware.ucsiBootRecovery;
+    enabled = config.local.features.ucsi-recovery.enable;
+    bootRecovery = config.local.features.ucsi-recovery.bootRecovery;
     recover = pkgs.writeShellApplication {
       name = "neko5-ucsi-recover";
       runtimeInputs = [pkgs.python3 pkgs.systemd];
       text = ''
-        exec python3 ${./neko5-ucsi-recover.py} "$@"
+        exec python3 ${./_assets/neko5-ucsi-recover.py} "$@"
       '';
     };
   in {
-    options.local.features.neko5-hardware.ucsiBootRecovery =
+    options.local.features.ucsi-recovery.bootRecovery =
       lib.mkEnableOption "bounded boot-time UCSI recovery (only if USB-C charging/video are unused and interruption is acceptable)";
     config = lib.mkIf enabled {
       environment.systemPackages = [recover];
@@ -33,25 +33,6 @@
           ExecStart = "${lib.getExe recover} --boot-policy";
         };
       };
-    };
-  };
-
-  perSystem = {
-    lib,
-    pkgs,
-    system,
-    ...
-  }: {
-    checks = lib.optionalAttrs (system == "x86_64-linux") {
-      # The fixture exercises boot/switch reconciliation and late hub bind,
-      # using the exact executable installed by the host module.
-      neko5-ucsi-recovery =
-        pkgs.runCommand "neko5-ucsi-recovery-test" {
-          nativeBuildInputs = [pkgs.python3];
-        } ''
-          python3 ${./test-ucsi-recovery.py} ${./neko5-ucsi-recover.py}
-          touch "$out"
-        '';
     };
   };
 }

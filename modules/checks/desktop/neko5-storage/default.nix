@@ -29,15 +29,15 @@
         ];
       };
     added = lib.filter (item: item.owner == "fixture") (claims (probe true));
-    guest = import ./vm.nix {inherit inputs;};
+    guest = import ./_fixtures/vm.nix {inherit inputs self;};
   in
     lib.mkIf (system == "x86_64-linux") {
       checks.preservation =
         assert claims (probe false) == claims neko5;
         assert lib.sort builtins.lessThan (map (item: item.path) added) == ["/etc/fixture" "/var/lib/fixture"];
           pkgs.runCommand "preservation" {} ''
-            cp ${./persist.py} persist.py
-            cp ${./test-persist.py} test-persist.py
+            cp ${../../../features/ephemeral-btrfs/_assets/persist.py} persist.py
+            cp ${./_fixtures/test-persist.py} test-persist.py
             ${pkgs.python3}/bin/python3 test-persist.py > "$out"
           '';
       deferredChecks.neko5-state-test = {
@@ -57,7 +57,7 @@
               (python3.withPackages (p: [p.pexpect]))
             ];
           } ''
-            python3 ${./test-neko5-state.py} ${guest} ${./neko5-state-image.sh} ${pkgs.closureInfo {rootPaths = [guest];}}/store-paths
+            python3 ${./_fixtures/test-neko5-state.py} ${guest} ${./_fixtures/neko5-state-image.sh} ${pkgs.closureInfo {rootPaths = [guest];}}/store-paths
             touch "$out"
           '';
       };

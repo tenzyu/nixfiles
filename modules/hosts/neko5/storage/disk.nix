@@ -1,4 +1,8 @@
-{inputs, ...}: {
+{
+  inputs,
+  self,
+  ...
+}: {
   configurations.nixos.neko5.module = {config, ...}: let
     data = config.disko.devices.disk.system.content.partitions.root.content;
     mountOptions = ["compress=zstd:1" "noatime"];
@@ -42,7 +46,7 @@
                   mount -t btrfs -o subvolid=5 "${data.device}" "$top"
                   trap 'cd /; umount "$top"; rmdir "$top"' EXIT
                   cd "$top"
-                  ${builtins.readFile ./root-blank.sh}
+                  ${builtins.readFile self.lib.ephemeralBtrfs.rootBlank}
                 )
               '';
             };
