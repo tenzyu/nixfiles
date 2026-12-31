@@ -13,7 +13,7 @@ Test decryption with the host age identity. The host uses immutable
 accounts. An unreadable or wrong hash can lock out local users even if
 the initrd sees a nonempty file.
 
-The separate [rescue system](../../../modules/hosts/neko5/storage/rescue.nix)
+The separate [rescue system](../../../modules/features/ephemeral-btrfs/_rescue.nix)
 uses the stock kernel and mounts the Btrfs top level read-only with log replay disabled.
 Provision a separate root-only `rescue/password.hash` (0600, parent 0700)
 on that volume. Keep the recovery credential offline. Select
@@ -22,7 +22,7 @@ starting desktop or network services. The rescue system has its own
 initrd but still depends on the ESP and `@nix/store`.
 Keep independent recovery media for failures of either.
 
-The [disk configuration](../../../modules/hosts/neko5/storage/disk.nix) limits
+The [disk configuration](../../../modules/hosts/neko5/system/disk.nix) limits
 systemd-boot to the latest generation on the 487 MiB ESP. That generation
 includes normal, stock-kernel recovery and read-only rescue entries.
 The menu limit does not delete older Nix profiles or their store paths.

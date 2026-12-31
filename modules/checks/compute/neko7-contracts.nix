@@ -14,7 +14,7 @@
               user = {inherit (self.modules.user) t3code-neko7 splitcast-production-profile;};
             };
             configurations.nixos.neko7.module = {
-              imports = [../../hosts/neko7/workloads/profiles.nix];
+              imports = [../../hosts/neko7/system/workload-admission.nix];
               system.stateVersion = self.nixosConfigurations.neko7.config.system.stateVersion;
             };
           }

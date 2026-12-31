@@ -164,7 +164,7 @@ in {
       systemd.services.nix-daemon.restartTriggers = [
         config.environment.etc.${cacheConfigRelative}.source
       ];
-      environment.systemPackages = [
+      environment.systemPackages = lib.mkBefore [
         (pkgs.writeShellApplication {
           name = "nixfiles-cache-trust";
           runtimeInputs = [pkgs.curl pkgs.coreutils pkgs.gnugrep pkgs.systemd];

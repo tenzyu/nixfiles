@@ -1,5 +1,6 @@
 {
-  local.compute.identity = builtins.fromJSON (builtins.readFile ./identity.json);
+  local.compute.host = "neko7";
+  local.compute.identity = builtins.fromJSON (builtins.readFile ./_identity.json);
 
   networking.hosts.neko7 = {
     interfaces.mcp = {

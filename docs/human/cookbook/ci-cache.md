@@ -3,7 +3,7 @@
 ## Private CI binary cache
 
 On main pushes the [workflow](../../../.github/workflows/neko5-kernel.yml)
-sends an empty `POST /main` to [neko7](../../../modules/hosts/neko7/network/endpoints.nix)
+sends an empty `POST /main` to [neko7](../../../modules/hosts/neko7/meta.nix)
 with short-lived Tailnet identity. The [hook](../../../modules/ops/cache-delivery/notify_hook.py)
 checks tags via Tailscale WhoIs. HTTP 202 means queued. Senders control
 neither revision nor command.
@@ -29,7 +29,7 @@ upstreams without private identity. Stateful and compute jobs remain separate.
 
 ### neko5 kernel
 
-Compare failed paths. The [neko7 service](../../../modules/hosts/neko7/kernel/producer.nix)
+Compare failed paths. The [neko7 service](../../../modules/hosts/neko7/system/kernel-producer.nix)
 requests the daily image and modules, skipping recovery. Recovery uses stock nixpkgs Zen
 eligible for official substitution.
 

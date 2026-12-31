@@ -21,7 +21,7 @@
       # USB port objects do not emit independent device uevents (no bus/class).
       # Hub interface bind follows hub probe and creation of downstream ports.
       # Match every device/port, including external hubs added after boot.
-      services.udev.extraRules = ''
+      services.udev.extraRules = lib.mkBefore ''
         ACTION=="add|bind|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", RUN+="${lib.getExe policy} device /sys%p"
         ACTION=="add|bind|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", DRIVER=="hub", RUN+="${lib.getExe policy} hub /sys%p"
         ACTION=="add|bind|change", SUBSYSTEM=="pci", ATTR{class}=="0x0c0330", RUN+="${lib.getExe policy} controller /sys%p"

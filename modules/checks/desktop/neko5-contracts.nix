@@ -66,17 +66,17 @@
     pkgs,
     ...
   }: let
-    inherit (import ../../hosts/neko5/kernel/_patches.nix {inherit lib;}) compact;
+    inherit (import ../../hosts/neko5/system/_patches.nix {inherit lib;}) compact;
     hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     kernel = config.boot.kernelPackages.kernel;
     requested = pkgs.writeText "runtime.modules" (lib.concatLines kernel.runtimeModules);
   in {
-    system.checks = lib.optionals hasInventory [
+    system.checks = lib.mkBefore (lib.optionals hasInventory [
       (pkgs.runCommand "neko5-runtime-modules" {} ''
         ${pkgs.python3}/bin/python3 ${../../ops/kernel/inventory.py} \
           --compare "${kernel.modules}/lib/modules/${kernel.modDirVersion}" ${requested}
         touch "$out"
       '')
-    ];
+    ]);
   };
 }

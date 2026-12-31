@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  osConfig,
   ...
 }: {
   # Physical panel and personal application bindings.
@@ -25,7 +24,7 @@
   local.osuLazer.disableIntelCcs = true;
   local.zex.defaultFileManager = true;
 
-  local.waybar.settings = lib.mkIf (config.local.features.waybar.enable && osConfig.local.features.neko5-hardware.enable) {
+  local.waybar.settings = lib.mkIf config.local.features.waybar.enable {
     main.backlight.device = "intel_backlight";
   };
 

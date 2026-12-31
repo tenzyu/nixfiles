@@ -1,189 +1,170 @@
-{self, ...}: {
-  imports = [
-    ./audio/pipewire.nix
-    ./audio/pipewire-osu-lazer.nix
-    ./hardware-configuration.nix
-    ./kernel/performance.nix
-    ./kernel/tuning.nix
-    ./nix/remote-builds.nix
-    ./storage/disk.nix
+{...}: {
+  # This key permits the neko7 -> neko5 SSH path only.
+  # Generic SSH enablement must not grant access to other hosts.
+  local.users.tenzyu.accountModule.openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
   ];
 
-  configurations.nixos.neko5.module = {
-    imports = [
-      self.modules.nixos._home-state
-      ./storage/home.nix
-    ];
+  # Standalone iwd owns Wi-Fi; keep the previous DNS and no-power-save policy.
+  networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
+  networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable = "*";
 
-    # This key permits the neko7 -> neko5 SSH path only.
-    # Generic SSH enablement must not grant access to other hosts.
-    local.users.tenzyu.accountModule.openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
-    ];
+  # iwd configures Wi-Fi independently. Do not wait for an IP address on
+  # unplugged Ethernet interfaces; retain DHCP startup waiting when an
+  # admitted wired interface has carrier.
+  networking.dhcpcd.wait = "if-carrier-up";
 
-    # Standalone iwd owns Wi-Fi; keep the previous DNS and no-power-save policy.
-    networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
-    networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable = "*";
+  # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
+  services.gvfs.enable = false;
 
-    # iwd configures Wi-Fi independently. Do not wait for an IP address on
-    # unplugged Ethernet interfaces; retain DHCP startup waiting when an
-    # admitted wired interface has carrier.
-    networking.dhcpcd.wait = "if-carrier-up";
+  system.stateVersion = "26.11";
 
-    # Keep MIME, menus, local file opening and udisks2 without the GVFS daemon.
-    services.gvfs.enable = false;
+  local = {
+    context = {
+      flakePath = "/home/tenzyu/.nixfiles";
+    };
+    features = {
+      ephemeral-btrfs.enable = true;
+      usb-power-policy.enable = true;
+      ucsi-recovery.enable = true;
+      dbus-activation-guard.enable = true;
+      laptop-input.enable = true;
 
-    system.stateVersion = "26.11";
+      kernel-latest.enable = false;
+      systemd-boot.enable = true;
+      zsh.enable = true;
 
-    local = {
-      context = {
-        flakePath = "/home/tenzyu/.nixfiles";
-      };
-      features = {
-        neko5-hardware.enable = true;
-        ephemeral-btrfs.enable = true;
-        usb-power-policy.enable = true;
-        ucsi-recovery.enable = true;
-        dbus-activation-guard.enable = true;
-        laptop-input.enable = true;
+      time.enable = true;
+      locale.enable = true;
+      fonts.enable = true;
+      gnome-keyring.enable = true;
 
-        kernel-latest.enable = false;
-        systemd-boot.enable = true;
-        zsh.enable = true;
+      nix.enable = true;
+      iets.enable = true;
+      nix-remote-client.enable = true;
+      nix-cache-client.enable = true;
+      stub-ld.enable = true;
 
-        time.enable = true;
-        locale.enable = true;
-        fonts.enable = true;
-        gnome-keyring.enable = true;
+      iwd.enable = true;
+      nsncd-resolver-lifecycle.enable = true;
+      ssh.enable = true;
+      sops-nix.enable = true;
+      tailscale.enable = true;
 
-        nix.enable = true;
-        iets.enable = true;
-        nix-remote-client.enable = true;
-        nix-cache-client.enable = true;
-        stub-ld.enable = true;
+      pipewire.enable = true;
+      udiskie.enable = true;
+      file-services.enable = true;
+      fcitx5.enable = true;
 
-        iwd.enable = true;
-        nsncd-resolver-lifecycle.enable = true;
-        ssh.enable = true;
-        sops-nix.enable = true;
-        tailscale.enable = true;
+      intel-graphics.enable = true;
+      wayland-session.enable = false;
+      jay.enable = true;
+      hyprland-core.enable = false;
+      hyprland-tenzyu.enable = false;
+      desktop-performance.enable = true;
+      splitcast-zero-obs.enable = true;
+      gaming-mouse.enable = true;
+      open-tablet-driver.enable = true;
+      otd-access.enable = true; # for flash custom firmware
 
-        pipewire.enable = true;
-        udiskie.enable = true;
-        file-services.enable = true;
-        fcitx5.enable = true;
+      # NOTE: Under configuration.
+      splitcast-capture.enable = false;
 
-        intel-graphics.enable = true;
-        wayland-session.enable = false;
-        jay.enable = true;
-        hyprland-core.enable = false;
-        hyprland-tenzyu.enable = false;
-        desktop-performance.enable = true;
-        splitcast-zero-obs.enable = true;
-        gaming-mouse.enable = true;
-        open-tablet-driver.enable = true;
-        otd-access.enable = true; # for flash custom firmware
+      docker-rootless.enable = false;
+      hyprlock.enable = false;
+      waydroid.enable = false;
+      bluetooth.enable = false;
+    };
+  };
 
-        # NOTE: Under configuration.
-        splitcast-capture.enable = false;
-
-        docker-rootless.enable = false;
-        hyprlock.enable = false;
-        waydroid.enable = false;
-        bluetooth.enable = false;
-      };
+  local.users.tenzyu = {
+    enable = true;
+    accountModule.extraGroups = ["wheel"];
+    homeModule = {
+      local.splitcast.settings.peer.ssh_host = "neko7";
+      # Only explicit output links should pin completed builds on this laptop.
+      xdg.configFile."iets/iets.toml".text = "build-gc-root = false\n";
+      local.user.email = "tenzyu.on@gmail.com";
     };
 
-    local.users.tenzyu = {
-      enable = true;
-      accountModule.extraGroups = ["wheel"];
-      homeModule = {
-        imports = [./desktop/home.nix ./kernel/module-history.nix];
-        local.splitcast.settings.peer.ssh_host = "neko7";
-        # Only explicit output links should pin completed builds on this laptop.
-        xdg.configFile."iets/iets.toml".text = "build-gc-root = false\n";
-        local.user.email = "tenzyu.on@gmail.com";
-      };
+    features = {
+      iwd.enable = true;
+      nix-access.enable = true;
+      catppuccin.enable = true;
+      zsh.enable = true;
+      nh.enable = true;
+      nix-tools.enable = true;
+      dua.enable = true;
+      git-tools.enable = true;
+      gitui.enable = true;
+      disk-tools.enable = true;
+      herdr.enable = true;
 
-      features = {
-        iwd.enable = true;
-        nix-access.enable = true;
-        catppuccin.enable = true;
-        zsh.enable = true;
-        nh.enable = true;
-        nix-tools.enable = true;
-        dua.enable = true;
-        git-tools.enable = true;
-        gitui.enable = true;
-        disk-tools.enable = true;
-        herdr.enable = true;
+      common.enable = true;
+      packages-common.enable = true;
+      xclip.enable = false;
+      btop.enable = true;
+      fastfetch.enable = true;
+      fzf.enable = true;
+      git.enable = true;
+      neovim.enable = true;
+      starship.enable = true;
+      tmux.enable = false;
+      yazi.enable = true;
+      zoxide.enable = true;
 
-        common.enable = true;
-        packages-common.enable = true;
-        xclip.enable = false;
-        btop.enable = true;
-        fastfetch.enable = true;
-        fzf.enable = true;
-        git.enable = true;
-        neovim.enable = true;
-        starship.enable = true;
-        tmux.enable = false;
-        yazi.enable = true;
-        zoxide.enable = true;
+      jay.enable = true;
+      kitty.enable = false;
+      alacritty.enable = true;
+      # Restore the stock Wayland-capable launcher after intermittent Tofi startup.
+      rofi.enable = true;
+      app2unit.enable = true;
+      tofi.enable = false;
+      cclip.enable = true;
+      waybar.enable = false;
+      mako.enable = true;
+      wlogout.enable = true;
+      hyprpaper.enable = false;
+      desktop-tools.enable = true;
+      obs-studio.enable = true;
+      splitcast-zero-obs.enable = true;
+      easyeffects.enable = true;
+      firefox.enable = true;
+      chromium.enable = true;
+      zed-editor.enable = false;
+      hyprland-tenzyu.enable = false;
+      hyprland-core.enable = false;
+      skwir.enable = true;
+      zex.enable = true;
+      tty7.enable = true;
+      quiet-md.enable = true;
+      aviary.enable = true;
+      sysman.enable = true;
+      osu-lazer.enable = true;
+      parsec.enable = false;
+      dolphin.enable = false;
+      file-services.enable = true;
+      ark.enable = true;
+      steam.enable = true;
+      discord.enable = true;
+      discord-phoenix.enable = true;
+      chatterino.enable = true;
+      prismlauncher.enable = true;
 
-        jay.enable = true;
-        kitty.enable = false;
-        alacritty.enable = true;
-        # Restore the stock Wayland-capable launcher after intermittent Tofi startup.
-        rofi.enable = true;
-        app2unit.enable = true;
-        tofi.enable = false;
-        cclip.enable = true;
-        waybar.enable = false;
-        mako.enable = true;
-        wlogout.enable = true;
-        hyprpaper.enable = false;
-        desktop-tools.enable = true;
-        obs-studio.enable = true;
-        splitcast-zero-obs.enable = true;
-        easyeffects.enable = true;
-        firefox.enable = true;
-        chromium.enable = true;
-        zed-editor.enable = false;
-        hyprland-tenzyu.enable = false;
-        hyprland-core.enable = false;
-        skwir.enable = true;
-        zex.enable = true;
-        tty7.enable = true;
-        quiet-md.enable = true;
-        aviary.enable = true;
-        sysman.enable = true;
-        osu-lazer.enable = true;
-        parsec.enable = false;
-        dolphin.enable = false;
-        file-services.enable = true;
-        ark.enable = true;
-        steam.enable = true;
-        discord.enable = true;
-        discord-phoenix.enable = true;
-        chatterino.enable = true;
-        prismlauncher.enable = true;
+      home-layout.enable = true;
 
-        home-layout.enable = true;
+      # NOTE: under construction.
+      splitcast-capture.enable = false;
 
-        # NOTE: under construction.
-        splitcast-capture.enable = false;
+      # NOTE: it's running on neko7 now.
+      opencode.enable = false;
+      rtk.enable = false;
 
-        # NOTE: it's running on neko7 now.
-        opencode.enable = false;
-        rtk.enable = false;
-
-        codex.enable = false;
-        onair.enable = false;
-        llmproxy.enable = false;
-        castalia.enable = false;
-        android-mic.enable = false;
-      };
+      codex.enable = false;
+      onair.enable = false;
+      llmproxy.enable = false;
+      castalia.enable = false;
+      android-mic.enable = false;
     };
   };
 }

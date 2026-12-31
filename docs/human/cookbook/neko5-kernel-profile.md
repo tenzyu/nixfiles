@@ -8,7 +8,7 @@ Protect the working generation and `neko5-recovery` from GC through boot, worklo
 | --- | --- |
 | `just kernel scan` | Save private reports before and after workloads, resume, reconnects, network changes and VMs. |
 | `just kernel plan BEFORE.json MORE.json` | Review chronologically. Resolve aliases, unknown names and missing history before merge or verification. |
-| `just kernel merge BEFORE.json MORE.json` | Extend [observations](../../../modules/hosts/neko5/kernel/neko5.modules) after testing. Review removals. Commit only names. Never prune disconnected devices. |
+| `just kernel merge BEFORE.json MORE.json` | Extend [observations](../../../modules/hosts/neko5/system/neko5.modules) after testing. Review removals. Commit only names. Never prune disconnected devices. |
 
 `neko5-module-history.timer` runs `modprobed-db storesilent` after one minute then every 15. Check the second run with `journalctl --user -u neko5-module-history.service`. Pause with `systemctl --user stop neko5-module-history.timer`. Keep DBPATH and defaults `$XDG_DATA_HOME/modprobed-db/modprobed.db` and legacy `$XDG_CONFIG_HOME/modprobed.db`. Absent history gives live names only. Invalid or empty files fail. Reserve transient drivers explicitly.
 

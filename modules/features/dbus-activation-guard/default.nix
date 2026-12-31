@@ -47,10 +47,12 @@
     };
 
     config = lib.mkIf enabled {
-      services.dbus.packages =
+      # Keep the core activation providers ahead of application packages.
+      services.dbus.packages = lib.mkBefore (
         [config.systemd.package]
         ++ lib.optional config.programs.gamemode.enable config.programs.gamemode.package
-        ++ lib.optional config.i18n.inputMethod.enable config.i18n.inputMethod.package;
+        ++ lib.optional config.i18n.inputMethod.enable config.i18n.inputMethod.package
+      );
       # The contract is a build dependency, not a runtime closure dependency.
       system.checks = [contract];
     };

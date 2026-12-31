@@ -91,4 +91,4 @@ Keep autosuspend, USB2 L1, USB3 U1/U2, port power-off and xHCI runtime suspend o
 
 Run `neko5-ucsi-recover --check`. **Disconnect all USB-C data, power and display cables** before `sudo neko5-ucsi-recover --usb-c-disconnected`. Require current-boot `error -EBUSY: PPM init failed` and bound ucsi_acpi. Leave present connectors bound. Stop on unknown states or other errors. Retry once only on a fresh failure cursor. Sysfs writes may outlast observation timeouts. Check PD and video separately.
 
-Boot recovery is off. Set `local.features.neko5-hardware.ucsiBootRecovery = true;` only with cables disconnected, charging and video unused and data interruption acceptable. Switching may start it. Test after reboot. Remove before USB-C charging or video. On failure inspect driver binding or roll back and reboot.
+Boot recovery is off. Set `local.features.ucsi-recovery.bootRecovery = true;` only with cables disconnected, charging and video unused and data interruption acceptable. Switching may start it. Test after reboot. Remove before USB-C charging or video. On failure inspect driver binding or roll back and reboot.

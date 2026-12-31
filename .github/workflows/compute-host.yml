@@ -95,12 +95,13 @@ jobs:
       - name: Evaluate production deployment boundaries
         run: |
           set -euo pipefail
-          attr=.#nixosConfigurations.neko7.config
+          host=neko7
+          attr=".#nixosConfigurations.$host.config"
           nix eval --raw "$attr.containers.neko7-mc.path" | grep -Fx /nix/var/nix/profiles/system
           nix eval --json "$attr.local.profiles.tenzyu.systemd.user.services.t3code-neko7.Service.ExecStart" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and contains("/nix/profiles/t3-runtime/bin/t3"))'
           nix eval --json "$attr.local.profiles.tenzyu.local.features.splitcast-production-profile.enable" | jq -e '. == true'
           nix eval --json "$attr.local.profiles.tenzyu.systemd.user.services" --apply builtins.attrNames | jq -e 'index("splitcast-production") == null and index("splitcast-capture") == null'
-          nix eval --json "$attr.system.preSwitchChecks" --apply builtins.attrNames | jq -e 'index("minecraft-workload-profile") != null and index("neko7-workload-profiles") != null'
+          nix eval --json "$attr.system.preSwitchChecks" --apply builtins.attrNames | jq -e --arg admission "$host-workload-profiles" 'index("minecraft-workload-profile") != null and index($admission) != null'
           host_drv=$(nix eval --raw "$attr.system.build.toplevel.drvPath")
           nix-store --query --requisites "$host_drv" > /tmp/neko7-host-derivations
           for name in neko7-minecraft-system neko7-t3-runtime neko7-splitcast-runtime; do

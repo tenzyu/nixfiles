@@ -21,7 +21,7 @@ What would retire this declaration?
 | Composition | [framework](../../../modules/framework/) | Native projection, discovery, output assembly |
 | Shared guarantee | [checks](../../../modules/checks/) | Fleet, deployment, end-to-end contracts |
 
-Keep simple features in one file and inputs beside owners. Jay owns bindings even for external commands. Machines import machine-only adapters. Discover unconditionally. Preserve enablement, priorities, disabled alternatives, origins and observable list order.
+Keep simple features in one file and inputs beside owners. Jay owns bindings even for external commands. Scope machine-only adapters to their host. Discover host modules from the repository entry point. Preserve enablement, priorities, disabled alternatives, origins and observable list order.
 
 Services own native Preservation groups. Evaluate them for inventory. Disabling releases claims without deleting data. Machines own physical mounts, recovery and account provisioning. Separate guest and host storage contracts.
 
@@ -31,6 +31,6 @@ Owners supply [check placement](../playbooks/ci-validation.md) with derivations.
 
 ## Consequences
 
-Use one entry point per machine. Supply a recipe and test before package selection. Checks retire with features. Shared tests use controlled inputs or evaluated selections. Keep explicit machine expectations in machine tests. Moves need no CI path registration.
+Use one configuration entry point per machine and let discovery attach its system and home modules. Supply a recipe and test before package selection. Checks retire with features. Shared tests use controlled inputs or evaluated selections. Keep explicit machine expectations in machine tests. Moves need no CI path registration.
 
 [Inspection tools](../../../modules/ops/inspection/) own read-only queries and checks. Git reverts restore declarations only. Follow the [storage recovery procedure](../../human/cookbook/neko5-recovery.md) for persistent state.

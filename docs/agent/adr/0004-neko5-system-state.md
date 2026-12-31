@@ -14,7 +14,7 @@ nix build --no-link --print-out-paths .#nixosConfigurations.neko5.config.system.
 just check neko5-state-test
 ```
 
-The KVM check uses the [real mount and identity module](../../../modules/hosts/neko5/storage/ephemeral-root.nix) in a disposable offline guest. It covers rejected live layout changes, repeated boots, missing machine ID, emergency mode and read-only rescue. Neither build changes the installed host.
+The KVM check uses the [real mount and identity module](../../../modules/features/ephemeral-btrfs/_root.nix) in a disposable offline guest. It covers rejected live layout changes, repeated boots, missing machine ID, emergency mode and read-only rescue. Neither build changes the installed host.
 
 The initrd checks the top level before mounting `/sysroot`. It requires
 the prepared store, home, empty read-only template and boot identities.
@@ -24,7 +24,7 @@ replace `@root`. Never keep snapshots or durable subvolumes inside it.
 
 ## Storage and boot
 
-The [disk layout](../../../modules/hosts/neko5/storage/disk.nix) preserves ESP and swap. Every boot replaces `@root` (including HOME and SSD-backed `/tmp`) from an empty read-only `@root-blank`. A live switch keeps it intact. Sibling `@nix` and `@persist` survive replacement. Mount the store in the initrd and machine identity, login and selected home state early.
+The [disk layout](../../../modules/hosts/neko5/system/disk.nix) preserves ESP and swap. Every boot replaces `@root` (including HOME and SSD-backed `/tmp`) from an empty read-only `@root-blank`. A live switch keeps it intact. Sibling `@nix` and `@persist` survive replacement. Mount the store in the initrd and machine identity, login and selected home state early.
 
 Keep `boot.tmp.cleanOnBoot` enabled and `boot.tmp.useTmpfs` disabled. Zstd level 1 applies to new writes. Reflinks retain existing compression. Rescue mounts the top level read-only.
 

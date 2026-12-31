@@ -24,7 +24,6 @@ in {
     (import ./framework/_configurations/hosts.nix {
       inherit lib;
       root = ./hosts;
-      legacy = ["neko5" "neko7"];
     })
     (import-tree [./framework ./checks ./workloads ./ops ./features])
   ];

@@ -8,29 +8,29 @@
     inputs.sops-nix.nixosModules.sops
     inputs.preservation.nixosModules.default
     ../../../../features/ssh/_ssh-state.nix
-    ../../../../hosts/neko5/storage/home.nix
+    ../../../../hosts/neko5/system/_state.nix
     self.modules.nixos.ephemeral-btrfs
     ({
       pkgs,
       lib,
       ...
     }: {
-      # mkfs --rootdir runs as the sandbox user. Make the template inside the guest.
-      boot.initrd.systemd.services.check-state.script = lib.mkOrder 400 ''
-        if test -e provision; then
-          chown 0:0 @nix @persist
-          btrfs subvolume create @root
-          ${builtins.readFile self.lib.ephemeralBtrfs.rootBlank}
-          dest=@persist/home/tenzyu/.local/share/example
-          mkdir -p "$dest"
-          cp --reflink=always home/tenzyu/kept "$dest/kept"
-          chown 1000:100 "$dest/kept"
-          rm provision
-        fi
-      '';
-
       options.local.features.ephemeral-btrfs.enable = lib.mkEnableOption "ephemeral Btrfs root";
       config = {
+        # mkfs --rootdir runs as the sandbox user. Make the template inside the guest.
+        boot.initrd.systemd.services.check-state.script = lib.mkOrder 400 ''
+          if test -e provision; then
+            chown 0:0 @nix @persist
+            btrfs subvolume create @root
+            ${builtins.readFile self.lib.ephemeralBtrfs.rootBlank}
+            dest=@persist/home/tenzyu/.local/share/example
+            mkdir -p "$dest"
+            cp --reflink=always home/tenzyu/kept "$dest/kept"
+            chown 1000:100 "$dest/kept"
+            rm provision
+          fi
+        '';
+
         local.features.ephemeral-btrfs.enable = true;
         fileSystems = let
           mount = name: {
@@ -73,7 +73,8 @@
         };
         sops.age.sshKeyPaths = [];
         sops.gnupg.sshKeyPaths = [];
-        environment.systemPackages = [pkgs.util-linux];
+        # Keep the fixture's util-linux ahead of the preservation tooling.
+        environment.systemPackages = lib.mkOrder 400 [pkgs.util-linux];
         documentation.enable = false;
       };
     })

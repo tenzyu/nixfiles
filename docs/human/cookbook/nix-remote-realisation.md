@@ -105,7 +105,7 @@ preserves build failure and blocks activation.
 
 ## Signed HTTP cache
 
-Restrict the [neko7 MagicDNS endpoint](../../../modules/hosts/neko7/network/endpoints.nix)
+Restrict the [neko7 MagicDNS endpoint](../../../modules/hosts/neko7/meta.nix)
 to the Tailnet by ACL. Never use Funnel. See the [cache feature](../../../modules/features/nix-cache/default.nix)
 for Harmonia, selector4nix and enrollment.
 

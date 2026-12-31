@@ -86,7 +86,7 @@ in {
         '')
       ];
     };
-    environment.systemPackages = [
+    environment.systemPackages = lib.mkBefore [
       (pkgs.writeShellApplication {
         name = "persist";
         runtimeInputs = [pkgs.coreutils];

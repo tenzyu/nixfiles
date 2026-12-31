@@ -15,7 +15,7 @@ config=$(nix build --no-link --print-out-paths --no-update-lock-file --no-write-
 
 | Command | Check |
 | --- | --- |
-| `just kernel config` | Compare against host-patched Zen. Check observations, initrd, boot modules and [reserves](../../../modules/hosts/neko5/kernel/profile.nix) after olddefconfig. |
+| `just kernel config` | Compare against host-patched Zen. Check observations, initrd, boot modules and [reserves](../../../modules/hosts/neko5/system/_profile.nix) after olddefconfig. |
 | `just kernel config --reference "$reference_dir/neko5.config"` | Compare revisions in the same shell. Resolve unknown mappings and lost capabilities before building. |
 | `just kernel cost` | Require identical baselines across Perl settings. Compare each omission and all omissions independently. |
 
