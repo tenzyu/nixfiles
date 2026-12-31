@@ -8,7 +8,7 @@
 
 ## Services and access
 
-- Allow one writer per persistent application database. See [optional OpenCode service](../../human/cookbook/opencode-service.md).
+- Allow one writer per persistent application database.
 - Preserve Minecraft's world, service identity, lifecycle lock and uncertain-job guard. Never auto-restart after post-stop backup failure. See [Minecraft backup](../../human/cookbook/minecraft-backup/README.md).
 - Keep credentials outside Git and the Nix store. Preserve Tailscale identity. Provider flags cannot prove provisioning. See [secrets](../../human/cookbook/secrets-and-tailscale.md).
 - Never expose neko7 through its public uplink. Require authenticated Tailnet access or MCP's approved Cloudflare private CIDR route. Ban Funnel and public origins. See [MCP](../../human/cookbook/neko7-mcp.md).

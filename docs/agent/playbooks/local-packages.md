@@ -30,7 +30,7 @@ Match the fetcher. cclip builds from source. Verify the artifact, version and ha
 
 For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `public/pkgs/skwir/package.nix`.
 
-Update [Herdr](../../../public/pkgs/herdr/package.nix) through the pinned `llm-agents` input.
+Update [Herdr](../../../modules/features/herdr/default.nix) through the pinned `llm-agents` input.
 
 Review and test the change before activation. For zex, run these checks.
 

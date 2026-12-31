@@ -90,7 +90,12 @@ in {
       resolve = other:
         (frameworkBase.extendModules {
           modules = [
-            {configurations.nixos.conflict.module.environment.variables.PROBE = "a";}
+            {
+              configurations.nixos.conflict.module = {
+                system.stateVersion = lib.mkDefault "26.11";
+                environment.variables.PROBE = "a";
+              };
+            }
             {configurations.nixos.conflict.module.environment.variables.PROBE = other;}
           ];
         }).config.flake.nixosConfigurations.conflict.config;
@@ -109,7 +114,10 @@ in {
         (frameworkBase.extendModules {
           modules = [
             {
-              configurations.nixos.invalid-local.module.local.users.alice.homeModule.local.user.${field} = "alice@example.invalid";
+              configurations.nixos.invalid-local.module = {
+                system.stateVersion = lib.mkDefault "26.11";
+                local.users.alice.homeModule.local.user.${field} = "alice@example.invalid";
+              };
             }
           ];
         }).config.flake.nixosConfigurations.invalid-local.config.local.profiles.alice;

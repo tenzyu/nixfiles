@@ -7,6 +7,8 @@ import time
 
 
 MARKER_RE = re.compile(r"\[deck:([A-Za-z0-9_+.-]+)\]")
+PRINCIPLE_RE = re.compile(r"\[(?:principle|p):([A-Za-z0-9_,-]+)\]")
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 CARDS = {
     "A": (
@@ -60,21 +62,14 @@ CARDS = {
 }
 
 
-def detect_card(event: dict) -> str:
-    env_card = os.environ.get("HARNESS_ARENA_CARD", "").strip()
-    if env_card:
-        return env_card
+def _iter_event_strings(event: dict):
     for field in ("lastUserInput", "prompt", "task"):
         val = event.get(field)
         if isinstance(val, str):
-            m = MARKER_RE.search(val)
-            if m:
-                return m.group(1)
+            yield val
     tool_input = event.get("tool_input") or (event.get("toolCall") or {}).get("args") or {}
     if isinstance(tool_input, str):
-        m = MARKER_RE.search(tool_input)
-        if m:
-            return m.group(1)
+        yield tool_input
         try:
             tool_input = json.loads(tool_input)
         except ValueError:
@@ -82,13 +77,85 @@ def detect_card(event: dict) -> str:
     if isinstance(tool_input, dict):
         for val in tool_input.values():
             if isinstance(val, str):
-                m = MARKER_RE.search(val)
-                if m:
-                    return m.group(1)
+                yield val
+
+
+def detect_card(event: dict) -> str:
+    env_card = os.environ.get("HARNESS_ARENA_CARD", "").strip()
+    if env_card:
+        return env_card
+    for text in _iter_event_strings(event):
+        m = MARKER_RE.search(text)
+        if m:
+            return m.group(1)
     return ""
 
 
-def _record(session_id: str, card: str, byte_len: int) -> None:
+def detect_principles(event: dict) -> list[str]:
+    slugs: list[str] = []
+    seen: set[str] = set()
+    for text in _iter_event_strings(event):
+        for m in PRINCIPLE_RE.finditer(text):
+            for raw in m.group(1).split(","):
+                slug = raw.strip().lower()
+                if slug.startswith("principle-"):
+                    slug = slug[len("principle-") :]
+                if slug and SLUG_RE.match(slug) and slug not in seen:
+                    seen.add(slug)
+                    slugs.append(slug)
+    return slugs
+
+
+def _principles_dir() -> Path | None:
+    candidates = []
+    env_dir = os.environ.get("HARNESS_PRINCIPLES_DIR", "").strip()
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.extend([
+        Path.home() / ".agents" / "principles",
+        Path.home() / "dev" / "agent-harness" / "decks" / "principles",
+    ])
+    for path in candidates:
+        if path.is_dir():
+            return path
+    return None
+
+
+def _strip_frontmatter(text: str) -> str:
+    if text.startswith("---\n"):
+        parts = text.split("---\n", 2)
+        if len(parts) == 3:
+            return parts[2].strip()
+    return text.strip()
+
+
+def _load_principle(slug: str) -> str:
+    pdir = _principles_dir()
+    if pdir is None:
+        return ""
+    path = pdir / f"principle-{slug}.md"
+    if not path.is_file():
+        return ""
+    try:
+        return _strip_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+
+
+def _claim_stamp(session: str, key: str) -> bool:
+    if not session:
+        return True
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    state_dir = cache_home / "agent-hooks" / "deck-state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    stamp = state_dir / f"{re.sub(r'[^a-zA-Z0-9_-]', '_', session)}.{re.sub(r'[^a-zA-Z0-9_+-]', '_', key)}"
+    if stamp.exists():
+        return False
+    stamp.write_text(str(int(time.time())), encoding="utf-8")
+    return True
+
+
+def _record(session_id: str, card: str, byte_len: int, principle: str = "") -> None:
     try:
         cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
         out_dir = cache_home / "agent-hooks"
@@ -98,10 +165,13 @@ def _record(session_id: str, card: str, byte_len: int) -> None:
             "time": time.time(),
             "hook": "deck_inject",
             "session_id": session_id,
-            "card": card,
             "bytes": byte_len,
             "decision": "inject",
         }
+        if card:
+            row["card"] = card
+        if principle:
+            row["principle"] = principle
         with (out_dir / "events.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
     except Exception:
@@ -115,26 +185,31 @@ def main() -> int:
         event = json.load(sys.stdin)
     except Exception:
         return 0
-    card = detect_card(event)
-    if card not in CARDS:
-        return 0
     session = str(event.get("session_id") or event.get("conversationId") or "")
-    if session:
-        cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-        state_dir = cache_home / "agent-hooks" / "deck-state"
-        state_dir.mkdir(parents=True, exist_ok=True)
-        stamp = state_dir / f"{re.sub(r'[^a-zA-Z0-9_-]', '_', session)}.{re.sub(r'[^a-zA-Z0-9_+-]', '_', card)}"
-        if stamp.exists():
-            return 0
-        stamp.write_text(str(int(time.time())), encoding="utf-8")
+    chunks: list[str] = []
 
-    label, objective, blindspot, principles = CARDS[card]
-    ctx = (
-        f"Enforced deck card [deck:{card}] ({label}): "
-        f"Objective={objective}. Blindspot(preferences only)={blindspot}. "
-        f"Principles={principles}."
-    )
-    _record(session, card, len(ctx.encode("utf-8")))
+    card = detect_card(event)
+    if card in CARDS and _claim_stamp(session, card):
+        label, objective, blindspot, principles = CARDS[card]
+        chunk = (
+            f"Enforced deck card [deck:{card}] ({label}): "
+            f"Objective={objective}. Blindspot(preferences only)={blindspot}. "
+            f"Principles={principles}."
+        )
+        _record(session, card, len(chunk.encode("utf-8")))
+        chunks.append(chunk)
+
+    for slug in detect_principles(event):
+        body = _load_principle(slug)
+        if not body or not _claim_stamp(session, f"principle-{slug}"):
+            continue
+        chunk = f"On-demand principle [p:{slug}]:\n{body}"
+        _record(session, "", len(chunk.encode("utf-8")), principle=slug)
+        chunks.append(chunk)
+
+    if not chunks:
+        return 0
+    ctx = "\n\n".join(chunks)
     if fmt == "antigravity":
         print(json.dumps({"reason": ctx}))
     else:

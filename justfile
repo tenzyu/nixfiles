@@ -149,6 +149,16 @@ _git-flake:
 # Run validation or a named check, including a framework suite.
 [group('Checks')]
 check name="validation": _git-flake
+    @status=0; \
+    nix build --keep-going --no-link --print-out-paths --option allow-import-from-derivation false ".#checks.x86_64-linux.$1" || status=$?; \
+    if [[ "$status" -ne 0 ]]; then \
+        nix log ".#checks.x86_64-linux.$1" | tail -n 40 >&2 || true; \
+        exit "$status"; \
+    fi
+
+# Run validation or a named check with full build logs.
+[group('Checks')]
+check-verbose name="validation": _git-flake
     @nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false ".#checks.x86_64-linux.$1"
 
 # Evaluate individual checks with the installed iets client in a bounded scope.

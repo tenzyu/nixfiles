@@ -19,7 +19,7 @@ in {
     home = host.config.local.profiles.${user};
     capabilitiesFor = home: home.local.ai.capabilities;
     antigravityFor = home:
-      import ../../features/t3code/_antigravity.nix {
+      import ../../features/antigravity/_wrap.nix {
         inherit pkgs lib;
         capabilities = capabilitiesFor home;
         agents = inputs.llm-agents.packages.${system};
@@ -60,7 +60,7 @@ in {
             mkdir -p "$XDG_CONFIG_HOME/git"
             ln -s ${home.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
             test "$(git config core.hooksPath)" = "${config.packages.git-hooks-dispatcher}/hooks"
-            timeout 150 python3 ${../../features/t3code/test-antigravity.py} ${../../features/agent-harness/checks.py}
+            timeout 150 python3 ${../../features/antigravity/test-antigravity.py} ${../../features/agent-harness/checks.py}
             touch "$out"
           '';
     };

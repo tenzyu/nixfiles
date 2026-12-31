@@ -134,6 +134,7 @@
         rtk.enable = true;
         opencode-direnv.enable = true;
         codex.enable = true;
+        antigravity.enable = true;
         agent-harness.enable = true;
         code-context-engine.enable = true;
         graphify.enable = true;

@@ -40,7 +40,10 @@
     (frameworkBase.extendModules {
       modules = [
         {
-          configurations.nixos.adapter-unknown.module.local.users.alice.features.adapter-unregistered.enable = true;
+          configurations.nixos.adapter-unknown.module = {
+            system.stateVersion = lib.mkDefault "26.11";
+            local.users.alice.features.adapter-unregistered.enable = true;
+          };
         }
       ];
     }).config.flake.nixosConfigurations.adapter-unknown.config.local.users.alice.features;
@@ -273,18 +276,21 @@ in {
           (frameworkBase.extendModules {
             modules = [
               {
-                configurations.nixos.managed-user-probe.module.local.users.${name} = {
-                  accountModule = {name, ...}: {
-                    description = name;
-                  };
-                  homeModule = {
-                    name,
-                    lib,
-                    ...
-                  }: {
-                    home.sessionVariables = {
-                      MANAGED_NAME = name;
-                      MANAGED_VALUE = lib.mkDefault "fallback";
+                configurations.nixos.managed-user-probe.module = {
+                  system.stateVersion = lib.mkDefault "26.11";
+                  local.users.${name} = {
+                    accountModule = {name, ...}: {
+                      description = name;
+                    };
+                    homeModule = {
+                      name,
+                      lib,
+                      ...
+                    }: {
+                      home.sessionVariables = {
+                        MANAGED_NAME = name;
+                        MANAGED_VALUE = lib.mkDefault "fallback";
+                      };
                     };
                   };
                 };
@@ -335,7 +341,14 @@ in {
     expr = let
       h =
         (frameworkBase.extendModules {
-          modules = [{configurations.nixos.account-default-probe.module.local.users.alice = {};}];
+          modules = [
+            {
+              configurations.nixos.account-default-probe.module = {
+                system.stateVersion = lib.mkDefault "26.11";
+                local.users.alice = {};
+              };
+            }
+          ];
         }).config.flake.nixosConfigurations.account-default-probe;
       c = (h.extendModules {modules = [{users.users.alice.home = "/native/alice";}];}).config;
     in {
@@ -398,7 +411,10 @@ in {
                 unfree = ["${name}-unfree"];
                 permittedInsecure = ["${name}-insecure"];
               });
-              configurations.nixos.policy-host.module.local.users.alice.features.policy-other.enable = false;
+              configurations.nixos.policy-host.module = {
+                system.stateVersion = lib.mkDefault "26.11";
+                local.users.alice.features.policy-other.enable = false;
+              };
             }
           ];
         }).config.flake.nixosConfigurations.policy-host;

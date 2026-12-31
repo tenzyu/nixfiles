@@ -71,6 +71,7 @@
             };
           };
           adapter-conflict.module = {
+            system.stateVersion = lib.mkDefault "26.11";
             local.features.adapter-check.enable = false;
             local.users.alice.features.adapter-check.enable = true;
           };
@@ -82,14 +83,17 @@
               homeModule.home.sessionVariables.DISABLED_USER_PROBE = "must-not-materialize";
             };
           };
-          adapter-defaults.module.local.users = {
-            alice = {
-              accountModule.home = "/fixture/alice";
-              homeModule.local.features.adapter-check.enable = true;
-            };
-            bob = {
-              accountModule.home = "/fixture/bob";
-              homeModule.local.features.adapter-check.enable = true;
+          adapter-defaults.module = {
+            system.stateVersion = lib.mkDefault "26.11";
+            local.users = {
+              alice = {
+                accountModule.home = "/fixture/alice";
+                homeModule.local.features.adapter-check.enable = true;
+              };
+              bob = {
+                accountModule.home = "/fixture/bob";
+                homeModule.local.features.adapter-check.enable = true;
+              };
             };
           };
         };

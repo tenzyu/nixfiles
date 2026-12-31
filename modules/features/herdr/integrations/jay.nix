@@ -6,7 +6,7 @@
     pkgs,
     ...
   }: let
-    stock = pkgs.herdr;
+    stock = pkgs.llm-agents.herdr;
     # Herdr 0.9.5 has no OSC 52 preference setting (upstream #6035).
     clipboardFallback = pkgs.writeShellScriptBin "wl-copy" (lib.replaceStrings
       ["@HERDR@" "@HERDR_DIR@" "@WL_COPY@" "@READLINK@"]

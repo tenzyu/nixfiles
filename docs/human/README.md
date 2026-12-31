@@ -17,7 +17,7 @@ A successful build says nothing about the running generation.
 ## Run applications and services
 
 - [Run or reuse a package](cookbook/local-packages.md) · [Connect to MCP](cookbook/neko7-mcp.md) · [Operate T3 Code](cookbook/t3code-neko7.md)
-- [Enable OpenCode dev shells](cookbook/opencode-devshells.md) · [Deploy the optional service](cookbook/opencode-service.md)
+- [Enable OpenCode dev shells](cookbook/opencode-devshells.md)
 - [Set up the lab](cookbook/compute-host.md) · [Start or remove an instance](cookbook/compute-instances.md) · [Use the dashboard and preview](cookbook/compute-platform-operations.md)
 - [Release or roll back Minecraft, T3 or SplitCast](cookbook/workload-releases.md)
 - [Check game servers](cookbook/game-server-features.md) · [Back up or recover Minecraft](cookbook/minecraft-backup/README.md)

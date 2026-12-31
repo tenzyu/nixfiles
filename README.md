@@ -13,5 +13,3 @@ nix shell .#neovim -c nvim
 | neko7 | Remote builds, development and services | [neko7](modules/hosts/neko7/configuration.nix) |
 
 [Operator cookbook](docs/human/README.md) · [Coding Agent playbooks](docs/agent/README.md) · [Contribution rules](AGENTS.md)
-
-Builds do not activate services. Obtain approval before switching hosts or changing persistent data, credentials, or network exposure.

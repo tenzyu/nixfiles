@@ -23,10 +23,14 @@ in {
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
-        antigravity = import ../../../features/t3code/_antigravity.nix {
-          inherit pkgs lib capabilities headroom;
-          agents = inputs.llm-agents.packages.${system};
-        };
+        antigravity =
+          if home.local.features.antigravity.enable
+          then home.local.antigravity.package
+          else
+            import ../../../features/antigravity/_wrap.nix {
+              inherit pkgs lib capabilities headroom;
+              agents = inputs.llm-agents.packages.${system};
+            };
         t3code = pkgs.t3code.override {
           enableCodex = false;
           enableOpencode = false;
