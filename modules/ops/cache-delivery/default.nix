@@ -9,7 +9,6 @@ in {
   flake.lib.cacheProducer = {
     hook = ./notify_hook.py;
     script = builtins.readFile ./build-outputs.sh;
-    mounts = import ../kernel/_cache.nix;
   };
   perSystem = {
     pkgs,
@@ -22,25 +21,6 @@ in {
       root = ./.;
       fileset = lib.fileset.unions [./notify_hook.py ./receive_cache.py ./test_notify_hook.py];
     };
-    kernelTests = lib.fileset.toSource {
-      root = ../kernel;
-      fileset = lib.fileset.unions [
-        (lib.fileset.fileFilter (f:
-            (lib.hasPrefix "test" f.name && f.hasExt "py")
-            || (lib.hasPrefix "test-" f.name && f.hasExt "sh"))
-          ../kernel)
-        ../kernel/generation.sh
-        ../kernel/incremental.py
-        ../kernel/inventory.py
-        ../kernel/kbuild.sh
-        ../kernel/latency.py
-        ../kernel/proposal.py
-        ../kernel/scan.py
-        ../kernel/seed-report.py
-        ../kernel/seed.py
-        ../kernel/warm.py
-      ];
-    };
     delivery = cacheInputs:
       import ./_plan.nix {
         inherit lib;
@@ -51,14 +31,6 @@ in {
       };
     primary = self.nixosConfigurations.neko5.config;
     kernelPkgs = self.nixosConfigurations.neko5.pkgs.stable;
-    kernelCheck =
-      kernelPkgs.runCommandCC "ci-cache-producer-kernel" {
-        nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.util-linux];
-      } ''
-        for test in ${kernelTests}/test*.py; do python3 -B "$test"; done
-        for test in ${kernelTests}/test-*.sh; do bash "$test"; done
-        touch "$out"
-      '';
     deliveryCheck =
       kernelPkgs.runCommand "ci-cache-producer-delivery" {
         nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.jq];
@@ -86,9 +58,9 @@ in {
       };
     };
     config.checks = lib.optionalAttrs (system == "x86_64-linux") {
-      cache-producer = assert import ../kernel/_test-profile.nix lib;
+      cache-producer =
         (kernelPkgs.linkFarm "ci-cache-producer" {
-          kernel = kernelCheck;
+          kernel = config.checks.kernel-tools;
           delivery = deliveryCheck;
         }).overrideAttrs (old: {
           passthru = old.passthru // delivery config.cacheInputs;

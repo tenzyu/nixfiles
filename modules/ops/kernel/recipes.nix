@@ -1,8 +1,13 @@
-{config, ...}: let
+{
+  config,
+  self,
+  ...
+}: let
   seed = ./seed.py;
   kernelTarget = config.local.kernelTarget;
 in {
   flake.lib.kernelSeed = seed;
+  flake.lib.kernelCacheMounts = import ./_cache.nix;
   perSystem = {
     lib,
     config,
@@ -10,6 +15,26 @@ in {
     system,
     ...
   }: let
+    kernelPkgs = self.nixosConfigurations.neko5.pkgs.stable;
+    kernelTests = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [
+        (lib.fileset.fileFilter (f:
+            (lib.hasPrefix "test" f.name && f.hasExt "py")
+            || (lib.hasPrefix "test-" f.name && f.hasExt "sh"))
+          ./.)
+        ./generation.sh
+        ./incremental.py
+        ./inventory.py
+        ./kbuild.sh
+        ./latency.py
+        ./proposal.py
+        ./scan.py
+        ./seed-report.py
+        ./seed.py
+        ./warm.py
+      ];
+    };
     recipes = lib.fileset.toSource {
       root = ./.;
       fileset = lib.fileset.unions [./justfile ./build.sh ./warm.sh];
@@ -31,6 +56,14 @@ in {
       };
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
+      kernel-tools = assert import ./_test-profile.nix lib;
+        kernelPkgs.runCommandCC "ci-cache-producer-kernel" {
+          nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.ccache kernelPkgs.util-linux];
+        } ''
+          for test in ${kernelTests}/test*.py; do python3 -B "$test"; done
+          for test in ${kernelTests}/test-*.sh; do bash "$test"; done
+          touch "$out"
+        '';
       kernel-recipes =
         pkgs.runCommand "kernel-recipes" {
           nativeBuildInputs = [pkgs.just pkgs.python3];

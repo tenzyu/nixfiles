@@ -95,7 +95,7 @@ in {
     patches = basePatches ++ [compact];
     hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     tuned = builtins.any (p: !builtins.elem (p.name or "") (map (patch: patch.name) patches)) config.boot.kernelPatches;
-    mounts = import ../../../ops/kernel/_cache.nix;
+    mounts = self.lib.kernelCacheMounts;
     codec = "${kernelPkgs.python3}/bin/python3 ${self.lib.kernelSeed}";
     baseline =
       (extendModules {

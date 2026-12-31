@@ -11,7 +11,7 @@ in {
     pkgs,
     ...
   }: let
-    inherit (cacheProducer) mounts;
+    mounts = self.lib.kernelCacheMounts;
     tailnet = config.services.tailscale.interfaceName;
     queue = "/run/neko5-kernel-queue";
     hook = builtins.path {
