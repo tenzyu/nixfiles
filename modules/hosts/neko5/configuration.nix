@@ -11,6 +11,7 @@
     ./desktop/gamescope.nix
     ./hardware-configuration.nix
     ./kernel/performance.nix
+    ./kernel/tuning.nix
     ./nix/remote-builds.nix
     ./storage/checks.nix
     ./storage/disk.nix

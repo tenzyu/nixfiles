@@ -1,33 +1,29 @@
 # Diagnostic results contain preprocessed inputs. Do not publish them.
 let
   k = (builtins.getFlake (builtins.getEnv "PWD")).nixosConfigurations.neko5.config.boot.kernelPackages.kernel;
-  mounts = import ./_cache.nix;
   pkgs = (builtins.getFlake (builtins.getEnv "PWD")).nixosConfigurations.neko5.pkgs;
   previous = builtins.getEnv "PREVIOUS_CONFIG";
-  replace = from: to: phase: let
-    result = builtins.replaceStrings [from] [to] phase;
-  in
-    assert from == to || result != phase; result;
   mk = tag: prev: cfg:
-    k.overrideAttrs (old: {
+    k.overrideAttrs (_: {
       probeTag = tag;
-      configurePhase = replace (toString k.configfile) (toString cfg) old.configurePhase;
+      configurePhase = k.configureWith cfg;
       preUnpack = let
-        seed =
+        seedSource =
           if prev == null
           then "/empty"
-          else toString prev.kcache;
-        phase = replace mounts.wire seed (replace mounts.manual "/empty" old.preUnpack);
+          else prev.kcache;
       in
-        replace mounts.shared (
-          if prev == null
-          then "/empty"
-          else ''"$TMPDIR/shared"''
-        )
-        (pkgs.lib.optionalString (prev != null) ''
-            ${pkgs.python3}/bin/python3 ${./seed.py} promote ${seed} "$TMPDIR/shared"
-          ''
-          + phase);
+        pkgs.lib.optionalString (prev != null) ''
+          ${pkgs.python3}/bin/python3 ${./seed.py} promote ${seedSource} "$TMPDIR/shared"
+        ''
+        + k.preUnpackWith {
+          inherit seedSource;
+          manualDir = "/empty";
+          sharedDir =
+            if prev == null
+            then "/empty"
+            else ''"$TMPDIR/shared"'';
+        };
       buildPhase = ''
         export CCACHE_DEBUG=1 CCACHE_DEBUGDIR=$out/debug
         export CCACHE_LOGFILE=$out/log

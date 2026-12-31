@@ -22,10 +22,11 @@
           ${python} ${./seed.py} promote ${k.kcache} "$TMPDIR/snapshot"
           ${pkgs.lib.optionalString trace ''export CCACHE_LOGFILE="$TMPDIR/ccache.log"''}
         ''
-        + builtins.replaceStrings
-        [mounts.shared mounts.manual mounts.wire]
-        [''"$TMPDIR/snapshot"'' "/empty" (toString k.kcache)]
-        old.preUnpack
+        + k.preUnpackWith {
+          sharedDir = ''"$TMPDIR/snapshot"'';
+          manualDir = "/empty";
+          seedSource = k.kcache;
+        }
         + ''
           test "$CCACHE_REMOTE_STORAGE" = "file://$TMPDIR/snapshot/raw|read-only"
           test "$NIX_BUILD_CORES" = ${toString mounts.cores}
