@@ -1,4 +1,5 @@
-{computeNetwork, ...}: let
+{config, ...}: let
+  computeNetwork = config.local.compute.network;
   endpoint = computeNetwork.endpoints.preview-gateway;
 in {
   flake.modules.nixos.preview-gateway = {

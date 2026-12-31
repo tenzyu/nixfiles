@@ -1,10 +1,12 @@
 {
-  computeIdentity,
-  computeNetwork,
+  config,
   inputs,
   lib,
   ...
-}: {
+}: let
+  computeIdentity = config.local.compute.identity;
+  computeNetwork = config.local.compute.network;
+in {
   perSystem = {computeFixture, ...}: {
     frameworkSuites.configurations = {
       testMinecraftReleaseFollowsSelectedProducer = let
@@ -13,7 +15,12 @@
         };
         packages = computeProducer: let
           feature = import ./minecraft.nix {
-            inherit computeIdentity computeNetwork computeProducer inputs;
+            config.local.compute = {
+              identity = computeIdentity;
+              network = computeNetwork;
+              host = computeProducer;
+            };
+            inherit inputs;
             self.nixosConfigurations = {
               neko7 = host "incumbent-guest";
               alternate = host "alternate-guest";

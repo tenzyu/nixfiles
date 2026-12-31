@@ -1,9 +1,11 @@
 {
-  computeNetwork,
+  config,
   inputs,
   self,
   ...
-}: {
+}: let
+  computeNetwork = config.local.compute.network;
+in {
   perSystem = {
     system,
     lib,

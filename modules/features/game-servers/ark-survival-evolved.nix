@@ -1,8 +1,9 @@
 {
-  computeIdentity,
-  computeNetwork,
+  config,
   ...
 }: let
+  computeIdentity = config.local.compute.identity;
+  computeNetwork = config.local.compute.network;
   spec = (import ./_specs.nix computeIdentity.deploymentPrefix computeNetwork.links).ark;
 in {
   flake.local.featurePolicies.ark-survival-evolved.unfree = import ./_steam-unfree.nix;

@@ -1,4 +1,5 @@
-{computeNetwork, ...}: let
+{config, ...}: let
+  computeNetwork = config.local.compute.network;
   inherit (computeNetwork) endpoints;
 in {
   flake.modules.nixos.platform-observability = {

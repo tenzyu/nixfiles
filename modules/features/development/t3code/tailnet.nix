@@ -1,4 +1,5 @@
-{computeNetwork, ...}: let
+{config, ...}: let
+  computeNetwork = config.local.compute.network;
   route = computeNetwork.tailnetHttpsRoutes.t3code;
 in {
   flake.modules.nixos.t3code-tailnet = {

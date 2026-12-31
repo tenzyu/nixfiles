@@ -1,6 +1,5 @@
-{config, ...}: {
-  _module.args.computeIdentity = builtins.fromJSON (builtins.readFile ./identity.json);
-  _module.args.computeNetwork = config.networking.hosts.neko7;
+{
+  local.compute.identity = builtins.fromJSON (builtins.readFile ./identity.json);
 
   networking.hosts.neko7 = {
     interfaces.mcp = {

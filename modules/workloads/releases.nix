@@ -1,8 +1,10 @@
 {
+  config,
   lib,
-  computeIdentity,
   ...
-}: {
+}: let
+  computeIdentity = config.local.compute.identity;
+in {
   perSystem = {
     pkgs,
     config,

@@ -1,9 +1,11 @@
 {
+  config,
   self,
-  computeNetwork,
-  computeIdentity,
   ...
-}: {
+}: let
+  computeNetwork = config.local.compute.network;
+  computeIdentity = config.local.compute.identity;
+in {
   flake.lib.cacheProducer = {
     hook = ./notify_hook.py;
     script = builtins.readFile ./build-outputs.sh;

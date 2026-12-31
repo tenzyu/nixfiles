@@ -1,4 +1,5 @@
-{computeIdentity, ...}: let
+{config, ...}: let
+  computeIdentity = config.local.compute.identity;
   guide = "${computeIdentity.deploymentPrefix}/execution.md";
 in {
   flake.modules.nixos.execution-discovery = {

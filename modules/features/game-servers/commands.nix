@@ -1,8 +1,9 @@
 {
-  computeIdentity,
-  computeNetwork,
+  config,
   ...
 }: let
+  computeIdentity = config.local.compute.identity;
+  computeNetwork = config.local.compute.network;
   inherit (computeNetwork) links;
 in {
   perSystem = {

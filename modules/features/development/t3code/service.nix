@@ -1,9 +1,10 @@
 {
+  config,
   inputs,
-  computeNetwork,
-  computeIdentity,
   ...
 }: let
+  computeNetwork = config.local.compute.network;
+  computeIdentity = config.local.compute.identity;
   unit = "t3code-${computeIdentity.deploymentPrefix}";
   endpoint = computeNetwork.endpoints.t3code;
 in {

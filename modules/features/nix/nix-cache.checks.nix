@@ -1,8 +1,10 @@
 {
-  computeNetwork,
+  config,
   self,
   ...
-}: {
+}: let
+  computeNetwork = config.local.compute.network;
+in {
   perSystem = {
     pkgs,
     lib,

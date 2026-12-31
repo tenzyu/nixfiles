@@ -1,9 +1,10 @@
 {
+  config,
   inputs,
-  computeNetwork,
-  computeIdentity,
   ...
 }: let
+  computeNetwork = config.local.compute.network;
+  computeIdentity = config.local.compute.identity;
   endpoint = computeNetwork.endpoints.nix-cache;
   serverUrl = "${endpoint.url}/";
   serverPriority = 90;

@@ -1,11 +1,12 @@
 {
-  computeNetwork,
-  computeProducer,
+  config,
   inputs,
   self,
   lib,
   ...
 }: let
+  computeNetwork = config.local.compute.network;
+  computeProducer = config.local.compute.host;
   inherit (computeNetwork) endpoints;
   assertContracts = label: contracts: body: let
     failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);

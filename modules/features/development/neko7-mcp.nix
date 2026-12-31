@@ -1,8 +1,10 @@
 {
+  config,
   inputs,
-  computeNetwork,
   ...
-}: {
+}: let
+  computeNetwork = config.local.compute.network;
+in {
   flake.modules.nixos.neko7-mcp = {
     config,
     lib,

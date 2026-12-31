@@ -1,8 +1,9 @@
 {
+  config,
   inputs,
-  computeIdentity,
   ...
 }: let
+  computeIdentity = config.local.compute.identity;
   nixpkgs = inputs.nixpkgs;
   syncPort = 22000;
   readiness = "${computeIdentity.deploymentPrefix}/readiness";

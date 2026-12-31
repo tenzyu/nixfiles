@@ -1,8 +1,9 @@
 {
+  config,
   inputs,
-  computeIdentity,
   ...
 }: let
+  computeIdentity = config.local.compute.identity;
   inherit (inputs) nixpkgs;
   readiness = "${computeIdentity.deploymentPrefix}/readiness";
   module = {

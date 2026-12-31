@@ -1,11 +1,12 @@
 {
+  config,
   inputs,
   self,
-  computeIdentity,
-  computeNetwork,
-  computeProducer,
   ...
 }: let
+  computeIdentity = config.local.compute.identity;
+  computeNetwork = config.local.compute.network;
+  computeProducer = config.local.compute.host;
   inherit (computeNetwork) links;
   spec =
     (import ./_specs.nix computeIdentity.deploymentPrefix links).minecraft
