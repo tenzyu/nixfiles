@@ -3,6 +3,7 @@
   script = ''
     export HOME="$TMPDIR"
     python3 ${./test.py} "$root/bin/graphify"
+    python3 ${./test-imports.py} "$root/bin/graphify"
     git init -q isolated
     cd isolated
     export XDG_CACHE_HOME="$TMPDIR/cache"
