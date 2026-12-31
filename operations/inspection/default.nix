@@ -9,7 +9,7 @@
   systemConfig = getSystem "x86_64-linux";
   domain = (import ./feature-inventory.nix {inherit lib;}) {
     flake = self;
-    inherit (systemConfig) packageTestSources;
+    inherit (systemConfig) checks;
     inherit (systemConfig.allModuleArgs) options;
     hostDefinitions = options.configurations.nixos.definitionsWithLocations;
     homeDefinitions = options.configurations.homeManager.definitionsWithLocations;
@@ -44,17 +44,19 @@ in {
       inherit root;
       fileset = lib.fileset.fileFilter (file: file.hasExt "nix") root;
     };
-    declarations = lib.attrNames domain.checkSources;
-    inventory = pkgs.writeText "architecture.json" (builtins.toJSON {
-      inherit declarations;
-      files = map (path: lib.removePrefix "./" (lib.path.removePrefix root path)) (lib.fileset.toList root);
-      owners = domain.checkOwners;
-      forwarded = lib.attrNames config.deferredChecks ++ lib.attrNames config.patchedChecks;
-      packageOwners = lib.genAttrs (lib.filter (lib.hasPrefix "package-") declarations) (check: let
-        package = config.packages.${lib.removePrefix "package-" check};
-      in
-        lib.removePrefix (toString root + "/") (toString package.passthru.tests.nixfiles.testSource));
-    });
+    files = map (path: lib.removePrefix "./" (lib.path.removePrefix root path)) (lib.fileset.toList root);
+    packageChecks = lib.filter (lib.hasPrefix "package-") (lib.attrNames domain.checkSources);
+    forwarded = lib.attrNames config.deferredChecks ++ lib.attrNames config.patchedChecks;
+    owners = lib.genAttrs (forwarded ++ packageChecks) (_: []) // domain.checkOwners;
+    validOwner = name: paths:
+      lib.assertMsg (domain.checkSources ? ${name} && paths != [] && lib.all (path: lib.elem path files) paths)
+      "Missing registration or owner for ${name}: ${builtins.toJSON paths}";
+    validPackageOwner = name: let
+      package = config.packages.${lib.removePrefix "package-" name};
+      source = lib.removePrefix (toString root + "/") (toString package.passthru.tests.nixfiles.passthru.testSource);
+    in
+      lib.assertMsg (owners.${name} == [source])
+      "Wrong package test owner for ${name}: expected ${source}, found ${builtins.toJSON owners.${name}}";
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
@@ -75,14 +77,17 @@ in {
           '';
         };
       };
-      checks.architecture = pkgs.runCommand "architecture" {} ''
-        export PYTHONPATH=${lib.fileset.toSource {
-          root = ./.;
-          fileset = lib.fileset.unions [./audit_graph.py ./feature_graph.py];
-        }}
-        ${config.packages.feature-graph}/bin/python3 -B ${./test_architecture.py} ${nixSources} ${inventory}
-        touch "$out"
-      '';
+      checks.architecture =
+        assert lib.all validPackageOwner packageChecks;
+        assert lib.all lib.id (lib.mapAttrsToList validOwner owners);
+          pkgs.runCommand "architecture" {} ''
+            export PYTHONPATH=${lib.fileset.toSource {
+              root = ./.;
+              fileset = lib.fileset.unions [./audit_graph.py ./feature_graph.py];
+            }}
+            ${config.packages.feature-graph}/bin/python3 -B ${./test_architecture.py} ${nixSources} ${pkgs.writeText "architecture-files.json" (builtins.toJSON files)}
+            touch "$out"
+          '';
       checks.inspection = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
       "Feature inventory has no navigable system or managed home selection";
         pkgs.runCommand "inspection" {

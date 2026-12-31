@@ -1,8 +1,8 @@
 {lib}: {
   flake,
+  checks,
   hostDefinitions,
   options,
-  packageTestSources,
   homeDefinitions,
   moduleDefinitions,
 }: let
@@ -140,13 +140,15 @@
         originPrefix = ["standalone" configuration];
       })
     flake.homeConfigurations;
-in {
   checkSources = sourceIndex options.checks.definitionsWithLocations [] (_: true);
+in {
+  inherit checkSources;
   checkOwners = let
     forwarded = sourceIndex (options.patchedChecks.definitionsWithLocations ++ options.deferredChecks.definitionsWithLocations) [] (_: true);
+    packageChecks = lib.filter (lib.hasPrefix "package-") (lib.attrNames checkSources);
   in
     forwarded
-    // lib.mapAttrs (_: path: [(lib.removePrefix root (toString path))]) packageTestSources;
+    // lib.genAttrs packageChecks (name: [(lib.removePrefix root (toString checks.${name}.passthru.testSource))]);
   claims = lib.mapAttrs (_: host: host.claims) (import ./inspect-hosts.nix hosts);
   features = lib.concatLists (hostRows ++ standaloneRows);
   origins = {
