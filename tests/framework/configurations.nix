@@ -1,6 +1,7 @@
 {
   lib,
   frameworkBase,
+  homeWith,
   ...
 }: let
   inherit (import ./fixtures/adapter.nix {
@@ -174,16 +175,12 @@ in {
   testEmbeddedHomeNativePriorities = {
     expr = let
       selections = priority:
-        (active.extendModules {
-          modules = [
-            {
-              home-manager.users.alice.local.features = {
-                adapter-home-default.enable = priority true;
-                adapter-check.enable = priority false;
-              };
-            }
-          ];
-        }).config.home-manager.users.alice.local.features;
+        (homeWith active "alice" {
+          local.features = {
+            adapter-home-default.enable = priority true;
+            adapter-check.enable = priority false;
+          };
+        }).local.features;
       forced = selections lib.mkForce;
       normal = selections lib.id;
     in {
@@ -386,44 +383,44 @@ in {
 
   testPackageAdmissionUsesEffectiveHomeFeature = {
     expr = let
+      probes = ["policy-probe" "policy-other"];
       host =
         (frameworkBase.extendModules {
           modules = [
             {
-              flake.modules.homeManager.policy-probe.local.features.policy-probe.enable = lib.mkDefault true;
-              flake.local.featurePolicies.policy-probe = {
-                unfree = ["policy-probe-unfree"];
-                permittedInsecure = ["policy-probe-insecure"];
-              };
-              configurations.nixos.policy-host.module.local.users.alice = {};
+              flake.modules.homeManager = lib.genAttrs probes (name: {
+                local.features.${name}.enable = lib.mkDefault true;
+              });
+              flake.local.featurePolicies = lib.genAttrs probes (name: {
+                unfree = ["${name}-unfree"];
+                permittedInsecure = ["${name}-insecure"];
+              });
+              configurations.nixos.policy-host.module.local.users.alice.features.policy-other.enable = false;
             }
           ];
         }).config.flake.nixosConfigurations.policy-host;
-      observe = modules: let
-        c =
-          if modules == []
-          then host.config
-          else (host.extendModules {inherit modules;}).config;
-      in {
-        enabled = c.home-manager.users.alice.local.features.policy-probe.enable;
-        unfree = c.nixpkgs.config.allowUnfreePredicate {pname = "policy-probe-unfree";};
-        insecure = lib.elem "policy-probe-insecure" c.nixpkgs.config.permittedInsecurePackages;
+      native =
+        (host.extendModules {
+          modules = [
+            {
+              local.users.alice.features.policy-probe.enable = true;
+              home-manager.users.alice.local.features = {
+                policy-probe.enable = lib.mkForce false;
+                policy-other.enable = lib.mkForce true;
+              };
+            }
+          ];
+        }).config;
+      observe = c: name: {
+        enabled = c.home-manager.users.alice.local.features.${name}.enable;
+        unfree = c.nixpkgs.config.allowUnfreePredicate {pname = "${name}-unfree";};
+        insecure = lib.elem "${name}-insecure" c.nixpkgs.config.permittedInsecurePackages;
       };
     in {
-      defaultOn = observe [];
-      selectedOff = observe [{local.users.alice.features.policy-probe.enable = false;}];
-      nativeOn = observe [
-        {
-          local.users.alice.features.policy-probe.enable = false;
-          home-manager.users.alice.local.features.policy-probe.enable = lib.mkForce true;
-        }
-      ];
-      nativeOff = observe [
-        {
-          local.users.alice.features.policy-probe.enable = true;
-          home-manager.users.alice.local.features.policy-probe.enable = lib.mkForce false;
-        }
-      ];
+      defaultOn = observe host.config "policy-probe";
+      selectedOff = observe host.config "policy-other";
+      nativeOn = observe native "policy-other";
+      nativeOff = observe native "policy-probe";
     };
     expected = let
       on = {

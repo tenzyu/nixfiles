@@ -18,12 +18,22 @@
       systems = [system];
       flake.lib.nixfilesOverlays = self.lib.nixfilesOverlays;
     };
+    homeWith = host: user: settings: let
+      users = host.options.home-manager.users;
+      extra = {
+        file = "homeWith";
+        value.${user} = settings;
+      };
+      merged = users.type.merge users.loc (users.definitionsWithLocations ++ [extra]);
+    in
+      assert users.highestPrio == lib.modules.defaultOverridePriority;
+        merged.${user};
     suitesRoot = ../../tests/framework;
     sharedSuites =
       lib.mapAttrs' (file: _:
         lib.nameValuePair (lib.removeSuffix ".nix" file)
         (import (suitesRoot + "/${file}") {
-          inherit lib frameworkBase;
+          inherit lib frameworkBase homeWith;
           flake = self;
         }))
       (lib.filterAttrs (file: _: lib.hasSuffix ".nix" file) (builtins.readDir suitesRoot));
@@ -84,16 +94,7 @@
       description = "Behavioral cases grouped by the existing framework suite name.";
     };
     config._module.args.frameworkBase = frameworkBase;
-    config._module.args.homeWith = host: user: settings: let
-      users = host.options.home-manager.users;
-      extra = {
-        file = "homeWith";
-        value.${user} = settings;
-      };
-      merged = users.type.merge users.loc (users.definitionsWithLocations ++ [extra]);
-    in
-      assert users.highestPrio == lib.modules.defaultOverridePriority;
-        merged.${user};
+    config._module.args.homeWith = homeWith;
     config._module.args.adapterFixture = import ../../tests/framework/fixtures/adapter.nix {
       base = self.debug;
       inherit lib;
