@@ -19,15 +19,22 @@
   };
   hooks = pkgs.writeText "t3-agy-hooks.json" (builtins.toJSON {
     nixfiles = {
-      PreToolUse = [(hook // {matcher = "^(run_command|read_file)$";})];
+      PreToolUse = [(hook // {matcher = "^(run_command|read_file|exit_plan_mode|mcp_t3-code_task_status|mcp_tool)$";})];
       PostToolUse = [hook];
+      PreInvocation = hook.hooks;
     };
   });
-  guide = pkgs.writeText "t3-agy-AGENTS.md" (import ../development/agent-policy/_guide.nix {
-    inherit lib;
-    inherit (capabilities) cce graphify rtk headroom;
-    retrieve = "`headroom_retrieve HASH`";
-  });
+  guide = pkgs.writeText "t3-agy-AGENTS.md" (
+    import ../development/agent-policy/_guide.nix {
+      inherit lib;
+      inherit (capabilities) cce graphify rtk headroom;
+      retrieve = "`headroom_retrieve HASH`";
+    }
+    + ''
+      Keep `exit_plan_mode` plans concise (file paths, symbols, exact changes, verify command, `Re-plan if`; never paste full reports, diffs or verbatim multi-delegate prompts into `plan`).
+      Skip `task_status` when a `Delegated task ... [completed]:` message already includes the result body; while sibling delegates run, end intermediate wakes without tool calls.
+    ''
+  );
   agy = pkgs.writeShellScriptBin "agy" ''
     set -eu
     if [[ ''${1-} == acp && -n ''${GEMINI_HOME-} ]]; then

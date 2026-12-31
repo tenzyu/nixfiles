@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 from pathlib import Path
@@ -41,11 +42,17 @@ subprocess.run(["agy", "acp", "--gemini-dir", str(other), "--app-data-dir", "ant
 for name in ("AGENTS.md", "hooks.json"):
     assert (other / "config" / name).samefile(config / name)
 checks = runpy.run_path(sys.argv[1])
-checks["check_guide"]((config / "AGENTS.md").read_text(), "headroom_retrieve HASH")
+guide_text = (config / "AGENTS.md").read_text()
+guide_lines = guide_text.splitlines()
+assert len(guide_lines) == 5, guide_lines
+checks["check_guide"]("\n".join(guide_lines[:3]), "headroom_retrieve HASH")
+assert "exit_plan_mode" in guide_lines[3], guide_lines[3]
+assert "task_status" in guide_lines[4], guide_lines[4]
 hooks = json.loads((config / "hooks.json").read_text())["nixfiles"]
 for name in ("PreToolUse", "PostToolUse"):
     assert re.fullmatch(hooks[name][0]["matcher"], "run_command")
     assert len(hooks[name][0]["hooks"]) == 1
+assert hooks["PreInvocation"] == hooks["PostToolUse"][0]["hooks"]
 pre = shlex.split(hooks["PreToolUse"][0]["hooks"][0]["command"])
 
 
@@ -65,7 +72,267 @@ def invoke(cmd, session="fixture"):
 
 
 checks["check_pipeline"](invoke, "agy-fixture.json")
-assert re.fullmatch(hooks["PreToolUse"][0]["matcher"], "read_file")
+for tool_name in ("read_file", "exit_plan_mode", "mcp_t3-code_task_status", "mcp_tool"):
+    assert re.fullmatch(hooks["PreToolUse"][0]["matcher"], tool_name), tool_name
+
+
+def invoke_raw(event, env=None):
+    merged_env = None if env is None else dict(os.environ, **env)
+    return json.loads(
+        subprocess.check_output(pre, input=json.dumps(event), text=True, timeout=6, env=merged_env)
+    )
+
+
+audit_file = Path(os.environ["XDG_CACHE_HOME"]) / "agent-hooks" / "audit.jsonl"
+orch_dir = Path.cwd() / "orch"
+artifact_dir = orch_dir / "artifacts"
+transcript = orch_dir / "transcript.jsonl"
+transcript_full = orch_dir / "transcript_full.jsonl"
+orch_dir.mkdir()
+
+
+def write_jsonl(target, rows):
+    target.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+# 1. exit_plan_mode echo deduplication
+short_plan = "1. Edit a.py\n2. Run pytest\n"
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "stepIdx": 10,
+    "artifactDirectoryPath": str(artifact_dir),
+    "toolCall": {"name": "exit_plan_mode", "args": {"plan": short_plan}},
+}) == {}
+
+long_plan = "# Plan\n" + ("- Inspect and update module behavior cleanly.\n" * 60)
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "stepIdx": 11,
+    "toolCall": {"name": "exit_plan_mode", "args": {"plan": long_plan}},
+}) == {}
+
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "stepIdx": 12,
+    "artifactDirectoryPath": str(artifact_dir),
+    "toolCall": {"name": "exit_plan_mode", "args": {"plan": long_plan}},
+}, env={"AGENT_HOOKS_OBSERVE_ONLY": "1"}) == {}
+last_audit = json.loads(audit_file.read_text().splitlines()[-1])
+assert last_audit["hook"] == "exit_plan_mode" and last_audit["observe"] is True, last_audit
+assert not (artifact_dir / "scratch" / "plan-12.md").exists()
+
+plan_res = invoke_raw({
+    "hookEventName": "PreToolUse",
+    "stepIdx": 13,
+    "artifactDirectoryPath": str(artifact_dir),
+    "toolCall": {"name": "exit_plan_mode", "args": {"plan": long_plan}},
+})
+backup_path = artifact_dir / "scratch" / "plan-13.md"
+assert backup_path.read_text(encoding="utf-8") == long_plan
+assert "overwrite" in plan_res and str(backup_path) in plan_res["overwrite"]["plan"], plan_res
+assert len(plan_res["overwrite"]["plan"]) < 400
+
+# 2. mcp_t3-code_task_status and mcp_tool deduplication
+base_rows = [
+    {
+        "type": "USER_INPUT",
+        "content": (
+            "<USER_REQUEST>\n"
+            "Delegated task task-inline (Audit 1/2) in child thread child-1 [completed]:\n"
+            "Full inline result.\n"
+            "</USER_REQUEST>"
+        ),
+    },
+    {
+        "type": "USER_INPUT",
+        "content": (
+            "<USER_REQUEST>\n"
+            "Delegated task task-large (Audit 2/2) in child thread child-2 [completed]. "
+            "Use task_status with taskId task-large to read the result.\n"
+            "</USER_REQUEST>"
+        ),
+    },
+]
+write_jsonl(transcript, base_rows)
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-inline"}},
+})["decision"] == "deny"
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {
+        "name": "mcp_tool",
+        "args": {"toolName": "task_status", "arguments": json.dumps({"taskId": "task-inline"})},
+    },
+})["decision"] == "deny"
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-inline"}},
+}, env={"AGENT_HOOKS_OBSERVE_ONLY": "1"}) == {}
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-large"}},
+}) == {}
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-unseen"}},
+}) == {}
+
+# Allowed after CHECKPOINT
+write_jsonl(transcript, base_rows + [{"type": "CHECKPOINT", "content": "compacted"}])
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-inline"}},
+}) == {}
+
+# Allowed after t3_thread_send follow-up on childThreadId
+write_jsonl(transcript, base_rows + [{
+    "type": "PLANNER_RESPONSE",
+    "tool_calls": [{
+        "name": "mcp_t3-code_tool_call",
+        "args": {"name": "t3_thread_send", "arguments": {"threadId": "child-1", "message": "follow up"}},
+    }],
+}])
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "transcriptPath": str(transcript),
+    "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-inline"}},
+}) == {}
+
+# 3. PreInvocation parallel-wave barrier
+now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+old_iso = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=1200)).isoformat()
+
+
+def make_batch_rows(created_at, titles=("A", "B", "C")):
+    tcs = [{"name": "mcp_t3-code_delegate_task", "args": {"title": t, "mode": "async"}} for t in titles]
+    gens = [
+        {
+            "type": "GENERIC",
+            "content": "Created At: x\n" + json.dumps({
+                "taskId": f"t-{i+1}",
+                "status": "starting",
+                "link": f"[{titles[i]}](t3-thread://v2/x/y)",
+            }),
+        }
+        for i in range(len(titles))
+    ]
+    return [{"type": "PLANNER_RESPONSE", "created_at": created_at, "tool_calls": tcs}] + gens
+
+
+def notice(task_id, title="A", status="completed", body="ok"):
+    if body is None:
+        return f"Delegated task {task_id} ({title}) in child thread c-{task_id} [{status}]. Use task_status."
+    return f"Delegated task {task_id} ({title}) in child thread c-{task_id} [{status}]:\n{body}"
+
+
+# Prefer transcript_full.jsonl over truncated transcript.jsonl
+write_jsonl(transcript, make_batch_rows(now_iso) + [
+    {"type": "USER_INPUT", "content": "<USER_REQUEST>\n" + notice("t-1") + "\n</USER_REQUEST>"},
+])
+write_jsonl(transcript_full, make_batch_rows(now_iso) + [
+    {"type": "USER_INPUT", "content": "<USER_REQUEST>\n" + notice("t-1") + "\n\n" + notice("t-2") + "\n</USER_REQUEST>"},
+])
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-1')}\n</USER_REQUEST>",
+}) == {"terminationBehavior": "terminate"}
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-1')}\n\n{notice('t-2')}\n</USER_REQUEST>",
+}) == {"terminationBehavior": "terminate"}
+# 3/3 arrives -> wake
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-3')}\n</USER_REQUEST>",
+}) == {}
+# Coalesced 2+3 arrives when only 1 recorded -> wake
+write_jsonl(transcript_full, make_batch_rows(now_iso) + [
+    {"type": "USER_INPUT", "content": "<USER_REQUEST>\n" + notice("t-1") + "\n</USER_REQUEST>"},
+])
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-2')}\n\n{notice('t-3')}\n</USER_REQUEST>",
+}) == {}
+# Immediate wake conditions: failed, cancelled, race, 1/1, human prompt, invocationNum > 0
+for wake_input, inv in [
+    (notice("t-2", status="failed"), 0),
+    (notice("t-2", status="cancelled"), 0),
+    (notice("t-2", title="[race] arm 2"), 0),
+    ("Please continue with step 2", 0),
+    (notice("t-2"), 1),
+]:
+    assert invoke_raw({
+        "hookEventName": "PreInvocation",
+        "invocationNum": inv,
+        "transcriptPath": str(transcript),
+        "lastUserInput": f"<USER_REQUEST>\n{wake_input}\n</USER_REQUEST>",
+    }) == {}, (wake_input, inv)
+# Opt-outs
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-2')}\n</USER_REQUEST>",
+}, env={"AGY_DELEGATE_BARRIER": "0"}) == {}
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-2')}\n</USER_REQUEST>",
+}, env={"AGENT_HOOKS_OBSERVE_ONLY": "1"}) == {}
+# Race batch skipped even when notification title lacks tag
+write_jsonl(transcript_full, make_batch_rows(now_iso, titles=("[race] A", "B")))
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-2', title='B')}\n</USER_REQUEST>",
+}) == {}
+# Single-task 1/1 batch wakes
+write_jsonl(transcript_full, make_batch_rows(now_iso, titles=("solo",)))
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-1', title='solo')}\n</USER_REQUEST>",
+}) == {}
+# Expired TTL > 15m fails open
+write_jsonl(transcript_full, make_batch_rows(old_iso))
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-1')}\n</USER_REQUEST>",
+}) == {}
+# task_cancel shrinks batch to complete
+write_jsonl(transcript_full, make_batch_rows(now_iso, titles=("A", "B")) + [{
+    "type": "PLANNER_RESPONSE",
+    "tool_calls": [{
+        "name": "mcp_t3-code_tool_call",
+        "args": {"name": "task_cancel", "arguments": {"taskId": "t-2"}},
+    }],
+}])
+assert invoke_raw({
+    "hookEventName": "PreInvocation",
+    "invocationNum": 0,
+    "transcriptPath": str(transcript),
+    "lastUserInput": f"<USER_REQUEST>\n{notice('t-1')}\n</USER_REQUEST>",
+}) == {}
 
 
 def read(**args):

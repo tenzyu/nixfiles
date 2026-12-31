@@ -20,7 +20,9 @@ URLs private. Each instance has its own credentials.
 
 The launcher refuses to overwrite existing user files. Preserve any conflicting
 file and review its ownership before retrying. Use `headroom_retrieve HASH`
-for compressed log evidence.
+for compressed log evidence. Set `AGENT_HOOKS_OBSERVE_ONLY=1` to log Antigravity
+orchestration hook decisions without enforcing them, or `AGY_DELEGATE_BARRIER=0`
+to receive every parallel delegate wake immediately.
 See [verification](../../agent/playbooks/t3code-neko7.md#antigravity-after-an-approved-release).
 
 ## Automatic Headroom compression

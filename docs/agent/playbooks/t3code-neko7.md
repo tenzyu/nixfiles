@@ -31,6 +31,14 @@ path in that environment. Check the private hook audit for repeated reads,
 then recover a synthetic compressed log by hash. Never exercise a dangerous
 command against a live shell. Repeat these checks for every new instance.
 
+Verify the orchestration hooks in a signed-in turn. Run a planning turn with a
+plan larger than 1500 bytes, confirm the `exit_plan_mode` overwrite notice and
+check that the matching `scratch/plan-*.md` backup contains the full plan.
+Launch a 2-delegate parallel batch, confirm `audit.jsonl` records one
+`delegate_barrier` termination on 1/2 completion, and verify both result bodies
+appear when 2/2 wakes cleanly. Call `task_status` for one inlined completed
+task and confirm the hook denies the duplicate read.
+
 ### RTK after approved activation
 
 Start fresh T3 app-servers and threads.
