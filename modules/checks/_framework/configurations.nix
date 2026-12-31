@@ -378,6 +378,31 @@ in {
     };
   };
 
+  testNativeProfileReconciliationStartsWithManager = let
+    unit = "nixfiles-profile-alice-reconcile";
+    apply = active.config.systemd.services.nixfiles-profile-alice.serviceConfig.ExecStart;
+    reconcile = active.config.systemd.user.services.${unit};
+    commands = map (lib.splitString " ") [apply reconcile.serviceConfig.ExecStart];
+    manifest = parts: builtins.elemAt parts (builtins.length parts - 2);
+  in {
+    expr = {
+      inherit (reconcile) after wantedBy;
+      inherit (reconcile.unitConfig) ConditionUser DefaultDependencies;
+      reconcileOnly = lib.hasInfix " --reconcile-only " reconcile.serviceConfig.ExecStart;
+      sameManifest = manifest (builtins.elemAt commands 0) == manifest (builtins.elemAt commands 1);
+      disabled = disabled.systemd.user.services ? ${unit};
+    };
+    expected = {
+      after = ["default.target"];
+      wantedBy = ["default.target"];
+      ConditionUser = "alice";
+      DefaultDependencies = false;
+      reconcileOnly = true;
+      sameManifest = true;
+      disabled = false;
+    };
+  };
+
   testPackagePolicyAndOverlays = {
     expr = {
       active = queryPolicy active.config;

@@ -39,13 +39,18 @@
           ]);
       };
   in
-    lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value:
-        assert lib.assertMsg (builtins.match "[A-Za-z_][A-Za-z0-9_]*" name != null && !(lib.hasInfix "\n" (expand value)))
-        "Invalid user manager environment variable '${name}'"; "printf '%s\\n' ${lib.escapeShellArg "${name}=${expand value}"}")
-      (lib.filterAttrs (_: value: value != null) vars));
+    lib.mapAttrs (name: value: let
+      expanded = expand value;
+    in
+      assert lib.assertMsg (builtins.match "[A-Za-z_][A-Za-z0-9_]*" name != null && !(lib.hasInfix "\n" expanded))
+      "Invalid user manager environment variable '${name}'"; expanded)
+    (lib.filterAttrs (_: value: value != null) vars);
+  renderEnvironment = profile:
+    lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value: "printf '%s\\n' ${lib.escapeShellArg "${name}=${value}"}")
+      (environment profile));
   userEnvironment = pkgs.writeShellScript "nixfiles-profile-environment" ''
     case "$(${pkgs.coreutils}/bin/id -un)" in
-      ${forUser profiles (_: environment)}
+      ${forUser profiles (_: renderEnvironment)}
     esac
   '';
   scriptSource = lib.fileset.toSource {
@@ -138,21 +143,41 @@
       managerEnvironment = environment profile;
     });
   in {
-    description = "Apply the native profile for ${name}";
-    wantedBy = ["multi-user.target"];
-    unitConfig.RequiresMountsFor =
-      map (path: builtins.toJSON (lib.replaceStrings ["%"] ["%%"] path))
-      (lib.unique (roots ++ wantedDirectories ++ map (file: dirOf file.path) files));
-    restartTriggers = [home.profilePackage (pkgs.writeText "profile-session" home.sessionScript)];
-    path = [pkgs.python3];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      User = home.username;
-      UMask = "0077";
-      ExecStart = "${pkgs.bash}/bin/bash ${scriptSource}/apply-files.sh ${manifest} ${systemctl}";
+    service = {
+      description = "Apply the native profile for ${name}";
+      wantedBy = ["multi-user.target"];
+      unitConfig.RequiresMountsFor =
+        map (path: builtins.toJSON (lib.replaceStrings ["%"] ["%%"] path))
+        (lib.unique (roots ++ wantedDirectories ++ map (file: dirOf file.path) files));
+      restartTriggers = [home.profilePackage (pkgs.writeText "profile-session" home.sessionScript)];
+      path = [pkgs.python3];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        User = home.username;
+        UMask = "0077";
+        ExecStart = "${pkgs.bash}/bin/bash ${scriptSource}/apply-files.sh ${manifest} ${systemctl}";
+      };
+    };
+    reconcile = {
+      description = "Reconcile the native profile user manager for ${name}";
+      wantedBy = ["default.target"];
+      after = ["default.target"];
+      unitConfig = {
+        # The target would otherwise order itself after its wanted services.
+        DefaultDependencies = false;
+        ConditionUser = home.username;
+        Conflicts = "shutdown.target";
+        Before = "shutdown.target";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        UMask = "0077";
+        ExecStart = "${pkgs.python3}/bin/python3 ${scriptSource}/apply-files.py --reconcile-only ${manifest} ${systemctl}";
+      };
     };
   };
+  deployments = lib.mapAttrs deploy profiles;
 in {
   config = lib.mkIf (profiles != {}) {
     assertions = lib.concatLists (lib.mapAttrsToList (name: profile:
@@ -179,7 +204,7 @@ in {
       source = customUnits;
     };
     systemd.services =
-      lib.mapAttrs' (name: profile: lib.nameValuePair (unitName name) (deploy name profile)) profiles
+      lib.mapAttrs' (name: deployment: lib.nameValuePair (unitName name) deployment.service) deployments
       // {
         # Logind can start a lingering manager before multi-user.target.
         # Apply that account's profile and wait for its mounts before launch.
@@ -188,5 +213,7 @@ in {
           serviceConfig.ExecStartPre = ["+${userManagerStart} %i"];
         };
       };
+    systemd.user.services =
+      lib.mapAttrs' (name: deployment: lib.nameValuePair "${unitName name}-reconcile" deployment.reconcile) deployments;
   };
 }
