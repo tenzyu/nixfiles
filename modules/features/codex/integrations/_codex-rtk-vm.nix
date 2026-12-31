@@ -1,6 +1,7 @@
 {
   pkgs,
   systemConfig,
+  requirements,
   rtkConfig,
   agentsText,
   reviewer,
@@ -73,7 +74,12 @@
         wait_for(1, 60)
         send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
         send({"jsonrpc": "2.0", "id": 3, "method": "config/read", "params": {}})
-        assert wait_for(3, 60)["result"]["config"]["features"]["apps"] is False
+        features = wait_for(3, 60)["result"]["config"]["features"]
+        send({"jsonrpc": "2.0", "id": 5, "method": "configRequirements/read", "params": {}})
+        required = wait_for(5, 60)["result"]["requirements"]["featureRequirements"]
+        for feature in ("apps", "plugins", "remote_plugin", "plugin_sharing"):
+            assert features[feature] is False, features
+            assert required[feature] is False, required
         send({"jsonrpc": "2.0", "id": 4, "method": "mcpServerStatus/list", "params": {}})
         servers = wait_for(4, 60)["result"]["data"]
         assert all(server["name"] != "codex_apps" for server in servers)
@@ -187,6 +193,7 @@ in
       system.stateVersion = "26.11";
       environment.systemPackages = [codex rtk pkgs.git pkgs.coreutils];
       environment.etc."codex/config.toml".source = systemConfig;
+      environment.etc."codex/requirements.toml".source = requirements;
       environment.etc."codex-rtk/rtk-config.toml".source = rtkConfig;
       environment.etc."codex-rtk/AGENTS.md".text = agentsText;
       environment.etc."codex-rtk-test/app_server_probe.py".source = appServerProbe;
@@ -229,6 +236,7 @@ in
       guard = groups[0]["hooks"][0]["command"]
       assert guard.startswith("/nix/store/"), guard
       assert machine.succeed("readlink -f /etc/codex/config.toml").strip() == "${systemConfig}"
+      assert machine.succeed("readlink -f /etc/codex/requirements.toml").strip() == "${requirements}"
 
       machine.succeed(textwrap.dedent("""
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex /home/tenzyu/.config /home/tenzyu/.config/rtk /home/tenzyu/.local /home/tenzyu/.local/share /home/tenzyu/work
@@ -250,6 +258,13 @@ in
       machine.succeed("test ! -e /home/tenzyu/.codex/RTK.md")
       for needle in ("cce-search", "graphify-search", "diff-blast", "headroom_retrieve", "rtk bypass"):
           assert needle in agents, (needle, agents)
+
+      feature_list = machine.succeed(
+          "timeout 30 runuser -u tenzyu -- " + account_env("tenzyu")
+          + "${codex}/bin/codex -c features.plugins=true features list"
+      )
+      assert any(line.split()[0:1] == ["plugins"] and line.split()[-1] == "false"
+                 for line in feature_list.splitlines()), feature_list
 
       app_server = json.loads(machine.succeed(
           "timeout 90 runuser -u tenzyu -- " + account_env("tenzyu")

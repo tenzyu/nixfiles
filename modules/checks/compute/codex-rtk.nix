@@ -12,13 +12,14 @@ in {
     home = host.config.local.profiles.${computeFixture.user};
     codex = import ../../features/codex/_home.nix lib home;
     systemConfig = host.config.environment.etc."codex/config.toml".source;
+    requirements = host.config.environment.etc."codex/requirements.toml".source;
     agentsText = home.home.file."${codex.relative}/AGENTS.md".text;
   in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-rtk.runBy = "on-demand";
       codex-rtk.reason = "Codex system hook VM integration";
       codex-rtk.check = import ../../features/codex/integrations/_codex-rtk-vm.nix {
-        inherit pkgs systemConfig agentsText;
+        inherit pkgs systemConfig requirements agentsText;
         reviewer = home.home.file."${codex.relative}/agents/diff-reviewer.toml".source;
         rtkConfig = home.xdg.configFile."rtk/config.toml".source;
         codex = home.local.codex.package;
@@ -29,7 +30,7 @@ in {
       codex-rtk-artifacts =
         pkgs.runCommand "check-codex-rtk-artifacts" {
           nativeBuildInputs = [pkgs.python3];
-          inherit systemConfig agentsText;
+          inherit systemConfig requirements agentsText;
           policy = commandPolicy pkgs;
           pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk;
           noRtk = dispatcher pkgs null;
@@ -46,9 +47,14 @@ in {
 
           with open(os.environ["systemConfig"], "rb") as handle:
               settings = tomllib.load(handle)
+          with open(os.environ["requirements"], "rb") as handle:
+              requirements = tomllib.load(handle)
           assert settings["service_tier"] == "default"
+          assert settings["include_apps_instructions"] is False
           assert settings["features"]["fast_mode"] is False
-          assert settings["features"]["apps"] is False
+          for feature in ("apps", "plugins", "remote_plugin", "plugin_sharing"):
+              assert settings["features"][feature] is False, feature
+              assert requirements["features"][feature] is False, feature
           groups = settings["hooks"]["PreToolUse"]
           assert len(groups) == 1, groups
           group = groups[0]

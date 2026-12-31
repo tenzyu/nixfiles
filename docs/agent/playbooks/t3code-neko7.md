@@ -42,7 +42,11 @@ task and confirm the hook denies the duplicate read.
 
 ### RTK after approved activation
 
-Start fresh T3 app-servers and threads.
+Start fresh T3 app-servers and threads. Check that `configRequirements/read` reports
+`apps`, `plugins`, `remote_plugin` and `plugin_sharing` as false under
+`requirements.featureRequirements`. Verify that `codex -c features.plugins=true features list`
+still reports `plugins` as false. Confirm the thread lists ordinary skills and
+omits remote plugin skills.
 
 1. Check for one `UserPromptSubmit` and one unfiltered `PreToolUse` hook in `/etc/codex/config.toml` and the
    three-line exploration guide in `~/.codex/AGENTS.md`. Confirm the guide

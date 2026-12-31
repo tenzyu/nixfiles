@@ -21,10 +21,15 @@ in {
     ...
   }: let
     users = lib.filterAttrs (_: home: helpers.featureEnabled "codex" home.local.features) config.local.profiles;
+    disabledFeatures = {
+      apps = false;
+      plugins = false;
+      remote_plugin = false;
+      plugin_sharing = false;
+    };
     settings.service_tier = "default";
-    settings.features.fast_mode = false;
-    # Proxy inference does not need the separate ChatGPT Apps OAuth session.
-    settings.features.apps = false;
+    settings.include_apps_instructions = false;
+    settings.features = disabledFeatures // {fast_mode = false;};
     hook = {
       hooks = [
         {
@@ -41,6 +46,10 @@ in {
     config = lib.mkIf (config.local.features.codex-rtk.enable && users != {}) {
       environment.etc."codex/config.toml".source =
         (pkgs.formats.toml {}).generate "codex-system.toml" settings;
+      environment.etc."codex/requirements.toml".source =
+        (pkgs.formats.toml {}).generate "codex-requirements.toml" {
+          features = disabledFeatures;
+        };
     };
   };
 }

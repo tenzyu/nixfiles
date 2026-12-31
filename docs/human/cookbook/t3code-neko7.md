@@ -10,9 +10,9 @@ After activation run `just t3-status`. Check the binary with `codex --version`. 
 
 ## Codex RTK hook
 
-Each managed account needs Codex. Enable RTK for rewrites. Stop on unmanaged `/etc/codex/config.toml` or competing hooks. Resolve ownership in typed TOML first. Back up privately and test restore. Preserve `~/.codex/config.toml`, other hooks, trust and credentials. Never enroll per-home trust, use `--dangerously-bypass-hook-trust`, run live `rtk init` or `rtk init --uninstall`, or edit T3 shadow homes. Keep pins and exclusions in Nix.
+Each managed account needs Codex. Enable RTK for rewrites. Stop on unmanaged `/etc/codex/config.toml`, unmanaged `/etc/codex/requirements.toml` or competing hooks. Resolve ownership in typed TOML first. Back up privately and test restore. Preserve `~/.codex/config.toml`, other hooks, trust and credentials. Never enroll per-home trust, use `--dangerously-bypass-hook-trust`, run live `rtk init` or `rtk init --uninstall`, or edit T3 shadow homes. Keep pins and exclusions in Nix.
 
-Start a fresh app-server. Check `codex features list` for `apps` false and [verify rewrites](../../agent/playbooks/t3code-neko7.md#rtk-after-approved-activation). Use `rtk bypass` for raw output.
+The system requirements disable ChatGPT Apps and plugins for every Codex account. Start a fresh app-server. Check `codex features list` for `apps`, `plugins`, `remote_plugin` and `plugin_sharing` set to false and [verify rewrites](../../agent/playbooks/t3code-neko7.md#rtk-after-approved-activation). Use `rtk bypass` for raw output.
 
 ## Antigravity and Headroom
 
@@ -36,7 +36,7 @@ On failure get approval, stop the proxy user service and restart the app-server.
 
 ### Codex RTK recovery
 
-Stop writers. Revoke system trust first by disabling `codex-rtk` in `modules/hosts/neko7/configuration.nix`. Rebuild, obtain activation approval and confirm hook removal in a fresh app-server. With CCE, Graphify or Headroom enabled, check `~/.codex/AGENTS.md` retains their instructions without `rtk bypass`. Check separate RTK ownership of `~/.config/rtk/config.toml`.
+Stop writers. Revoke system trust first by disabling `codex-rtk` in `modules/hosts/neko7/configuration.nix`. Rebuild, obtain activation approval and confirm hook removal in a fresh app-server. Check that `configRequirements/read` no longer reports the four system feature pins. With CCE, Graphify or Headroom enabled, check `~/.codex/AGENTS.md` retains their instructions without `rtk bypass`. Check separate RTK ownership of `~/.config/rtk/config.toml`.
 
 Check intervening edits and owner release before restoring displaced originals from private backups. Generation rollback cannot restore moved files. Verify no user RTK registrations remain before re-enabling.
 
