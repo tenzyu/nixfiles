@@ -21,21 +21,21 @@ Compare daily use with Gamescope on neko5.
 
 ## Reproducible evidence
 
-Use the reviewed checkout on neko5. Exclude the isolated neko7 worker.
-
-```sh
-just desktop-paths > paths-idle.json
-just desktop-audit 30 > idle-01.json
-just desktop-audit-wakeups 30 > idle-wakeups-01.json
-```
+Use the [desktop audit commands](../playbooks/neko5-desktop.md#audit-desktop-activity) with 30-second intervals
+from the reviewed checkout on neko5. Exclude the isolated neko7 worker.
 
 desktop-paths inspects selected filesystem AF_UNIX endpoints and reciprocal inodes via ss, plus D-Bus ownership and activatability. It neither connects to observed audio/Wayland/agent sockets nor captures payloads. Output excludes arbitrary paths, argv, environment, clipboard contents and secrets.
 
 Short-lived, unnamed or custom-path connections may escape detection. Ownership cannot identify callers. SOCK_DIAG warnings and inaccessible buses degrade evidence. Missing observations cannot exclude use.
 
-Sample during browser media, Discord voice/share, OBS capture, osu! audio, Steam, open/save, unlock/SSH and clipboard restore. Match workload, generation, apps, settings, duration and thermal state. Take three or more settled idle samples. With tracepoints use locked-perf wakeups, which fail if either event is uncountable.
+Sample during browser media, Discord voice/share, OBS capture, osu! audio, Steam, open/save, unlock/SSH and clipboard restore. Match workload, generation, apps, settings, duration and thermal state. Take three or more settled idle samples.
 
-InactiveExit → ActiveEnter cannot establish readiness (Type=simple). Time cold and warm requests to first useful result (chooser, audio, connection or archive acknowledgment). I/O PSI is telemetry only. Keep the previous boot generation and Wi-Fi credentials. Switch networking from local VT only, never SSH.
+Build and test on neko5 for pending before/after PSS, USS, anonymous memory, CPU, wakeup, activation latency
+and gameplay evidence. Time cold and warm requests to the first useful result (chooser, audio, connection or
+archive acknowledgment). `InactiveExit` to `ActiveEnter` cannot establish readiness for `Type=simple`.
+Use I/O PSI only as telemetry. Require measurements for gains and workload tests for compatibility-layer removal.
+
+Keep the previous boot generation and Wi-Fi credentials. Switch networking from local VT only, never SSH.
 
 ## Source references
 
@@ -53,5 +53,3 @@ InactiveExit → ActiveEnter cannot establish readiness (Type=simple). Time cold
   [iwd configuration](https://man.archlinux.org/man/iwd.config.5).
 - [Herdr #6035](https://github.com/herdrdev/herdr/issues/6035).
 - [Jay Book decision record](jay-book-native-design.md) and [operation procedure](../../human/cookbook/neko5-desktop.md).
-
-Build and test on neko5 for outstanding before/after PSS, USS, anonymous memory, CPU, wakeups, activation latency and gameplay evidence. Assume neither gains nor complete removal of compatibility layers.

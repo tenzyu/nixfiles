@@ -13,8 +13,17 @@ The [host module](../../../modules/hosts/neko5/kernel/performance.nix) protects 
 and development support. Daily localmodconfig uses neko5.modules regardless of builder.
 Names cannot enable drivers absent from the starting config.
 
-Run `just kernel config > /tmp/neko5-config.diff` against host-patched pinned Zen before localmodconfig.
-Save the resolved config before editing for `just kernel config --reference /path/to/saved.config`.
+Run `just kernel config` to compare the resolved config with the host-patched, pinned Zen config that feeds localmodconfig.
+To compare revisions, copy the resolved Kconfig before editing.
+
+```sh
+reference_dir=$(mktemp -d) &&
+config=$(nix build --no-link --print-out-paths --no-update-lock-file --no-write-lock-file \
+  .#nixosConfigurations.neko5.config.boot.kernelPackages.kernel.configfile) &&
+  cp -- "$config" "$reference_dir/neko5.config"
+```
+
+After editing, run `just kernel config --reference "$reference_dir/neko5.config"` in the same shell.
 
 Check printed requirements (observations, initrd requests and reserves).
 The build checks required symbols before compilation and observed names and boot.kernelModules
@@ -125,12 +134,11 @@ Module.symvers, modules.order and every selected raw .ko. Require matches to det
 Results cover only this edit. Look for include/config/PANIC_TIMEOUT among newer prerequisites.
 Use `just kernel warm` for installed files.
 
-[Upstream timings](https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11922.html)
-separate full, incremental and no-op builds on different hardware and configs.
-Do not extrapolate speedups. Linux 7.3.8 runs Rust in prepare before object traversal
+Treat [upstream full, incremental and no-op timings](https://lkml.iu.edu/hypermail/linux/kernel/2611.0/11922.html)
+as specific to their hardware and configs. Linux 7.3.8 runs Rust in `prepare` before object traversal
 even with direct C hits. The [parallel Rust proposal](https://lkml.iu.edu/hypermail/linux/kernel/2611.3/01051.html)
-moves dependencies to consumers and handles generated exports, external modules and docs.
-Do not delete the prerequisite in isolation.
+moves prerequisites to consumers. Preserve the prerequisite until the replacement covers generated exports,
+external modules and docs.
 
 - For recursive make `spans`, subtract start from end in seconds. Never sum overlaps.
   Markers preserve commands. Check rust before objects, then vmlinux_a (archive),

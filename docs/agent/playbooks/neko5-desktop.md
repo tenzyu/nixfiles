@@ -76,18 +76,15 @@ Preserve D-Bus, portal, clipboard, IME and compositor startup.
 
 - Expect active from `systemctl --user is-active graphical-session.target`.
 - Launch Firefox and osu! by shortcut. Change and restore one weight independently.
-- Test Rofi run/drun including Terminal=true, custom terminals, exit/relaunch, clipboard and IME.
+- Test Rofi run/drun, including Terminal=true, custom terminals, exit/relaunch, clipboard and IME.
+  Retest the launcher after reloading Jay.
 - Quit Jay. Scoped apps and graphical session must end. Unrelated SSH must survive.
-
-These tests establish behavior only.
 
 ## Check clipboard delivery
 
-After approved boot, smoke-test launcher modes and reload, 20 clipboard
-open/cancel cycles, multiline Japanese/JSON, long SHA, screenshot restore,
-hover-menu capture with Super+Shift+S and Esc cancellation,
-Zex/Skwir copy/move/trash, .osz/.osk import, ordinary ZIP, USB/network shares, dua i and lg.
-Run this in a fresh focused Alacritty outside, then inside, a Herdr pane.
+After approved boot, test 20 clipboard open/cancel cycles, multiline Japanese and JSON,
+a long SHA, screenshot restore, and Super+Shift+S hover-menu capture with Esc cancellation.
+Run the OSC 52 test in a fresh focused Alacritty outside Herdr, then in a Herdr pane.
 
 ```sh
 printf '\033]52;c;%s\a' "$(printf 'Herdr clipboard 日本語\nsecond line' | base64 -w0)"
@@ -100,15 +97,17 @@ Compare full-screen captures in Jay with frozen selections. Check when the image
 
 ## Test native applications
 
-Run `just check`. Follow [official releases](../../human/cookbook/local-packages.md) for native Zex and Aviary. Compare Skwir’s minimal deb and worker with the upstream Home Manager module. Check settings, validation, mutable state, the default file manager and the file chooser. Exclude Cargo, skwird, installers and optional portals.
-
-Check .osz/.osk defaults (`osu-lazer %F`) in Home Manager's MIME database.
-Preserve ZIP typing, standalone Ark and other MIME policies.
+Run `just check`. Use [official releases](../../human/cookbook/local-packages.md) for Zex and Aviary.
+Check Skwir's minimal deb and archive worker against upstream Home Manager settings,
+validation, mutable state, default file manager and chooser. Exclude Cargo, skwird,
+installers and optional portals.
 
 - On native Jay without Xwayland, test GUI launch, Japanese fonts, Fcitx5, clipboard, close and reopen.
-- In disposable Skwir/Zex directories, copy, move, trash, extract archives, check hidden files
-  and symlinks and open files. Verify GTK FileChooser, unchanged skin association and
-  `xdg-mime query default inode/directory`.
+- In disposable Skwir/Zex directories, test copy, move, trash, archive extraction (including ordinary ZIP),
+  hidden files, symlinks and file opening. Include USB volumes and network shares. Check GTK FileChooser,
+  `xdg-mime query default inode/directory`, `dua i` and `lg`.
+- Test .osz/.osk imports and Home Manager MIME defaults (`osu-lazer %F`).
+  Preserve skin association, ZIP typing, standalone Ark and other MIME policies.
 - Test tty7 shell, agent state, keybindings, OSC 52, detach/reconnect, SSH host verification and recovery.
 - Test Quiet.md round trips and IME in a disposable vault. Avoid production imports.
   Use an Aviary test account for IMAP/SMTP, keyring, offline mail, send/retry and required OAuth.
@@ -148,22 +147,18 @@ Run as the desktop user from a reviewed checkout.
 
 ```sh
 just jay-audit
-just desktop-audit 10
+just desktop-paths > paths-idle.json
+just desktop-audit 30 > before.json
 ```
 
 The sampler drops privileges for session-user Jay JSONL queries. Check missing displays
 or queries. Audits omit automatic traces, tree dumps, keystrokes, clipboard contents,
 argv and environment. Review device and unit IDs before sharing.
 
-```sh
-just desktop-paths > paths-idle.json
-just desktop-audit > before.json
-```
-
-Optionally count scheduler tracepoints.
+For optional scheduler tracepoint counts, use the same interval.
 
 ```sh
-just desktop-audit-wakeups > before-wakeups.json
+just desktop-audit-wakeups 30 > before-wakeups.json
 ```
 
 Read-only audits need sudo for complete smaps. Set the scheduler interval to 1..300 seconds (default 10).

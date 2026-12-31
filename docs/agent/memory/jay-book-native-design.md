@@ -4,13 +4,17 @@ Read [The Jay Book](https://mahkoh.github.io/jay/book/) alongside [flake.lock](.
 
 ## Compatibility
 
-Before removing a bridge, identify clients and protocols in the [capability audit](neko5-capability-paths.md). Test capture, clipboard ownership, input, audio and osu! presentation on hardware. Compare matched memory, wakeups and latency. Closure size cannot prove performance.
+Before removing a bridge, identify clients and protocols in the [capability audit](neko5-capability-paths.md).
+Test capture, clipboard ownership, input, audio and osu! presentation on hardware. Keep Rofi and wl-copy.
+Compare full capture with frozen selection on hardware. Keep still/slurp/grim until a replacement matches frozen
+selection behavior. Keep Fcitx5/Mozc and cclip separate. Preserve verified privileged startup until native input
+compatibility is proven.
+
+Keep Tailscale resident and report known Jay I/O pressure as telemetry only. Compare memory, wakeups and latency under matched conditions. Measure idle RAM before claiming savings. Closure size cannot prove performance.
 
 ## Native runtime and configuration boundary
 
 Check the [pinned v1.15.1 implementation](https://github.com/mahkoh/jay/tree/e0a14f3b49002ee94d77d0dd7994d927a21d7798) through its [configuration loader](https://github.com/mahkoh/jay/blob/e0a14f3b49002ee94d77d0dd7994d927a21d7798/src/config.rs), [TOML runtime](https://github.com/mahkoh/jay/blob/e0a14f3b49002ee94d77d0dd7994d927a21d7798/toml-config/src/lib.rs), [shortcut modes](https://github.com/mahkoh/jay/blob/e0a14f3b49002ee94d77d0dd7994d927a21d7798/toml-config/src/shortcuts.rs) and [generated schema](https://github.com/mahkoh/jay/blob/e0a14f3b49002ee94d77d0dd7994d927a21d7798/toml-spec/spec/spec.generated.json).
-
-The [author's programmable configuration](https://github.com/mahkoh/my-jay-config/tree/53f8b49c1bcccdd4f3955a7266f495874e64d268) handles discovery and hotplug together, arranges connectors on events, samples CPU/memory with one timer and launches through graphics and idle hooks. Its mappings and status format are device-specific.
 
 | Responsibility | Implementation and lifecycle |
 | --- | --- |
@@ -19,7 +23,8 @@ The [author's programmable configuration](https://github.com/mahkoh/my-jay-confi
 | Graphics and idle | on-graphics-initialized registers startup once per session. Idle hooks and explicit PAM locking require no poller. |
 | Bar | Native tabs and theme show workspaces and mode. Mako shows transient help. No status program runs. Add clocks, trays or CPU/memory sampling only when required. |
 | Workspace cycle | Named actions avoid subprocesses. Because show-workspace needs a literal name, pointer/bar changes leave the keyboard cursor stale. Numeric keys resynchronize it. Reading the workspace via Rust's seat API alone cannot justify replacing TOML. |
-| Monitoring | Run finite audits on demand. |
+
+Native controls add no resident app, daemon, status poller, D-Bus monitor or screenshot worker.
 
 ### Rust configuration admission
 
@@ -33,12 +38,8 @@ No config.so is installed. Require reproducible builds against the exact package
 
 - Jay owns composition, windows, input/output, actions, graphical session, capture and native portal backend.
 - NixOS and Home Manager own lifecycle policy, permissions/PAM, settings, dependencies and generation rollback.
-- Keep Rofi, still/slurp/grim and wl-copy. Full capture cannot establish frozen selection parity. Compare both on hardware before retiring legacy capture.
-- Keep Fcitx5/Mozc and cclip separate. Preserve verified privileged startup until native input compatibility is proven.
-- Keep Tailscale resident. Report known Jay I/O pressure without using it as a performance gate.
 - [v1.15.1 compositor source](https://github.com/mahkoh/jay/blob/e0a14f3b49002ee94d77d0dd7994d927a21d7798/src/compositor.rs) calls `portal::run_from_compositor`. D-Bus files cannot prove lazy startup. Keep the backend, GTK fallback and dconf pending independent capture and picker tests.
 - Pair [Jay's CLI implementation](https://github.com/mahkoh/jay/tree/e0a14f3b49002ee94d77d0dd7994d927a21d7798/src/cli) with the packaged compositor. Preserve clipboard contents on failure. Test output, cursor, color and performance parity on hardware.
 - Restrict locker capabilities to the launch tag. PAM handles authentication separately. Require successful lock/unlock, recovery and acceptance before auto-lock.
-- Native controls add no resident app, daemon, status poller, D-Bus monitor or screenshot worker. Measure idle RAM before claiming savings.
 
 See [neko5 desktop](../../human/cookbook/neko5-desktop.md) for implementation and physical tests.
