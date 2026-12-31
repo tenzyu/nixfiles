@@ -8,14 +8,18 @@
     local.features.neovim.enable = true;
     local.features.catppuccin.enable = true;
   };
-  account = profileWith (themed
-    // {
-      local.neovim = {
-        extraPackages = [pkgs.hello];
-        plugins = [pkgs.vimPlugins.vim-surround];
-      };
-    });
-  custom = pkgs.lib.findSingle (p: pkgs.lib.getName p == "neovim") null null account.home.packages;
+  account = profileWith (pkgs.lib.recursiveUpdate themed {
+    local.neovim = {
+      extraPackages = [pkgs.hello];
+      plugins = [pkgs.vimPlugins.vim-surround];
+    };
+  });
+  custom =
+    pkgs.lib.findSingle
+    (p: pkgs.lib.getName p == "neovim")
+    (throw "Custom profile is missing Neovim")
+    (throw "Custom profile has multiple Neovim packages")
+    account.home.packages;
   variant = catppuccin:
     wrapper.wrap {
       inherit pkgs;
