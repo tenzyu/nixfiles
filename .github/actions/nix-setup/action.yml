@@ -8,21 +8,15 @@ inputs:
     required: false
     default: ''
     description: Comma- or whitespace-separated signed cache profiles.
-  numtide:
-    required: false
-    default: 'false'
-    description: Include the existing Numtide upstream when needed.
 runs:
   using: composite
   steps:
     - id: policy
       env:
         CACHE_PROFILES: ${{ inputs.caches }}
-        NUMTIDE: ${{ inputs.numtide }}
       shell: bash
       run: |
         set -euo pipefail
-        if [[ "$NUMTIDE" == true ]]; then CACHE_PROFILES+=" numtide"; fi
         config=$(jq -er --arg profiles "$CACHE_PROFILES" '
           . as $policy
           | [$profiles | scan("[^,\\s]+")] | unique

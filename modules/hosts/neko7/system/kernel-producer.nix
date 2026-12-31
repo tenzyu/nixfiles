@@ -37,11 +37,10 @@ in {
   users.groups.neko5-kernel-queue = {};
   systemd.tmpfiles.rules = ["d ${queue} 0770 root neko5-kernel-queue -"];
 
-  # Consume before resolving main. PathExists rechecks on exit so a push
-  # during a build schedules one more reconciliation.
+  # One marker per revision. systemd rechecks the glob after every build.
   systemd.paths.neko5-kernel = {
     wantedBy = ["multi-user.target"];
-    pathConfig.PathExists = "${queue}/pending";
+    pathConfig.PathExistsGlob = "${queue}/pending*";
   };
 
   systemd.services.neko5-kernel-notify = {
@@ -81,7 +80,7 @@ in {
         StandardInput = "socket";
         StandardOutput = "journal";
         RuntimeMaxSec = "15s";
-        ExecStart = "${pkgs.python3}/bin/python3 ${hook} ${queue}/pending";
+        ExecStart = "${pkgs.python3}/bin/python3 ${hook} ${queue}";
       };
   };
 
@@ -91,13 +90,13 @@ in {
     wants = ["network-online.target"];
     path = [config.nix.package pkgs.gitMinimal pkgs.jq pkgs.coreutils pkgs.bash pkgs.python3];
     environment = {
+      KERNEL_QUEUE = queue;
       NIX_REMOTE = "daemon";
       GIT_TERMINAL_PROMPT = "0";
       HOME = state;
       KERNEL_CORES = toString mounts.cores;
       SEED_CODEC = "${self.lib.kernelSeed}";
     };
-    preStart = "if [[ -d ${queue}/pending ]]; then rmdir ${queue}/pending; fi";
     inherit (cacheProducer) script;
     serviceConfig =
       trigger

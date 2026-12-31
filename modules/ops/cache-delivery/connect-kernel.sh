@@ -19,4 +19,4 @@ set_variable() {
 set_variable NEKO7_CACHE_KEY "$pin"
 set_variable TS_CLIENT_ID "$1"
 set_variable TS_AUDIENCE "$2"
-echo "Public settings registered. After activating $host, run the main kernel workflow."
+echo "Public settings registered. After activating $host, run private-relay.yml on main."

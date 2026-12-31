@@ -15,11 +15,9 @@
     # requisites without realising the host or any workload outputs.
     generation =
       pkgs.runCommand "workload-decoupling" {
-        disallowedRequisites = map (name: builtins.unsafeDiscardStringContext config.packages.${name}.drvPath) [
-          "neko7-minecraft-system"
-          "neko7-t3-runtime"
-          "neko7-splitcast-runtime"
-        ];
+        disallowedRequisites =
+          map (name: builtins.unsafeDiscardStringContext config.packages.${name}.drvPath)
+          (lib.attrNames config.checks.workload-images.artifacts);
       } ''
         ln -s ${builtins.unsafeDiscardOutputDependency production.system.build.toplevel.drvPath} "$out"
       '';
@@ -85,7 +83,11 @@
         lib.intersectLists ["incus" "incus-admin"] production.users.users.tenzyu.extraGroups == [];
     };
 
-    relayChecks.workload-decoupling.host = "neko7";
+    relayChecks.workload-decoupling = {
+      host = "neko7";
+      # Inspecting the production .drv pulls the full desktop graph into requisites.
+      tier = "t2";
+    };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       # Keep the host's derivation graph out of the aggregate output closure.
       workload-decoupling = pkgs.runCommand "workload-decoupling-check" {} ''

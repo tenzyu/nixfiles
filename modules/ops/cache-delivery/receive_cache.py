@@ -1,4 +1,4 @@
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection
 import ipaddress
 import json
 import os
@@ -72,19 +72,39 @@ def load_plan():
         ".#checks.x86_64-linux.cache-producer.plan", timeout=600))
 
 
-def notify(address, port, host):
+def request(address, port, method, path, body=None):
     connection = HTTPConnection(address, port, timeout=10)
     try:
-        connection.request("POST", "/main", body=b"")
-        status = connection.getresponse().status
-        if status == 202:
-            return
-        reason = f"HTTP {status}"
-    except (OSError, HTTPException) as error:
-        reason = str(error)
+        connection.request(method, path, body=body,
+                           headers={"Content-Type": "application/json"} if body else {})
+        response = connection.getresponse()
+        data = response.read(256) if response.status == 200 else b""
+        return response.status, data.decode(errors="replace").strip()
     finally:
         connection.close()
-    print(f"::warning::{host} notification failed ({reason}). Run just kernel notify on {host}.")
+
+
+def notify(address, port, host, rev):
+    status, _ = request(address, port, "POST", "/main", json.dumps({"rev": rev}).encode())
+    legacy = status == 400  # The previous hook accepts Content-Length: 0 only.
+    if legacy:
+        print(f"::warning::{host} uses the legacy main hook. Confirm the producer revision.")
+        status, _ = request(address, port, "POST", "/main", b"")
+    require(status == 202, f"{host} notification failed (HTTP {status}). Run just kernel notify on {host}.")
+
+    def check_revision():
+        if legacy:
+            current = run("git", "ls-remote", "--exit-code", "--refs",
+                          "https://github.com/tenzyu/nixfiles.git", "refs/heads/main", timeout=60).split()[0]
+        else:
+            status, current = request(address, port, "GET", f"/main/{rev}")
+            if status == 202:
+                return
+            require(status == 200, f"{host} revision lookup failed (HTTP {status})")
+            require(current != f"failed {rev}", f"{host} producer failed for {rev}. Check neko5-kernel.service.")
+        require(current == rev, f"{host} moved past {rev} to {current}. Retry the private relay on current main.")
+
+    return check_revision
 
 
 def producer_key(key_name):
@@ -94,7 +114,7 @@ def producer_key(key_name):
     return key
 
 
-def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
+def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0, check_revision=None):
     deadline = time.monotonic() + wait_seconds
     while True:
         try:
@@ -103,6 +123,8 @@ def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
         except subprocess.CalledProcessError:
             if time.monotonic() >= deadline:
                 raise
+            if check_revision:
+                check_revision()
             print(f"Awaiting {paths} on {store}", flush=True)
             time.sleep(60)
     run("nix", "store", "verify", "--store", store, "--no-contents",
@@ -124,13 +146,14 @@ def main():
     address = run("tailscale", "ip", "-4", host)
     require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
             f"Expected {host} tailnet IPv4 address")
-    notify(address, plan["notifyPort"], host)
+    check_revision = notify(address, plan["notifyPort"], host, os.environ["GITHUB_SHA"])
     config = Path(plan["config"]).read_text().splitlines()
     for symbol in ("SCHED_ALT", "SCHED_PDS", "SCHED_PDS_SLEEP_CREDIT"):
         require(f"CONFIG_{symbol}=y" in config, f"Missing CONFIG_{symbol}=y")
     paths = [store_path(path) for path in plan["outputs"].values()]
     require(paths and len(set(paths)) == len(paths), "Expected distinct runtime outputs")
-    receive_outputs(paths, f"http://{address}:{plan['cachePort']}", key, wait_seconds=4 * 3600)
+    receive_outputs(paths, f"http://{address}:{plan['cachePort']}", key,
+                    wait_seconds=4 * 3600, check_revision=check_revision)
 
 
 if __name__ == "__main__":

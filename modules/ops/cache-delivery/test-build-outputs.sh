@@ -4,9 +4,14 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 export fixture_rev=0123456789abcdef0123456789abcdef01234567
-export KERNEL_CORES=9 SEED_CODEC=codec
+export KERNEL_CORES=9 SEED_CODEC=codec KERNEL_QUEUE="$PWD/queue"
+mkdir -p "$KERNEL_QUEUE/pending"
 timeout() { shift; "$@"; }
 git() {
+    if [[ -n ${origin:-} ]]; then
+        command git -c "url.file://$origin.insteadOf=https://github.com/tenzyu/nixfiles.git" "$@"
+        return
+    fi
     [[ $* == "ls-remote --exit-code --refs https://github.com/tenzyu/nixfiles.git refs/heads/main" ]] || return 1
     printf '%s\trefs/heads/main\n' "$fixture_rev"
 }
@@ -76,3 +81,27 @@ if LOCAL=false CACHED=1 bash "$producer"; then exit 1; fi
 [[ current-kcache -ef seed-$previous && $(wc -l < promotions) == 1 ]]
 CACHED=1 bash "$producer"
 [[ current-kcache -ef seed-$fixture_rev && $(wc -l < promotions) == 2 ]]
+
+# Race a real local main with an already queued SHA. A reachable older
+# revision must drive every Nix invocation, and an unrelated SHA must fail.
+export origin="$PWD/origin"
+git init -q -b main "$origin"
+git -C "$origin" config uploadpack.allowFilter true
+commit() {
+    git -C "$origin" -c user.name=ci -c user.email=ci@example.invalid -c commit.gpgsign=false commit --allow-empty -qm "$1"
+    git -C "$origin" rev-parse HEAD
+}
+fixture_rev=$(commit requested)
+tip=$(commit advanced)
+mkdir "$KERNEL_QUEUE/pending-$fixture_rev"
+bash "$producer"
+[[ $(cat "$KERNEL_QUEUE/current") == "$fixture_rev" && ! -d $KERNEL_QUEUE/pending-$fixture_rev ]]
+git -C "$origin" checkout -qb unrelated "$fixture_rev"
+fixture_rev=$(commit unrelated)
+mkdir "$KERNEL_QUEUE/pending-$fixture_rev"
+if bash "$producer"; then exit 1; fi
+[[ $(cat "$KERNEL_QUEUE/current") == "failed $fixture_rev" ]]
+fixture_rev=$tip
+mkdir "$KERNEL_QUEUE/pending"
+bash "$producer"
+[[ $(cat "$KERNEL_QUEUE/current") == "$tip" && ! -d $KERNEL_QUEUE/pending ]]

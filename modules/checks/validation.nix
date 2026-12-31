@@ -34,6 +34,7 @@
         private = config.patchedChecks ? ${name};
       in {
         inherit (meta) tier host caches paths;
+        kvm = meta.kvm || lib.elem (deferredChecks.${name}.runBy or "") ["stateful" "compute-host"];
         trust =
           if private
           then "private-relay"
@@ -50,7 +51,7 @@
       "Relay metadata must correspond exactly to registered checks"
       && lib.assertMsg (conflicts == []) ("Checks both deferred and patched: " + builtins.toJSON conflicts)
       && lib.all lib.id (lib.mapAttrsToList (name: meta:
-          lib.assertMsg (lib.elem meta.tier tiers && (meta.paths == [] || meta.tier == "t3"))
+          lib.assertMsg (lib.elem meta.tier tiers && (meta.paths == [] || lib.elem meta.tier ["t2" "t3"]))
           "Invalid relay placement for ${name}")
         registry)
       && builtins.deepSeq registry true;
@@ -91,6 +92,10 @@
             caches = lib.mkOption {
               type = lib.types.uniq (lib.types.listOf (lib.types.enum (lib.attrNames caches)));
               default = ["numtide"];
+            };
+            kvm = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
             };
             paths = lib.mkOption {
               type = lib.types.uniq (lib.types.listOf lib.types.nonEmptyStr);
@@ -135,10 +140,20 @@
         iets-client.tier = "t0";
         operator-interface.tier = "t2";
         operator-substitution.tier = "t2";
-        neovim.tier = "t3";
-        yazi.tier = "t3";
-        iets-smoke.tier = "t3";
+        neovim = {
+          tier = "t3";
+          paths = ["modules/features/neovim/"];
+        };
+        yazi = {
+          tier = "t3";
+          paths = ["modules/features/yazi.nix" "modules/features/yazi/"];
+        };
+        iets-smoke = {
+          tier = "t3";
+          paths = ["modules/features/iets/"];
+        };
         splitcast-configs = {
+          paths = ["modules/features/splitcast/"];
           tier = "t3";
           caches = ["numtide" "splitcast"];
         };
@@ -159,13 +174,22 @@
         kernel-recipes = {};
         kernel-tools = {};
         mako-config = {};
-        neko5-dbus-activation-contract = {tier = "t3";};
+        neko5-dbus-activation-contract = {
+          paths = ["modules/features/dbus-activation-guard/" "modules/checks/desktop/neko5-desktop.nix" "modules/hosts/neko5/"];
+          tier = "t3";
+        };
         neko5-dbus-activation-fixtures = {};
-        neko5-state-test = {tier = "t2";};
+        neko5-state-test = {
+          paths = ["modules/hosts/neko5/system/disk.nix" "modules/hosts/neko5/system/preservation.nix"];
+          tier = "t2";
+        };
         neko5-ucsi-recovery = {};
         neko5-usb-policy = {};
         notification-activation = {};
-        phoenix-runtime = {tier = "t3";};
+        phoenix-runtime = {
+          paths = ["modules/features/discord-phoenix.nix" "modules/checks/desktop/discord-phoenix.nix"];
+          tier = "t3";
+        };
         preservation = {};
         resolver-lifecycle = {};
         rofi-config = {};
@@ -176,7 +200,11 @@
       (lib.mapAttrs (_: meta: {host = "neko7";} // meta) {
         agent-harness-core = {};
         codex-headroom = {tier = "t2";};
-        codex-rtk = {tier = "t3";};
+        codex-rtk = {
+          kvm = true;
+          paths = ["modules/features/codex/" "modules/features/agent-harness/" "modules/checks/compute/codex-rtk.nix"];
+          tier = "t3";
+        };
         codex-rtk-artifacts = {};
         game-backup-minecraft = {};
         game-server-cli = {};
@@ -239,12 +267,11 @@
                 relayManifest = {
                   inherit caches;
                   checks = registry;
+                  scopes = lib.genAttrs hosts (host: lib.attrNames (scoped host registeredChecks));
+                  fullPaths = ["flake.lock" "flake.nix" "modules/checks/validation.nix"];
+                  inherit (config.checks.workload-images) artifacts imagePaths workloads;
                 };
-                standard = pkgs.linkFarm "validation-standard" (removeAttrs focusedChecks patched);
                 patched = pkgs.linkFarm "validation-patched" config.patchedChecks;
-                stateful =
-                  pkgs.linkFarm "validation-stateful" (lib.mapAttrs (_: entry: entry.check)
-                    (lib.filterAttrs (_: entry: entry.runBy == "stateful") config.deferredChecks));
                 evalGroups = {
                   framework = drvPaths {inherit (registeredChecks) framework;};
                   remaining = drvPaths (removeAttrs registeredChecks ["framework"]);

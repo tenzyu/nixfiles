@@ -1,4 +1,4 @@
-name: Private neko7 cache
+name: Private neko7 relay
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       - uses: ./.github/actions/nix-setup
         with:
           github-token: ${{ github.token }}
-          numtide: 'true'
+          caches: numtide
       - name: Join the tailnet with a short-lived workload identity
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
         with:
@@ -55,4 +55,4 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/nix-validation
         with:
-          checks: ${{ github.event_name == 'push' && 'validation.patched' || 'validation' }}
+          checks: validation.patched

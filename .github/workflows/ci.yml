@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+    inputs:
+      full_supply_chain:
+        description: Build every public supply chain target
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  leg-0-gate:
+    name: Referee Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      rev: ${{ steps.plan.outputs.rev }}
+      t0_checks: ${{ steps.plan.outputs.t0_checks }}
+      t1_checks: ${{ steps.plan.outputs.t1_checks }}
+      t2_daemon_checks: ${{ steps.plan.outputs.t2_daemon_checks }}
+      t2_vm_matrix: ${{ steps.plan.outputs.t2_vm_matrix }}
+      t3_matrix: ${{ steps.plan.outputs.t3_matrix }}
+      caches: ${{ steps.plan.outputs.caches }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+      - run: python3 -B modules/ops/ci-selection/test_plan.py
+      - uses: ./.github/actions/nix-setup
+        with:
+          github-token: ${{ github.token }}
+          caches: numtide splitcast
+      - id: plan
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          FULL_SUPPLY_CHAIN: ${{ inputs.full_supply_chain }}
+        run: |
+          set -euo pipefail
+          nix eval --json --option allow-import-from-derivation false .#checks.x86_64-linux.validation.relayManifest |
+            python3 -B modules/ops/ci-selection/plan.py >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: relay-plan-${{ github.sha }}-${{ github.run_attempt }}
+          path: relay-plan.json
+          if-no-files-found: error
+      - uses: ./.github/actions/nix-validation
+        with:
+          checks: ${{ steps.plan.outputs.t0_checks }}
+
+  leg-1-behavior:
+    name: Behavioral Contracts
+    needs: leg-0-gate
+    if: needs.leg-0-gate.outputs.t1_checks != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.leg-0-gate.outputs.rev }}
+      - uses: ./.github/actions/nix-setup
+        with:
+          github-token: ${{ github.token }}
+          caches: ${{ needs.leg-0-gate.outputs.caches }}
+      - uses: ./.github/actions/nix-validation
+        with:
+          checks: ${{ needs.leg-0-gate.outputs.t1_checks }}
+
+  leg-2-daemons:
+    name: Runtime and Proxy Integration
+    needs: leg-0-gate
+    if: needs.leg-0-gate.outputs.t2_daemon_checks != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.leg-0-gate.outputs.rev }}
+      - uses: ./.github/actions/nix-setup
+        with:
+          github-token: ${{ github.token }}
+          caches: ${{ needs.leg-0-gate.outputs.caches }}
+      - uses: ./.github/actions/nix-validation
+        with:
+          checks: ${{ needs.leg-0-gate.outputs.t2_daemon_checks }}
+
+  leg-2-vms:
+    name: KVM / ${{ matrix.check }}
+    needs: leg-0-gate
+    if: needs.leg-0-gate.outputs.t2_vm_matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.leg-0-gate.outputs.t2_vm_matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.leg-0-gate.outputs.rev }}
+      - uses: ./.github/actions/nix-setup
+        with:
+          github-token: ${{ github.token }}
+          caches: ${{ needs.leg-0-gate.outputs.caches }}
+      - name: Enable KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: ./.github/actions/nix-validation
+        with:
+          checks: ${{ matrix.check }}
+
+  leg-3-supply-chain:
+    name: Supply Chain / ${{ matrix.name }}
+    needs: leg-0-gate
+    if: needs.leg-0-gate.outputs.t3_matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.leg-0-gate.outputs.t3_matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.leg-0-gate.outputs.rev }}
+      - uses: ./.github/actions/nix-setup
+        with:
+          github-token: ${{ github.token }}
+          caches: ${{ matrix.caches }}
+      - name: Enable KVM
+        if: matrix.kvm
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Build and inspect output
+        env:
+          KIND: ${{ matrix.kind }}
+          TARGET: ${{ matrix.target }}
+          GUEST: ${{ matrix.guest }}
+          CHECK: ${{ matrix.check }}
+        run: bash modules/ops/ci-selection/build-supply.sh
+      - name: Preserve failed build diagnostic
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: build-log-${{ matrix.name }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workload-build.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -33,7 +33,7 @@ in {
     kernelPkgs = self.nixosConfigurations.neko5.pkgs.stable;
     deliveryCheck =
       kernelPkgs.runCommand "ci-cache-producer-delivery" {
-        nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.jq];
+        nativeBuildInputs = [kernelPkgs.python3 kernelPkgs.jq kernelPkgs.gitMinimal];
       } ''
         python3 -B ${hooks}/test_notify_hook.py
         export fixture_requests='${builtins.toJSON

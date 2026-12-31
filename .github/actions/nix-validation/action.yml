@@ -11,7 +11,16 @@ runs:
       env:
         CHECKS: ${{ inputs.checks }}
       run: |
+        set -euo pipefail
         read -r -a checks <<< "$CHECKS"
         (( ${#checks[@]} > 0 )) || exit 1
         targets=("${checks[@]/#/.#checks.x86_64-linux.}")
-        nix build -L --keep-going --no-link --print-out-paths --option allow-import-from-derivation false "${targets[@]}"
+        command=(nix build -L --no-link --option allow-import-from-derivation false "${targets[@]}")
+        if ! "${command[@]}"; then
+          {
+            printf '### Failed %s\n\nTarget `%s`\n\n```sh\n' "$GITHUB_JOB" "$CHECKS"
+            printf '%q ' "${command[@]}"
+            printf '\n```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+        fi

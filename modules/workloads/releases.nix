@@ -19,6 +19,16 @@ in {
     };
     entries = map release (lib.attrNames config.workloads);
     builds = map outputs entries;
+    imagePaths = ["modules/workloads/"];
+    artifact = paths: {
+      paths = imagePaths ++ paths;
+      caches = ["numtide"];
+    };
+    artifacts = {
+      "${computeIdentity.deploymentPrefix}-minecraft-system" = artifact ["modules/features/game-servers/"];
+      neko7-t3-runtime = artifact ["modules/features/t3code/" "modules/features/antigravity/"];
+      neko7-splitcast-runtime = (artifact ["modules/features/splitcast/"]) // {caches = ["numtide" "splitcast"];};
+    };
     outputs = entry: let
       workload = config.workloads.${entry.name};
       build = import ./_incus-image.nix {
@@ -51,38 +61,43 @@ in {
     config = {
       packages = lib.mkMerge (map (x: x.packages) builds);
       deferredChecks = lib.mkMerge (map (x: x.deferredChecks) builds);
-      checks.workload-images = assert lib.all (entry:
-        config.packages ? ${entry.image}
-        && config.packages ? ${entry.guest}
-        && config.deferredChecks ? ${entry.check})
-      entries;
-        pkgs.runCommand "workload-images" {
-          passthru.workloads = entries;
-          nativeBuildInputs = [pkgs.just pkgs.nix pkgs.jq];
-        } ''
-          export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
-          export NIX_CONFIG="experimental-features = nix-command flakes
-          store = $TMPDIR/store"
-          mkdir -p "$HOME" modules/ops/kernel
-          cp ${../../justfile} justfile
-          cp ${../ops/kernel/justfile} modules/ops/kernel/justfile
-          # Expose the evaluated release plan to the real recipe without
-          # fetching inputs or building guests inside this sandbox.
-          cat > workloads.json <<'EOF'
-          ${builtins.toJSON config.checks.workload-images.workloads}
-          EOF
-          cat > flake.nix <<'EOF'
-          {
-            outputs = _: {
-              checks.x86_64-linux.workload-images.workloads = builtins.fromJSON (builtins.readFile ./workloads.json);
-              packages.x86_64-linux.neko7-unrelated-image = {};
+      checks.workload-images =
+        assert lib.all (name: config.packages ? ${name}) (lib.attrNames artifacts);
+        assert lib.all (entry:
+          config.packages ? ${entry.image}
+          && config.packages ? ${entry.guest}
+          && config.deferredChecks ? ${entry.check})
+        entries;
+          pkgs.runCommand "workload-images" {
+            passthru = {
+              inherit artifacts imagePaths;
+              workloads = entries;
             };
-          }
-          EOF
-          just images > names
-          diff -u ${pkgs.writeText "declared-workloads" (lib.concatMapStrings (name: name + "\n") (lib.attrNames config.workloads))} names
-          touch "$out"
-        '';
+            nativeBuildInputs = [pkgs.just pkgs.nix pkgs.jq];
+          } ''
+            export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/nix-state"
+            export NIX_CONFIG="experimental-features = nix-command flakes
+            store = $TMPDIR/store"
+            mkdir -p "$HOME" modules/ops/kernel
+            cp ${../../justfile} justfile
+            cp ${../ops/kernel/justfile} modules/ops/kernel/justfile
+            # Expose the evaluated release plan to the real recipe without
+            # fetching inputs or building guests inside this sandbox.
+            cat > workloads.json <<'EOF'
+            ${builtins.toJSON config.checks.workload-images.workloads}
+            EOF
+            cat > flake.nix <<'EOF'
+            {
+              outputs = _: {
+                checks.x86_64-linux.workload-images.workloads = builtins.fromJSON (builtins.readFile ./workloads.json);
+                packages.x86_64-linux.neko7-unrelated-image = {};
+              };
+            }
+            EOF
+            just images > names
+            diff -u ${pkgs.writeText "declared-workloads" (lib.concatMapStrings (name: name + "\n") (lib.attrNames config.workloads))} names
+            touch "$out"
+          '';
     };
   };
 }

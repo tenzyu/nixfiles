@@ -171,7 +171,12 @@ eval-checks: _git-flake
 check-all: _git-flake
     @nix flake check -L --keep-going
 
-# Test CI selection against disposable merge commits.
+# Show public tier placement, signed cache profiles and discovered workloads.
+[group('Checks')]
+relay-manifest: _git-flake
+    @nix eval --json --option allow-import-from-derivation false .#checks.x86_64-linux.validation.relayManifest | jq .
+
+# Test CI selection against disposable merge commits and push ranges.
 [group('Checks')]
 check-ci:
     @python3 -B modules/ops/ci-selection/test_plan.py

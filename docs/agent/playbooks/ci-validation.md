@@ -21,17 +21,20 @@ Record revision, environment, command, expected and actual results and skipped c
 
 Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.<case>`, fixtures in subdirectories. Run [all suites](../../../modules/checks/_framework/) with `just check framework`. Simple selections and Preservation paths need only declarations.
 
-- Register ordinary checks in `perSystem.checks`, CI import-store checks in `perSystem.patchedChecks`.
-- For `perSystem.deferredChecks`, verify the actual runner. Stateful jobs use `validation.stateful`. Add [compute jobs or matrix entries](../../../.github/workflows/compute-host.yml) explicitly. Wire neko5 build requirements through `system.checks`. Run on-demand checks when changing their integration, including `just check codex-rtk` and `just check splitcast-configs`.
+- Register ordinary checks in `perSystem.checks` (public T1 by default). Register private import-store checks in `perSystem.patchedChecks`. Only [the private relay](../../../.github/workflows/private-relay.yml) runs `validation.patched` in CI.
+- Declare exceptions beside their owners in `perSystem.relayChecks.<name>`. Choose `tier`, `host`, signed `caches` and any `paths` (exact files or directories ending in `/`). T0 covers static checks and host policy, T1 tests behavior, T2 runs integrations and T3 builds supply chain outputs. Package tests under `public/pkgs/<name>/test.nix` get T3 placement and paths automatically.
+- Keep a reason and runner on `perSystem.deferredChecks`. The registry routes compute-host checks to neko7 T2 and marks both compute-host and stateful tests for KVM. Declare T2 paths to narrow an isolated host PR further. Wire neko5 build requirements through `system.checks`. Run affected integrations locally when possible, including `just check codex-rtk` and `just check splitcast-configs`.
 - Put machine assertions in [hostContractsByHost.<host>](../../../modules/checks/host-policy.nix), fleet assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../modules/ops/cache-delivery/default.nix) beside their owners.
 
 ## GitHub Actions
 
-`just check-ci` tests [selection rules](../../../modules/ops/ci-selection/test_plan.py). The [planner](../../../modules/ops/ci-selection/plan.py) considers both sides of renames. PRs test the merge result. Dispatches test the selected ref.
+Use `just relay-manifest` to inspect placement and `just check-ci` to test [selection](../../../modules/ops/ci-selection/test_plan.py). The [CI gate](../../../.github/workflows/ci.yml) publishes `relay-plan.json` for the checked-out SHA. Reproduce T0 and T1 with `just check validation.tiers.t0` and `just check validation.tiers.t1`. Run matrix entries individually with `just check NAME` or build the recorded package target.
 
-Only a PR confined to one host directory can select `validation.neko5` or `validation.neko7`. Both run formatting, architecture, docs, scoped host policy and [host-specific checks](../../../modules/checks/validation.nix). Changes to neko5 disk or Preservation declarations also run integrations. Host metadata, neko7 kernel producer and builder declarations, mixed changes and pushes keep fleet validation. Documentation alone and framework fixtures alone have separate small check sets.
+The [planner](../../../modules/ops/ci-selection/plan.py) compares a PR merge with its first parent, including both sides of renames. Markdown-only PRs under docs or touching only the root README and AGENTS guides run the docs check. An isolated host PR runs scoped T0 and T1 farms, including shared static checks and host policy, plus that host's T2 integrations. The neko5 recovery VM runs for disk or Preservation changes. Host metadata, neko7 producer and builder declarations, mixed changes and pushes keep fleet coverage through T2.
 
-Before merging privilege, migration or lifecycle changes, obtain candidate integration evidence from [Nix validation](../../../.github/workflows/nix-validation.yml) (including MCP and [Btrfs recovery](../adr/0004-neko5-system-state.md)) or compute integration. See [CI cache recovery](../../human/cookbook/ci-cache.md).
+T3 follows declared paths on PRs and on pushes to main and develop. Pushes compare the entire range since the previous SHA. Missing history, new branches, flake inputs and registry changes select all public T3 entries. A dispatch compares the selected commit with its first parent unless `full_supply_chain` is enabled. The daily run and full dispatch build all public entries, including independent workload artifacts and discovered images.
+
+Before merging privilege, migration or lifecycle changes, obtain candidate integration evidence from CI, including MCP and [Btrfs recovery](../adr/0004-neko5-system-state.md) or the relevant compute integration. See [CI cache recovery](../../human/cookbook/ci-cache.md).
 
 ## Catppuccin source updates
 

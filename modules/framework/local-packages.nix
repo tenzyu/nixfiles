@@ -50,7 +50,7 @@ in {
       lib.mapAttrs' (name: _:
         lib.nameValuePair "package-${name}" {
           tier = "t3";
-          paths = ["public/pkgs/${name}/"];
+          paths = ["public/pkgs/${name}/" "public/lib/" "modules/framework/local-packages.nix"];
         })
       packages;
     checks = select false;
