@@ -35,6 +35,9 @@ intact. Import clears the remote footer.
 
 After approval, run `just switch --profile` (iets) or `just switch nix --profile`.
 Each profiles one normal switch without extra builds or persistent sampling.
+For [local inputs](nix-remote-realisation.md#system-operations), add `--impure`
+to either command, for example `just switch --impure --profile`.
+
 Find timings on stderr and in private versioned JSON at
 `${XDG_STATE_HOME:-$HOME/.local/state}/nixfiles/operator/profile-*/profile.json`.
 Failures and interruptions preserve partial reports and exit status.

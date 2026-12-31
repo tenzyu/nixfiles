@@ -16,23 +16,23 @@ update *inputs:
 
 # Build the local NixOS system without activation.
 [group('System')]
-build evaluator="iets":
-    @bash modules/ops/system/os.sh build "$1"
+build evaluator="iets" *args:
+    @bash modules/ops/system/os.sh build "$@"
 
-# Switch to the built system. Add --profile to record timings.
+# Switch to the built system. Add --impure for local inputs or --profile for timings.
 [group('System')]
 switch *args:
     @bash modules/ops/system/os.sh switch "$@"
 
 # Build and register the next boot generation without live activation.
 [group('System')]
-boot evaluator="iets":
-    @bash modules/ops/system/os.sh boot "$1"
+boot evaluator="iets" *args:
+    @bash modules/ops/system/os.sh boot "$@"
 
 # Inspect the evaluated derivation/output; does not activate.
 [group('System')]
-plan evaluator="iets":
-    @bash modules/ops/system/os.sh plan "$1"
+plan evaluator="iets" *args:
+    @bash modules/ops/system/os.sh plan "$@"
 
 # Read the private cache's public key on the server (never the secret).
 [group('Cache')]

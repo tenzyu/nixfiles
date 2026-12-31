@@ -1,6 +1,7 @@
 remote_realise() (
   set -euo pipefail
   local target=$1 evaluator=$2 output=$3 link=${4:-}
+  local -a eval_flags=("${@:5}")
 
   if [[ -n $link ]]; then
     mapfile -t machines < <(grep -vE '^[[:space:]]*(#|$)' /etc/nix/machines)
@@ -33,13 +34,15 @@ remote_realise() (
   if [[ $evaluator == iets && $target != /nix/store/*.drv ]]; then
     # With worker recycling off, iets uses its parallel evaluator in-process.
     target=$(phase_run "instantiate (iets)" iets eval-jobs --flake --max-memory-size 0 \
-      --eval-store daemon --log-format "$log_format" "$target" |
+      --eval-store daemon --log-format "$log_format" "${eval_flags[@]}" "$target" |
       jq -ser 'if length != 1 then error("Expected one flake job, got \(length)") else .[0] end |
         if .error then error(.error)
         elif .attr == "" and (.drvPath // "" | test("^/nix/store/[0-9a-z]{32}-[^/]+[.]drv$")) then .drvPath
         else error("Expected a single derivation at the requested attribute") end')
   fi
-  plan=$(phase_run "inspect derivation" nix derivation show --store daemon --no-update-lock-file --no-write-lock-file "$target" |
+  # Only the evaluator resolving the flake needs access to local inputs.
+  if [[ $target == /nix/store/*.drv ]]; then eval_flags=(); fi
+  plan=$(phase_run "inspect derivation" nix derivation show --store daemon --no-update-lock-file --no-write-lock-file "${eval_flags[@]}" "$target" |
     jq -ce --arg output "$output" '
       def absolute: if startswith("/nix/store/") then . else "/nix/store/" + . end;
       (.derivations // .) | to_entries | select(length == 1) | .[0] |

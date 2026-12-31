@@ -173,7 +173,7 @@ def display(result, path):
     print(f"  JSON: {path}", file=sys.stderr)
 
 
-def run(script, action, evaluator):
+def run(script, action, evaluator, *eval_flags):
     began = clock()
     started_at = datetime.now(timezone.utc).isoformat()
     root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "nixfiles/operator"
@@ -182,7 +182,7 @@ def run(script, action, evaluator):
     events = directory / "events"
     events.touch(mode=0o600)
     env = dict(os.environ, NIXFILES_PROFILE_EVENTS=str(events.resolve()))
-    proc = subprocess.Popen(["bash", script, action, evaluator], env=env)
+    proc = subprocess.Popen(["bash", script, action, evaluator, *eval_flags], env=env)
     interrupted = None
 
     def forward(signum, _frame):

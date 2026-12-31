@@ -30,9 +30,9 @@ echo iets >> "$FIXTURE/events"
 if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then
   [[ $* == "build --builder daemon --log-format bar --timings --out-link $link $TARGET" ]] || exit 61
 elif [[ -n ${NIXFILES_UI_FD:-} ]]; then
-  [[ $* == "build --builder daemon --log-format internal-json --out-link $link $TARGET" ]] || exit 61
+  [[ $* == "build --builder daemon --log-format internal-json ${EXPECT_IMPURE:+--impure }--out-link $link $TARGET" ]] || exit 61
 else
-  [[ $* == "build --builder daemon --log-format bar --out-link $link $TARGET" ]] || exit 61
+  [[ $* == "build --builder daemon --log-format bar ${EXPECT_IMPURE:+--impure }--out-link $link $TARGET" ]] || exit 61
 fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 62
 if [[ -n ${BARRIER:-} ]]; then
@@ -46,16 +46,16 @@ echo "${WRONG_OUT:-$OUT}"
 stub nix '
 if [[ $1 == shell ]]; then
   echo bootstrap >> "$FIXTURE/events"
-  [[ $* == "shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs .#operator-rom --command bash modules/ops/system/os.sh switch iets" ]] || exit 63
+  [[ $* == "shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs --impure .#operator-rom --command bash modules/ops/system/os.sh switch iets --impure" ]] || exit 63
   [[ ${NIXFILES_ROM_BOOTSTRAP:-0} == 1 ]] || exit 63
   export PATH="$BOOTSTRAP_FULL_PATH"
-  exec bash modules/ops/system/os.sh switch iets
+  exec "${@: -5}"
 fi
 link=${@: -2:1}
 echo nix >> "$FIXTURE/events"
 format=bar
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
-[[ $* == "build --store daemon --log-format $format --no-update-lock-file --no-write-lock-file --print-out-paths --out-link $link $TARGET" ]] || exit 63
+[[ $* == "build --store daemon --log-format $format --no-update-lock-file --no-write-lock-file ${EXPECT_IMPURE:+--impure }--print-out-paths --out-link $link $TARGET" ]] || exit 63
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 64
 ln -sfn "$OUT" "$link"
 echo "${WRONG_OUT:-$OUT}"
@@ -104,14 +104,14 @@ cat > modules/ops/system/remote-realise.sh <<'REMOTE'
 remote_realise() (
 set -euo pipefail
 echo "remote $1 $2 $3" >> "$FIXTURE/events"
+if [[ -z $4 ]]; then
+  echo '{"fixture":true}'
+  exit 0
+fi
 [[ ${FAIL_BUILD:-0} == 0 ]] || exit 66
 ln -sfn "$OUT" "$4"
 echo "${WRONG_OUT:-$OUT}"
 )
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  echo "remote $*" >> "$FIXTURE/events"
-  echo '{"fixture":true}'
-fi
 REMOTE
 
 run() { bash modules/ops/system/os.sh "$@"; }
@@ -128,7 +128,7 @@ fail() {
 }
 
 test "$(run plan)" = '{"fixture":true}'
-expect "remote --plan --iets $TARGET"
+expect "remote $TARGET iets out"
 reset
 run build > "$FIXTURE/stdout"
 expect iets valid
@@ -137,6 +137,13 @@ reset
 run switch
 [[ $(cat "$FIXTURE/nh-flags") == "--no-rom --offline"* ]]
 expect iets valid 'nh switch'
+reset
+EXPECT_IMPURE=1 run switch --impure
+expect iets valid 'nh switch'
+[[ $(cat "$FIXTURE/nh-flags") == "--no-rom --offline"* ]]
+reset
+EXPECT_IMPURE=1 run switch nix --impure
+expect nix valid 'nh switch'
 reset
 run boot nix
 expect nix valid 'nh boot'
@@ -169,6 +176,11 @@ assert r["evaluator"] == "nix", r
 CHECK
 reset
 fail switch --profile --profile
+test ! -e "$FIXTURE/events"
+fail switch --impure --impure
+fail switch --
+fail switch -- --unknown
+fail switch --impure --unknown
 test ! -e "$FIXTURE/events"
 fail build --profile
 test ! -e "$FIXTURE/events"
@@ -232,7 +244,7 @@ mkdir -p "$BOOTSTRAP_PATH"
 for bin in bash python3 dirname hostname iets nix; do
   ln -s "$(type -P "$bin")" "$BOOTSTRAP_PATH/$bin"
 done
-TERM=xterm script -qec 'stty rows 30 cols 100; export PATH="$BOOTSTRAP_PATH"; bash modules/ops/system/os.sh switch' /dev/null > "$FIXTURE/first-use"
+TERM=xterm EXPECT_IMPURE=1 script -qec 'stty rows 30 cols 100; export PATH="$BOOTSTRAP_PATH"; bash modules/ops/system/os.sh switch --impure' /dev/null > "$FIXTURE/first-use"
 expect bootstrap iets valid 'nh switch'
 case "$(cat "$FIXTURE/first-use")" in
   *"Preparing build monitor (first use)"*"Switch complete ("*) ;;

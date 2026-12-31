@@ -42,6 +42,11 @@ case "$1 $2" in
     fi
     echo plan >> "$FIXTURE/events"
     [[ $* == *"--store daemon --no-update-lock-file --no-write-lock-file"* ]] || exit 61
+    if [[ ${EXPECT_IMPURE:-} == nix ]]; then
+      [[ $* == *"--no-write-lock-file --impure $TARGET" ]] || exit 61
+    else
+      [[ " $* " != *" --impure "* ]] || exit 61
+    fi
     if [[ -n ${KERNEL:-} ]]; then
       printf "{\"derivations\":{\"%s\":{\"inputs\":{\"drvs\":{\"%s.drv\":{}}},\"outputs\":{\"out\":{\"path\":\"%s\"}}}}}\\n" "${DRV##*/}" "${K##*/}" "${OUT##*/}"
     elif [[ ${NO_OUTPUT:-0} == 1 ]]; then
@@ -63,7 +68,9 @@ stub iets '
 echo instantiate >> "$FIXTURE/events"
 format=bar
 if [[ -n ${NIXFILES_UI_FD:-} ]]; then format=internal-json; fi
-[[ $* == "eval-jobs --flake --max-memory-size 0 --eval-store daemon --log-format $format .#"* ]] || exit 64
+impure=
+if [[ ${EXPECT_IMPURE:-} == iets ]]; then impure="--impure "; fi
+[[ $* == "eval-jobs --flake --max-memory-size 0 --eval-store daemon --log-format $format ${impure}.#"* ]] || exit 64
 if [[ ${JOB_ERROR:-0} == 1 ]]; then echo "{\"error\":\"fixture failure\"}"; exit 0; fi
 printf "{\"attr\":\"\",\"drvPath\":\"%s\"}\n" "$DRV"
 if [[ ${EXTRA_JOB:-0} == 1 ]]; then echo "{}"; fi'
@@ -280,6 +287,12 @@ reset
 cp "$justfile" justfile
 mkdir -p modules/ops/kernel
 cp "$kernel_recipes" modules/ops/kernel/justfile
+EXPECT_IMPURE=iets just plan --impure > plan-log
+expect 'instantiate plan'
+rm events
+EXPECT_IMPURE=nix just plan nix --impure > plan-log
+expect plan
+rm events
 capture_ui() { TERM=xterm script -qec "stty rows 30 cols 100; just $2" /dev/null > "$1"; }
 authenticate_ui() {
   printf 'fixture-response\nfixture-response\n' | AUTH_REQUIRED=1 TTY_PROMPT=1 capture_ui "$@"
@@ -320,7 +333,7 @@ for suffix in log.split("remote authentication: ")[1:]:
 CHECK
 rm events
 export XDG_STATE_HOME="$scratch/profile-state"
-TERM=dumb just switch --profile > profile-log 2>&1
+TERM=dumb EXPECT_IMPURE=iets just switch --profile -- --impure > profile-log 2>&1
 expect 'instantiate plan root nh'
 python3 - <<'CHECK'
 import json, os, pathlib
@@ -340,6 +353,9 @@ expect 'instantiate plan root'
 test "$(cat ui-out)" = "$OUT"
 require_text ui-hit 'System closure already available' 'Build complete'
 reject_text ui-hit 'Importing system closure'
+rm events
+EXPECT_IMPURE=iets just switch -- --impure > switch-log 2>&1
+expect 'instantiate plan root nh'
 rm events
 CURRENT_SAME=1 capture_ui ui-switch-hit switch
 expect 'instantiate plan root nh'

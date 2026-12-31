@@ -6,7 +6,7 @@ operator=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$operator/phase.sh"
 
 usage() {
-  echo 'Usage: bash modules/ops/system/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)]' >&2
+  echo 'Usage: bash modules/ops/system/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)] [--] [--impure]' >&2
   exit 2
 }
 die() { echo "$*" >&2; exit 1; }
@@ -16,18 +16,22 @@ action=$1
 shift
 case "$action" in plan|build|switch|boot) ;; *) usage ;; esac
 evaluator=
+eval_flags=()
 profile=false
-for arg in "$@"; do
-  case "$arg" in
-    iets|nix) [[ -z $evaluator ]] || usage; evaluator=$arg ;;
+while (( $# )); do
+  case "$1" in
+    iets|nix) [[ -z $evaluator ]] || usage; evaluator=$1 ;;
+    --) [[ ${2:-} == --impure ]] || usage ;;
+    --impure) (( ${#eval_flags[@]} == 0 )) || usage; eval_flags+=(--impure) ;;
     --profile) [[ $action == switch && $profile == false ]] || usage; profile=true ;;
     *) usage ;;
   esac
+  shift
 done
 evaluator=${evaluator:-iets}
 if "$profile"; then
   command -v python3 >/dev/null || die 'Profiling requires python3.'
-  exec python3 "$operator/switch_profile.py" "${BASH_SOURCE[0]}" "$action" "$evaluator"
+  exec python3 "$operator/switch_profile.py" "${BASH_SOURCE[0]}" "$action" "$evaluator" "${eval_flags[@]}"
 fi
 
 cd "$operator/../../.."
@@ -36,10 +40,8 @@ host=$(hostname -s)
 [[ $host =~ ^[a-zA-Z0-9_-]+$ ]] || die 'Invalid local hostname.'
 target=".#nixosConfigurations.$host.config.system.build.toplevel"
 
-flags=()
 if [[ $evaluator == iets ]]; then
   command -v iets >/dev/null || die 'iets is unavailable; retry with the nix evaluator.'
-  flags+=(--iets)
 fi
 
 native_nh=false
@@ -55,13 +57,15 @@ if [[ $action != plan && -z ${NIXFILES_UI_FD:-} && -t 2 && ${TERM:-dumb} != dumb
     printf '> Preparing build monitor (first use)\n' >&2
     export NIXFILES_ROM_BOOTSTRAP=1
     exec nix shell --no-update-lock-file --no-write-lock-file --log-format bar-with-logs \
-      .#operator-rom --command bash "$operator/os.sh" "$action" "$evaluator"
+      "${eval_flags[@]}" .#operator-rom --command bash "$operator/os.sh" "$action" "$evaluator" "${eval_flags[@]}"
   fi
-  exec python3 "$operator/progress.py" "$operator/os.sh" "$action" "$evaluator"
+  exec python3 "$operator/progress.py" "$operator/os.sh" "$action" "$evaluator" "${eval_flags[@]}"
 fi
 
 if [[ $action == plan ]]; then
-  exec bash "$operator/remote-realise.sh" --plan "${flags[@]}" "$target"
+  source "$operator/remote-realise.sh"
+  remote_realise "$target" "$evaluator" out "" "${eval_flags[@]}"
+  exit 0
 fi
 
 source "$operator/result.sh"
@@ -91,16 +95,16 @@ else
 fi
 if [[ $route == remote ]]; then
   source "$operator/remote-realise.sh"
-  out=$(remote_realise "$target" "$evaluator" out "$result_dir/result")
+  out=$(remote_realise "$target" "$evaluator" out "$result_dir/result" "${eval_flags[@]}")
 elif [[ $evaluator == iets ]]; then
   phase_event start local "Evaluate and realise with iets"
   timing_flags=()
   if [[ ${NIXFILES_VERBOSE:-0} == 1 ]]; then timing_flags+=(--timings); fi
-  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format "$log_format" "${timing_flags[@]}" --out-link "$result_dir/result" "$target")
+  out=$(phase_run "local-realisation (iets)" iets build --builder daemon --log-format "$log_format" "${timing_flags[@]}" "${eval_flags[@]}" --out-link "$result_dir/result" "$target")
 else
   phase_event start local "Evaluate and realise with Nix"
   out=$(phase_run "local-realisation (nix)" nix build --store daemon --log-format "$log_format" --no-update-lock-file --no-write-lock-file \
-    --print-out-paths --out-link "$result_dir/result" "$target")
+    "${eval_flags[@]}" --print-out-paths --out-link "$result_dir/result" "$target")
 fi
 
 # Never activate a stale result, a different host, or a non-system output.
