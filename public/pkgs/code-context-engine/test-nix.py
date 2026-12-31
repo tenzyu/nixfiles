@@ -61,7 +61,7 @@ source = Path("main.nix")
 source.write_text("""let
   settings = import ./pkg;
 in {
-  bare = import public/lib/bare.nix;
+  bare = import lib/bare.nix;
   wrapped = import (./lib/paren.nix);
   imports = [ ./later.nix ./ignored.nix ./pkg/skipped.nix ];
   meta.modules = [ ./lib/data.nix ]; pair = { a = 1; b = 2; };
@@ -94,7 +94,7 @@ assert re.search(r"^\s*1\. main\.nix:14-\d+\s+enable = true;", cli, re.MULTILINE
 assert mcp.startswith("[main.nix:14]") and "enable = true;" in mcp.split("---")[0], mcp
 same_line = subprocess.check_output([cce, "search", "pair.b"], text=True)
 assert re.search(r"^\s*1\. main\.nix:7-7\s+b = 2;", same_line, re.MULTILINE), same_line
-base = {"public/lib/bare.nix", "public/lib/paren.nix"}
+base = {"lib/bare.nix", "lib/paren.nix"}
 initial = check_imports(base)
 names = {name for _, name, path in initial[0] if path == "main.nix"}
 assert {query, "services.system", "pair.a", "pair.b", "title", "left", "right", "shadow"} <= names, names

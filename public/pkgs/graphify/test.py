@@ -17,9 +17,9 @@ output = project / "graphify-out"
 (project / "assets/hidden.nix").write_text("{ privateName = true; }")
 (project / "assets/visible.nix").write_text("{ visible = true; }")
 (project / ".graphifyignore").write_text("assets/hidden*\n")
-(project / "public/lib/a-b.nix").write_text('{ title = "日本"; }')
-(project / "public/lib/a_b.nix").write_text("{ port = 80; }")
-default = project / "public/lib/default.nix"
+(project / "lib/a-b.nix").write_text('{ title = "日本"; }')
+(project / "lib/a_b.nix").write_text("{ port = 80; }")
+default = project / "lib/default.nix"
 default.write_text("{ port = 8123; }")
 (project / "main.nix").write_text("""\
 { lib, ... }:
@@ -30,7 +30,7 @@ in {
   right = settings.port;
   shadow = settings: settings.port;
   inner = let settings = 3; in settings;
-  bare = import public/lib/a-b.nix;
+  bare = import lib/a-b.nix;
   paren = builtins.import (./lib/a_b.nix);
   imports = lib.optional true ./later.nix;
   data = { modules = [ ./assets/data.txt ]; };

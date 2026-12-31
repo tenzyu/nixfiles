@@ -37,9 +37,9 @@
       export XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
       export ZDOTDIR="$XDG_CONFIG_HOME/zsh" TERM=xterm-256color
       mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
-      ${config.packages.starship}/bin/starship print-config > config
-      grep -Fx 'palette = "catppuccin_mocha"' config
-      grep -Fx '[palettes.catppuccin_mocha]' config
+      ${config.packages.starship}/bin/starship print-config > starship.toml
+      grep -Fx 'palette = "catppuccin_mocha"' starship.toml
+      grep -Fx '[palettes.catppuccin_mocha]' starship.toml
       ${custom.local.starship.package}/bin/starship print-config | grep -Fx 'add_newline = false'
       printf '%s\n' ${lib.escapeShellArg custom.local.zsh.initContent} > starship-init.zsh
       PATH=${lib.makeBinPath [pkgs.starship]}:$PATH zsh -f -c 'source ./starship-init.zsh; print -r -- "$PROMPT"' |
