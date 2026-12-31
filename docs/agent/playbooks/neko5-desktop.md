@@ -1,181 +1,51 @@
-# Check changes to the neko5 desktop
+# Check neko5 desktop changes
 
-Use the [desktop cookbook](../../human/cookbook/neko5-desktop.md) for staging, recovery, audio and presentation tests.
-Obtain approval before activation or reboot. Evaluation cannot verify hardware, networking, KMS, latency or audio.
-
-Before switching after nixpkgs updates, compare `nix store diff-closures OLD NEW`.
-Jay, Firefox, Steam, Discord, Protontricks, Prism Launcher's JDKs and the osu! and Proton RTSP flakes share nixos-unstable.
-
-## Update osu! lazer
-
-Run `nix flake update osu-lazer` independently of nixpkgs. Review `flake.lock`.
-Activation updates the official AppImage. Jay, Gamescope and SplitCast use
-[`osu-lazer`](../../../modules/features/osu-lazer.nix) from [repinek](https://github.com/repinek/osu-lazer-flake).
-Game settings stay writable.
-
-## Source ownership and performance policy
-
-Check [host](../../../modules/hosts/neko5/configuration.nix), [hardware](../../../modules/hosts/neko5/kernel/performance.nix), [Gamescope](../../../modules/hosts/neko5/desktop/gamescope.nix) and [audio](../../../modules/hosts/neko5/audio/) values with `just inspect` or `nix eval`. Verify runtime separately.
-
-Preserve scoped osu! ALSA negotiation, RTKit, thermal protection, native Direct Scanout,
-independent USB capture and reclaim policy. Require evidence for global quantum overrides,
-manual RT promotion, forced GPU clocks or another governor. Measure before changing
-native flip margin or i915 FBC/PSR/DC/DDB policies. sysctl and zram cannot establish frame-time gains.
-
-Match writable fullscreen, OpenGL, embedded OTD and Limit8x settings across runs.
-After reboot verify firmware and rate control. HuC authentication targets hardware encoding
-without forcing GuC submission or OBS Low Power Encoding.
-
-Keep Firefox capability detection regardless of installed GPU packages.
-Upstream [visibility policy](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/docshell/base/CanonicalBrowsingContext.cpp#L2077-L2103) and [renderer trimming](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_161_0_RELEASE/gfx/webrender_bindings/RendererOGL.cpp#L382-L399) explain this revision only. Measure memory savings separately.
-
-## D-Bus activation ownership
-
-Declare each provider in its owner's `services.dbus.packages`.
-Keep nixpkgs#549241 compatibility local to neko5. Never restore implicit profile discovery.
+See [invariants](../memory/neko5-desktop-invariants.md) and [boot and rollback](../../human/cookbook/neko5-desktop.md). Use `just inspect` or `nix eval`. Compare `nix store diff-closures OLD NEW`. Run `nix flake update osu-lazer` separately. Review `flake.lock`. Keep settings writable.
 
 ```sh
+just check
 just check neko5-dbus-activation-contract
-```
-
-Build the real system after fixture validation.
-After switching, reboot and compare `journalctl -b -t dbus-broker-launch`.
-Test portals, IME, Wi-Fi, RTKit, GameMode and Secret Service.
-
-## Runtime closure
-
-Keep Steam and GameMode daily. Exclude Parsec XWayland launcher, xclip and Steam Gamescope session/helper.
-Reserve Gamescope and Xwayland server for comparison. Native apps may pull X11 libraries.
-
-```sh
+just check jay-config-schema
+just realise nixosConfigurations.neko5.config.system.build.toplevel
 just closure-audit > closure.json
 just closure-why
 ```
 
-Compare realised dependencies transitively. Count each NAR once.
-NAR size cannot predict resident memory or GC disk savings.
+Use each owner's `services.dbus.packages`. Keep workarounds on neko5. Count each NAR once. Daily keeps Steam and GameMode, excludes Parsec launcher, xclip and Gamescope helpers.
 
-## Check Jay bindings and scopes
+## Fresh login
 
-```sh
-just realise nixosConfigurations.neko5.config.system.build.toplevel
-just check jay-config-schema
-```
-
-After approval and fresh local login on the new generation, first verify workspaces,
-launcher, IME, clipboard, audio and games. Reject conflicting keys across modes,
-core, workspaces and integrations. Keep one owner per application argv.
-Avoid extra bars, polling, timers or daemons.
-
-Keep local VT `start-jay`. Avoid a second session manager. Jay 1.15.1 controls logind and
-[upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
-Reuse [app2unit](../../../modules/features/app2unit.nix) slice and prefix
-`local.app2unit.scope` across Jay, Rofi, custom terminals and weight selection.
-Disabling app2unit must preserve launches without prefix or helper.
-Preserve D-Bus, portal, clipboard, IME and compositor startup.
-
-- Expect active from `systemctl --user is-active graphical-session.target`.
-- Launch Firefox and osu! by shortcut. Change and restore one weight independently.
-- Test Rofi run/drun, including Terminal=true, custom terminals, exit/relaunch, clipboard and IME.
-  Retest the launcher after reloading Jay.
-- Quit Jay. Scoped apps and graphical session must end. Unrelated SSH must survive.
+- Check `journalctl -b -t dbus-broker-launch`, `systemctl --user is-active graphical-session.target`, keyring unlock and `ssh-add -l` (may fail without identities). Verify SSH. Test unique bindings, Rofi run/drun, terminals, weights and IME across reload. Quit Jay. Scopes must exit and SSH survive.
+- Test EAP, hidden networks, masking, captive portals, reconnect, Ethernet preference, IPv4/6, DNS, MagicDNS, Tailnet SSH both ways and remote builds.
+- Check `xdg-mime query default inode/directory`, `dua i`, `lg`, `osu-lazer %F`, beatmaps, skins, ZIP, Ark, USB, trash, recents and remote URIs.
 
 ## Check clipboard delivery
 
-After approved boot, test 20 clipboard open/cancel cycles, multiline Japanese and JSON,
-a long SHA, screenshot restore, and Super+Shift+S hover-menu capture with Esc cancellation.
-Run the OSC 52 test in a fresh focused Alacritty outside Herdr, then in a Herdr pane.
+Run in focused Alacritty outside then inside Herdr. Paste both lines in Firefox. Test local and remote copy, Super+V, 20 open/cancel cycles and multi-output frozen capture against full capture for timing, cursor, resolution and color.
 
 ```sh
 printf '\033]52;c;%s\a' "$(printf 'Herdr clipboard 日本語\nsecond line' | base64 -w0)"
 ```
 
-Paste both lines into Firefox. Test Herdr mouse and keyboard copy locally and over
-the actual remote route. Restore with Super+V and verify delivery beyond the toast.
-
-Compare full-screen captures in Jay with frozen selections. Check when the image freezes, resolution, cursor visibility and color across multiple outputs. Check the clipboard after a failed or cancelled capture. Preserve [portal permissions and lifecycle](../memory/neko5-service-lifecycle.md).
-
-## Test native applications
-
-Run `just check`. Use [official releases](../../human/cookbook/local-packages.md) for Zex and Aviary.
-Check Skwir's minimal deb and archive worker against its declared settings, validation, mutable state, default file manager and chooser. Exclude Cargo, skwird,
-installers and optional portals.
-
-- On native Jay without Xwayland, test GUI launch, Japanese fonts, Fcitx5, clipboard, close and reopen.
-- In disposable Skwir/Zex directories, test copy, move, trash, archive extraction (including ordinary ZIP),
-  hidden files, symlinks and file opening. Include USB volumes and network shares. Check GTK FileChooser,
-  `xdg-mime query default inode/directory`, `dua i` and `lg`.
-- Test .osz/.osk imports and the user profile MIME defaults (`osu-lazer %F`).
-  Preserve skin association, ZIP typing, standalone Ark and other MIME policies.
-- Test tty7 shell, agent state, keybindings, OSC 52, detach/reconnect, SSH host verification and recovery.
-- Test Quiet.md round trips and IME in a disposable vault. Avoid production imports.
-  Use an Aviary test account for IMAP/SMTP, keyring, offline mail, send/retry and required OAuth.
-- Check Sysman i915 against procfs/DRM fdinfo. Compare idle CPU, PSS, PSI, I/O and GPU
-  with and without collection. Expect no collection until requested after fresh login.
-- Count server processes and GPU allocations alongside GUI RSS.
-
-## Measurement procedure
-
-Disconnect external displays. Verify mode, renderer and native Wayland.
-Match map, mods, skin, peripherals, power, temperature and background apps.
-Disable capture and overlays. Check Jay Control Center Visualize Compositing,
-Jay debug logs or Gamescope DRM logs. Disable instrumentation during timing runs.
-
-Record rate and quantum, Direct Scanout and async flips separately, Draw/Update frequency,
-p95/p99 frame times, per-node ERR deltas, input feel and temperature.
-Physical latency requires independent instrumentation. Mark missing data unknown.
-Reject unsafe exits, native fullscreen, input or audio failures, material pacing regressions
-and missing daily workspaces. Gamescope remains experimental.
-
-After five minutes close foreground apps. For idle memory, sample three times
-30 seconds apart from neko7 over SSH.
-
-```sh
-ssh neko5 'python3 /home/tenzyu/.nixfiles/operations/desktop/memory-snapshot.py'
-```
-
-Use the actual checkout path. PSS covers readable processes only. Separate effective used
-(MemTotal − MemAvailable) from non-cache residual. Leave caches and watermarks alone.
-Match baselines. Gamescope lacks an equivalent empty desktop.
-
 ## Audit desktop activity
 
-Keep IME, Tailscale, audio, clipboard history and Jay process separation.
-Use I/O PSI only as telemetry given the known Jay interaction.
-Run as the desktop user from a reviewed checkout.
+Run from neko7.
+
+```sh
+ssh neko5 'python3 /home/tenzyu/.nixfiles/modules/ops/desktop/memory-snapshot.py'
+```
+
+Run as the desktop user on neko5.
 
 ```sh
 just jay-audit
 just desktop-paths > paths-idle.json
 just desktop-audit 30 > before.json
-```
-
-The sampler drops privileges for session-user Jay JSONL queries. Check missing displays
-or queries. Audits omit automatic traces, tree dumps, keystrokes, clipboard contents,
-argv and environment. Review device and unit IDs before sharing.
-
-For optional scheduler tracepoint counts, use the same interval.
-
-```sh
 just desktop-audit-wakeups 30 > before-wakeups.json
+just portal-audit 30
+busctl --user list --no-legend
 ```
 
-Read-only audits need sudo for complete smaps. Set the scheduler interval to 1..300 seconds (default 10).
-Check schema 4 flags for missing counters, inaccessible units and task churn.
-Missing current/booted generations appear as null.
+Settle five minutes. Sample three times 30 seconds apart. Match generation, devices, apps, power and temperature. Repeat with picker, sharing and clipboard. Compare readable PSS, anonymous and kernel memory, CPU and switches. Keep caches intact. Never sum ancestors. Enable schedstat. Wakeups need perf. Check coverage. Treat PSI as telemetry only. Missing peers cannot exclude use. Time first useful response. Audit portal headers only without sudo. Never collect payloads. Review IDs before sharing.
 
-- Separate matched-thread CPU ticks and switches with coverage, stable non-root cpu.stat
-  deltas and system /proc/stat ticks and switches. Only non-root cgroup usage retains
-  short-lived tasks. Never sum cpu.stat or memory.stat with ancestors or divide
-  non-root runtime by root cpu.stat (global per-CPU accounting).
-- Distinguish switches from wakeups. Enable schedstat beforehand. Only optional system-wide
-  wakeup counts require perf, resolved before sudo without a daemon or root PATH dependency.
-  Missing, unsupported or partially scheduled events and perf errors fail the recipe.
-- Inspect loaded system and user services, sockets, timers, paths and activation links.
-  Transition times cannot prove readiness. Absent AF_UNIX peers or selected D-Bus
-  registrations cannot prove non-use.
-
-Captures include audit work and are non-atomic. Close foreground apps, settle five minutes
-and take three matched captures. Compare PSS, anonymous PSS, kernel memory and CPU/context-switch
-deltas. RSS alone cannot establish savings. Repeat after file selection, clipboard and screencast.
-Classify Firefox samples as workload.
+Disconnect external displays. Disable overlays, capture and instrumentation for timing. Record scanout, flips, Draw/Update, p95/p99 frame times, input and thermals. Require independent physical latency evidence. Measure before changing quantum, RT priority, GPU clocks, flip margin, i915 or governor policy.

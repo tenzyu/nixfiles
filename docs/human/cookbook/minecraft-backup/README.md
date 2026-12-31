@@ -16,7 +16,7 @@ If archive creation fails or publication remains uncertain, the backup command l
 of archive publication. Inspect the named archive and any retained stage
 after an unknown outcome. Keep existing finals and the lock inode.
 
-A [systemd job can outlive its client](../../../agent/memory/minecraft-job-guard.md). Before dispatch the operator creates the root-only `minecraft.lock.job` directory beside the lock on this boot's `/run` tmpfs. The waiter ignores terminal interrupts. A hard kill or lost reply may leave only the guard. It blocks mutations until success is confirmed. Even a rejected request can leave it. Record the reported manager, verb and unit on failure.
+A [systemd job can outlive its client](#why-keep-the-guard). Before dispatch the operator creates the root-only `minecraft.lock.job` directory beside the lock on this boot's `/run` tmpfs. The waiter ignores terminal interrupts. A hard kill or lost reply may leave only the guard. It blocks mutations until success is confirmed. Even a rejected request can leave it. Record the reported manager, verb and unit on failure.
 
 The managed scope covers foreground invocations. Direct host or guest
 control, timers, guest background jobs, and processes acting as root or
@@ -88,7 +88,7 @@ Leave the result unconfirmed until it has been reconciled separately.
 
 ## Why keep the guard
 
-See [why the Minecraft job guard is required](../../../agent/memory/minecraft-job-guard.md).
+See [why the Minecraft job guard is required](../../../../modules/features/game-servers/_commands/minecraft-backup/operator.sh).
 
 ## Verification
 

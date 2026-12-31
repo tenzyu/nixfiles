@@ -17,6 +17,6 @@
 
 - SplitCast owns capture, encoding, transport and acceptance. nixfiles consumes pinned artifacts. See [consumer](../playbooks/splitcast-consumer.md).
 - Preserve Jay Direct Scanout and scoped osu! audio policy. Compositor counters cannot prove physical latency. See [desktop](../../human/cookbook/neko5-desktop.md).
-- Parsec owns saved settings and controller mappings. Activation must never seed or rewrite them. See [Parsec settings](../../human/cookbook/parsec.md).
+- Parsec owns saved settings and controller mappings. Activation must never seed or rewrite them.
 - Keep safety operations and tests with consumers. Use native lifecycle owners. Prohibit speculative cross-language APIs and automatic HOME relocation.
 - Require the system-managed Codex RTK hook. Prohibit per-home trust enrollment and hook-trust bypass. See [T3 Codex](../../human/cookbook/t3code-neko7.md#codex-rtk-hook).

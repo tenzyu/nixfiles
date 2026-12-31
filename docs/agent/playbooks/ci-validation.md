@@ -15,6 +15,8 @@ Run `just check NAME` for one target. The [plan](../../../modules/checks/validat
 
 On neko7, `just eval-checks` returns individual check derivation paths as JSON, including deferred checks. It requires 18 GiB available and a systemd user manager. The [iets client](iets.md) may fetch locked sources on first use. Set `IETS_OFFLINE=1` once its inputs are cached. Run `just check` separately for the `validation` aggregate and builds.
 
+Record revision, environment, command, expected and actual results and skipped checks. Mark untested behavior unknown, keep failures in PR or CI history and require current hardware observations for physical claims. Obtain operational approval separately.
+
 ## Add a check
 
 Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.<case>`, fixtures in subdirectories. Run [all suites](../../../modules/checks/_framework/) with `just check framework`. Simple selections and Preservation paths need only declarations.

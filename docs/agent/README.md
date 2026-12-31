@@ -15,7 +15,6 @@ Use the [operator cookbook](../human/README.md) for live procedures.
 ## Look up constraints
 
 - [ADRs](adr/) · [Ownership](adr/0005-configuration-ownership.md) · [Selection](adr/0001-canonical-feature-semantics.md) · [HOME](adr/0003-home-layout-reuse-first.md) · [Boot](adr/0004-neko5-system-state.md)
-- [Memory](memory/) · [Operational limits](memory/decisions.md) · [Evidence](memory/evidence.md) · [Architecture](memory/architecture.md)
+- [Memory](memory/) · [Operational limits](memory/decisions.md) · [Architecture](memory/architecture.md)
 - [Agent tools](adr/0006-agent-context.md) · [OpenCode direnv](memory/opencode-direnv-design.md)
-- [Jay](memory/jay-book-native-design.md) · [Desktop compatibility](memory/neko5-capability-paths.md) · [Service lifecycle](memory/neko5-service-lifecycle.md)
-- [Compute identity migration](memory/roadmap-host-agnostic.md) · [Compute and ingress](memory/compute-host-design.md) · [Minecraft job guard](memory/minecraft-job-guard.md)
+- [neko5 desktop invariants](memory/neko5-desktop-invariants.md) · [Compute and ingress](memory/compute-host-design.md)

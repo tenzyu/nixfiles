@@ -12,7 +12,7 @@ A successful build says nothing about the running generation.
 ## Use the desktop
 
 - [Diagnose Jay, audio and latency](cookbook/neko5-desktop.md) · [Manage the kernel](cookbook/neko5-kernel-profile.md)
-- [Capture OBS with Splitcast Zero](cookbook/splitcast-zero-obs.md) · [Configure Parsec](cookbook/parsec.md)
+- [Capture OBS with Splitcast Zero](cookbook/splitcast-zero-obs.md)
 
 ## Run applications and services
 
