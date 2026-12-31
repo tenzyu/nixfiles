@@ -32,7 +32,7 @@ class Notifications(unittest.TestCase):
         with client, server, ThreadPoolExecutor(max_workers=1) as pool:
             request = pool.submit(Hook, server, ("100.64.0.7", 1234), self.pending)
             with patch("receive_cache.HTTPConnection.connect", lambda conn: setattr(conn, "sock", client)):
-                notify("100.64.0.8", 5001)
+                notify("100.64.0.8", 5001, "fixture")
             request.result()
         authorized.assert_called_once_with("100.64.0.7")
         self.assertTrue(self.pending.is_dir())

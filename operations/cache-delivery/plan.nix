@@ -4,6 +4,7 @@
   rom,
   endpoints,
   cacheInputs,
+  computeIdentity,
 }: let
   kernelRoot = "result";
   kernelOutputs = {
@@ -29,6 +30,7 @@ in {
     })
     jobs;
   plan = assert kernel.isZen && kernel.meta.license.spdxId == "GPL-2.0-only"; {
+    producer = {inherit (computeIdentity) host keyName;};
     cachePort = endpoints.nix-cache.port;
     notifyPort = endpoints.kernel-notify.port;
     config = kernel.configfile.outPath;

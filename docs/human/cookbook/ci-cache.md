@@ -18,8 +18,8 @@ Harmonia serves known daemon paths beyond GC-rooted targets, excluding
 isolated MCP storage. Restrict both ports to authorized Tailnet clients.
 Enroll neko5 with the [verified key](nix-remote-realisation.md#signed-http-cache).
 
-The [receiver](../../../operations/cache-delivery/receive_cache.py) runs `just cache-plan` on its
-own main checkout and waits up to four hours for outputs. Imports require the pinned signature and matching
+The [receiver](../../../operations/cache-delivery/receive_cache.py) evaluates the same plan as `just cache-plan` on its
+own main checkout and waits up to four hours for outputs. Both enrollment and receipt use `.producer.host` and `.producer.keyName` from that plan. Imports require the pinned signature and matching
 NAR hashes, sizes and references. Failures fail CI without local compilation.
 The runner checks scheduling and assembles the initrd. Main runs
 `validation.patched` against imports and `validation.standard` independently

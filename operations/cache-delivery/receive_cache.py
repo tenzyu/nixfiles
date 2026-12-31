@@ -7,8 +7,6 @@ import re
 import subprocess
 import time
 
-IDENTITY = json.loads((Path(__file__).resolve().parents[2] / "modules/hosts/neko7/network/identity.json").read_text())
-HOST = IDENTITY["host"]
 MAX_NAR_BYTES = 4_000_000_000
 STORE_PATH = re.compile(r"/nix/store/[0-9abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9+._?=-]+")
 READ_OPTIONS = [
@@ -74,7 +72,7 @@ def load_plan():
         ".#checks.x86_64-linux.cache-producer.plan", timeout=600))
 
 
-def notify(address, port):
+def notify(address, port, host):
     connection = HTTPConnection(address, port, timeout=10)
     try:
         connection.request("POST", "/main", body=b"")
@@ -86,12 +84,12 @@ def notify(address, port):
         reason = str(error)
     finally:
         connection.close()
-    print(f"::warning::{HOST} notification failed ({reason}). Run just kernel notify on {HOST}.")
+    print(f"::warning::{host} notification failed ({reason}). Run just kernel notify on {host}.")
 
 
-def producer_key():
+def producer_key(key_name):
     key = os.environ.get("NEKO7_CACHE_KEY", "")
-    require(re.fullmatch(re.escape(IDENTITY["keyName"]) + r":[A-Za-z0-9+/]{43}=", key),
+    require(re.fullmatch(re.escape(key_name) + r":[A-Za-z0-9+/]{43}=", key),
             "Set NEKO7_CACHE_KEY to the verified public key from just cache-key")
     return key
 
@@ -105,7 +103,7 @@ def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
         except subprocess.CalledProcessError:
             if time.monotonic() >= deadline:
                 raise
-            print(f"Awaiting {paths} on {HOST}", flush=True)
+            print(f"Awaiting {paths} on {store}", flush=True)
             time.sleep(60)
     run("nix", "store", "verify", "--store", store, "--no-contents",
         "--sigs-needed", "1", "--option", "trusted-public-keys", key,
@@ -120,12 +118,13 @@ def receive_outputs(paths, store, key, *, destination=None, wait_seconds=0):
 
 def main():
     check_context(os.environ, run("git", "rev-parse", "HEAD"))
-    key = producer_key()
-    address = run("tailscale", "ip", "-4", HOST)
-    require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
-            f"Expected {HOST} tailnet IPv4 address")
     plan = load_plan()
-    notify(address, plan["notifyPort"])
+    host = plan["producer"]["host"]
+    key = producer_key(plan["producer"]["keyName"])
+    address = run("tailscale", "ip", "-4", host)
+    require(ipaddress.ip_address(address) in ipaddress.ip_network("100.64.0.0/10"),
+            f"Expected {host} tailnet IPv4 address")
+    notify(address, plan["notifyPort"], host)
     config = Path(plan["config"]).read_text().splitlines()
     for symbol in ("SCHED_ALT", "SCHED_PDS", "SCHED_PDS_SLEEP_CREDIT"):
         require(f"CONFIG_{symbol}=y" in config, f"Missing CONFIG_{symbol}=y")

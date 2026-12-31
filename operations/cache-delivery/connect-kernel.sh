@@ -1,7 +1,7 @@
 set -euo pipefail
-identity=modules/hosts/neko7/network/identity.json
-host=$(jq -er .host "$identity")
-key_name=$(jq -er .keyName "$identity")
+identity=$(just cache-plan | jq -ec .producer)
+host=$(jq -er .host <<< "$identity")
+key_name=$(jq -er .keyName <<< "$identity")
 [[ $(uname -n) == "$host" && $# == 2 && -n $1 && -n $2 ]] || {
     echo "Run just kernel connect CLIENT_ID AUDIENCE on $host" >&2
     exit 2

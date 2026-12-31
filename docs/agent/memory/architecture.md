@@ -34,6 +34,6 @@ Use [named disjoint composition](../../../lib/composition.nix) for separately ow
 
 ## Host networking
 
-Use native listeners for complete endpoints and the host's [network declaration](../../../modules/hosts/neko7/network/endpoints.nix) for shared ones. [Network checks](../../../modules/checks/networking.nix) vary ports to verify consumers.
+Use native listeners for complete endpoints and the host's [network declaration](../../../modules/hosts/neko7/network/endpoints.nix) for shared ones. [Network checks](../../../modules/checks/networking.nix) and [T3 checks](../../../modules/features/t3code/checks.nix) share port overrides to verify consumers.
 
 Registration grants no ingress. Check firewall, Serve routes and provider state separately. Dashboard SSH client ports can differ from remote listeners.
