@@ -5,29 +5,13 @@
 }: {
   perSystem = {
     config,
+    frameworkBase,
+    homeWith,
     pkgs,
     system,
     ...
   }: let
     inherit (inputs.nixpkgs) lib;
-    frameworkBase = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
-      imports = [
-        ../framework/flake-parts.nix
-        ../framework/configurations.nix
-      ];
-      systems = [system];
-      flake.lib.nixfilesOverlays = self.lib.nixfilesOverlays;
-    };
-    homeWith = host: user: settings: let
-      users = host.options.local.profiles;
-      extra = {
-        file = "homeWith";
-        value.${user} = settings;
-      };
-      merged = users.type.merge users.loc (users.definitionsWithLocations ++ [extra]);
-    in
-      assert users.highestPrio == lib.modules.defaultOverridePriority;
-        merged.${user};
     isolatedHome = ''
       export HOME="$TMPDIR/home"
       export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
@@ -88,19 +72,8 @@
         touch "$out"
       '';
   in {
-    options.frameworkSuites = lib.mkOption {
-      type = lib.types.lazyAttrsOf (lib.types.lazyAttrsOf (lib.types.uniq lib.types.raw));
-      default = {};
-      description = "Behavioral cases grouped by the existing framework suite name.";
-    };
-    config._module.args.frameworkBase = frameworkBase;
-    config._module.args.homeWith = homeWith;
-    config._module.args.adapterFixture = import ../../tests/framework/fixtures/adapter.nix {
-      base = self.debug;
-      inherit lib homeWith;
-    };
-    config.frameworkSuites = sharedSuites;
-    config.checks = lib.optionalAttrs (system == "x86_64-linux") {
+    frameworkSuites = sharedSuites;
+    checks = lib.optionalAttrs (system == "x86_64-linux") {
       framework =
         (pkgs.linkFarm "framework-check" {
           suites = pkgs.linkFarm "framework-suites" suiteChecks;

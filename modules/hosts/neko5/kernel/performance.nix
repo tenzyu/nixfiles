@@ -1,7 +1,7 @@
 {self, ...}: let
   manifest = ./neko5.modules;
 in {
-  _module.args.kernelTarget = {
+  local.kernelTarget = {
     host = "neko5";
     manifest = self.inputs.nixpkgs.lib.path.removePrefix ../../../../. manifest;
   };

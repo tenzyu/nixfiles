@@ -5,7 +5,7 @@
       tests =
         (package.tests or {})
         // {
-          nixfiles = import ../../tests/packages {inherit name test package pkgs;};
+          nixfiles = import ../../lib/package-test.nix {inherit name test package pkgs;};
         };
     in
       package

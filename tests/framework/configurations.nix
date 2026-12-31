@@ -4,7 +4,7 @@
   homeWith,
   ...
 }: let
-  inherit (import ./fixtures/adapter.nix {
+  inherit (import ../../modules/framework/_testing/adapter.nix {
     base = frameworkBase;
     inherit lib homeWith;
   }) fixture outputs active embedded;

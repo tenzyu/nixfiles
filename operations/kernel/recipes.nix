@@ -1,5 +1,6 @@
-{kernelTarget, ...}: let
+{config, ...}: let
   seed = ./seed.py;
+  kernelTarget = config.local.kernelTarget;
 in {
   flake.lib.kernelSeed = seed;
   perSystem = {
