@@ -44,11 +44,16 @@ in {
       inherit root;
       fileset = lib.fileset.fileFilter (file: file.hasExt "nix") root;
     };
+    declarations = lib.attrNames domain.checkSources;
     inventory = pkgs.writeText "architecture.json" (builtins.toJSON {
+      inherit declarations;
       files = map (path: lib.removePrefix "./" (lib.path.removePrefix root path)) (lib.fileset.toList root);
-      declarations = lib.attrNames domain.checkSources;
       owners = domain.checkOwners;
-      forwarded = lib.attrNames config.deferredChecks ++ lib.attrNames config.patchedChecks ++ lib.attrNames config.packageTestSources;
+      forwarded = lib.attrNames config.deferredChecks ++ lib.attrNames config.patchedChecks;
+      packageOwners = lib.genAttrs (lib.filter (lib.hasPrefix "package-") declarations) (check: let
+        package = config.packages.${lib.removePrefix "package-" check};
+      in
+        lib.removePrefix (toString root + "/") (toString package.passthru.tests.nixfiles.testSource));
     });
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";

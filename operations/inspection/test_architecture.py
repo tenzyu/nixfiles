@@ -32,6 +32,10 @@ def check(root, inventory):
     for check in inventory["forwarded"]:
         if check not in inventory["owners"]:
             errors.append(f"Lost forwarded check owner: {check}")
+    for check, source in inventory["packageOwners"].items():
+        paths = inventory["owners"].get(check, [])
+        if paths != [source]:
+            errors.append(f"Wrong package test owner for {check}: expected {source}, found {paths}")
     if errors:
         raise SystemExit("\n".join(errors))
 
