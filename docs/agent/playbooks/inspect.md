@@ -67,6 +67,8 @@ The audit groups paths by top-level directory and by area under `modules`. It re
 
 For checks, `declares` points from the file registering the final check. Follow `owns` back to the patched or deferred declaration or the exact package test passed to `withPackageTest`. Direct checks need only `declares`.
 
+Run `just check architecture` for multi-file cycles, feature inputs reaching into hosts, shared checks or framework internals, operations reading host files, and missing forwarded check owners. It uses the packaged Graphify parser on Git flake sources and does not require a saved graph.
+
 Open the HTML file offline to explore the same graph visually.
 Check dynamic references with `just impact`, `just retire` and `just diff-config`.
 

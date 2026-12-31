@@ -39,6 +39,17 @@ in {
       root = ./.;
       fileset = lib.fileset.unions [./inspect_config.py ./inspect-feature.nix ./inspect-hosts.nix ./feature_graph.py];
     };
+    root = ../..;
+    nixSources = lib.fileset.toSource {
+      inherit root;
+      fileset = lib.fileset.fileFilter (file: file.hasExt "nix") root;
+    };
+    inventory = pkgs.writeText "architecture.json" (builtins.toJSON {
+      files = map (path: lib.removePrefix "./" (lib.path.removePrefix root path)) (lib.fileset.toList root);
+      declarations = lib.attrNames domain.checkSources;
+      owners = domain.checkOwners;
+      forwarded = lib.attrNames config.deferredChecks ++ lib.attrNames config.patchedChecks ++ lib.attrNames config.packageTestSources;
+    });
     browser = pkgs.writeShellApplication {
       name = "nixfiles-feature-browser";
       runtimeInputs = [pkgs.jq pkgs.fzf pkgs.ripgrep pkgs.bat pkgs.gitMinimal pkgs.coreutils];
@@ -59,6 +70,14 @@ in {
           '';
         };
       };
+      checks.architecture = pkgs.runCommand "architecture" {} ''
+        export PYTHONPATH=${lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [./audit_graph.py ./feature_graph.py];
+        }}
+        ${config.packages.feature-graph}/bin/python3 -B ${./test_architecture.py} ${nixSources} ${inventory}
+        touch "$out"
+      '';
       checks.inspection = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")
       "Feature inventory has no navigable system or managed home selection";
         pkgs.runCommand "inspection" {
