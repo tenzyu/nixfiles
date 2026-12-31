@@ -1,9 +1,7 @@
 {lib, ...}: {
-  perSystem = {
-    desktopFixture,
-    frameworkBase,
-    ...
-  }: let
+  perSystem = {config, ...}: let
+    desktopFixture = config.hostFixtures.desktop;
+    frameworkBase = config.frameworkTesting.frameworkBase;
     inherit (desktopFixture) user;
     host =
       (frameworkBase.extendModules {

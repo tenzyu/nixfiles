@@ -1,11 +1,12 @@
 {
   perSystem = {
-    desktopFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) host;
     resolver = enabled: let
       selected = host.config.local.features.nsncd-resolver-lifecycle.enable;

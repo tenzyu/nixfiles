@@ -28,19 +28,27 @@ in {
           }
         ];
       }).config;
+    fixture = type: value:
+      lib.mkOption {
+        inherit type;
+        default = value;
+        readOnly = true;
+        internal = true;
+      };
+    inherit (lib) types;
   in {
-    _module.args = {
-      computeFixture = {
-        host = self.nixosConfigurations.${computeHostName};
-        user = "tenzyu";
+    options.hostFixtures = {
+      compute = {
+        host = fixture types.raw self.nixosConfigurations.${computeHostName};
+        user = fixture types.str "tenzyu";
       };
-      desktopFixture = {
-        host = desktopHost;
-        user = desktopUser;
-        hm = desktopHm;
-        package = desktopPackage;
+      desktop = {
+        host = fixture types.raw desktopHost;
+        user = fixture types.str desktopUser;
+        hm = fixture types.raw desktopHm;
+        package = fixture (types.functionTo types.package) desktopPackage;
       };
-      gamescopeFixture = gamescope;
+      gamescope = fixture types.raw gamescope;
     };
   };
 }

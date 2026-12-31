@@ -1,11 +1,12 @@
 {
   perSystem = {
-    desktopFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) package hm;
   in {
     checks =

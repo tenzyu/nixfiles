@@ -48,7 +48,8 @@
     };
   };
 
-  perSystem = {frameworkBase, ...}: let
+  perSystem = {config, ...}: let
+    frameworkBase = config.frameworkTesting.frameworkBase;
     mkProbe = extra:
       (frameworkBase.extendModules {
         modules = [

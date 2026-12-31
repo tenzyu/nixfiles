@@ -1,12 +1,12 @@
 {
   perSystem = {
     config,
-    desktopFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
     rofi = config.packages.rofi;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {

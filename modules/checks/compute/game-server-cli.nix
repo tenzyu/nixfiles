@@ -1,11 +1,13 @@
 {...}: {
   perSystem = {
-    computeFixture,
+    config,
     pkgs,
     lib,
     system,
     ...
-  }: {
+  }: let
+    computeFixture = config.hostFixtures.compute;
+  in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       game-server-cli = let
         game =

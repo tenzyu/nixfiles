@@ -1,17 +1,25 @@
-{config, ...}: let
-  computeNetwork = config.local.compute.network;
+{
+  config,
+  inputs,
+  lib,
+  ...
+}: let
+  inherit (config.local.compute) host network;
+  inherit (import ../_networking/fixture.nix {
+    inherit inputs lib;
+    computeProducer = host;
+  }) withPort mcpChanged assertContracts;
 in {
   perSystem = {
+    config,
     pkgs,
     system,
     lib,
-    computeFixture,
-    networkFixture,
     ...
   }: let
-    inherit (computeNetwork) endpoints;
+    computeFixture = config.hostFixtures.compute;
+    inherit (network) endpoints;
     inherit (computeFixture) host user;
-    inherit (networkFixture) withPort mcpChanged assertContracts;
     baseline = host.config;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {

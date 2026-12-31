@@ -1,13 +1,13 @@
 {self, ...}: {
   perSystem = {
     config,
-    desktopFixture,
-    gamescopeFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
+    gamescopeFixture = config.hostFixtures.gamescope;
     inherit (desktopFixture) host hm user;
     mako = config.packages.mako;
     makoPackages = packages: lib.filter (p: lib.getName p == "mako") packages;

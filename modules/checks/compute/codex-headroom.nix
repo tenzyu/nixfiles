@@ -4,12 +4,13 @@
   route.upstream = "${codex-lb.url}/backend-api/codex";
 in {
   perSystem = {
-    computeFixture,
+    config,
     pkgs,
     lib,
     system,
     ...
   }: let
+    computeFixture = config.hostFixtures.compute;
     inherit (computeFixture) host user;
     current = host.config.local.profiles.${user};
     withFeatures = features:

@@ -1,12 +1,13 @@
 {
   perSystem = {
-    desktopFixture,
-    homeWith,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
+    homeWith = config.frameworkTesting.homeWith;
     inherit (desktopFixture) host user;
     fzf =
       if desktopFixture.hm.local.features.fzf.enable

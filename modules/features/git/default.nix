@@ -2,7 +2,14 @@
   inputs,
   self,
   ...
-}: {
+}: let
+  gitValue = lib:
+    with lib.types;
+    let
+      scalar = nullOr (oneOf [bool int float str package path]);
+    in
+      either scalar (listOf scalar);
+in {
   flake.wrappers.delta = {
     config,
     lib,
@@ -26,7 +33,7 @@
     imports = [wlib.modules.default];
 
     options.settings = lib.mkOption {
-      type = lib.types.attrsOf lib.types.anything;
+      type = lib.types.attrsOf (gitValue lib);
       default = {};
     };
     options.flavor = lib.mkOption {
@@ -132,6 +139,7 @@
       then config.local.catppuccin.delta.flavor
       else null;
     cfg = config.local.delta;
+    gitSection = lib.types.attrsOf (lib.types.either (gitValue lib) gitSection);
     selectedDelta =
       if flavor == packages.delta.configuration.flavor && cfg.options == {}
       then packages.delta
@@ -154,7 +162,7 @@
       git = {
         package = lib.mkOption {type = lib.types.package;};
         settings = lib.mkOption {
-          type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
+          type = lib.types.attrsOf gitSection;
           default = {};
         };
       };
@@ -164,7 +172,7 @@
           default = true;
         };
         options = lib.mkOption {
-          type = lib.types.attrsOf lib.types.anything;
+          type = lib.types.attrsOf (gitValue lib);
           default = {};
         };
       };

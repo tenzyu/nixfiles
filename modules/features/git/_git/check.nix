@@ -1,12 +1,13 @@
 {
-  adapterFixture,
-  homeWith,
+  config,
   lib,
   pkgs,
   self',
   system,
   ...
 }: let
+  homeWith = config.frameworkTesting.homeWith;
+  adapterFixture = config.frameworkTesting.adapterFixture;
   inherit (self'.packages) git delta;
   home = themed:
     homeWith adapterFixture.active "alice" {

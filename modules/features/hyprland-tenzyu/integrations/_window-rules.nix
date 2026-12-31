@@ -17,7 +17,12 @@
             default = false;
           };
           options.local.hyprland.settings.window_rule = lib.mkOption {
-            type = lib.types.listOf lib.types.anything;
+            type =
+              with lib.types;
+              let
+                scalar = oneOf [str bool int float];
+              in
+                listOf (attrsOf (either scalar (attrsOf scalar)));
             default = [];
           };
           config.local.features = {

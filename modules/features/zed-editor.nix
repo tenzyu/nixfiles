@@ -312,10 +312,11 @@
   };
 
   perSystem = {
-    adapterFixture,
+    config,
     lib,
     ...
   }: let
+    adapterFixture = config.frameworkTesting.adapterFixture;
     inherit (adapterFixture) active;
   in {
     frameworkSuites.configurations.testEditorUsesActualConfigurationScope = {

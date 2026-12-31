@@ -1,5 +1,6 @@
 {lib, ...}: {
-  perSystem = {desktopFixture, ...}: let
+  perSystem = {config, ...}: let
+    desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) host user;
   in {
     frameworkSuites.configurations = {

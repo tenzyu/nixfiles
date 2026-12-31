@@ -1,11 +1,12 @@
 {
   perSystem = {
-    desktopFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) host hm package;
     capturePlugin =
       lib.findSingle (p: lib.getName p == "splitcast-zero-obs")

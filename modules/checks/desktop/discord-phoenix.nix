@@ -1,11 +1,12 @@
 {
   perSystem = {
-    desktopFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) host package;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {

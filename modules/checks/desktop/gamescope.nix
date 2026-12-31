@@ -1,5 +1,7 @@
 {lib, ...}: {
-  perSystem = {gamescopeFixture, ...}: {
+  perSystem = {config, ...}: let
+    gamescopeFixture = config.hostFixtures.gamescope;
+  in {
     frameworkSuites.native-policy = {
       testGamescopeNativeRealtimePolicy = {
         expr = {

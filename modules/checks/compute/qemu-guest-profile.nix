@@ -3,7 +3,9 @@
   self,
   ...
 }: {
-  perSystem = {computeFixture, ...}: {
+  perSystem = {config, ...}: let
+    computeFixture = config.hostFixtures.compute;
+  in {
     frameworkSuites.configurations = {
       testQemuGuestFollowsSelectionAndNativeOverride = let
         native = computeFixture.host.options.services.qemuGuest.enable;

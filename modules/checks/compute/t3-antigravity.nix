@@ -10,10 +10,10 @@ in {
   perSystem = {
     system,
     config,
-    computeFixture,
     lib,
     ...
   }: let
+    computeFixture = config.hostFixtures.compute;
     pkgs = inputs.nixpkgs.legacyPackages.${system};
     inherit (computeFixture) host user;
     home = host.config.local.profiles.${user};

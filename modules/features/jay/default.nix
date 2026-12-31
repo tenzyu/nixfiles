@@ -426,14 +426,15 @@
       };
     render = import ./_toml.nix {inherit lib;};
     renderValidatedSettings = shortcuts: cfg: builtins.seq shortcuts (render cfg);
+    action = with lib.types; oneOf [str (attrsOf (pkgs.formats.toml {}).type) (listOf action)];
   in {
     options.local.jay = {
       startupActions = lib.mkOption {
-        type = lib.types.listOf lib.types.anything;
+        type = lib.types.listOf action;
         default = [];
       };
       shortcuts = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.uniq lib.types.anything);
+        type = lib.types.attrsOf (lib.types.uniq action);
         default = {};
       };
       applicationShortcuts = lib.mkOption {

@@ -27,14 +27,23 @@
       base = self.debug;
       inherit lib homeWith;
     };
+    fixture = type: value:
+      lib.mkOption {
+        inherit type;
+        default = value;
+        readOnly = true;
+        internal = true;
+      };
   in {
     options.frameworkSuites = lib.mkOption {
       type = lib.types.lazyAttrsOf (lib.types.lazyAttrsOf (lib.types.uniq lib.types.raw));
       default = {};
       description = "Behavioral cases grouped by the existing framework suite name.";
     };
-    config._module.args = {
-      inherit frameworkBase homeWith adapterFixture;
+    options.frameworkTesting = {
+      frameworkBase = fixture lib.types.raw frameworkBase;
+      homeWith = fixture (lib.types.functionTo (lib.types.functionTo (lib.types.functionTo lib.types.raw))) homeWith;
+      adapterFixture = fixture lib.types.raw adapterFixture;
     };
   };
 }

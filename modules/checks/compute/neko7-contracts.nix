@@ -1,11 +1,12 @@
 {self, ...}: {
   perSystem = {
+    config,
     lib,
     pkgs,
-    frameworkBase,
     system,
     ...
   }: let
+    frameworkBase = config.frameworkTesting.frameworkBase;
     neko7 =
       (frameworkBase.extendModules {
         modules = [

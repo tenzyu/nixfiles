@@ -56,12 +56,12 @@
   };
 
   perSystem = {
-    adapterFixture,
     pkgs,
     config,
     lib,
     ...
   }: let
+    adapterFixture = config.frameworkTesting.adapterFixture;
     custom = adapterFixture.profileWith {
       local.features.yazi.enable = true;
       local.features.catppuccin.enable = true;

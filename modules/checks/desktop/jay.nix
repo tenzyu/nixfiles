@@ -1,12 +1,13 @@
 {
   perSystem = {
-    desktopFixture,
-    homeWith,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
+    homeWith = config.frameworkTesting.homeWith;
     inherit (desktopFixture) host user hm package;
     actions = lib.fileset.toSource {
       root = ../../features/jay;

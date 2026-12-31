@@ -7,7 +7,9 @@
   computeIdentity = config.local.compute.identity;
   computeNetwork = config.local.compute.network;
 in {
-  perSystem = {computeFixture, ...}: {
+  perSystem = {config, ...}: let
+    computeFixture = config.hostFixtures.compute;
+  in {
     frameworkSuites.configurations = {
       testMinecraftReleaseFollowsSelectedProducer = let
         host = toplevel: {

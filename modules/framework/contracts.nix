@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   ...
 }: let
   inherit (lib) mkOption types;
@@ -29,11 +30,24 @@ in {
         description = "Compute host name supplying shared cluster endpoints and identity.";
       };
       identity = mkOption {
-        type = types.attrsOf types.anything;
+        type = types.submodule {
+          options = lib.genAttrs ["host" "deploymentPrefix" "keyName"] (_:
+            mkOption {
+              type = types.str;
+            });
+        };
         description = "Evaluated identity metadata for local.compute.host.";
       };
       network = mkOption {
-        type = types.attrsOf types.anything;
+        # The source submodule has already merged the definitions under its
+        # host name, including the read-only endpoint addresses and routes.
+        type = let
+          hostType = options.networking.hosts.type.nestedTypes.elemType;
+        in
+          types.mkOptionType {
+            inherit (hostType) name description check getSubOptions nestedTypes;
+            merge = lib.mergeOneOption;
+          };
         readOnly = true;
         default = config.networking.hosts.${config.local.compute.host};
         description = "Evaluated network topology for local.compute.host (from options.networking.hosts).";

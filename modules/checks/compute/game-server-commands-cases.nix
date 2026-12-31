@@ -1,5 +1,7 @@
 {lib, ...}: {
-  perSystem = {computeFixture, ...}: {
+  perSystem = {config, ...}: let
+    computeFixture = config.hostFixtures.compute;
+  in {
     frameworkSuites.native-policy = let
       enabled = computeFixture.host.config;
       gameFixture = features:

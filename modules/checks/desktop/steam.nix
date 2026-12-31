@@ -1,11 +1,12 @@
 {
   perSystem = {
-    desktopFixture,
-    gamescopeFixture,
+    config,
     pkgs,
     lib,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
+    gamescopeFixture = config.hostFixtures.gamescope;
     home = gamescopeFixture.local.profiles.${desktopFixture.user};
     launcher = name: let
       app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") home.home.packages;

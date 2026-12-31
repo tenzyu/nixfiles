@@ -94,7 +94,7 @@ in {
           app
           // {
             settings = lib.mkOption {
-              type = lib.types.attrsOf lib.types.anything;
+              type = lib.types.attrsOf (pkgs.formats.json {}).type;
               default = {};
             };
           };

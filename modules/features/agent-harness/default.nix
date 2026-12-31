@@ -80,11 +80,12 @@ in {
   };
 
   perSystem = {
-    frameworkBase,
+    config,
     pkgs,
     system,
     ...
   }: let
+    frameworkBase = config.frameworkTesting.frameworkBase;
     adapterProbe =
       (frameworkBase.extendModules {
         modules = [

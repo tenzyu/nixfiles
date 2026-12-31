@@ -2,11 +2,12 @@
   inherit (import ../../features/agent-harness/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
 in {
   perSystem = {
-    computeFixture,
+    config,
     pkgs,
     system,
     ...
   }: let
+    computeFixture = config.hostFixtures.compute;
     host = computeFixture.host;
     home = host.config.local.profiles.${computeFixture.user};
     codex = import ../../features/codex/_home.nix lib home;

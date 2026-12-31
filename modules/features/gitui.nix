@@ -13,11 +13,13 @@
   };
 
   perSystem = {
-    adapterFixture,
-    homeWith,
+    config,
     pkgs,
     ...
-  }: {
+  }: let
+    homeWith = config.frameworkTesting.homeWith;
+    adapterFixture = config.frameworkTesting.adapterFixture;
+  in {
     packages.gitui = pkgs.gitui;
     frameworkSuites.configurations.testGituiAlias = let
       alias = enabled:

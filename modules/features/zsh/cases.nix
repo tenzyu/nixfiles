@@ -1,11 +1,11 @@
 {lib, ...}: {
   perSystem = {
-    adapterFixture,
-    homeWith,
     config,
     pkgs,
     ...
   }: let
+    homeWith = config.frameworkTesting.homeWith;
+    adapterFixture = config.frameworkTesting.adapterFixture;
     inherit (adapterFixture) active profileWith;
     inherit (config.packages) zsh zsh-plain;
     account = profileWith {

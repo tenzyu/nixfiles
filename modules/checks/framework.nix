@@ -5,12 +5,12 @@
 }: {
   perSystem = {
     config,
-    frameworkBase,
-    homeWith,
     pkgs,
     system,
     ...
   }: let
+    frameworkBase = config.frameworkTesting.frameworkBase;
+    homeWith = config.frameworkTesting.homeWith;
     inherit (inputs.nixpkgs) lib;
     isolatedHome = ''
       export HOME="$TMPDIR/home"

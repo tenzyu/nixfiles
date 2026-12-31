@@ -1,11 +1,13 @@
 {self, ...}: {
   perSystem = {
-    computeFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
-  }: {
+  }: let
+    computeFixture = config.hostFixtures.compute;
+  in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-mcp-vm.runBy = "stateful";
       neko7-mcp-vm.reason = "MCP backend and storage lifecycle VM";

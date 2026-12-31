@@ -1,9 +1,7 @@
 {lib, ...}: {
-  perSystem = {
-    desktopFixture,
-    homeWith,
-    ...
-  }: let
+  perSystem = {config, ...}: let
+    desktopFixture = config.hostFixtures.desktop;
+    homeWith = config.frameworkTesting.homeWith;
     inherit (desktopFixture) host user;
   in {
     frameworkSuites.configurations = {

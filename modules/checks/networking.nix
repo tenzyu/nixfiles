@@ -8,17 +8,7 @@
   computeNetwork = config.local.compute.network;
   computeProducer = config.local.compute.host;
   inherit (computeNetwork) endpoints;
-  assertContracts = label: contracts: body: let
-    failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) contracts);
-  in
-    assert lib.assertMsg (failures == []) ("${label} violations: " + builtins.toJSON failures); body;
-  withPort = endpoint: port: let
-    candidate = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
-      imports = [../.];
-      networking.hosts.neko7.endpoints.${endpoint}.port = lib.mkForce port;
-    };
-  in
-    candidate.config.flake.nixosConfigurations.${computeProducer}.config;
+  inherit (import ./_networking/fixture.nix {inherit inputs lib computeProducer;}) assertContracts mcpChanged;
   producer = self.nixosConfigurations.${computeProducer};
   baseline = producer.config;
   sshPorts = host:
@@ -31,7 +21,6 @@
     (producer.extendModules {
       modules = [{services.tailscale.enable = lib.mkForce false;}];
     }).config;
-  mcpChanged = withPort "mcp" 18789;
   mcpService = host: host.systemd.services.neko7-mcp.serviceConfig;
   mcpFirewall = host: host.networking.nftables.tables.neko7_mcp.content;
   mcpMatches = host: port: let
@@ -52,7 +41,6 @@ in {
     system,
     ...
   }: {
-    _module.args.networkFixture = {inherit withPort mcpChanged assertContracts;};
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       network-authority = let
         contracts = {

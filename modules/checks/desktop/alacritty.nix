@@ -1,13 +1,13 @@
 {
   perSystem = {
     config,
-    desktopFixture,
-    gamescopeFixture,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
+    gamescopeFixture = config.hostFixtures.gamescope;
     alacritty = config.packages.alacritty;
     gamescope = gamescopeFixture.local.profiles.${desktopFixture.user};
   in {

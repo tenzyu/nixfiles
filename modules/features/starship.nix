@@ -20,12 +20,12 @@
   };
 
   perSystem = {
-    adapterFixture,
     config,
     lib,
     pkgs,
     ...
   }: let
+    adapterFixture = config.frameworkTesting.adapterFixture;
     custom = adapterFixture.profileWith {
       local.features.starship.enable = true;
       local.starship.settings.add_newline = false;

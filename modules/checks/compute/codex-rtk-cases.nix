@@ -3,12 +3,11 @@
   self,
   ...
 }: {
-  perSystem = {
-    adapterFixture,
-    computeFixture,
-    frameworkBase,
-    ...
-  }: {
+  perSystem = {config, ...}: let
+    computeFixture = config.hostFixtures.compute;
+    frameworkBase = config.frameworkTesting.frameworkBase;
+    adapterFixture = config.frameworkTesting.adapterFixture;
+  in {
     frameworkSuites.codex-rtk = let
       inherit (computeFixture) user;
       summarize = cfg: let

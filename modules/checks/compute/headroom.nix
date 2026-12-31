@@ -2,12 +2,13 @@
   codex-lb = config.local.compute.network.endpoints.codex-lb;
 in {
   perSystem = {
-    computeFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    computeFixture = config.hostFixtures.compute;
     inherit (computeFixture) host user;
     withoutCodex = host.extendModules {
       modules = [

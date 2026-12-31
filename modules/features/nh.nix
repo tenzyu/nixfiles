@@ -24,11 +24,11 @@
   };
 
   perSystem = {
-    adapterFixture,
     config,
     pkgs,
     ...
   }: let
+    adapterFixture = config.frameworkTesting.adapterFixture;
     inherit (adapterFixture) active embedded profileWith;
     standalone = profileWith {local.features.nh.enable = true;};
   in {

@@ -1,11 +1,12 @@
 {
   perSystem = {
-    desktopFixture,
+    config,
     lib,
     pkgs,
     system,
     ...
   }: let
+    desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) hm;
     configFile = hm.xdg.configFile."sysman/config.toml".source;
     startCollector = lib.head hm.systemd.user.services.sysmand.Service.ExecStart;

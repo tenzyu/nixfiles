@@ -25,7 +25,10 @@ in {
       default = [];
     };
     options.settings.catppuccin = lib.mkOption {
-      type = lib.types.nullOr (lib.types.attrsOf lib.types.anything);
+      type = lib.types.nullOr (lib.types.submodule {
+        freeformType = (pkgs.formats.json {}).type;
+        options.flavour = lib.mkOption {type = lib.types.str;};
+      });
       default = defaultTheme;
     };
 
@@ -123,11 +126,13 @@ in {
   };
 
   perSystem = {
+    config,
     pkgs,
     self',
-    adapterFixture,
     ...
-  }: {
+  }: let
+    adapterFixture = config.frameworkTesting.adapterFixture;
+  in {
     checks.neovim = import ./_neovim/check.nix {
       inherit pkgs;
       inherit (self'.packages) neovim;
