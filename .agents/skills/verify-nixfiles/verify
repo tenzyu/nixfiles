@@ -22,6 +22,7 @@ args = parser.parse_args()
 steps = {"doctor": checks["doctor"]}
 if args.feature == "validation":
     steps["plan"] = "just validation-plan"
+    steps["manifest"] = "just relay-manifest"
 steps[args.feature] = checks[args.feature]
 if args.feature == "kernel":
     steps["kernel-help"] = "just kernel"
@@ -70,6 +71,16 @@ with tempfile.TemporaryDirectory(dir=proof) as scratch:
                 focused = set(plan["focused"])
                 if not focused or not set(plan["patched"]) <= focused or focused.intersection(plan["deferred"]):
                     raise SystemExit("Expected focused checks to include patched checks and exclude deferred checks")
+            elif step == "manifest":
+                registry = json.loads(output)["checks"]
+                if set(registry) != focused.union(plan["deferred"]):
+                    raise SystemExit("Relay check names differ from just validation-plan")
+                for name, meta in registry.items():
+                    patched = name in plan["patched"]
+                    trust = "private-relay" if patched else "public"
+                    runner = "patched" if patched else plan["deferred"].get(name, {}).get("runBy", "standard")
+                    if meta["trust"] != trust or meta["runBy"] != runner:
+                        raise SystemExit(f"Expected {name} to use {trust} with runner {runner}")
             elif step == "workloads":
                 names = [entry["name"] for entry in json.loads(output)]
                 if (proof / "images.stdout").read_text().splitlines() != names:
