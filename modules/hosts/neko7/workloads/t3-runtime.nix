@@ -18,19 +18,14 @@ in {
     host = self.nixosConfigurations.${hostName};
     user = "tenzyu";
     home = host.config.local.profiles.${user};
-    capabilities = {
-      cce = home.local.features.code-context-engine.enable;
-      graphify = home.local.features.graphify.enable;
-      rtk = home.local.features.rtk.enable;
-      headroom = home.systemd.user.services ? headroom;
-    };
+    capabilities = home.local.ai.capabilities;
+    headroom = home.local.ai.proxies.default or computeNetwork.endpoints.headroom;
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
         antigravity = import ../../../features/t3code/_antigravity.nix {
-          inherit pkgs lib capabilities;
+          inherit pkgs lib capabilities headroom;
           agents = inputs.llm-agents.packages.${system};
-          inherit (computeNetwork.endpoints) headroom;
         };
         t3code = pkgs.t3code.override {
           enableCodex = false;

@@ -5,6 +5,9 @@
     pkgs,
     ...
   }: {
-    home.packages = lib.optional config.local.features.graphify.enable pkgs.graphify;
+    config = lib.mkIf config.local.features.graphify.enable {
+      local.ai.capabilities.graphify = true;
+      home.packages = [pkgs.graphify];
+    };
   };
 }

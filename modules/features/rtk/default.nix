@@ -29,6 +29,8 @@ in {
     ...
   }: {
     config = lib.mkIf config.local.features.rtk.enable {
+      local.ai.capabilities.rtk = true;
+      local.ai.tools.rtk = pkgs.llm-agents.rtk;
       home.packages = [pkgs.llm-agents.rtk];
       xdg.configFile."rtk/config.toml".source = (pkgs.formats.toml {}).generate "rtk.toml" settings;
     };

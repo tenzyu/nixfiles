@@ -16,8 +16,7 @@
       ) {
         # Keep independent ordered rules; one rule with six effects would
         # change the evaluated list and could affect precedence.
-        local.hyprland.settings.window_rule =
-          lib.mkAfter (map (effect: {
+        local.hyprland.settings.window_rule = lib.mkAfter (map (effect: {
             inherit match;
             "${effect}" = true;
           }) [

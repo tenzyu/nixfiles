@@ -1,5 +1,5 @@
 {lib, ...}: let
-  inherit (import ../../features/agent-policy/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
+  inherit (import ../../features/agent-harness/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
 in {
   perSystem = {
     computeFixture,
@@ -83,10 +83,10 @@ in {
           assert not decision('cat build.log$extension')
           assert not decision('printf "%s" "cat output.log"')
           assert not decision('echo "$(cat output.log)" | head -3')
-          checks = runpy.run_path("${../../features/agent-policy/checks.py}")
+          checks = runpy.run_path("${../../features/agent-harness/checks.py}")
           checks["check_guide"](os.environ["agentsText"], "headroom_retrieve")
           PY
-          python3 ${../../features/codex/integrations/test-dispatch.py} ${../../features/agent-policy/checks.py}
+          python3 ${../../features/codex/integrations/test-dispatch.py} ${../../features/agent-harness/checks.py}
           touch "$out"
         '';
     };

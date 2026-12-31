@@ -8,7 +8,9 @@ Limit automatic indexing to trusted projects in `~/.nixfiles`, under `~/dev` and
 
 Treat hook feedback as advisory for unsupported shell syntax. Verify caller and test hints from `diff-blast` against both revisions.
 
-Headroom 0.44.0 supports one upstream per API family on each listener. Never infer trust from a model or provider name. Use separate listeners or a trusted router for independent OpenAI-compatible endpoints such as Fireworks. Before adding an adapter, test its wire protocol, credential routing and recovery with mock endpoints.
+Headroom 0.44.0 supports one upstream per API family on each listener. Declare isolated listeners under `local.headroom.instances.<name>`, which publish typed endpoints into `local.ai.proxies.<name>` rather than importing private Headroom internals across features. Never infer trust from a model or provider name; test wire protocol, credential routing and recovery with mock endpoints before adding an adapter.
+
+Coding Agent tools (`graphify`, `code-context-engine`, `rtk`, `headroom`, `agent-harness`) publish capabilities and proxies into the typed L1 `local.ai.*` registry (`just contracts`), and agent clients (`codex`, `t3code`/Antigravity) register under `local.ai.clients.<name>` rather than duplicating pairwise integration glue. `agent-harness` runs fail-open JSONL telemetry (`$XDG_CACHE_HOME/agent-hooks/events.jsonl`), `orchestrator_guard` (active under `AGENT_ROLE=orchestrator`), and `deck_hook` (active under `HARNESS_ARENA_CARD` or `[deck:X]` tags).
 
 Keep the Responses patch until the unmodified WebSocket test passes upstream. Retrieve missing evidence by hash.
 

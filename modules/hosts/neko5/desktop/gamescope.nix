@@ -3,10 +3,7 @@
   self,
   ...
 }: {
-  perSystem = {
-    system,
-    ...
-  }: let
+  perSystem = {system, ...}: let
     host = self.nixosConfigurations.neko5;
     user = "tenzyu";
     daily = host.config;

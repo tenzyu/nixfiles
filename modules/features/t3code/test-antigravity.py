@@ -402,3 +402,37 @@ for conflict, untouched in [("AGENTS.md", "hooks.json"), ("hooks.json", "AGENTS.
     assert subprocess.run(acp + ["--help"], capture_output=True).returncode != 0
     assert (config / conflict).read_text() == "user-owned"
     assert not (config / untouched).is_symlink()
+
+# 4. Orchestrator physical boundary, deck injection, and events.jsonl telemetry
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "conversationId": "orch-1",
+    "toolCall": {"name": "write_file", "args": {"Path": "example.py"}},
+}, env={"AGENT_ROLE": "orchestrator"})["decision"] == "deny"
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "conversationId": "orch-1",
+    "toolCall": {"name": "read_file", "args": {"Path": "example.py"}},
+}, env={"AGENT_ROLE": "orchestrator"})["decision"] == "deny"
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "conversationId": "orch-1",
+    "toolCall": {"name": "read_file", "args": {"Path": "example.py", "StartLine": 1, "EndLine": 10}},
+}, env={"AGENT_ROLE": "orchestrator"}) == {}
+assert invoke_raw({
+    "hookEventName": "PreToolUse",
+    "conversationId": "worker-1",
+    "toolCall": {"name": "write_file", "args": {"Path": "example.py"}},
+}) == {}
+
+deck_res = invoke_raw({
+    "hookEventName": "PreToolUse",
+    "conversationId": "arena-agy-1",
+    "toolCall": {"name": "run_command", "args": {"CommandLine": "true"}},
+}, env={"HARNESS_ARENA_CARD": "A"})
+assert "A Minimalist" in deck_res["reason"] and "principle-laziness-protocol" in deck_res["reason"], deck_res
+
+events_file = Path(os.environ["XDG_CACHE_HOME"]) / "agent-hooks" / "events.jsonl"
+events = [json.loads(line) for line in events_file.read_text(encoding="utf-8").splitlines()]
+hooks_seen = {e.get("hook") for e in events}
+assert {"dispatch", "headroom_ccr", "orchestrator_guard", "deck_inject"} <= hooks_seen, hooks_seen

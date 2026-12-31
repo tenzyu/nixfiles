@@ -26,7 +26,8 @@
     check = name: let
       owner = lib.removePrefix "_" name;
       hasOwner =
-        entries."${owner}.nix" or null == "regular"
+        entries."${owner}.nix" or null
+        == "regular"
         || entries."default.nix" or null == "regular";
     in
       if lib.hasPrefix "_" name && (owner == "" || lib.hasPrefix "_" owner || !hasOwner)

@@ -361,9 +361,52 @@ def retrieve(key):
     return request("retrieve/" + key)["original_content"]
 
 
+def emit_telemetry(payload):
+    if len(sys.argv) <= 6:
+        return
+    try:
+        subprocess.run(
+            [sys.executable, "-I", sys.argv[6]],
+            input=json.dumps(payload),
+            text=True,
+            timeout=1,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except Exception:
+        pass
+
+
+def run_sidecar(argv_idx, event):
+    if len(sys.argv) <= argv_idx:
+        return {}
+    try:
+        raw = subprocess.check_output(
+            [sys.executable, "-I", sys.argv[argv_idx], "antigravity"],
+            input=json.dumps(event),
+            text=True,
+            timeout=2,
+        )
+        return json.loads(raw) if raw.strip() else {}
+    except Exception:
+        return {}
+
+
 def compress(event, command):
     text = event.get("result", "")
+    raw_bytes = len(text.encode("utf-8"))
     if event.get("error") or not 4096 <= len(text) <= 1_000_000:
+        emit_telemetry({
+            "hook": "post_tool",
+            "client": "antigravity",
+            "session_id": "agy-" + (event.get("conversationId") or ""),
+            "tool_name": "run_command",
+            "tool_input": {"command": command},
+            "decision": "pass",
+            "raw_bytes": raw_bytes,
+            "compressed_bytes": raw_bytes,
+        })
         return {}
     # ACP includes command metadata in the result. Keep it outside the CCR store.
     header = re.match(
@@ -385,7 +428,18 @@ def compress(event, command):
     })["messages"][0]["content"]
     marker = re.search(r"hash=([0-9a-f]+)", compressed)
     if marker and len(compressed) < len(text) and retrieve(marker[1]) == text:
-        return {"overwriteResult": prefix + compressed}
+        out_text = prefix + compressed
+        emit_telemetry({
+            "hook": "headroom_ccr",
+            "client": "antigravity",
+            "session_id": "agy-" + (event.get("conversationId") or ""),
+            "tool_name": "run_command",
+            "tool_input": {"command": command},
+            "decision": "overwrite",
+            "raw_bytes": raw_bytes,
+            "compressed_bytes": len(out_text.encode("utf-8")),
+        })
+        return {"overwriteResult": out_text}
     return {}
 
 
@@ -410,6 +464,14 @@ def hook(event):
                 return handle_task_status(event, call)
             except Exception:
                 return {}
+        guard_res = run_sidecar(4, event)
+        if guard_res:
+            return guard_res
+        if call_name in ("write_file", "edit_file"):
+            return {}
+        deck_res = run_sidecar(5, event)
+        if deck_res:
+            return deck_res
     if call_name == "read_file":
         if event_name != "PreToolUse" or any(k in args for k in ("StartLine", "EndLine", "ByteOffset")):
             return {}

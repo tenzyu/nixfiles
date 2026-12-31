@@ -18,7 +18,12 @@
     audio.rnnoise_plugin = "${package.rnnoise}/lib/ladspa/librnnoise_ladspa.so";
     obs.binary = "${package.obs}/bin/obs";
     peer =
-      {ssh_host = if role == "production" then "capture-host" else "production-host";}
+      {
+        ssh_host =
+          if role == "production"
+          then "capture-host"
+          else "production-host";
+      }
       // lib.optionalAttrs (role == "production") {
         control_port = 17871;
         remote_control_port = 17870;
@@ -52,7 +57,11 @@
       {
         Type = "simple";
         LimitCORE = 0;
-        ExecStart = toString (if rustCandidate then command "agent" else gated);
+        ExecStart = toString (
+          if rustCandidate
+          then command "agent"
+          else gated
+        );
         Environment = lib.mapAttrsToList (key: value: "${key}=${value}") environment;
         Restart = "on-failure";
         RestartSec = 5;
@@ -82,16 +91,19 @@
   unitSections = lib.mapAttrs (_: lib.filterAttrs (_: value: value != [])) unit;
 in {
   inherit name package generated unit assertions;
-  unitFile =
-    assert lib.assertMsg (lib.all (entry: entry.assertion) assertions)
-    (lib.concatStringsSep "\n" (map (entry: entry.message) (lib.filter (entry: !entry.assertion) assertions)));
-      pkgs.writeTextFile {
-        name = "${name}.service";
-        destination = "/${name}.service";
-        text = lib.generators.toINI {
-          listsAsDuplicateKeys = true;
-          mkKeyValue = key: value: "${key}=${if builtins.isBool value then lib.boolToString value else toString value}";
-        } (lib.filterAttrs (_: section: section != {}) unitSections);
-      }
-      + "/${name}.service";
+  unitFile = assert lib.assertMsg (lib.all (entry: entry.assertion) assertions)
+  (lib.concatStringsSep "\n" (map (entry: entry.message) (lib.filter (entry: !entry.assertion) assertions)));
+    pkgs.writeTextFile {
+      name = "${name}.service";
+      destination = "/${name}.service";
+      text = lib.generators.toINI {
+        listsAsDuplicateKeys = true;
+        mkKeyValue = key: value: "${key}=${
+          if builtins.isBool value
+          then lib.boolToString value
+          else toString value
+        }";
+      } (lib.filterAttrs (_: section: section != {}) unitSections);
+    }
+    + "/${name}.service";
 }

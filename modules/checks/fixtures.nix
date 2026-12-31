@@ -6,9 +6,7 @@
 }: let
   computeHostName = config.local.compute.host;
 in {
-  perSystem = {
-    ...
-  }: let
+  perSystem = {...}: let
     inherit (inputs.nixpkgs) lib;
     desktopHost = self.nixosConfigurations.neko5;
     desktopUser = "tenzyu";

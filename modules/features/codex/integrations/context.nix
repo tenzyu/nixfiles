@@ -7,22 +7,28 @@
     ...
   }: let
     features = config.local.features;
+    caps = config.local.ai.capabilities;
     codex = import ../_home.nix lib config;
-    cce = helpers.featureEnabled "code-context-engine" features;
-    graphify = helpers.featureEnabled "graphify" features;
-    headroom = helpers.featureEnabled "codex-headroom" features && config.systemd.user.services ? headroom;
+    headroom = helpers.featureEnabled "codex-headroom" features && caps.headroom;
     managedRtk =
       helpers.featureEnabled "codex-rtk" osConfig.local.features
-      && helpers.featureEnabled "rtk" features;
-    blast = cce && graphify;
-    guide = import ../../agent-policy/_guide.nix {
-      inherit lib cce graphify headroom;
+      && caps.rtk;
+    blast = caps.cce && caps.graphify;
+    guide = import ../../agent-harness/_guide.nix {
+      inherit lib headroom;
+      inherit (caps) cce graphify;
       rtk = managedRtk;
     };
   in {
     config = lib.mkIf features.codex.enable {
+      local.ai.clients.codex = {
+        enable = true;
+        guidePath = "${codex.relative}/AGENTS.md";
+        useHeadroom = headroom;
+        useRtk = managedRtk;
+      };
       home.packages = lib.optional blast pkgs.diff-blast;
-      home.file."${codex.relative}/AGENTS.md" = lib.mkIf (guide != "") {
+      home.file."${codex.relative}/AGENTS.md" = lib.mkIf (!(helpers.featureEnabled "agent-harness" features) && guide != "") {
         text = lib.mkAfter guide;
       };
       home.file."${codex.relative}/agents/diff-reviewer.toml".source =

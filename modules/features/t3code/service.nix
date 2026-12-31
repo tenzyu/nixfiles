@@ -1,7 +1,4 @@
-{
-  config,
-  ...
-}: let
+{config, ...}: let
   computeNetwork = config.local.compute.network;
   computeIdentity = config.local.compute.identity;
   unit = "t3code-${computeIdentity.deploymentPrefix}";
@@ -29,7 +26,7 @@ in {
       systemd.user.services.${unit} = {
         Unit = {
           Description = "T3 Code control plane (${computeIdentity.deploymentPrefix})";
-          After = ["network-online.target"] ++ lib.optional (config.systemd.user.services ? headroom) "headroom.service";
+          After = ["network-online.target"] ++ lib.optional (config.local.ai.proxies ? default) "${config.local.ai.proxies.default.unitName}.service";
         };
         Service = {
           Type = "simple";

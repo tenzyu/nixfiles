@@ -5,36 +5,35 @@
   capabilities,
   headroom,
 }: let
-  inherit (import ../agent-policy/_pipeline.nix {inherit lib;}) dispatcher commandPolicy;
+  inherit (import ../agent-harness/_pipeline.nix {inherit lib;}) mkClientAdapter;
+  core = mkClientAdapter {
+    inherit pkgs capabilities;
+    retrieve = "`headroom_retrieve HASH`";
+    rtk = agents.rtk;
+    extraGuide = ''
+      Keep `exit_plan_mode` plans concise (file paths, symbols, exact changes, verify command, `Re-plan if`; never paste full reports, diffs or verbatim multi-delegate prompts into `plan`).
+      Skip `task_status` when a `Delegated task ... [completed]:` message already includes the result body; while sibling delegates run, end intermediate wakes without tool calls.
+    '';
+  };
   adapter = "${pkgs.python3.interpreter} -I ${./antigravity.py} ${toString headroom.port}";
   hook = {
     matcher = "^run_command$";
     hooks = [
       {
         type = "command";
-        command = "${adapter} ${dispatcher pkgs agents.rtk} ${commandPolicy pkgs}";
+        command = "${adapter} ${core.dispatch} ${core.policy} ${core.orchestratorGuard} ${core.deckHook} ${core.telemetry}";
         timeout = 8;
       }
     ];
   };
   hooks = pkgs.writeText "t3-agy-hooks.json" (builtins.toJSON {
     nixfiles = {
-      PreToolUse = [(hook // {matcher = "^(run_command|read_file|exit_plan_mode|mcp_t3-code_task_status|mcp_tool)$";})];
+      PreToolUse = [(hook // {matcher = "^(run_command|read_file|write_file|edit_file|exit_plan_mode|mcp_t3-code_task_status|mcp_tool)$";})];
       PostToolUse = lib.optional capabilities.headroom hook;
       PreInvocation = hook.hooks;
     };
   });
-  guide = pkgs.writeText "t3-agy-AGENTS.md" (
-    import ../agent-policy/_guide.nix {
-      inherit lib;
-      inherit (capabilities) cce graphify rtk headroom;
-      retrieve = "`headroom_retrieve HASH`";
-    }
-    + ''
-      Keep `exit_plan_mode` plans concise (file paths, symbols, exact changes, verify command, `Re-plan if`; never paste full reports, diffs or verbatim multi-delegate prompts into `plan`).
-      Skip `task_status` when a `Delegated task ... [completed]:` message already includes the result body; while sibling delegates run, end intermediate wakes without tool calls.
-    ''
-  );
+  guide = pkgs.writeText "t3-agy-AGENTS.md" core.guide;
   agy = pkgs.writeShellScriptBin "agy" ''
     set -eu
     if [[ ''${1-} == acp && -n ''${GEMINI_HOME-} ]]; then

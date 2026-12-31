@@ -177,6 +177,27 @@ revision:
 hosts:
     @nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]'
 
+# Show live evaluated cross-layer contracts (compute, kernelTarget, and local.ai.*).
+[group('Inspection')]
+contracts:
+    @nix eval --no-update-lock-file --json .#debug --apply 'd: let f = d.config.flake; in { kernelTarget = d.config.local.kernelTarget; compute = { inherit (d.config.local.compute) host identity; endpoints = builtins.mapAttrs (_: e: e.url) d.config.local.compute.network.endpoints; }; ai = builtins.mapAttrs (_: h: builtins.mapAttrs (_: p: { inherit (p.local.ai) capabilities; proxies = builtins.mapAttrs (_: x: { inherit (x) unitName url apiFamily upstreamUrl; }) p.local.ai.proxies; clients = builtins.mapAttrs (_: c: { inherit (c) enable guidePath; }) p.local.ai.clients; }) h.config.local.profiles) f.nixosConfigurations; }' | jq .
+
+# Inspect or Hillclimb package layers using layers.toml (pass --next, --html OUT, --check).
+[group('Inspection')]
+layers *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    graphify-index >/dev/null 2>&1 || true
+    gfile=$(python3 -c 'import pathlib; c=sorted(pathlib.Path.home().joinpath(".cache/graphify").glob("*/graph.json"), key=lambda p: p.stat().st_mtime, reverse=True); print(c[0] if c else "")')
+    harness-nix-edges --root . -o "$tmp/nix-edges.json"
+    if [[ -n "$gfile" ]]; then
+      exec harness-layers --graph "$gfile" --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
+    else
+      exec harness-layers --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
+    fi
+
 # Read an evaluated NixOS value. Strings print without JSON quotes.
 [group('Inspection')]
 value host option:

@@ -1,7 +1,4 @@
-{
-  config,
-  ...
-}: let
+{config, ...}: let
   computeIdentity = config.local.compute.identity;
   computeNetwork = config.local.compute.network;
   spec = (import ./_specs.nix computeIdentity.deploymentPrefix computeNetwork.links).ark;

@@ -1,15 +1,12 @@
 {lib, ...}: let
-  inherit (import ../../agent-policy/_pipeline.nix {inherit lib;}) dispatcher;
+  inherit (import ../../agent-harness/_pipeline.nix {inherit lib;}) dispatcher;
 
-  guardedHook = helpers: pkgs: users:
+  guardedHook = pkgs: users:
     pkgs.writeShellScript "codex-rtk-hook" ''
       account="$(${pkgs.coreutils}/bin/id -un 2>/dev/null || true)"
       case "$account" in
         ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: home: let
-          rtk =
-            if helpers.featureEnabled "rtk" home.local.features
-            then pkgs.llm-agents.rtk
-            else null;
+          rtk = home.local.ai.tools.rtk;
         in "${lib.escapeShellArg name}) exec ${dispatcher pkgs rtk} ;;")
         users)}
       esac
@@ -32,7 +29,7 @@ in {
         hooks = [
           {
             type = "command";
-            command = "${guardedHook helpers pkgs users}";
+            command = "${guardedHook pkgs users}";
           }
         ];
       }

@@ -17,12 +17,7 @@ in {
     pkgs = inputs.nixpkgs.legacyPackages.${system};
     inherit (computeFixture) host user;
     home = host.config.local.profiles.${user};
-    capabilitiesFor = home: {
-      cce = home.local.features.code-context-engine.enable;
-      graphify = home.local.features.graphify.enable;
-      rtk = home.local.features.rtk.enable;
-      headroom = home.systemd.user.services ? headroom;
-    };
+    capabilitiesFor = home: home.local.ai.capabilities;
     antigravityFor = home:
       import ../../features/t3code/_antigravity.nix {
         inherit pkgs lib;
@@ -65,7 +60,7 @@ in {
             mkdir -p "$XDG_CONFIG_HOME/git"
             ln -s ${home.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
             test "$(git config core.hooksPath)" = "${config.packages.git-hooks-dispatcher}/hooks"
-            timeout 150 python3 ${../../features/t3code/test-antigravity.py} ${../../features/agent-policy/checks.py}
+            timeout 150 python3 ${../../features/t3code/test-antigravity.py} ${../../features/agent-harness/checks.py}
             touch "$out"
           '';
     };

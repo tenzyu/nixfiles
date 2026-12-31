@@ -3,10 +3,7 @@
   self,
   ...
 }: {
-  perSystem = {
-    system,
-    ...
-  }: let
+  perSystem = {system, ...}: let
     inherit (inputs.nixpkgs) lib;
     frameworkBase = inputs.flake-parts.lib.evalFlakeModule {inherit inputs;} {
       imports = [
