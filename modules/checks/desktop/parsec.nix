@@ -8,7 +8,7 @@
     host =
       (frameworkBase.extendModules {
         modules = [
-          ./parsec.nix
+          ../../features/services/parsec.nix
           {
             configurations.nixos.parsec-probe.module = {
               system.stateVersion = desktopFixture.host.config.system.stateVersion;

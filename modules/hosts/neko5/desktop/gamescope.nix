@@ -1,10 +1,14 @@
-{lib, ...}: {
+{
+  lib,
+  self,
+  ...
+}: {
   perSystem = {
-    desktopFixture,
     system,
     ...
   }: let
-    inherit (desktopFixture) host user;
+    host = self.nixosConfigurations.neko5;
+    user = "tenzyu";
     daily = host.config;
     gamescope =
       (host.extendModules {
@@ -38,7 +42,6 @@
       (map (p: p.name or "") host.environment.systemPackages);
   in
     lib.mkIf (system == "x86_64-linux") {
-      _module.args.gamescopeFixture = gamescope;
       packages.neko5-gamescope = gamescope.system.build.toplevel;
       hostContracts.neko5-gamescope =
         launchers daily

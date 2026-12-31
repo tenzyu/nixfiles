@@ -5,11 +5,6 @@
 }: {
   local.compute.host = "neko7";
 
-  perSystem._module.args.computeFixture = {
-    host = self.nixosConfigurations.${config.local.compute.host};
-    user = "tenzyu";
-  };
-
   imports = [
     ./hardware-configuration.nix
     ./kernel/producer.nix
@@ -17,6 +12,7 @@
     ./nix/neko5.nix
     ./workloads/profiles.nix
     ./workloads/splitcast.nix
+    ./workloads/t3-runtime.nix
   ];
 
   configurations.nixos.neko7.module = {

@@ -14,7 +14,7 @@ in {
           config.containers.neko7-mc.config.system.build.toplevel = toplevel;
         };
         packages = computeProducer: let
-          feature = import ./minecraft.nix {
+          feature = import ../../features/game-servers/minecraft.nix {
             config.local.compute = {
               identity = computeIdentity;
               network = computeNetwork;

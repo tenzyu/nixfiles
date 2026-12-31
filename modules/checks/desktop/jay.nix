@@ -9,8 +9,8 @@
   }: let
     inherit (desktopFixture) host user hm package;
     actions = lib.fileset.toSource {
-      root = ./.;
-      fileset = lib.fileset.unions [./test-actions.py ./cclip-picker.sh ./jay-screenshot.sh ./jay-native-screenshot.sh ./rofi-actions.sh];
+      root = ../../features/desktop/jay;
+      fileset = lib.fileset.unions [../../features/desktop/jay/test-actions.py ../../features/desktop/jay/cclip-picker.sh ../../features/desktop/jay/jay-screenshot.sh ../../features/desktop/jay/jay-native-screenshot.sh ../../features/desktop/jay/rofi-actions.sh];
     };
     primary = host.config;
     capture = hm.local.features.cclip.enable or false;
@@ -24,7 +24,7 @@
       jay = primary.local.jay.package;
     };
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
-      jay-session = import ./_session.nix {
+      jay-session = import ../../features/desktop/jay/_session.nix {
         inherit lib capture package;
         daily = parse hm;
         inherit (hm.local.jay) applicationShortcuts;
@@ -39,7 +39,7 @@
         test -x ${package "jay-rofi-actions"}/bin/jay-rofi-actions
         test -x ${package "app2unit"}/bin/app2unit
         test -x ${package "app-cpu-weight"}/bin/app-cpu-weight
-        bash ${./test-app-cpu-weight.sh} ${./app-cpu-weight.sh}
+        bash ${../../features/desktop/jay/test-app-cpu-weight.sh} ${../../features/desktop/jay/app-cpu-weight.sh}
         touch "$out"
       '';
       jay-package = pkgs.runCommand "jay-package" {} ''
@@ -128,7 +128,7 @@
         idle = pkgs.writeText "jay-idle-lock-fixture.toml" (toml idleHome);
       in
         pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
-          python3 ${./test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
+          python3 ${../../features/desktop/jay/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}
           touch "$out"
         '';
     };

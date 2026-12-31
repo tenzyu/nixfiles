@@ -14,7 +14,7 @@ in {
     host = name: self.nixosConfigurations.${name};
     client = (host "neko5").config;
     server = (host "neko7").config;
-    shared = (builtins.fromJSON (builtins.readFile ./shared-caches.json)).numtide;
+    shared = (builtins.fromJSON (builtins.readFile ../../features/nix/shared-caches.json)).numtide;
     provision = pkgs.writeShellScript "provision-fixture" (builtins.replaceStrings
       ["/var/lib/nix-cache-signing"] ["$TMPDIR/identity"]
       server.systemd.services.nix-cache-signing.script);
@@ -104,8 +104,8 @@ in {
       checks.cache-pipeline = assert lib.assertMsg contract "Nix cache pipeline contract violated";
         pkgs.runCommand "cache-pipeline" {nativeBuildInputs = [pkgs.bash pkgs.nix pkgs.gnugrep pkgs.gnused pkgs.util-linux pkgs.coreutils];} ''
           ${selector.package}/bin/selector4nix --config-file ${toml} check
-          bash -n ${./_nix-cache/test-http-cache-pipeline.sh}
-          bash ${./_nix-cache/test-cache-trust.sh} ${./_nix-cache/cache-trust.sh}
+          bash -n ${../../features/nix/_nix-cache/test-http-cache-pipeline.sh}
+          bash ${../../features/nix/_nix-cache/test-cache-trust.sh} ${../../features/nix/_nix-cache/cache-trust.sh}
           export HOME="$TMPDIR/home" NIX_CONF_DIR="$TMPDIR/conf" NIX_USER_CONF_FILES=/dev/null
           unset NIX_CONFIG
           mkdir -p "$HOME" "$NIX_CONF_DIR"

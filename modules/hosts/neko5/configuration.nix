@@ -7,7 +7,6 @@
   imports = [
     ./audio/pipewire.nix
     ./audio/pipewire-osu-lazer.nix
-    ./desktop/checks.nix
     ./desktop/dbus-activation.nix
     ./desktop/gamescope.nix
     ./hardware-configuration.nix

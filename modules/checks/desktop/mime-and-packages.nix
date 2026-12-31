@@ -26,7 +26,6 @@
       (self.overlays.local-packages {} host.pkgs)
       (lib.filterAttrs (_: choice: choice.enable == true) host.config.local.users.${user}.features));
   in {
-    _module.args.desktopFixture = {inherit host user hm package;};
     hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
       local-package-selection =
         lib.all (name: let
