@@ -51,7 +51,11 @@ in {
     config = {
       packages = lib.mkMerge (map (x: x.packages) builds);
       deferredChecks = lib.mkMerge (map (x: x.deferredChecks) builds);
-      checks.workload-images =
+      checks.workload-images = assert lib.all (entry:
+        config.packages ? ${entry.image}
+        && config.packages ? ${entry.guest}
+        && config.deferredChecks ? ${entry.check})
+      entries;
         pkgs.runCommand "workload-images" {
           passthru.workloads = entries;
           nativeBuildInputs = [pkgs.just pkgs.nix pkgs.jq];
@@ -62,16 +66,21 @@ in {
           mkdir -p "$HOME" modules/ops/kernel
           cp ${../../justfile} justfile
           cp ${../ops/kernel/justfile} modules/ops/kernel/justfile
+          # Expose the evaluated release plan to the real recipe without
+          # fetching inputs or building guests inside this sandbox.
+          cat > workloads.json <<'EOF'
+          ${builtins.toJSON config.checks.workload-images.workloads}
+          EOF
           cat > flake.nix <<'EOF'
           {
             outputs = _: {
-              checks.x86_64-linux.workload-images.workloads = [{name = "family-photos";}];
+              checks.x86_64-linux.workload-images.workloads = builtins.fromJSON (builtins.readFile ./workloads.json);
               packages.x86_64-linux.neko7-unrelated-image = {};
             };
           }
           EOF
           just images > names
-          diff -u <(echo family-photos) names
+          diff -u ${pkgs.writeText "declared-workloads" (lib.concatMapStrings (name: name + "\n") (lib.attrNames config.workloads))} names
           touch "$out"
         '';
     };

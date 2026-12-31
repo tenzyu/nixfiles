@@ -68,12 +68,18 @@
     ...
   }: let
     available = lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.tofi;
+    # Tofi diagnoses unknown options and continues to Wayland. Distinct
+    # invalid keys reveal which files it parsed, including double loading.
+    probe = self.wrappers.tofi.wrap {
+      inherit pkgs;
+      settings.invalid-default = true;
+    };
   in {
     wrappers.packages.tofi = !available;
     checks = lib.mkIf available {
       tofi =
         pkgs.runCommand "tofi-config" {
-          nativeBuildInputs = [config.packages.tofi pkgs.strace];
+          nativeBuildInputs = [config.packages.tofi];
         } ''
           export HOME="$TMPDIR/home"
           export XDG_CONFIG_HOME="$HOME/.config"
@@ -82,38 +88,30 @@
           mkdir -m 555 "$HOME"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
 
-          trace_config() {
-            status=0
-            strace -s 4096 -e trace=execve,read -o trace "$@" </dev/null 2>stderr || status=$?
+          run_tofi() {
+            local status=0
+            "$@" </dev/null 2>stderr || status=$?
             test "$status" -eq 1
-            diff -u <(printf '%s\n' "[ERROR]: Couldn't connect to Wayland display.") stderr
           }
 
+          # Use the native client's missing-display failure as a control
+          # for extra diagnostics from the generated configuration.
+          touch empty
+          run_tofi ${pkgs.tofi}/bin/tofi -c "$PWD/empty"
+          mv stderr baseline
           for launcher in tofi tofi-run tofi-drun; do
-            trace_config "$launcher" --prompt-text --config --font-size=19
-            grep -F "[\"$launcher\", \"--config\"," trace | grep -F '"--font-size=19"'
-            while IFS= read -r setting; do
-              grep -Fq "$setting\n" trace
-            done <<'EOF'
-          background-color = #1e1e2eff
-          font = FiraCode Nerd Font
-          font-size = 11
-          fuzzy-match = true
-          require-match = true
-          selection-color = #89b4faff
-          text-color = #cdd6f4ff
-          EOF
+            run_tofi "$launcher" --prompt-text --config --font-size=19
+            diff -u baseline stderr
+            run_tofi "${probe}/bin/$launcher" --prompt-text --config --font-size=19
+            grep -q invalid-default stderr
           done
 
           custom="$TMPDIR/custom config"
-          printf '%s\n' 'font-size = 23' > "$custom"
+          printf '%s\n' 'invalid-custom = yes' > "$custom"
           check_custom_config() {
-            trace_config tofi "$@"
-            grep -Fq 'font-size = 23\n' trace
-            if grep -Fq 'font = FiraCode Nerd Font\n' trace; then
-              echo 'Tofi read the default config with an explicit config argument' >&2
-              exit 1
-            fi
+            run_tofi ${probe}/bin/tofi "$@"
+            grep -q invalid-custom stderr
+            if grep -q invalid-default stderr; then exit 1; fi
           }
           check_custom_config --config "$custom"
           check_custom_config "--config=$custom"

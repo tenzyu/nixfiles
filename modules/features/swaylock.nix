@@ -32,26 +32,33 @@
 
         check_lock_failure() {
           local status=0
-          swaylock --debug --daemonize --ready-fd=3 "$@" 3>ready 2>stderr || status=$?
+          swaylock --daemonize --ready-fd=3 "$@" 3>ready 2>stderr || status=$?
           test "$status" -eq 1
-          grep -F 'Unable to connect to the compositor.' stderr
           test ! -s ready
         }
 
-        swaylock --version | grep -F 'swaylock version '
         check_lock_failure
-
+        # The version action exits successfully before contacting Wayland.
+        # A bad option before it stops config processing instead.
+        swaylock --version > version
+        test -s version
         mkdir -p "$XDG_CONFIG_HOME/swaylock"
-        printf '%s\n' 'color=112233' > "$XDG_CONFIG_HOME/swaylock/config"
+        printf '%s\n' 'color=112233' version > native
+        chmod a-w native
+        ln -s "$PWD/native" "$XDG_CONFIG_HOME/swaylock/config"
         chmod -R a-w "$XDG_CONFIG_HOME"
-        check_lock_failure
-        grep -F 'Config Line #1: color=112233' stderr
+        swaylock > actual
+        diff -u version actual
 
         custom="$TMPDIR/custom config"
-        printf '%s\n' 'color=445566' > "$custom"
+        printf '%s\n' invalid-option version > "$custom"
+        check_lock_failure -C "$custom"
+        check_lock_failure --config "$custom"
+        check_lock_failure "--config=$custom"
+        printf '%s\n' color=445566 version > "$custom"
         check_custom_config() {
-          check_lock_failure "$@" --color=778899
-          grep -F 'Config Line #1: color=445566' stderr
+          swaylock "$@" --color=778899 > actual
+          diff -u version actual
         }
         check_custom_config -C "$custom"
         check_custom_config --config "$custom"

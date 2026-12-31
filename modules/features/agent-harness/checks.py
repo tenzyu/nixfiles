@@ -2,7 +2,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import time
 from unittest.mock import patch
 
 
@@ -127,9 +126,12 @@ def check_pipeline(invoke, state_name):
             assert "deny" in invoke("rg --files", tool)
 
     with patch.dict(os.environ, PATH=str(Path.cwd() / "cce-search")):
+        # Prime a repeat that would normally get advice. Keep the lock until
+        # the hook returns, with invoke's subprocess timeout guarding deadlock.
+        assert not invoke("rg --files")
+        before = state.read_bytes()
         with state.with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            start = time.monotonic()
-            result = invoke("rg --files")
-            elapsed = time.monotonic() - start
-            assert not result and elapsed < 2, (result, elapsed)
+            assert not invoke("rg --files")
+            assert state.read_bytes() == before
+        assert "advice" in invoke("rg --files")

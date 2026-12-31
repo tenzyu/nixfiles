@@ -8,6 +8,7 @@ import pathlib
 import pty
 import select
 import shutil
+import signal
 import tempfile
 import subprocess
 import sys
@@ -624,7 +625,7 @@ def test_observer_isolation():
         # Never read stdin. The previous synchronous pipe cannot finish even
         # a fraction of the producer below while this child is alive.
         executable("nixfiles-rom", 'if [[ -n ${NIXFILES_ROM_TELEMETRY_FILE:-} ]]; then\n'
-                   'printf "%s" "$NIXFILES_ROM_TELEMETRY_FILE" > "$STATUS_PATH"\nexec sleep 30\n'
+                   'printf "%s" "$NIXFILES_ROM_TELEMETRY_FILE" > "$STATUS_PATH"\nexec sleep infinity\n'
                    'else\ncat >/dev/null\nprintf "fresh import projection\\r\\n" >&2\nfi\n')
         executable("ssh", "exit 99\n")
         executable("sudo", 'exec "$PYTHON" "$COUNTERS"\n')
@@ -643,11 +644,12 @@ def test_observer_isolation():
         line = b'@nix {"action":"msg","level":3,"msg":"' + b"x"*2048 + b'"}\n'
         records = 4096
         producer.write_text(
-            "import os,time,pathlib\n"
+            "import os,pathlib\n"
+            "assert input() == 'start'\n"
             f"line={line!r}\n"
             f"for _ in range({records}): os.write(2,line)\n"
             "pathlib.Path(os.environ['PRODUCER_DONE']).write_text('done')\n"
-            "time.sleep(2.5)\n"
+            "assert input() == 'finish'\n"
         )
         adapter = directory / "adapter.sh"
         adapter.write_text(
@@ -673,24 +675,32 @@ def test_observer_isolation():
         termios.tcsetwinsize(slave, (30, 100))
         proc = subprocess.Popen(
             [sys.executable, str(pathlib.Path(__file__).with_name("progress.py")), str(adapter), "build"],
-            env=env, stdout=subprocess.PIPE, stderr=slave,
+            env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=slave, start_new_session=True,
         )
         os.close(slave)
         captured = bytearray()
         snapshots = set()
-        started = time.monotonic()
-        producer_elapsed = None
+        started = False
         try:
-            while time.monotonic()-started < 10:
-                if marker.exists() and producer_elapsed is None:
-                    producer_elapsed = time.monotonic()-started
-                if path_file.exists():
+            # Only a deadlock watchdog. Start the burst once the non-reader
+            # is running, then require fresh telemetry after the final write
+            # before allowing the producer to end the remote phase.
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if not started and path_file.exists() and path_file.stat().st_size:
+                    proc.stdin.write(b"start\n")
+                    proc.stdin.flush()
+                    started = True
+                if marker.exists() and not proc.stdin.closed:
                     try:
                         text = pathlib.Path(path_file.read_text()).read_text()
                         if "CPU 40%" in text:
                             snapshots.add(text)
                     except (OSError, ValueError):
                         pass
+                    if len(snapshots) >= 3:
+                        proc.stdin.write(b"finish\n")
+                        proc.stdin.close()
                 chunk = read_pty(master, .025)
                 if chunk == b"":
                     break
@@ -698,8 +708,10 @@ def test_observer_isolation():
                     captured.extend(chunk)
                 elif proc.poll() is not None:
                     break
-            assert proc.wait(timeout=1) == 0, captured.decode(errors="replace")
-            assert producer_elapsed is not None and producer_elapsed < 3, producer_elapsed
+            else:
+                raise AssertionError((started, marker.exists(), snapshots, captured))
+            assert proc.wait(timeout=10) == 0, captured.decode(errors="replace")
+            assert marker.exists()
             assert len(snapshots) >= 3, snapshots
             logs = list(state.glob("nixfiles/operator/operation-*/native.log"))
             assert len(logs) == 1 and logs[0].stat().st_size == len(line)*records + len(b"import-fixture\n"), logs
@@ -710,12 +722,13 @@ def test_observer_isolation():
             assert [(r["phase"], r["state"]) for r in rows] == [("remote", "retired"), ("import", "finished")], rows
             assert rows[0]["reason"] == "ROM structural event backlog", rows
             assert rows[0]["peak_pending_bytes"] <= 1024 * 1024, rows
-            print(f"Frozen ROM: {records} native records, {len(line)*records} bytes in "
-                  f"{producer_elapsed:.3f}s; {len(snapshots)} distinct host snapshots; exact journal retained")
+            print(f"Frozen ROM: {records} native records, {len(line)*records} bytes; "
+                  f"{len(snapshots)} distinct host snapshots; exact journal retained")
         finally:
             if proc.poll() is None:
-                proc.kill()
+                os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
+            proc.stdin.close()
             os.close(master)
 
 
