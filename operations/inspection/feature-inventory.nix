@@ -12,7 +12,10 @@
     relative = lib.removePrefix root clean;
   in
     if lib.hasPrefix root clean && (lib.hasPrefix "modules/" relative || lib.hasPrefix "operations/" relative)
-    then relative
+    then
+      if !(lib.hasSuffix ".nix" relative) && builtins.pathExists (clean + "/default.nix")
+      then relative + "/default.nix"
+      else relative
     else null;
   localFiles = locations: lib.unique (builtins.filter (p: p != null) (map localFile locations));
   sourceIndex = definitions: path: include:

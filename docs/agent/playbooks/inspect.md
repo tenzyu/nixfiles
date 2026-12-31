@@ -59,7 +59,11 @@ the next edit. Keep the output private. It includes ignored filenames.
 ```sh
 html=$(just graph)
 graphify query "cclip-start.sh" --graph "${html%.html}.json" --depth 1 --budget 800
+tool=$(nix build --no-link --print-out-paths .#feature-graph)
+"$tool/bin/python3" operations/inspection/audit_graph.py "${html%.html}.json"
 ```
+
+The audit groups paths by top-level directory and by area under `modules`. It reports cross-layer edges, mutually reachable groups of files, self-references and the number of transitive callers per target. These are literal file inputs only. Directory contents, dynamic imports and runtime consumers need separate inspection.
 
 For checks, `declares` points from the file registering the final check. Follow `owns` back to the patched or deferred declaration or the exact package test passed to `withPackageTest`. Direct checks need only `declares`.
 
