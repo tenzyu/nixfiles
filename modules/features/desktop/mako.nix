@@ -42,8 +42,6 @@
         after = ["symlinkScript"];
         data = ''
           mv "$out/share/dbus-1/services/"{fr.emersion.mako,org.freedesktop.Notifications}.service
-          mkdir -p "$out/share/systemd/user"
-          ln -s ../../../lib/systemd/user/mako.service "$out/share/systemd/user/mako.service"
         '';
       };
       settings =
