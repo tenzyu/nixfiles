@@ -40,27 +40,6 @@
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiSmoim2RKyd6smA5t86Pr7Lt+nOF1oXEHQjsw74O5 neko7-to-neko5"
     ];
 
-    # Physical panel and personal application bindings, not generic Jay defaults.
-    local.users.tenzyu.homeModule.local.jay = {
-      output = {
-        connector = "eDP-1";
-        width = 1366;
-        height = 768;
-        scale = 1.0;
-        # osu! EGL did not request tearing; variant3 stayed at 60 sync flips/s.
-        # Variant2 + osu!-scoped noccs sustained 480 async flips/s on this panel.
-        # Other fullscreen apps may fall back to sync if their buffers are incompatible.
-        tearingMode = "variant2";
-      };
-      applicationShortcuts = {
-        logo-b = ["firefox"];
-        logo-o = ["osu-lazer"];
-      };
-    };
-    # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
-    local.users.tenzyu.homeModule.local.osuLazer.disableIntelCcs = true;
-    local.users.tenzyu.homeModule.local.zex.defaultFileManager = true;
-
     # Standalone iwd owns Wi-Fi; keep the previous DNS and no-power-save policy.
     networking.nameservers = ["1.1.1.1" "1.0.0.1" "8.8.8.8" "8.8.4.4"];
     networking.wireless.iwd.settings.DriverQuirks.PowerSaveDisable = "*";

@@ -4,6 +4,27 @@
   osConfig,
   ...
 }: {
+  # Physical panel and personal application bindings.
+  local.jay = {
+    output = {
+      connector = "eDP-1";
+      width = 1366;
+      height = 768;
+      scale = 1.0;
+      # osu! EGL did not request tearing; variant3 stayed at 60 sync flips/s.
+      # Variant2 + osu!-scoped noccs sustained 480 async flips/s on this panel.
+      # Other fullscreen apps may fall back to sync if their buffers are incompatible.
+      tearingMode = "variant2";
+    };
+    applicationShortcuts = {
+      logo-b = ["firefox"];
+      logo-o = ["osu-lazer"];
+    };
+  };
+  # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.
+  local.osuLazer.disableIntelCcs = true;
+  local.zex.defaultFileManager = true;
+
   local.waybar.settings = lib.mkIf (config.local.features.waybar.enable && osConfig.local.features.neko5-hardware.enable) {
     main.backlight.device = "intel_backlight";
   };
