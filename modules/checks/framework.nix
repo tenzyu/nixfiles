@@ -47,7 +47,7 @@
           } ''
             ${isolatedHome}
             export NIX_STATE_DIR="$TMPDIR/nix-state"
-            bash ${./_framework/test-module-layout.sh} ${../default.nix} ${inputs.nixpkgs}/lib ${inputs.import-tree}
+            bash ${./_framework/test-module-layout.sh} ${../default.nix} ${../framework/_configurations/hosts.nix} ${inputs.nixpkgs}/lib ${inputs.import-tree}
             touch "$out"
           '';
       };

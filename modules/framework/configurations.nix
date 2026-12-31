@@ -2,6 +2,7 @@
   config,
   lib,
   inputs,
+  self,
   ...
 }: let
   features = import ../../public/lib/features.nix {inherit lib;};
@@ -39,6 +40,12 @@ in {
           type = lib.types.str;
           default = "x86_64-linux";
         };
+        homeModules = lib.mkOption {
+          type = lib.types.listOf lib.types.deferredModule;
+          default = [];
+          internal = true;
+          description = "Host-scoped modules for enabled managed users.";
+        };
         module = lib.mkOption {
           type = lib.types.deferredModuleWith {staticModules = [schema.nixosModule];};
           default = {};
@@ -53,12 +60,15 @@ in {
       name: cfg:
         inputs.nixpkgs.lib.nixosSystem {
           inherit (cfg) system;
-          specialArgs = {inherit helpers;};
+          specialArgs = {
+            inherit helpers self inputs;
+            flakeConfig = config;
+          };
           modules =
             [
               inputs.preservation.nixosModules.default
               policy.nixos
-              (managedUsers name)
+              (managedUsers name cfg.homeModules)
               {
                 nixpkgs.overlays = config.flake.lib.nixfilesOverlays;
                 networking.hostName = lib.mkDefault name;

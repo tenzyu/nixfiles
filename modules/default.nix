@@ -4,22 +4,6 @@
   ...
 }: let
   inherit (inputs) import-tree;
-  hostEntry = name: type: let
-    dir = ./hosts + "/${name}";
-    files = builtins.readDir dir;
-    extra =
-      lib.filterAttrs (file: kind:
-        kind != "directory" && !(builtins.elem file ["configuration.nix" "hardware-configuration.nix"]))
-      files;
-  in
-    if type != "directory"
-    then throw "Expected a host directory at hosts/${name}"
-    else if files."configuration.nix" or null != "regular"
-    then throw "Expected a regular hosts/${name}/configuration.nix"
-    else if extra != {}
-    then throw "Unexpected host file hosts/${name}/${builtins.head (builtins.attrNames extra)}"
-    else dir + "/configuration.nix";
-
   checkOwners = dir: let
     entries = builtins.readDir dir;
     directories = lib.filterAttrs (_: type: type == "directory") entries;
@@ -36,8 +20,12 @@
   in
     builtins.all check (builtins.attrNames directories);
 in {
-  imports = assert checkOwners ./.; [
-    (import-tree (lib.mapAttrsToList hostEntry (builtins.readDir ./hosts)))
+  imports = assert builtins.all checkOwners [./framework ./checks ./workloads ./ops ./features]; [
+    (import ./framework/_configurations/hosts.nix {
+      inherit lib;
+      root = ./hosts;
+      legacy = ["neko5" "neko7"];
+    })
     (import-tree [./framework ./checks ./workloads ./ops ./features])
   ];
 }

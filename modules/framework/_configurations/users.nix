@@ -3,7 +3,7 @@
   users,
   nixosModules,
   profileModules,
-}: configurationName: {
+}: configurationName: hostHomeModules: {
   config,
   lib,
   pkgs,
@@ -70,7 +70,7 @@ in {
       accounts;
     local.profiles =
       lib.mapAttrs (_: user: {...}: {
-        imports = [user.homeModule];
+        imports = [user.homeModule] ++ hostHomeModules;
         local.context.flakePath = config.local.context.flakePath;
         local.features = features.compactFeatureSet user.features;
       })
