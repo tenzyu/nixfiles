@@ -15,7 +15,8 @@ just check framework.suites.codex-rtk
 just check codex-rtk
 ```
 
-Run `just check codex-headroom` for isolated WebSocket coverage.
+Run `just check headroom` for the standalone proxy and `just check codex-headroom`
+for Codex routing, fallback and MCP retrieval.
 For [T3 changes](../../../modules/features/development/t3code/), run `just check t3-serve`,
 `just check workload-admission` and `just check t3-antigravity`.
 

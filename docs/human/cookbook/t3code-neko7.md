@@ -27,8 +27,10 @@ See [verification](../../agent/playbooks/t3code-neko7.md#antigravity-after-an-ap
 
 ## Automatic Headroom compression
 
-[codex-headroom](../../../modules/features/development/codex/integrations/headroom.nix)
-starts before T3. Use managed Codex for CLI and app-server. Keep private
+[Headroom](../../../modules/features/development/headroom.nix) starts before T3.
+Antigravity can use this service with Codex disabled.
+The [Codex adapter](../../../modules/features/development/codex/integrations/headroom.nix)
+also requires `codex-headroom`. Use managed Codex for CLI and app-server. Keep private
 `model_providers.tenzyu.base_url` at codex-lb's `/backend-api/codex`.
 See [host addresses](../../../modules/hosts/neko7/network/endpoints.nix).
 Never run `headroom wrap` or edit T3 shadow homes.
@@ -45,7 +47,8 @@ Other local users can reach loopback. Never publish the listener.
 
 App-servers retain launch settings. To bypass failure, obtain approval,
 stop the proxy user service and start a fresh app-server. To remove the proxy,
-disable `codex-headroom` and apply the reviewed change. RTK and private settings remain.
+disable `headroom` and apply the reviewed change. To turn off only the Codex
+adapter, disable `codex-headroom`.
 
 ## Codex RTK hook
 

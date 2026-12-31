@@ -10,7 +10,7 @@
     codex = import ../_home.nix lib config;
     cce = helpers.featureEnabled "code-context-engine" features;
     graphify = helpers.featureEnabled "graphify" features;
-    headroom = helpers.featureEnabled "codex-headroom" features;
+    headroom = helpers.featureEnabled "codex-headroom" features && config.systemd.user.services ? headroom;
     managedRtk =
       osConfig
       != null

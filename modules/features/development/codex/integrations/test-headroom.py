@@ -2,25 +2,17 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from collections import defaultdict
-import re
-import shlex
+import runpy
 import subprocess
 import sys
-from threading import Thread
-from urllib.parse import urlsplit
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from websockets.sync.client import connect
-from websockets.sync.server import serve
 
 
-upstream, start, ready = sys.argv[1:]
-assert os.environ["HEADROOM_PROTECT_RECENT"] == "4"
-target = urlsplit(upstream)
+fixture, upstream, start, ready = sys.argv[1:]
+proxy = runpy.run_path(fixture)
 runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-(runtime / "headroom").mkdir()
 config = runtime / "config.toml"
 config.write_text(f"""
 model_provider = "tenzyu"
@@ -41,29 +33,9 @@ shadow = runtime / "shadow"
 shadow.mkdir()
 (shadow / "config.toml").symlink_to(config)
 os.environ["CODEX_HOME"] = str(shadow)
-requests = defaultdict(list)
 
 
-def receive(ws):
-    assert ws.request.headers["Authorization"] == "Bearer synthetic-local-test"
-    request = json.loads(ws.recv(timeout=30))
-    for item in request.get("input", []):
-        if item.get("role") != "user":
-            continue
-        content = item["content"]
-        if isinstance(content, str):
-            requests[content].append((ws.request.path, request))
-        else:
-            for part in content:
-                if part["type"] == "input_text":
-                    requests[part["text"]].append((ws.request.path, request))
-    ws.send(json.dumps({
-        "type": "response.completed",
-        "response": {"id": "resp_1", "status": "completed", "output": []},
-    }))
-
-
-def turn(prompt, expected_path):
+def turn(requests, prompt, expected_path):
     subprocess.run(
         ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "-m", "mock-model", prompt],
         stdin=subprocess.DEVNULL, check=True, timeout=60,
@@ -107,33 +79,10 @@ async def retrieve(server, key):
         return json.loads(result.content[0].text)["original_content"]
 
 
-def send_tool_output(url, label, body):
-    headers = {"Authorization": "Bearer synthetic-local-test"}
-    with connect(f"ws://{url.netloc}/v1/responses", additional_headers=headers, proxy=None) as client:
-        client.send(json.dumps({
-            "type": "response.create", "model": "mock-model", "stream": True, "store": False,
-            "input": [
-                {"type": "function_call", "name": "exec_command", "call_id": "call_1", "arguments": "{}"},
-                {"type": "function_call_output", "call_id": "call_1", "output": body},
-                {"role": "user", "content": label},
-            ],
-        }))
-        assert json.loads(client.recv(timeout=30))["type"] == "response.completed"
-    (path, request), = requests.pop(label)
-    assert path == "/v1/responses"
-    assert request["input"][-1]["content"] == label
-    return request["input"][1]["output"]
-
-
-with serve(receive, target.hostname, target.port) as server:
-    Thread(target=server.serve_forever, daemon=True).start()
-    turn("before startup", "/backend-api/codex/responses")
-    proxy = subprocess.Popen(shlex.split(start))
-    try:
-        probe = shlex.split(ready.replace("%t", str(runtime)))
-        subprocess.run(probe, check=True, timeout=45)
-        turn("proxy ready", "/v1/responses")
-        url = urlsplit(probe[-1])
+with proxy["upstream_requests"](upstream) as requests:
+    turn(requests, "before startup", "/backend-api/codex/responses")
+    with proxy["running_proxy"](start, ready) as url:
+        turn(requests, "proxy ready", "/v1/responses")
         cfg = app_config("tenzyu")
         assert cfg["model_providers"]["tenzyu"]["base_url"] == f"http://{url.netloc}/v1"
         other = app_config("other")
@@ -152,20 +101,7 @@ with serve(receive, target.hostname, target.port) as server:
             assert unchanged["model_providers"]["tenzyu"]["base_url"] == expected
             assert "headroom" not in unchanged.get("mcp_servers", {})
         os.environ["CODEX_HOME"] = str(shadow)
-        data = "\n".join(f"2026-01-01 INFO server response code=200 id={i}" for i in range(800))
-        output = send_tool_output(url, "summarize", data)
-        assert len(output) < len(data)
-        key = re.search(r"hash=([a-f0-9]+)", output).group(1)
+        data, key = proxy["compressed_log"](url, requests)
         assert asyncio.run(retrieve(cfg["mcp_servers"]["headroom"], key)) == data
-        for label, body in {
-            "source": "".join(f"def lookup_{i}(x):\n    return x + {i}\n" for i in range(200)),
-            "patch": "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-old()\n+new()\n" + "+added()\n" * 500,
-            "json": json.dumps({"items": [True, None, {"key": "日本語", "n": list(range(1500))}]}),
-        }.items():
-            assert send_tool_output(url, label, body) == body, label
-        print(f"Tool result compressed from {len(data)} to {len(output)} characters")
-    finally:
-        proxy.terminate()
-        proxy.wait(timeout=20)
-    turn("after shutdown", "/backend-api/codex/responses")
-    server.shutdown()
+        print("Codex recovered a compressed tool result through the managed MCP adapter")
+    turn(requests, "after shutdown", "/backend-api/codex/responses")

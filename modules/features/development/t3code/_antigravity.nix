@@ -20,7 +20,7 @@
   hooks = pkgs.writeText "t3-agy-hooks.json" (builtins.toJSON {
     nixfiles = {
       PreToolUse = [(hook // {matcher = "^(run_command|read_file|exit_plan_mode|mcp_t3-code_task_status|mcp_tool)$";})];
-      PostToolUse = [hook];
+      PostToolUse = lib.optional capabilities.headroom hook;
       PreInvocation = hook.hooks;
     };
   });
@@ -68,8 +68,8 @@
 in
   pkgs.symlinkJoin {
     name = "t3-antigravity";
-    paths = [
-      agy
-      (pkgs.writeShellScriptBin "headroom_retrieve" ''exec ${adapter} retrieve "$@"'')
-    ];
+    paths =
+      [agy]
+      ++ lib.optional capabilities.headroom
+      (pkgs.writeShellScriptBin "headroom_retrieve" ''exec ${adapter} retrieve "$@"'');
   }

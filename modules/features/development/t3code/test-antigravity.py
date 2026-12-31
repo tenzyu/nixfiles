@@ -49,6 +49,17 @@ checks["check_guide"]("\n".join(guide_lines[:3]), "headroom_retrieve HASH")
 assert "exit_plan_mode" in guide_lines[3], guide_lines[3]
 assert "task_status" in guide_lines[4], guide_lines[4]
 hooks = json.loads((config / "hooks.json").read_text())["nixfiles"]
+for variant, enabled in (("standaloneAntigravity", True), ("disabledAntigravity", False)):
+    runtime = Path(os.environ[variant])
+    variant_profile = profile.with_name(variant)
+    subprocess.run([runtime / "bin/agy", "acp", "--gemini-dir", str(variant_profile), "--help"],
+                   env=dict(os.environ, GEMINI_HOME=str(variant_profile)), check=True, capture_output=True)
+    variant_config = variant_profile / "config"
+    variant_hooks = json.loads((variant_config / "hooks.json").read_text())["nixfiles"]
+    assert (runtime / "bin/headroom_retrieve").is_file() == enabled
+    assert ("headroom_retrieve" in (variant_config / "AGENTS.md").read_text()) == enabled
+    assert variant_hooks == (hooks if enabled else dict(hooks, PostToolUse=[]))
+
 for name in ("PreToolUse", "PostToolUse"):
     assert re.fullmatch(hooks[name][0]["matcher"], "run_command")
     assert len(hooks[name][0]["hooks"]) == 1

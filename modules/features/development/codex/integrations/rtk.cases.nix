@@ -38,7 +38,7 @@
           modules = [
             {
               flake.modules = {
-                homeManager = {inherit (self.modules.homeManager) codex rtk codex-headroom;};
+                homeManager = {inherit (self.modules.homeManager) codex rtk headroom codex-headroom;};
                 nixos = {inherit (self.modules.nixos) codex-rtk;};
               };
               configurations.nixos.codex-rtk-probe.module = {
@@ -47,6 +47,7 @@
                 local.users.${user}.features = {
                   codex.enable = true;
                   rtk.enable = true;
+                  headroom.enable = true;
                   codex-headroom.enable = true;
                 };
               };

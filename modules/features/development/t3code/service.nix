@@ -15,35 +15,53 @@ in {
     ...
   }: let
     pkgs = inputs.nixpkgs.legacyPackages.${system};
-    capabilities = {
-      cce = true;
-      graphify = true;
-      rtk = true;
-      headroom = true;
+    inherit (computeFixture) host user;
+    home = host.config.home-manager.users.${user};
+    capabilitiesFor = home: {
+      cce = home.local.features.code-context-engine.enable;
+      graphify = home.local.features.graphify.enable;
+      rtk = home.local.features.rtk.enable;
+      headroom = home.systemd.user.services ? headroom;
     };
+    antigravityFor = home:
+      import ./_antigravity.nix {
+        inherit pkgs lib;
+        capabilities = capabilitiesFor home;
+        agents = inputs.llm-agents.packages.${system};
+        inherit (computeNetwork.endpoints) headroom;
+      };
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       t3-antigravity = let
-        home = computeFixture.host.config.home-manager.users.${computeFixture.user};
         service = home.systemd.user.services.headroom.Service;
-        features = home.local.features;
-        homeCapabilities = {
-          cce = features.code-context-engine.enable;
-          graphify = features.graphify.enable;
-          rtk = features.rtk.enable;
-          headroom = features.codex-headroom.enable;
+        withFeatures = features:
+          (host.extendModules {
+            modules = [
+              {home-manager.users.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
+            ];
+          }).config.home-manager.users.${
+            user
+          };
+        standalone = withFeatures {
+          codex = false;
+          codex-headroom = false;
         };
+        disabled = withFeatures {headroom = false;};
+        ordersHeadroom = home: lib.elem "headroom.service" home.systemd.user.services.${unit}.Unit.After;
       in
-        assert capabilities == homeCapabilities;
+        assert (capabilitiesFor standalone).headroom && ordersHeadroom standalone;
+        assert !(capabilitiesFor disabled).headroom && !(ordersHeadroom disabled);
           pkgs.runCommand "check-t3-antigravity" {
             nativeBuildInputs = [pkgs.python3];
             runtime = config.packages.neko7-t3-runtime;
+            standaloneAntigravity = antigravityFor standalone;
+            disabledAntigravity = antigravityFor disabled;
             inherit (service) ExecStart ExecStartPost;
           } ''
             export PATH="$runtime/bin:$PATH"
             export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt ${lib.escapeShellArgs service.Environment}
-            export XDG_CONFIG_HOME="$TMPDIR/config"
+            export XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state"
             mkdir -p "$XDG_CONFIG_HOME/git"
             ln -s ${home.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
             test "$(git config core.hooksPath)" = "${config.packages.git-hooks-dispatcher}/hooks"
@@ -54,11 +72,7 @@ in {
 
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
-        antigravity = import ./_antigravity.nix {
-          inherit pkgs lib capabilities;
-          agents = inputs.llm-agents.packages.${system};
-          inherit (computeNetwork.endpoints) headroom;
-        };
+        antigravity = antigravityFor home;
         t3code = pkgs.t3code.override {
           enableCodex = false;
           enableOpencode = false;

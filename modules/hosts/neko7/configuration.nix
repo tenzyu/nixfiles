@@ -141,6 +141,7 @@
         codex.enable = true;
         code-context-engine.enable = true;
         graphify.enable = true;
+        headroom.enable = true;
         codex-headroom.enable = true;
         t3code-neko7.enable = true;
       };

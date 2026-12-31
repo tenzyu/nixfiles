@@ -3,7 +3,6 @@
   route = {
     provider = "tenzyu";
     upstream = "${codex-lb.url}/backend-api/codex";
-    target = codex-lb.url;
     endpoint = "${headroom.url}/v1";
   };
 in {
@@ -13,27 +12,9 @@ in {
     pkgs,
     ...
   }: let
-    # 0.46.0 in nixos-unstable fails pythonMetadataCheck (headroom-ai).
-    # Drop once Responses honors protect_recent for tool output slots.
-    base = pkgs.stable.headroom;
-    package = pkgs.symlinkJoin {
-      inherit (base) name meta;
-      paths = [base];
-      nativeBuildInputs = [pkgs.patch];
-      postBuild = ''
-        site=${pkgs.stable.python3.sitePackages}
-        handler=headroom/proxy/handlers/openai.py
-        cp --remove-destination "${base}/$site/$handler" "$out/$site/$handler"
-        patch -d "$out/$site" -p1 < ${./headroom-responses.patch}
-        rm "$out/bin/headroom"
-        substitute ${lib.getExe base} "$out/bin/headroom" \
-          --replace-fail "${base}/$site" "$out/$site"
-        chmod +x "$out/bin/headroom"
-      '';
-    };
+    inherit (import ../../_headroom/runtime.nix {inherit lib pkgs;}) package probe readyFile;
     cli = lib.getExe package;
     codex = pkgs.llm-agents.codex;
-    probe = "${lib.getExe pkgs.curl} -q -fs --noproxy '*' --max-time 2";
     recovery = lib.concatStringsSep "," [
       ''command="${cli}"''
       ''args=["mcp","serve","--proxy-url","${headroom.url}"]''
@@ -44,7 +25,7 @@ in {
     # Headroom routes ChatGPT account headers and OAuth JWTs outside --openai-api-url.
     launcher = pkgs.writeShellScript "codex" ''
       settings="''${CODEX_HOME:-$HOME/.codex}/config.toml"
-      if [[ -n "$XDG_RUNTIME_DIR" && -f "$settings" && -f "$XDG_RUNTIME_DIR/headroom/ready" ]] &&
+      if [[ -n "$XDG_RUNTIME_DIR" && -f "$settings" && -f "$XDG_RUNTIME_DIR/${readyFile}" ]] &&
         ${lib.getExe pkgs.jaq} --from toml -e '
           .mcp_servers.headroom == null and (.model_providers.${route.provider} |
             .base_url == "${route.upstream}" and .requires_openai_auth == false and
@@ -58,32 +39,11 @@ in {
       exec ${codex}/bin/codex "$@"
     '';
   in {
-    config = lib.mkIf (config.local.features.codex.enable && config.local.features.codex-headroom.enable) {
+    config = lib.mkIf (config.local.features.codex.enable && config.local.features.codex-headroom.enable && config.systemd.user.services ? headroom) {
       programs.codex.package = pkgs.symlinkJoin {
         name = codex.name;
         paths = [codex];
         postBuild = "ln -sfn ${launcher} $out/bin/codex";
-      };
-      home.packages = [package];
-      systemd.user.services.headroom = {
-        Unit = {
-          Description = "Headroom proxy for the ${route.provider} Codex provider";
-        };
-        Service = {
-          Environment = [
-            "HEADROOM_OFFLINE=1"
-            "HEADROOM_PROTECT_RECENT=4"
-            "HEADROOM_DISABLE_KOMPRESS=1"
-            "HEADROOM_SKIP_UPSTREAM_CHECK=1"
-          ];
-          ExecStart = "${cli} proxy --host ${headroom.address} --port ${toString headroom.port} --openai-api-url ${route.target} --stateless --no-cache --no-rate-limit --no-subscription-tracking";
-          RuntimeDirectory = "headroom";
-          UMask = "0077";
-          ExecStartPost = "${probe} --retry 30 --retry-connrefused --retry-delay 1 -o %t/headroom/ready ${headroom.url}/readyz";
-          Restart = "on-failure";
-          RestartSec = 5;
-        };
-        Install.WantedBy = ["default.target"];
       };
     };
   };
@@ -95,36 +55,61 @@ in {
     system,
     ...
   }: let
-    current = computeFixture.host.config.home-manager.users.${computeFixture.user};
-    host = computeFixture.host.extendModules {
-      modules = [
-        {
-          home-manager.users.${computeFixture.user}.local.features = {
-            codex.enable = lib.mkForce true;
-            codex-headroom.enable = lib.mkForce true;
-          };
-        }
-      ];
-    };
+    inherit (computeFixture) host user;
+    current = host.config.home-manager.users.${user};
+    withFeatures = features:
+      (host.extendModules {
+        modules = [
+          {home-manager.users.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
+        ];
+      }).config.home-manager.users.${
+        user
+      };
     home =
-      if current.local.features.codex.enable && current.local.features.codex-headroom.enable
+      if current.local.features.codex.enable && current.local.features.codex-headroom.enable && current.systemd.user.services ? headroom
       then current
-      else host.config.home-manager.users.${computeFixture.user};
+      else
+        withFeatures {
+          codex = true;
+          codex-headroom = true;
+          headroom = true;
+        };
+    withoutAdapter = withFeatures {
+      codex = true;
+      codex-headroom = false;
+      headroom = true;
+    };
+    withoutService = withFeatures {
+      codex = true;
+      codex-headroom = true;
+      headroom = false;
+    };
+    usesPlainCodex = sample: let
+      codexHome = import ../_home.nix lib sample;
+      guide = sample.home.file."${codexHome.relative}/AGENTS.md".text or "";
+    in
+      sample.programs.codex.package.outPath
+      == host.pkgs.llm-agents.codex.outPath
+      && !(lib.hasInfix "headroom_retrieve" guide);
     service = home.systemd.user.services.headroom.Service;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-headroom =
-        pkgs.runCommand "check-codex-headroom" {
-          nativeBuildInputs = [
-            home.programs.codex.package
-            (pkgs.python3.withPackages (p: [p.mcp p.websockets]))
-          ];
-        } ''
-          export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
-          export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR" ${lib.escapeShellArgs service.Environment}
-          timeout 180 python3 ${./test-headroom.py} '${route.upstream}' ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
-          touch "$out"
-        '';
+        assert withoutAdapter.systemd.user.services ? headroom && usesPlainCodex withoutAdapter;
+        assert !(withoutService.systemd.user.services ? headroom) && usesPlainCodex withoutService;
+          pkgs.runCommand "check-codex-headroom" {
+            nativeBuildInputs = [
+              home.programs.codex.package
+              (pkgs.python3.withPackages (p: [p.mcp p.websockets]))
+            ];
+          } ''
+            export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+            export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
+            export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR"
+            export ${lib.escapeShellArgs service.Environment}
+            timeout 180 python3 ${./test-headroom.py} ${../../_headroom/test-proxy.py} ${lib.escapeShellArg route.upstream} ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
+            touch "$out"
+          '';
     };
   };
 }
