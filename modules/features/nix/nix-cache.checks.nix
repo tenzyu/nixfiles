@@ -56,7 +56,7 @@
     contract =
       client.local.features.nix-cache-client.enable
       && server.local.features.nix-cache-server.enable
-      && !self.nixosConfigurations.neko6.config.local.features.nix-cache-client.enable
+      && !server.local.features.nix-cache-client.enable
       && client.nix.settings.require-sigs
       && server.nix.settings.require-sigs
       && lib.all (

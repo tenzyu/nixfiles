@@ -10,7 +10,6 @@ nix shell .#neovim -c nvim
 | Host | Purpose | Configuration |
 | --- | --- | --- |
 | neko5 | Jay desktop and osu!lazer | [neko5](modules/hosts/neko5/configuration.nix) |
-| neko6 | NixOS-WSL workstation | [neko6](modules/hosts/neko6/configuration.nix) |
 | neko7 | Remote builds, development and services | [neko7](modules/hosts/neko7/configuration.nix) |
 
 [Operator cookbook](docs/human/README.md) · [Coding Agent playbooks](docs/agent/README.md) · [Contribution rules](AGENTS.md)
