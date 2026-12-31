@@ -23,7 +23,8 @@ cat > flake.nix <<'NIX'
       ];
     };
     featureInventory = {
-      checkSources.connectivity = ["radio.nix"];
+      checkSources.connectivity = ["aggregate.nix"];
+      checkOwners.connectivity = ["radio.nix"];
       claims.fixture = builtins.fromJSON self.nixosConfigurations.fixture.config.environment.etc."preservation.json".text;
       origins.fixture.radio.files = ["effective.nix"];
       features = [
@@ -48,7 +49,7 @@ echo '{ local.features.receiver.enable = true; source = ./assets; theme = "${./a
 echo 'local.features.radio.enable' > host.nix
 echo 'local.features.radio-tools.enable' > unrelated.nix
 mkdir -p tests assets
-touch effective.nix
+touch effective.nix aggregate.nix
 echo radio > tests/receiver.ts
 echo radio > assets/theme.toml
 echo true > assets/test-radio.sh
@@ -65,7 +66,8 @@ test "$(just value fixture services.test.enable)" = true
 test "$(just origins fixture services.test.enable)" = fixture.nix
 test "$(just feature-data | jq -r '.[].feature')" = radio
 graph=$("$INSPECT_CONFIG" graph)
-jq -e 'any(.links[]; .source == "file:radio.nix" and .relation == "declares" and .target == "check:connectivity" and .confidence == "EXTRACTED") and
+jq -e 'any(.links[]; .source == "file:aggregate.nix" and .relation == "declares" and .target == "check:connectivity" and .confidence == "EXTRACTED") and
+       any(.links[]; .source == "file:radio.nix" and .relation == "owns" and .target == "check:connectivity") and
        any(.links[]; .source == "file:effective.nix" and .relation == "defines")' "$graph"
 git ls-files | sort > expected
 jq -r '.nodes[] | select(.community_name == "file") | .source_file' "$graph" | sort > actual

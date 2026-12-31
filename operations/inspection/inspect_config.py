@@ -165,7 +165,7 @@ def inspect(name, retire, base):
     sources = references(name, registered)
     print("Checks declared in registration or matching files (candidates)")
     for key in checks:
-        for path in result["checkSources"].get(key, []):
+        for path in result["checkOwners"].get(key, result["checkSources"].get(key, [])):
             if path in sources:
                 print(f"  {key}  {path}")
     if retire:
@@ -201,7 +201,7 @@ def main():
         rows = result["rows"]
         if args.feature and not rows:
             parser.error(f"Unknown feature: {args.feature}")
-        print(render(ROOT, args.feature, rows, result["claims"], result["checkSources"]))
+        print(render(ROOT, args.feature, rows, result["claims"], result["checkSources"], result["checkOwners"]))
     elif args.command == "diff-config":
         diff_config(args.base, args.target)
     else:

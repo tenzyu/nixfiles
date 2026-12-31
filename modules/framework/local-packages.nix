@@ -36,10 +36,17 @@ in {
         lib.nameValuePair "package-${name}" package.passthru.tests.nixfiles)
       packages;
     select = patched: lib.filterAttrs (_: test: test.patched == patched) tests;
-  in
-    {inherit packages;}
-    // lib.optionalAttrs (packages != {}) {
+  in {
+    options.packageTestSources = lib.mkOption {
+      type = lib.types.attrsOf lib.types.path;
+      internal = true;
+      readOnly = true;
+    };
+    config = {
+      inherit packages;
+      packageTestSources = lib.mapAttrs (_: test: test.testSource) tests;
       checks = select false;
       patchedChecks = select true;
     };
+  };
 }

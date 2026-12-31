@@ -10,7 +10,7 @@ in {
     if name == null
     then map effective inventory.features
     else map effective (builtins.filter (row: row.feature == name) inventory.features);
-  inherit (inventory) checkSources;
+  inherit (inventory) checkSources checkOwners;
   checks =
     if graph
     then []

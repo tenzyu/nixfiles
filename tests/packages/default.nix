@@ -35,6 +35,7 @@ in
   pkgs.runCommand "package-${name}" {
     nativeBuildInputs = (contract.nativeBuildInputs or []) ++ [pkgs.patchelf pkgs.glibc.bin];
     root = package;
+    passthru.testSource = test;
     passthru.patched = contract.patched or false;
   } ''
     while IFS= read -r -d "" binary; do

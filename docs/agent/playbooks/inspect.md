@@ -61,6 +61,8 @@ html=$(just graph)
 graphify query "cclip-start.sh" --graph "${html%.html}.json" --depth 1 --budget 800
 ```
 
+For checks, `declares` points from the file registering the final check. Follow `owns` back to the patched or deferred declaration or the exact package test passed to `withPackageTest`. Direct checks need only `declares`.
+
 Open the HTML file offline to explore the same graph visually.
 Check dynamic references with `just impact`, `just retire` and `just diff-config`.
 

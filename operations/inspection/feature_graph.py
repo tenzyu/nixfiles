@@ -36,7 +36,7 @@ def inputs(root, tracked, seeds):
                     pending.add(target)
 
 
-def render(root, name, rows, inventory, check_sources):
+def render(root, name, rows, inventory, check_sources, check_owners):
     nodes, links = {}, {}
 
     def link(source, relation, target, inferred=False):
@@ -84,9 +84,13 @@ def render(root, name, rows, inventory, check_sources):
             link(node("file", path), "colocated", node("feature", name), inferred=True)
 
     for check, sources in check_sources.items():
+        owners = check_owners.get(check, [])
+        if name and seeds.isdisjoint(sources + owners):
+            continue
         for source in sources:
-            if not name or source in seeds:
-                link(node("file", source), "declares", node("check", check))
+            link(node("file", source), "declares", node("check", check))
+        for owner in owners:
+            link(node("file", owner), "owns", node("check", check))
 
     folders = set()
     for source, relation, kind, target, inferred in inputs(root, tracked, seeds if name else tracked):
