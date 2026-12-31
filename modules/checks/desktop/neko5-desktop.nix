@@ -51,7 +51,7 @@
         (throw "Missing neko5 D-Bus activation contract")
         primary.system.checks;
     };
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost.neko5 = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-dbus-activation =
         !lib.any (p: toString p == toString primary.system.path) primary.services.dbus.packages
         && !(lib.elem "/share/dbus-1" primary.environment.pathsToLink)

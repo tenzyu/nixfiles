@@ -26,7 +26,7 @@
       (self.overlays.local-packages {} host.pkgs)
       (lib.filterAttrs (_: choice: choice.enable == true) host.config.local.users.${user}.features));
   in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost.neko5 = lib.optionalAttrs (system == "x86_64-linux") {
       local-package-selection =
         lib.all (name: let
           installed = package name;

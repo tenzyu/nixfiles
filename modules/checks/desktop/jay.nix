@@ -24,7 +24,7 @@
     cacheInputs = lib.optionalAttrs (system == "x86_64-linux" && primary.local.features.jay.enable) {
       jay = primary.local.jay.package;
     };
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost.neko5 = lib.optionalAttrs (system == "x86_64-linux") {
       jay-session = import ../../features/jay/_session.nix {
         inherit lib capture package;
         daily = parse hm;

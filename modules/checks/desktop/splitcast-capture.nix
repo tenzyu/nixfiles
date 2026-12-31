@@ -14,7 +14,7 @@
       (throw "Duplicate Splitcast Zero OBS plugin on ${host.config.networking.hostName}")
       hm.local.obsStudio.plugins;
   in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost.neko5 = lib.optionalAttrs (system == "x86_64-linux") {
       capture-packages =
         lib.getVersion capturePlugin
         == lib.getVersion (package "osu-lazer-capture")

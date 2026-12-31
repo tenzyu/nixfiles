@@ -20,6 +20,7 @@ jobs:
       SELECTOR_DIR: modules/ops/ci-selection
     outputs:
       checks: ${{ steps.select.outputs.checks }}
+      hosts: ${{ steps.select.outputs.hosts }}
       integrations: ${{ steps.select.outputs.integrations }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

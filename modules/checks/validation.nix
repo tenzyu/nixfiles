@@ -24,6 +24,14 @@
       inherit (check) drvPath;
     });
     focusedChecks = removeAttrs registeredChecks (lib.attrNames deferredChecks);
+    # Select by name before forcing derivations. Fleet-only checks can evaluate
+    # both systems, even when their result is a single empty output.
+    forHost = host: checks:
+      pkgs.linkFarm "validation-${host}" ({
+          inherit (focusedChecks) formatting architecture docs;
+          host-policy = config.hostPolicies.${host};
+        }
+        // lib.genAttrs checks (name: focusedChecks.${name}));
     conflicts = lib.intersectLists patched (lib.attrNames deferredChecks);
   in {
     options = {
@@ -90,6 +98,49 @@
             passthru =
               (old.passthru or {})
               // {
+                neko5 = forHost "neko5" [
+                  "alacritty-config"
+                  "application-scope-artifacts"
+                  "cache-producer"
+                  "capture-artifacts"
+                  "cclip-data-control"
+                  "cclip-start"
+                  "desktop-mime"
+                  "fzf-search"
+                  "jay-actions"
+                  "jay-composition"
+                  "jay-config-schema"
+                  "jay-package"
+                  "kernel-recipes"
+                  "kernel-tools"
+                  "mako-config"
+                  "neko5-dbus-activation-fixtures"
+                  "neko5-ucsi-recovery"
+                  "neko5-usb-policy"
+                  "notification-activation"
+                  "phoenix-runtime"
+                  "preservation"
+                  "resolver-lifecycle"
+                  "rofi-config"
+                  "splitcast-runtime"
+                  "steam-gaming"
+                  "sysman-config"
+                ];
+                neko7 = forHost "neko7" [
+                  "agent-harness-core"
+                  "codex-headroom"
+                  "codex-rtk-artifacts"
+                  "game-backup-minecraft"
+                  "game-server-cli"
+                  "headroom"
+                  "neko7-mcp-measurement"
+                  "network-authority"
+                  "retain-neko5"
+                  "t3-antigravity"
+                  "t3-serve"
+                  "workload-admission"
+                  "workload-images"
+                ];
                 standard = pkgs.linkFarm "validation-standard" (removeAttrs focusedChecks patched);
                 patched = pkgs.linkFarm "validation-patched" config.patchedChecks;
                 stateful =

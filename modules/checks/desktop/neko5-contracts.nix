@@ -5,11 +5,12 @@
     ...
   }: let
     hosts = self.nixosConfigurations;
+    guc = host: builtins.filter (lib.hasPrefix "i915.enable_guc=") host.config.boot.kernelParams;
     primary = hosts.neko5.config;
     server = hosts.neko7.config;
     kernelPkgs = hosts.neko5.pkgs.stable;
   in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost.neko5 = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-recovery-kernel = let
         recovery = primary.specialisation.neko5-recovery.configuration.boot;
         stock = kernelPkgs.linuxPackages_zen.kernel;
@@ -20,25 +21,7 @@
         && primary.boot.kernelPackages.kernel ? kcache
         && primary.boot.kernelPackages.kernel.drvPath != stock.drvPath;
 
-      neko5-huc =
-        primary.hardware.enableRedistributableFirmware
-        && lib.all (host: let
-          guc = builtins.filter (lib.hasPrefix "i915.enable_guc=") hosts.${host}.config.boot.kernelParams;
-        in
-          guc
-          == (
-            if host == "neko5"
-            then ["i915.enable_guc=2"]
-            else []
-          ))
-        (lib.attrNames hosts);
-
-      remote-builder-trust =
-        lib.all (host: !hosts.${host}.config.nix.settings.accept-flake-config) ["neko5" "neko7"]
-        && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
-        && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "-nixfiles-builder-command\" ssh-ed25519 " key)
-        server.users.users.nixbuilder.openssh.authorizedKeys.keys
-        && lib.elem "nixbuilder" server.nix.settings.trusted-users;
+      neko5-huc = primary.hardware.enableRedistributableFirmware && guc hosts.neko5 == ["i915.enable_guc=2"];
       remote-builder-connection =
         primary.nix.settings.max-jobs
         == 0
@@ -49,6 +32,17 @@
           && m.sshUser == "nixbuilder"
           && m.maxJobs == server.nix.settings.max-jobs)
         primary.nix.buildMachines;
+      remote-builder-client = !primary.nix.settings.accept-flake-config;
+    };
+
+    hostContractsByHost.neko7 = lib.optionalAttrs (system == "x86_64-linux") {
+      no-huc = guc hosts.neko7 == [];
+      remote-builder-trust =
+        !server.nix.settings.accept-flake-config
+        && builtins.length server.users.users.nixbuilder.openssh.authorizedKeys.keys == 1
+        && lib.all (key: lib.hasPrefix "restrict,command=" key && lib.hasInfix "-nixfiles-builder-command\" ssh-ed25519 " key)
+        server.users.users.nixbuilder.openssh.authorizedKeys.keys
+        && lib.elem "nixbuilder" server.nix.settings.trusted-users;
     };
 
     frameworkSuites.configurations.testSshAccessKeysAreScopedToTheirTargetHost = {

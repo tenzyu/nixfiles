@@ -23,11 +23,13 @@ Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.
 
 - Register ordinary checks in `perSystem.checks`, CI import-store checks in `perSystem.patchedChecks`.
 - For `perSystem.deferredChecks`, verify the actual runner. Stateful jobs use `validation.stateful`. Add [compute jobs or matrix entries](../../../.github/workflows/compute-host.yml) explicitly. Wire neko5 build requirements through `system.checks`. Run on-demand checks when changing their integration, including `just check codex-rtk` and `just check splitcast-configs`.
-- Put named machine assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../modules/ops/cache-delivery/default.nix) beside their owners.
+- Put machine assertions in [hostContractsByHost.<host>](../../../modules/checks/host-policy.nix), fleet assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../modules/ops/cache-delivery/default.nix) beside their owners.
 
 ## GitHub Actions
 
 `just check-ci` tests [selection rules](../../../modules/ops/ci-selection/test_plan.py). The [planner](../../../modules/ops/ci-selection/plan.py) considers both sides of renames. PRs test the merge result. Dispatches test the selected ref.
+
+Only a PR confined to one host directory can select `validation.neko5` or `validation.neko7`. Both run formatting, architecture, docs, scoped host policy and [host-specific checks](../../../modules/checks/validation.nix). Changes to neko5 disk or Preservation declarations also run integrations. Host metadata, neko7 kernel producer and builder declarations, mixed changes and pushes keep fleet validation. Documentation alone and framework fixtures alone have separate small check sets.
 
 Before merging privilege, migration or lifecycle changes, obtain candidate integration evidence from [Nix validation](../../../.github/workflows/nix-validation.yml) (including MCP and [Btrfs recovery](../adr/0004-neko5-system-state.md)) or compute integration. See [CI cache recovery](../../human/cookbook/ci-cache.md).
 

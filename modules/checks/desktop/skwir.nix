@@ -8,7 +8,7 @@
     desktopFixture = config.hostFixtures.desktop;
     inherit (desktopFixture) package;
   in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost.neko5 = lib.optionalAttrs (system == "x86_64-linux") {
       skwir-version = let
         lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
         source = lock.nodes.${lock.nodes.${lock.root}.inputs.skwir};

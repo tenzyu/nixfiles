@@ -12,13 +12,11 @@
       (throw "Missing neko5 USB reliability policy")
       primary.environment.systemPackages;
   in {
-    hostContracts = lib.optionalAttrs (system == "x86_64-linux") {
+    hostContractsByHost = lib.mapAttrs (_: host: {
       usb-policy-isolation =
-        lib.all (host:
-          !(host.config.systemd.services ? neko5-usb-policy)
-          && !(lib.hasInfix "neko5-usb-policy" host.config.services.udev.extraRules))
-        (lib.attrValues (removeAttrs hosts ["neko5"]));
-    };
+        !(host.config.systemd.services ? neko5-usb-policy)
+        && !(lib.hasInfix "neko5-usb-policy" host.config.services.udev.extraRules);
+    }) (removeAttrs hosts ["neko5"]);
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       neko5-usb-policy =
         pkgs.runCommand "neko5-usb-policy-test" {

@@ -41,13 +41,14 @@ in {
     system,
     ...
   }: {
+    hostContractsByHost = lib.genAttrs ["neko5" "neko7"] (name: let
+      host = self.nixosConfigurations.${name}.config;
+    in {
+      ssh-tailnet-native-ports = lib.all (port: lib.elem port (sshPorts host)) host.services.openssh.ports;
+    });
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       network-authority = let
         contracts = {
-          ssh-tailnet-native-ports = lib.all (name: let
-            host = self.nixosConfigurations.${name}.config;
-          in
-            lib.all (port: lib.elem port (sshPorts host)) host.services.openssh.ports) ["neko5" "neko7"];
           ssh-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noSsh))) baseline.services.openssh.ports;
           tailnet-disabled-no-admission = lib.all (port: !(lib.elem port (sshPorts noTailnet))) baseline.services.openssh.ports;
           incus-loopback = endpoints.incus-api.bind == "loopback" && baseline.virtualisation.incus.preseed.config."core.https_address" == endpoints.incus-api.authority;
