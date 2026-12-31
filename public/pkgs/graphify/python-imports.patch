@@ -1,0 +1,127 @@
+# Retire when unpatched Graphify passes the function import cases in package-graphify.
+--- a/graphify/extract.py
++++ b/graphify/extract.py
+@@ -186,4 +186,5 @@
+     _python_call_identifier,
+     _python_import_from_module,
++    _python_import_in_function,
+     _python_imported_names,
+     _python_top_level_function_bodies,
+@@ -2466,4 +2467,80 @@
+ # ── Public API ────────────────────────────────────────────────────────────────
+
++@functools.cache
++def _python_import_query():
++    from tree_sitter import Language, Query
++    import tree_sitter_python
++
++    return Query(
++        Language(tree_sitter_python.language()),
++        "[(import_statement) (import_from_statement)] @statement",
++    )
++
++
++def _python_function_imports(source, tree):
++    from tree_sitter import QueryCursor
++
++    # The declaration walk stops at def. Cache syntax only, so a target can
++    # disappear or become ambiguous without changing the importing file.
++    imports = QueryCursor(_python_import_query()).captures(tree.root_node).get("statement", ())
++    for node in sorted(imports, key=lambda item: item.start_byte):
++        if not _python_import_in_function(node):
++            continue
++        line = node.start_point[0] + 1
++        type_only = _python_under_type_checking(node, source)
++        if node.type == "import_statement":
++            for name, _ in _python_imported_names(node, source):
++                yield "imports", name, 0, line, type_only
++        else:
++            module = _python_import_from_module(node, source)
++            if module:
++                level, name = module
++                yield "imports_from", name, level, line, type_only
++
++
++def _resolve_python_function_imports(paths, per_file, root, aliases, nodes, edges):
++    # Attach dependencies after call resolution. An alias local to one function
++    # cannot justify a call through the same name in a sibling function.
++    from graphify.build import _is_file_node_label
++
++    if not any(result.get("python_function_imports") for result in per_file):
++        return
++    files = {}
++    for node in nodes:
++        source = node.get("source_file")
++        if source and source.endswith(".py") and _is_file_node_label(node.get("label"), source):
++            files[_resolve_cached(node.get("_absolute_source") or source)] = node["id"]
++
++    for path, result in zip(paths, per_file):
++        if not result.get("python_function_imports"):
++            continue
++        source = _resolve_cached(path)
++        if source not in files:
++            continue
++        for relation, name, level, line, type_only in result["python_function_imports"]:
++            target = _resolve_python_module_path(name, source, root, level)
++            if target is None or target == source or target not in files:
++                continue
++            # As in the ambiguity guard, a loose sibling can disambiguate
++            # multiple scanned copies. Never choose a copy by basename alone.
++            if not level:
++                candidates = aliases.get(_make_id(name), ())
++                if len(candidates) > 1 and ("." in name or target.parent != source.parent):
++                    continue
++            edge = {
++                "source": files[source],
++                "target": files[target],
++                "relation": relation,
++                "context": "import",
++                "confidence": "EXTRACTED",
++                "source_file": str(path),
++                "source_location": f"L{line}",
++                "weight": 1.0,
++            }
++            if type_only:
++                edge["type_only"] = True
++            edges.append(edge)
++
++
+ def extract_python(path: Path, *, root: Path | None = None) -> dict:
+     """Extract classes, functions, and imports from a .py file via tree-sitter AST."""
+@@ -2473,4 +2550,6 @@
+     if "error" not in result:
+         _extract_python_rationale(path, result, parsed)
++        if parsed is not None:
++            result["python_function_imports"] = list(_python_function_imports(*parsed))
+     return result
+
+@@ -15087,4 +15166,7 @@
+     else:
+         run_language_resolvers(paths, per_file, all_nodes, all_edges)
++    _resolve_python_function_imports(
++        paths, per_file, root, python_module_alias_files, resolution_nodes, all_edges,
++    )
+     resolve_nix(paths, per_file, root, scan_files, all_nodes, all_edges, resolution_context_nodes)
+     # Every call is resolved. Half of the corpus's rows are these.
+--- a/graphify/watch.py
++++ b/graphify/watch.py
+@@ -3420,6 +3420,12 @@
+         # only safe reading of unknown is "do the work"; `detect_incremental`
+         # makes the same call for `graphify extract` (#1925).
++        # A warm manifest can predate function import extraction. A changed
++        # module inventory also requires resolving unchanged importers again.
+         if incremental and changed_paths is None and not force and (out / "graph.json").is_file():
+             manifest = load_manifest(str(out / "manifest.json"), root=watch_root)
++            if any(p.suffix == ".py" for p in code_files):
++                baseline = {key: _build_state_now[key] for key in ("epoch", "scan_digest")}
++                if not _build_state_matches(out, baseline, incremental=True):
++                    manifest = {}
+             if manifest:
+                 resolution_inputs = detected.get("resolution_inputs") or []
+--- a/graphify/cache.py
++++ b/graphify/cache.py
+@@ -41,2 +41,5 @@
+     _EXTRACTOR_VERSION = "unknown"
++
++# Downstream Python extraction changes both the AST namespace and the build epoch.
++_EXTRACTOR_VERSION += "+python-local1"
