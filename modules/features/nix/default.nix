@@ -1,5 +1,5 @@
 {...}: let
-  shared = builtins.attrValues (builtins.fromJSON (builtins.readFile ./shared-caches.json));
+  numtide = (builtins.fromJSON (builtins.readFile ./shared-caches.json)).numtide;
 in {
   flake.modules.nixos.nix = {
     config,
@@ -26,20 +26,18 @@ in {
           narinfo-cache-negative-ttl = 30;
 
           # Privileged NixOS rebuilds use the system daemon cache settings.
-          extra-substituters =
-            [
-              "https://catppuccin.cachix.org"
-              "https://nix-community.cachix.org"
-              "https://cache.nixos-cuda.org"
-            ]
-            ++ map (cache: cache.url) shared;
-          extra-trusted-public-keys =
-            [
-              "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
-              "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-              "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
-            ]
-            ++ map (cache: cache.key) shared;
+          extra-substituters = [
+            "https://catppuccin.cachix.org"
+            "https://nix-community.cachix.org"
+            "https://cache.nixos-cuda.org"
+            numtide.url
+          ];
+          extra-trusted-public-keys = [
+            "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
+            "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+            "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
+            numtide.key
+          ];
         };
         gc = {
           automatic = true;

@@ -20,7 +20,11 @@
       directory = ../../public/pkgs;
     };
   in
-    scope.packages scope;
+    pkgs.lib.mapAttrs (name: package:
+      if package ? passthru.tests.nixfiles
+      then package
+      else withPackageTest name (../../public/pkgs + "/${name}/test.nix") package)
+    (scope.packages scope);
   overlay = _final: prev:
     localPackages.${prev.stdenv.hostPlatform.system} or {};
 in {
@@ -42,6 +46,13 @@ in {
     select = patched: lib.filterAttrs (_: test: test.patched == patched) tests;
   in {
     inherit packages;
+    relayChecks =
+      lib.mapAttrs' (name: _:
+        lib.nameValuePair "package-${name}" {
+          tier = "t3";
+          paths = ["public/pkgs/${name}/"];
+        })
+      packages;
     checks = select false;
     patchedChecks = select true;
   };

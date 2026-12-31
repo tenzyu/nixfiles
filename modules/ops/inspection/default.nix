@@ -33,6 +33,8 @@ in {
     system,
     ...
   }: let
+    python = inputs.nixpkgs-stable.legacyPackages.${system}.python3;
+    inherit (config.packages) graphify;
     tools = lib.fileset.toSource {
       root = ./.;
       fileset = lib.fileset.unions [./inspect_config.py ./_inspect-feature.nix ./_inspect-hosts.nix ./feature_graph.py];
@@ -64,8 +66,14 @@ in {
   in
     lib.mkIf (system == "x86_64-linux") {
       packages = {
-        feature-graph = inputs.nixpkgs-stable.legacyPackages.${system}.python3.withPackages (ps: [
-          (ps.toPythonModule config.packages.graphify)
+        feature-graph = python.withPackages (ps: [
+          # toPythonModule calls overrideAttrs, rebuilding this Python application.
+          # Supply only the module metadata consumed by withPackages.
+          (graphify
+            // {
+              pythonModule = python;
+              requiredPythonModules = ps.requiredPythonModules graphify.propagatedBuildInputs;
+            })
         ]);
         feature-browser = browser;
         inspect-config = pkgs.writeShellApplication {

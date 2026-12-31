@@ -85,7 +85,7 @@
         from pathlib import Path
         def launch():
             views = set(Path(os.environ["TMPDIR"]).glob("yazi.????????"))
-            child = pexpect.spawn("${lib.getExe config.packages.yazi}", dimensions=(46, 160), timeout=15)
+            child = pexpect.spawn("${lib.getExe custom.local.yazi.package}", dimensions=(46, 160), timeout=15)
             child.expect_exact(".visible-proof")
             child.send("q")
             child.expect(pexpect.EOF)

@@ -2,5 +2,9 @@
   "numtide": {
     "url": "https://cache.numtide.com",
     "key": "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+  },
+  "splitcast": {
+    "url": "https://github.com/tenzyu/splitcast/releases/download/nix-cache-b6fcf1588fec4c42b0e22df58f3bca53c2f51b6f-45916419238-1",
+    "key": "splitcast-1:vTbhAaBTWjRfVHQekUUYwSb9GBftwHNgBUhXGk0jGwM="
   }
 }

@@ -6,6 +6,24 @@
     system,
     ...
   }: let
+    production = self.nixosConfigurations.neko7.config;
+    profile = production.local.profiles.tenzyu;
+    services = profile.systemd.user.services;
+    commands = services.t3code-neko7.Service.ExecStart;
+    incus = production.virtualisation.incus;
+    # Reference just the host .drv as data. Nix checks its transitive
+    # requisites without realising the host or any workload outputs.
+    generation =
+      pkgs.runCommand "workload-decoupling" {
+        disallowedRequisites = map (name: builtins.unsafeDiscardStringContext config.packages.${name}.drvPath) [
+          "neko7-minecraft-system"
+          "neko7-t3-runtime"
+          "neko7-splitcast-runtime"
+        ];
+      } ''
+        ln -s ${builtins.unsafeDiscardOutputDependency production.system.build.toplevel.drvPath} "$out"
+      '';
+
     frameworkBase = config.frameworkTesting.frameworkBase;
     neko7 =
       (frameworkBase.extendModules {
@@ -40,7 +58,41 @@
     in
       pkgs.writeText "admission" host.system.preSwitchChecks."${host.networking.hostName}-workload-profiles";
   in {
+    hostContractsByHost.neko7 = lib.optionalAttrs (system == "x86_64-linux") {
+      minecraft-profile = production.containers.neko7-mc.path == "/nix/var/nix/profiles/system";
+      t3-runtime-profile =
+        builtins.isList commands
+        && commands != []
+        && lib.all (cmd: builtins.isString cmd && lib.hasInfix "/nix/profiles/t3-runtime/bin/t3" cmd) commands;
+      splitcast-profile =
+        profile.local.features.splitcast-production-profile.enable
+        && !(services ? splitcast-production)
+        && !(services ? splitcast-capture);
+      workload-admission =
+        production.system.preSwitchChecks ? minecraft-workload-profile
+        && production.system.preSwitchChecks ? neko7-workload-profiles;
+      tailnet-ingress =
+        production.local.features.tailnet-ingress.enable
+        && production.networking.nat.forwardPorts == []
+        && production.networking.nftables.tables.tailnet_ingress.family == "inet";
+      incus-package =
+        incus.enable && incus.package.version != "" && lib.hasSuffix ".drv" incus.package.drvPath;
+      incus-lab = let
+        labs = lib.filter (project: project.name == "lab") incus.preseed.projects;
+      in
+        map (project: project.config.restricted) labs == ["true"];
+      incus-privileges =
+        lib.intersectLists ["incus" "incus-admin"] production.users.users.tenzyu.extraGroups == [];
+    };
+
+    relayChecks.workload-decoupling.host = "neko7";
     checks = lib.optionalAttrs (system == "x86_64-linux") {
+      # Keep the host's derivation graph out of the aggregate output closure.
+      workload-decoupling = pkgs.runCommand "workload-decoupling-check" {} ''
+        test -L ${generation}
+        touch "$out"
+      '';
+
       retain-neko5 =
         pkgs.runCommand "retain-neko5" {
           nativeBuildInputs = [pkgs.nix pkgs.jq];

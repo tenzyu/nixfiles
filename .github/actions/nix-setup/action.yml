@@ -4,6 +4,10 @@ inputs:
   github-token:
     required: true
     description: Token for GitHub source fetches.
+  caches:
+    required: false
+    default: ''
+    description: Comma- or whitespace-separated signed cache profiles.
   numtide:
     required: false
     default: 'false'
@@ -12,16 +16,28 @@ runs:
   using: composite
   steps:
     - id: policy
-      if: inputs.numtide == 'true'
+      env:
+        CACHE_PROFILES: ${{ inputs.caches }}
+        NUMTIDE: ${{ inputs.numtide }}
       shell: bash
       run: |
         set -euo pipefail
+        if [[ "$NUMTIDE" == true ]]; then CACHE_PROFILES+=" numtide"; fi
+        config=$(jq -er --arg profiles "$CACHE_PROFILES" '
+          . as $policy
+          | [$profiles | scan("[^,\\s]+")] | unique
+          | map(. as $name | $policy[$name] // error("Unknown cache profile: " + $name))
+          | if length == 0 then ""
+            else "extra-substituters = " + (map(.url) | join(" ")),
+                 "extra-trusted-public-keys = " + (map(.key) | join(" "))
+            end
+        ' modules/features/nix/shared-caches.json)
         {
           echo 'config<<NIX_CONFIG_EOF'
-          jq -er '.numtide | "extra-substituters = \(.url)", "extra-trusted-public-keys = \(.key)"' \
-            modules/features/nix/shared-caches.json
+          echo "$config"
           echo 'NIX_CONFIG_EOF'
         } >> "$GITHUB_OUTPUT"
+
     - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
       with:
         github_access_token: ${{ inputs.github-token }}

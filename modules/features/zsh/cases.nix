@@ -17,6 +17,11 @@
         starship.enable = true;
         opencode-direnv.enable = true;
       };
+      # Exercise the shell integration without building a second Yazi wrapper.
+      local.yazi.package = pkgs.writeShellScriptBin "yazi" ''
+        [[ $1 == --cwd-file=* ]] || exit 1
+        printf '%s\n' "$HOME" > "''${1#--cwd-file=}"
+      '';
       xdg.configHome = "/fixture/alice/config";
       xdg.cacheHome = "/fixture/alice/cache";
       xdg.dataHome = "/fixture/alice/custom data";
@@ -49,6 +54,7 @@
         INTERACTIVE = pkgs.writeText "zsh-interactive" account.xdg.configFile."zsh/interactive.zsh".text;
       } ''
         bash ${./_zsh/test-startup.sh}
+        HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/home/config" "$PLAIN" -ic 'y && [[ $PWD == $HOME ]]'
         touch "$out"
       '';
 
