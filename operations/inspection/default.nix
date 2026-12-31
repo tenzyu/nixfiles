@@ -45,7 +45,8 @@ in {
       fileset = lib.fileset.fileFilter (file: file.hasExt "nix") root;
     };
     files = map (path: lib.removePrefix "./" (lib.path.removePrefix root path)) (lib.fileset.toList root);
-    packageChecks = lib.filter (lib.hasPrefix "package-") (lib.attrNames domain.checkSources);
+    localPackageChecks = map (name: "package-${name}") (lib.attrNames (self.overlays.local-packages pkgs pkgs));
+    packageChecks = lib.unique (localPackageChecks ++ lib.filter (lib.hasPrefix "package-") (lib.attrNames domain.checkSources));
     forwarded = lib.attrNames config.deferredChecks ++ lib.attrNames config.patchedChecks;
     owners = lib.genAttrs (forwarded ++ packageChecks) (_: []) // domain.checkOwners;
     validOwner = name: paths:
@@ -78,8 +79,8 @@ in {
         };
       };
       checks.architecture =
-        assert lib.all validPackageOwner packageChecks;
         assert lib.all lib.id (lib.mapAttrsToList validOwner owners);
+        assert lib.all validPackageOwner packageChecks;
           pkgs.runCommand "architecture" {} ''
             export PYTHONPATH=${lib.fileset.toSource {
               root = ./.;
