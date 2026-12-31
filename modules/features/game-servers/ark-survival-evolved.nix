@@ -3,7 +3,7 @@
   computeNetwork,
   ...
 }: let
-  spec = (import ./_specs.nix computeIdentity.host computeNetwork.links).ark;
+  spec = (import ./_specs.nix computeIdentity.deploymentPrefix computeNetwork.links).ark;
 in {
   flake.local.featurePolicies.ark-survival-evolved.unfree = import ./_steam-unfree.nix;
 

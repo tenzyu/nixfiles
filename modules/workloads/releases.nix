@@ -11,8 +11,8 @@
   }: let
     release = name: {
       inherit name;
-      image = "${computeIdentity.host}-${name}-image";
-      guest = "${computeIdentity.host}-${name}-system";
+      image = "${computeIdentity.deploymentPrefix}-${name}-image";
+      guest = "${computeIdentity.deploymentPrefix}-${name}-system";
       check = "personal-workload-${name}";
     };
     entries = map release (lib.attrNames config.workloads);
@@ -20,7 +20,7 @@
     outputs = entry: let
       workload = config.workloads.${entry.name};
       build = import ./_incus-image.nix {
-        inherit (computeIdentity) host;
+        inherit (computeIdentity) deploymentPrefix;
         inherit system;
         inherit (entry) name;
         inherit (workload) nixpkgs module;

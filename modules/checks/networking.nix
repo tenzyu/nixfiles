@@ -1,5 +1,6 @@
 {
   computeNetwork,
+  computeProducer,
   inputs,
   self,
   lib,
@@ -16,16 +17,17 @@
       networking.hosts.neko7.endpoints.${endpoint}.port = lib.mkForce port;
     };
   in
-    candidate.config.flake.nixosConfigurations.neko7.config;
-  baseline = self.nixosConfigurations.neko7.config;
+    candidate.config.flake.nixosConfigurations.${computeProducer}.config;
+  producer = self.nixosConfigurations.${computeProducer};
+  baseline = producer.config;
   sshPorts = host:
     host.networking.firewall.interfaces.${host.services.tailscale.interfaceName}.allowedTCPPorts or [];
   noSsh =
-    (self.nixosConfigurations.neko7.extendModules {
+    (producer.extendModules {
       modules = [{services.openssh.enable = lib.mkForce false;}];
     }).config;
   noTailnet =
-    (self.nixosConfigurations.neko7.extendModules {
+    (producer.extendModules {
       modules = [{services.tailscale.enable = lib.mkForce false;}];
     }).config;
   mcpChanged = withPort "mcp" 18789;

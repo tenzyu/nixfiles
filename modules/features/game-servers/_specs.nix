@@ -1,6 +1,6 @@
-host: networks: let
-  arkName = "${host}-ark";
-  rustName = "${host}-rust";
+deploymentPrefix: networks: let
+  arkName = "${deploymentPrefix}-ark";
+  rustName = "${deploymentPrefix}-rust";
 in {
   ark = {
     key = "ark";
@@ -61,11 +61,11 @@ in {
     gid = 27009;
     home = "/var/lib/game-containers/minecraft";
     gameDir = "/srv/minecraft";
-    containerName = "${host}-mc";
+    containerName = "${deploymentPrefix}-mc";
     guestService = "minecraft-server-survival";
     backupSource = "survival";
     inherit (networks.minecraft) hostAddress localAddress;
-    tailscaleHostname = "${host}-minecraft";
+    tailscaleHostname = "${deploymentPrefix}-minecraft";
     autoStart = true;
     udpPorts = [];
     tcpPorts = [25565];

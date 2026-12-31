@@ -13,7 +13,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    spec = (import ./_specs.nix computeIdentity.host links).rust;
+    spec = (import ./_specs.nix computeIdentity.deploymentPrefix links).rust;
     inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
     mkRustModule = spec: {pkgs, ...}: let
       dirs = layout.mkGameDirectories spec;

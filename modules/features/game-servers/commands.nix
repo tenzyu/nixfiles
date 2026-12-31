@@ -48,7 +48,7 @@ in {
     ...
   }: let
     layout = import ../../../lib/service-layout.nix {inherit lib;};
-    specs = import ./_specs.nix computeIdentity.host links;
+    specs = import ./_specs.nix computeIdentity.deploymentPrefix links;
     steamGames = removeAttrs specs ["minecraft"];
     steamOperations = lib.mapAttrs (_: layout.mkGameOperation) steamGames;
     gameRecord = name: spec: let

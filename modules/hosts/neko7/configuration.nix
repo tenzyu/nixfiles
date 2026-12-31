@@ -1,6 +1,12 @@
-{self, ...}: {
+{
+  computeProducer,
+  self,
+  ...
+}: {
+  _module.args.computeProducer = "neko7";
+
   perSystem._module.args.computeFixture = {
-    host = self.nixosConfigurations.neko7;
+    host = self.nixosConfigurations.${computeProducer};
     user = "tenzyu";
   };
 

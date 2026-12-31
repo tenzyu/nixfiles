@@ -1,5 +1,5 @@
 {computeIdentity, ...}: let
-  guide = "${computeIdentity.host}/execution.md";
+  guide = "${computeIdentity.deploymentPrefix}/execution.md";
 in {
   flake.modules.nixos.execution-discovery = {
     config,

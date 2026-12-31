@@ -1,4 +1,5 @@
 {
   "host": "neko7",
+  "deploymentPrefix": "neko7",
   "keyName": "neko7-cache-1"
 }

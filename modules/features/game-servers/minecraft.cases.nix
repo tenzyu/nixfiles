@@ -1,6 +1,40 @@
-{lib, ...}: {
+{
+  computeIdentity,
+  computeNetwork,
+  inputs,
+  lib,
+  ...
+}: {
   perSystem = {computeFixture, ...}: {
     frameworkSuites.configurations = {
+      testMinecraftReleaseFollowsSelectedProducer = let
+        host = toplevel: {
+          config.containers.neko7-mc.config.system.build.toplevel = toplevel;
+        };
+        packages = computeProducer: let
+          feature = import ./minecraft.nix {
+            inherit computeIdentity computeNetwork computeProducer inputs;
+            self.nixosConfigurations = {
+              neko7 = host "incumbent-guest";
+              alternate = host "alternate-guest";
+            };
+          };
+        in
+          (feature.perSystem {
+            inherit lib;
+            system = "x86_64-linux";
+          }).packages;
+      in {
+        expr = {
+          incumbent = packages "neko7";
+          alternate = packages "alternate";
+        };
+        expected = {
+          incumbent.neko7-minecraft-system = "incumbent-guest";
+          alternate.neko7-minecraft-system = "alternate-guest";
+        };
+      };
+
       testMinecraftCanonicalDataAndProtection = {
         expr = let
           host = computeFixture.host.config;

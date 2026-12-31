@@ -1,6 +1,6 @@
 {
   nixpkgs,
-  host,
+  deploymentPrefix,
   system,
   name,
   module,
@@ -12,7 +12,7 @@
       {nixpkgs.pkgs = pkgs;}
       "${nixpkgs}/nixos/maintainers/scripts/incus/incus-virtual-machine-image.nix"
       ({lib, ...}: {
-        networking.hostName = "${host}-${name}";
+        networking.hostName = "${deploymentPrefix}-${name}";
         system.stateVersion = "26.11";
         documentation.enable = lib.mkForce false;
         documentation.nixos.enable = lib.mkForce false;

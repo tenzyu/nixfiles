@@ -3,11 +3,12 @@
   self,
   computeIdentity,
   computeNetwork,
+  computeProducer,
   ...
 }: let
   inherit (computeNetwork) links;
   spec =
-    (import ./_specs.nix computeIdentity.host links).minecraft
+    (import ./_specs.nix computeIdentity.deploymentPrefix links).minecraft
     // {
       extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
     };
@@ -18,8 +19,8 @@ in {
     ...
   }: {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
-      "${computeIdentity.host}-minecraft-system" =
-        self.nixosConfigurations.${computeIdentity.host}.config.containers.${spec.containerName}.config.system.build.toplevel;
+      "${computeIdentity.deploymentPrefix}-minecraft-system" =
+        self.nixosConfigurations.${computeProducer}.config.containers.${spec.containerName}.config.system.build.toplevel;
     };
   };
 
