@@ -46,7 +46,7 @@
     "$search" isolated_symbol --budget=bad > "$TMPDIR/search.out" 2> "$TMPDIR/search.err" || status=$?
     test "$status" = 1
     grep -Fx 'error: --budget must be an integer' "$TMPDIR/search.err"
-    ! grep -F Traceback "$TMPDIR/search.err"
+    if grep -F Traceback "$TMPDIR/search.err"; then exit 1; fi
     test "$(git status --porcelain --untracked-files=all)" = "A  example.py"
   '';
 }
