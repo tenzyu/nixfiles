@@ -50,7 +50,8 @@ in {
           groups = settings["hooks"]["PreToolUse"]
           assert len(groups) == 1, groups
           group = groups[0]
-          assert group["matcher"] == "Bash", group
+          assert "matcher" not in group, group
+          assert settings["hooks"]["UserPromptSubmit"] == groups
           assert len(group["hooks"]) == 1, group
           handler = group["hooks"][0]
           assert handler["type"] == "command", handler

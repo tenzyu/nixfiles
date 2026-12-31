@@ -44,7 +44,7 @@ task and confirm the hook denies the duplicate read.
 
 Start fresh T3 app-servers and threads.
 
-1. Check for one `PreToolUse` Bash hook in `/etc/codex/config.toml` and the
+1. Check for one `UserPromptSubmit` and one unfiltered `PreToolUse` hook in `/etc/codex/config.toml` and the
    three-line exploration guide in `~/.codex/AGENTS.md`. Confirm the guide
    mentions `rtk bypass` without importing `RTK.md`.
 2. In `codex app-server`, check that `hooks/list` reports `source: "system"`,
@@ -54,7 +54,8 @@ Start fresh T3 app-servers and threads.
    Neither registration nor the visible command confirms a rewrite. Repeat in a native
    subagent and a managed shadow home. Check that `bunx biome check .` and
    `pnpm lint` run unchanged.
-4. Confirm private authentication, unrelated hooks and instructions remain intact.
+4. Submit `$orchestrator` in a test thread. Confirm that a direct file read is denied there and permitted in a separate worker session. Submit `$orchestrator-off` to resume ordinary work. An explicit `AGENT_ROLE=orchestrator` remains in force.
+5. Confirm private authentication, unrelated hooks and instructions remain intact.
 
 ### Headroom after approved activation
 

@@ -28,7 +28,7 @@
   };
   hooks = pkgs.writeText "t3-agy-hooks.json" (builtins.toJSON {
     nixfiles = {
-      PreToolUse = [(hook // {matcher = "^(run_command|read_file|write_file|edit_file|manage_task|exit_plan_mode|mcp_t3-code_task_status|mcp_tool)$";})];
+      PreToolUse = [(hook // {matcher = ".*";})];
       PostToolUse = lib.optional capabilities.headroom hook;
       PreInvocation = hook.hooks;
     };

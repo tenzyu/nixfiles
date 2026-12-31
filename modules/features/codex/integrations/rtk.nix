@@ -23,17 +23,18 @@ in {
     users = lib.filterAttrs (_: home: helpers.featureEnabled "codex" home.local.features) config.local.profiles;
     # Proxy inference does not need the separate ChatGPT Apps OAuth session.
     settings.features.apps = false;
-    settings.hooks.PreToolUse = [
-      {
-        matcher = "Bash";
-        hooks = [
-          {
-            type = "command";
-            command = "${guardedHook pkgs users}";
-          }
-        ];
-      }
-    ];
+    hook = {
+      hooks = [
+        {
+          type = "command";
+          command = "${guardedHook pkgs users}";
+        }
+      ];
+    };
+    settings.hooks = {
+      UserPromptSubmit = [hook];
+      PreToolUse = [hook];
+    };
   in {
     config = lib.mkIf (config.local.features.codex-rtk.enable && users != {}) {
       environment.etc."codex/config.toml".source =

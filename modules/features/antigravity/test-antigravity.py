@@ -418,7 +418,13 @@ assert invoke_raw({
     "hookEventName": "PreToolUse",
     "conversationId": "orch-1",
     "toolCall": {"name": "read_file", "args": {"Path": "example.py", "StartLine": 1, "EndLine": 10}},
-}, env={"AGENT_ROLE": "orchestrator"}) == {}
+}, env={"AGENT_ROLE": "orchestrator"})["decision"] == "deny"
+assert invoke_raw({"hookEventName": "PreInvocation", "conversationId": "latched",
+                   "lastUserInput": "[role:orchestrator]"}) == {}
+assert "deny" in invoke("pwd", "latched")
+assert invoke_raw({"hookEventName": "PreInvocation", "conversationId": "latched",
+                   "lastUserInput": "[role:default]"}) == {}
+assert invoke("pwd", "latched") == {}
 assert invoke_raw({
     "hookEventName": "PreToolUse",
     "conversationId": "worker-1",

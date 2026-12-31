@@ -224,7 +224,8 @@ in
       system_toml = tomllib.loads(machine.succeed("cat /etc/codex/config.toml"))
       groups = system_toml["hooks"]["PreToolUse"]
       assert len(groups) == 1, groups
-      assert groups[0]["matcher"] == "Bash", groups
+      assert "matcher" not in groups[0], groups
+      assert system_toml["hooks"]["UserPromptSubmit"] == groups
       guard = groups[0]["hooks"][0]["command"]
       assert guard.startswith("/nix/store/"), guard
       assert machine.succeed("readlink -f /etc/codex/config.toml").strip() == "${systemConfig}"
@@ -258,14 +259,16 @@ in
       assert len(entries) == 1, entries
       hooks = entries[0]["hooks"]
       system_hooks = [hook for hook in hooks if hook["source"] == "system"]
-      assert len(system_hooks) == 1, hooks
-      system_hook = system_hooks[0]
-      assert system_hook["eventName"] == "preToolUse", system_hook
-      assert system_hook["matcher"] == "Bash", system_hook
-      assert system_hook["command"] == guard, system_hook
-      assert system_hook["enabled"] is True, system_hook
-      assert system_hook["isManaged"] is True, system_hook
-      assert system_hook["trustStatus"] == "managed", system_hook
+      def check_managed(registered):
+          assert len(registered) == 2, registered
+          assert {h["eventName"] for h in registered} == {"preToolUse", "userPromptSubmit"}, registered
+          for hook in registered:
+              assert hook["command"] == guard, hook
+              assert hook["enabled"] is True, hook
+              assert hook["isManaged"] is True, hook
+              assert hook["trustStatus"] == "managed", hook
+
+      check_managed(system_hooks)
       user_hooks = [hook for hook in hooks if hook["source"] == "user"]
       assert len(user_hooks) == 1, hooks
       user_hook = user_hooks[0]
@@ -356,11 +359,7 @@ in
       assert len(shadow_entries) == 1, shadow_entries
       shadow_hooks = shadow_entries[0]["hooks"]
       shadow_system = [hook for hook in shadow_hooks if hook["source"] == "system"]
-      assert len(shadow_system) == 1, shadow_hooks
-      assert shadow_system[0]["command"] == guard, shadow_system
-      assert shadow_system[0]["enabled"] is True, shadow_system
-      assert shadow_system[0]["isManaged"] is True, shadow_system
-      assert shadow_system[0]["trustStatus"] == "managed", shadow_system
+      check_managed(shadow_system)
       shadow_user = [hook for hook in shadow_hooks if hook["source"] == "user"]
       assert len(shadow_user) == 1, shadow_hooks
       assert shadow_user[0]["isManaged"] is False, shadow_user

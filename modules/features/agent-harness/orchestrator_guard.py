@@ -1,100 +1,137 @@
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import sys
+import tempfile
 import time
 
 
-WRITE_TOOLS = frozenset({
-    "write_file",
-    "edit_file",
-    "replace_file_content",
-    "multi_replace_file_content",
-    "apply_patch",
-    "Write",
-    "Edit",
+SHELL_TOOLS = frozenset({"run_command", "Bash", "exec_command", "shell_command", "Shell"})
+PLAY_READ_COMMANDS = frozenset({"draw", "cards", "decks", "show", "scaffolds", "dict"})
+SHELL_META_RE = re.compile(r"[;&|`><$\n\r*?~\\{}()]")
+ROLE_MARKER = re.compile(r"(?<![\w$-])\$orchestrator(?:-off)?(?![\w-])|\[role:(?:orchestrator|default)\]")
+DELEGATE_REASON = (
+    "Orchestrator mode active: delegate codebase reads/investigations ($why/$how) "
+    "to a Scout/Worker instead of spending parent context"
+)
+CONTROL_TOOLS = frozenset({
+    "delegate_task", "orchestrator_capabilities", "manage_task", "task_status", "task_cancel",
+    "spawn_agent", "send_message", "wait_agent", "list_agents", "interrupt_agent", "followup_task",
+    "update_plan", "request_user_input", "request_user_input_async", "send_message_to_user_async",
+    "Agent", "Task", "TodoWrite", "AskUserQuestion", "exit_plan_mode",
 })
-SHELL_TOOLS = frozenset({"run_command", "Bash", "exec_command"})
-READ_TOOLS = frozenset({"read_file", "Read"})
-MAP_BINARIES = frozenset({
-    "cce-search",
-    "graphify-search",
-    "graphify-index",
-    "diff-blast",
-    "harness-route",
-    "harness-deck",
-    "harness-observe",
-    "harness-guard",
-})
-SHELL_META_RE = re.compile(r"[;&|`><]|\$\(|\n")
 
 
-def is_orchestrator(event: dict) -> bool:
-    role = (
-        os.environ.get("AGENT_ROLE")
-        or event.get("agent_role")
-        or ("orchestrator" if os.environ.get("HARNESS_ORCHESTRATOR") == "1" else "")
-    )
-    return str(role).strip().lower() == "orchestrator"
-
-
-def is_allowed_map_command(command: str) -> tuple[bool, str]:
-    cmd = command.strip()
-    if not cmd:
-        return False, "empty command"
-    if SHELL_META_RE.search(cmd):
-        return False, "shell pipelines, chaining, redirection, and subshells are blocked in orchestrator mode"
+def private_directory(path: Path) -> Path:
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        argv = shlex.split(cmd)
-    except ValueError as exc:
-        return False, f"unparseable command: {exc}"
-    if not argv:
-        return False, "empty argv"
-    prog = Path(argv[0]).name
-    if prog in MAP_BINARIES:
-        return True, prog
-    if prog == "git":
-        idx = 1
-        while idx < len(argv) and argv[idx].startswith("-"):
-            idx += 2 if argv[idx] in ("-C", "-c", "--git-dir", "--work-tree") else 1
-        sub = argv[idx] if idx < len(argv) else ""
-        rest = argv[idx + 1 :]
-        if sub in ("status", "rev-parse", "branch", "log"):
-            return True, f"git {sub}"
-        if sub == "diff" and any(f in rest for f in ("--stat", "--name-only", "--name-status", "--shortstat")):
-            return True, "git diff --stat"
-        return False, f"git {sub or '?'} exceeds orchestrator map-only boundary; use git diff --stat or delegate"
-    if prog == "rg" and "--files" in argv[1:]:
-        return True, "rg --files"
-    return False, f"command {prog!r} is outside orchestrator map tools; delegate execution via delegate_task"
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+            os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+    return path
 
 
-def _consume_budget(session_id: str, added_bytes: int, max_bytes: int) -> tuple[bool, int]:
-    if not session_id:
-        return added_bytes <= max_bytes, added_bytes
-    safe = re.sub(r"[^a-zA-Z0-9_-]", "_", session_id)[:128]
-    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-    state_dir = cache_home / "agent-hooks" / "orch-budget"
-    state_dir.mkdir(parents=True, exist_ok=True)
-    state_file = state_dir / f"{safe}.json"
-    with state_file.with_suffix(".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+def session_role_path(session: str) -> Path:
+    directory = private_directory(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "agent-hooks")
+    directory = private_directory(directory / "role-state")
+    # Reserve the ~ namespace for IDs that cannot be used as a single filename.
+    if re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}", session):
+        return directory / session
+    return directory / ("~" + hashlib.sha256(session.encode("utf-8")).hexdigest())
+
+
+def latch(path: Path):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        temp = Path(handle.name)
         try:
-            data = json.loads(state_file.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
-            data = {"bytes": 0, "reads": 0}
-        projected = int(data.get("bytes", 0)) + added_bytes
-        if projected > max_bytes:
-            return False, projected
-        data["bytes"] = projected
-        data["reads"] = int(data.get("reads", 0)) + 1
-        tmp = state_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data), encoding="utf-8")
-        tmp.replace(state_file)
-        return True, projected
+            handle.write(b"orchestrator")
+            handle.flush()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def session_orchestrator(event: dict) -> bool:
+    """Only top-level user text can switch roles. Never interpret tool arguments."""
+    marker = None
+    for key in ("lastUserInput", "prompt", "task"):
+        text = event.get(key)
+        if isinstance(text, str):
+            for match in ROLE_MARKER.finditer(text):
+                marker = match.group()
+            if marker:
+                break
+
+    session = str(event.get("session_id") or event.get("conversationId") or "")
+    enabled = marker in ("$orchestrator", "[role:orchestrator]")
+    if not session:
+        return enabled
+    try:
+        path = session_role_path(session)
+        if marker:
+            if enabled:
+                latch(path)
+            else:
+                path.unlink(missing_ok=True)
+            return enabled
+        # File presence is the latch. Never follow a symlink to read its contents.
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return False
+        return True
+    except (OSError, ValueError):
+        # A broken cache must not silently grant repository access.
+        return True
+
+
+def orchestrator_active(event: dict) -> bool:
+    role = os.environ.get("AGENT_ROLE") or event.get("agent_role") or ""
+    return str(role).strip().lower() == "orchestrator" or os.environ.get("HARNESS_ORCHESTRATOR") == "1"
+
+
+def is_allowed_harness_command(args: list[str]) -> bool:
+    if not args or args == ["--help"] or args == ["-h"]:
+        return True
+    command, *rest = args
+    if rest in (["--help"], ["-h"]):
+        return command in {"play", "route", "guard", "layers", "doctor"}
+    sub = rest[0] if rest else ""
+    flags = {item.split("=", 1)[0] for item in rest if item.startswith("-")}
+    if command == "play":
+        return sub in PLAY_READ_COMMANDS and not ({"-o", "--output"} & flags or any(
+            item.startswith("-o") for item in rest[1:]
+        ))
+    if command == "route":
+        return sub in {"resolve", "phase", "preflight"}
+    if command == "layers":
+        return not ({"--write-json", "--html", "--update-baseline", "-o", "--output"} & flags or any(
+            item.startswith("-o") for item in rest
+        ))
+    if command == "doctor":
+        return not rest or all(item == "--json" for item in rest) or (
+            next((item for item in rest if item != "--json"), "") == "observe"
+        )
+    return False
+
+
+def allowed_command(command: str) -> bool:
+    if not command.strip() or SHELL_META_RE.search(command):
+        return False
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return False
+    if argv in (["git", "status", "--short"], ["git", "worktree", "list"]):
+        return True
+    return bool(argv) and argv[0] == "harness" and is_allowed_harness_command(argv[1:])
 
 
 def _extract_tool_and_args(event: dict) -> tuple[str, dict]:
@@ -158,46 +195,22 @@ def evaluate_poll_guard(event: dict) -> tuple[str, str]:
 
 
 def evaluate(event: dict) -> tuple[str, str]:
-    if not is_orchestrator(event):
-        return "pass", ""
+    # Process prompts even when an explicit role independently enforces the boundary.
+    active = session_orchestrator(event) or orchestrator_active(event)
     tool, args = _extract_tool_and_args(event)
-
-    max_lines = int(os.environ.get("HARNESS_ORCH_MAX_LINES", "60"))
-    max_bytes = int(os.environ.get("HARNESS_ORCH_MAX_BYTES", "24000"))
-    session_id = str(event.get("session_id") or event.get("conversationId") or "")
-
-    if tool in WRITE_TOOLS:
-        return "deny", f"Orchestrator boundary blocked {tool}. Delegate edits via delegate_task."
+    if not active or not tool:
+        return "pass", ""
+    if tool == "mcp_tool":
+        tool = str(args.get("toolName") or args.get("name") or "")
+        args = {}
+    tool = tool.rsplit("__", 1)[-1].removeprefix("mcp_t3-code_")
+    if tool in CONTROL_TOOLS or tool.startswith("t3_thread_"):
+        return "pass", "control plane"
     if tool in SHELL_TOOLS:
-        command = args.get("CommandLine") or args.get("command") or ""
-        ok, detail = is_allowed_map_command(command)
-        return ("pass", detail) if ok else ("deny", f"Orchestrator boundary blocked command: {detail}.")
-    if tool in READ_TOOLS:
-        start = args.get("StartLine", args.get("offset"))
-        end = args.get("EndLine")
-        limit = args.get("limit")
-        if start is not None and end is not None:
-            span = int(end) - int(start) + 1
-        elif limit is not None:
-            span = int(limit)
-        else:
-            return "deny", f"Orchestrator full-file read denied. Use cce-search/graphify-search or <= {max_lines} lines."
-        if span <= 0 or span > max_lines:
-            return "deny", f"Orchestrator read span ({span} lines) exceeds microscope cap ({max_lines} lines)."
-        est_bytes = span * 80
-        path_str = args.get("Path") or args.get("file_path")
-        if isinstance(path_str, str) and Path(path_str).is_file():
-            try:
-                lines = Path(path_str).read_text(encoding="utf-8", errors="replace").splitlines()
-                s_idx = max(0, int(start or 1) - 1)
-                est_bytes = sum(len(line.encode("utf-8")) + 1 for line in lines[s_idx : s_idx + span])
-            except OSError:
-                pass
-        within, total = _consume_budget(session_id, est_bytes, max_bytes)
-        if not within:
-            return "deny", f"Orchestrator session read budget exceeded ({total} > {max_bytes} bytes)."
-        return "pass", f"microscope:{span}L/{est_bytes}B"
-    return "pass", ""
+        commands = [args[key] for key in ("CommandLine", "command", "cmd") if key in args]
+        if len(commands) == 1 and isinstance(commands[0], str) and allowed_command(commands[0]):
+            return "pass", "read-only command"
+    return "deny", DELEGATE_REASON
 
 
 def _record(event: dict, decision: str, detail: str, hook_name: str = "orchestrator_guard") -> None:
@@ -229,6 +242,7 @@ def main() -> int:
         event = json.load(sys.stdin)
     except Exception:
         return 0
+    decision, reason = evaluate(event)
     poll_dec, poll_reason = evaluate_poll_guard(event)
     if poll_dec == "deny":
         _record(event, poll_dec, poll_reason, hook_name="poll_guard")
@@ -246,8 +260,7 @@ def main() -> int:
             }))
         return 0
 
-    decision, reason = evaluate(event)
-    if decision == "deny" or is_orchestrator(event):
+    if reason:
         _record(event, decision, reason)
     if decision != "deny" or os.environ.get("AGENT_HOOKS_OBSERVE_ONLY") == "1":
         return 0

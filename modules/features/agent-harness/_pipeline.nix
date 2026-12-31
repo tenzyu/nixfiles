@@ -26,6 +26,11 @@
   dispatcher = pkgs: rtk:
     pkgs.writeShellScript "agent-dispatch" ''
       IFS= read -r -d "" payload || :
+      guard_out=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./orchestrator_guard.py} codex <<< "$payload") || guard_out=""
+      if [[ -n $guard_out ]]; then
+        printf '%s\n' "$guard_out"
+        exit 0
+      fi
       cmd=$(${lib.getExe pkgs.jq} -er '
         select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
         | .tool_input.command | strings
@@ -36,11 +41,6 @@
           '$p + {hook:"dispatch",decision:$d,detail:$detail}' \
           | ${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./telemetry.py} >/dev/null 2>&1 || true
       }
-      guard_out=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./orchestrator_guard.py} codex <<< "$payload") || guard_out=""
-      if [[ -n $guard_out ]]; then
-        printf '%s\n' "$guard_out"
-        exit 0
-      fi
       reason=$(${commandPolicy pkgs} <<< "$cmd") || exit 0
       if [[ $reason == bypass ]]; then
         emit_telemetry "bypass" ""

@@ -201,11 +201,11 @@ layers *args:
     trap 'rm -rf "$tmp"' EXIT
     graphify-index >/dev/null 2>&1 || true
     gfile=$(python3 -c 'import pathlib; c=sorted(pathlib.Path.home().joinpath(".cache/graphify").glob("*/graph.json"), key=lambda p: p.stat().st_mtime, reverse=True); print(c[0] if c else "")')
-    harness-nix-edges --root . -o "$tmp/nix-edges.json"
+    harness layers nix-edges --root . -o "$tmp/nix-edges.json"
     if [[ -n "$gfile" ]]; then
-      exec harness-layers --graph "$gfile" --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
+      harness layers --graph "$gfile" --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
     else
-      exec harness-layers --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
+      harness layers --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
     fi
 
 # Read an evaluated NixOS value. Strings print without JSON quotes.

@@ -446,6 +446,7 @@ def compress(event, command):
 def hook(event):
     event_name = event.get("hookEventName")
     if event_name == "PreInvocation":
+        run_sidecar(4, event)
         try:
             return handle_pre_invocation(event)
         except Exception:
@@ -454,6 +455,9 @@ def hook(event):
     call_name = call.get("name", "")
     args = parse_tool_args(call.get("args"))
     if event_name == "PreToolUse":
+        guard_res = run_sidecar(4, event)
+        if guard_res:
+            return guard_res
         if call_name == "exit_plan_mode":
             try:
                 return handle_exit_plan_mode(event, args)
@@ -464,9 +468,6 @@ def hook(event):
                 return handle_task_status(event, call)
             except Exception:
                 return {}
-        guard_res = run_sidecar(4, event)
-        if guard_res:
-            return guard_res
         if call_name in ("write_file", "edit_file"):
             return {}
         deck_res = run_sidecar(5, event)

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import sys
 import time
+import tomllib
 
 
 MARKER_RE = re.compile(r"\[deck:([A-Za-z0-9_+.-]+)\]")
@@ -111,6 +112,8 @@ def _principles_dir() -> Path | None:
     env_dir = os.environ.get("HARNESS_PRINCIPLES_DIR", "").strip()
     if env_dir:
         candidates.append(Path(env_dir))
+    if root := os.environ.get("AGENT_HARNESS_ROOT"):
+        candidates.append(Path(root) / "decks" / "principles")
     candidates.extend([
         Path.home() / ".agents" / "principles",
         Path.home() / "dev" / "agent-harness" / "decks" / "principles",
@@ -129,10 +132,20 @@ def _strip_frontmatter(text: str) -> str:
     return text.strip()
 
 
-def _load_principle(slug: str) -> str:
-    pdir = _principles_dir()
-    if pdir is None:
-        return ""
+def _aliases(pdir: Path) -> dict[str, str]:
+    aliases = {"serialize-shared-state-mutations": "separate-before-serializing-shared-state"}
+    try:
+        with (pdir.resolve().parent / "decks.toml").open("rb") as handle:
+            table = tomllib.load(handle).get("principle_aliases", {})
+    except (ValueError, OSError):
+        return aliases
+    if isinstance(table, dict):
+        aliases.update((alias, target) for alias, target in table.items()
+                       if isinstance(target, str) and SLUG_RE.fullmatch(target))
+    return aliases
+
+
+def _load_principle(pdir: Path, slug: str) -> str:
     path = pdir / f"principle-{slug}.md"
     if not path.is_file():
         return ""
@@ -199,8 +212,14 @@ def main() -> int:
         _record(session, card, len(chunk.encode("utf-8")))
         chunks.append(chunk)
 
-    for slug in detect_principles(event):
-        body = _load_principle(slug)
+    slugs = detect_principles(event)
+    pdir = _principles_dir() if slugs else None
+    aliases = _aliases(pdir) if pdir else {}
+    for raw in slugs:
+        if pdir is None:
+            break
+        slug = aliases.get(raw, raw)
+        body = _load_principle(pdir, slug)
         if not body or not _claim_stamp(session, f"principle-{slug}"):
             continue
         chunk = f"On-demand principle [p:{slug}]:\n{body}"

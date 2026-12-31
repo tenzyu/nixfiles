@@ -47,7 +47,7 @@ in {
       package = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
         default = null;
-        description = "Optional detached agent-harness package supplying harness-* CLIs and curated skills.";
+        description = "Optional detached agent-harness package supplying the harness CLI and curated skills.";
       };
       installSkills = lib.mkOption {
         type = lib.types.bool;
@@ -189,8 +189,6 @@ in {
         pkgs.runCommand "check-agent-harness-core" {
           nativeBuildInputs = [pkgs.python3];
           dispatch = pipeline.dispatcher pkgs null;
-          orchGuard = ./orchestrator_guard.py;
-          deckHook = ./deck_hook.py;
         } ''
           export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache" XDG_CONFIG_HOME="$TMPDIR/config"
           python3 - <<'PY'
@@ -198,7 +196,6 @@ in {
           from pathlib import Path
 
           dispatch = os.environ["dispatch"]
-          orch = os.environ["orchGuard"]
 
           def run_dispatch(cmd, extra_env=None, session="core-1"):
               payload = {
@@ -217,28 +214,45 @@ in {
           events = [json.loads(line) for line in (Path(os.environ["XDG_CACHE_HOME"]) / "agent-hooks/events.jsonl").read_text().splitlines()]
           assert any(e.get("program") == "git" and e.get("decision") == "pass" for e in events), events
 
-          # 2. Orchestrator boundary blocks non-map commands and allows map commands
-          blocked = run_dispatch("pytest -q", {"AGENT_ROLE": "orchestrator"})
-          assert blocked["hookSpecificOutput"]["permissionDecision"] == "deny", blocked
-          assert run_dispatch("git diff --stat", {"AGENT_ROLE": "orchestrator"}) == {}
+          def submit(text, session="role", **env):
+              event = dict(hook_event_name="UserPromptSubmit", session_id=session, prompt=text)
+              assert not subprocess.check_output([dispatch], input=json.dumps(event), text=True,
+                                                 env=dict(os.environ, **env)).strip()
 
-          # 3. Orchestrator boundary blocks write_file and full read_file via orchestrator_guard
-          sample = Path("sample.py")
-          sample.write_text("x = 1\n" * 100)
-          res = subprocess.check_output(
-              ["python3", "-I", orch, "antigravity"],
-              input=json.dumps({"conversationId": "c1", "toolCall": {"name": "read_file", "args": {"Path": str(sample)}}}),
-              text=True,
-              env=dict(os.environ, AGENT_ROLE="orchestrator"),
-          )
-          assert json.loads(res)["decision"] == "deny"
-          ok = subprocess.check_output(
-              ["python3", "-I", orch, "antigravity"],
-              input=json.dumps({"conversationId": "c1", "toolCall": {"name": "read_file", "args": {"Path": str(sample), "StartLine": 1, "EndLine": 10}}}),
-              text=True,
-              env=dict(os.environ, AGENT_ROLE="orchestrator"),
-          )
-          assert ok.strip() == ""
+          def denied(result):
+              assert result["hookSpecificOutput"]["permissionDecision"] == "deny", result
+
+          # Separate processes share the user role only within the same session.
+          state = Path(os.environ["XDG_CACHE_HOME"]) / "agent-hooks/role-state/role"
+          for start, stop in [("$orchestrator", "$orchestrator-off"), ("[role:orchestrator]", "[role:default]")]:
+              submit(start)
+              assert state.read_text() == "orchestrator" and state.stat().st_mode & 0o777 == 0o600
+              submit("continue")
+              for command in ("pytest -q", "echo " + stop, "harness-route", "harness play dict -o output"):
+                  denied(run_dispatch(command, session="role"))
+              assert run_dispatch("harness route resolve --role scout", session="role") == {}
+              assert run_dispatch("git status --short", session="role") == {}
+              assert run_dispatch("pytest -q", session="worker") == {}
+              for tool in ("Read", "apply_patch"):
+                  event = dict(hook_event_name="PreToolUse", session_id="role", tool_name=tool,
+                               tool_input={"limit": 1, "prompt": stop})
+                  denied(json.loads(subprocess.check_output([dispatch], input=json.dumps(event), text=True)))
+              submit(stop, AGENT_ROLE="orchestrator")
+              assert not state.exists()
+              assert run_dispatch("pytest -q", session="role") == {}
+              denied(run_dispatch("pytest -q", {"AGENT_ROLE": "orchestrator"}, session="role"))
+
+          # An alias and its canonical name share a single injection stamp.
+          cards = Path("decks/principles")
+          cards.mkdir(parents=True)
+          canonical = "separate-before-serializing-shared-state"
+          (cards.parent / "decks.toml").write_text(f'[principle_aliases]\nother = "{canonical}"\n')
+          (cards / f"principle-{canonical}.md").write_text("Card body")
+          env = {"HARNESS_PRINCIPLES_DIR": str(cards.resolve())}
+          for alias in ("serialize-shared-state-mutations", "other"):
+              result = run_dispatch(f"echo [p:{alias}]", env, session=alias)
+              assert f"[p:{canonical}]" in result["hookSpecificOutput"]["additionalContext"]
+              assert run_dispatch(f"echo [p:{canonical}]", env, session=alias) == {}
 
           # 4. Deck hook forces principle card into context once per session
           injected = run_dispatch("true", {"HARNESS_ARENA_CARD": "D"}, session="arena-1")
