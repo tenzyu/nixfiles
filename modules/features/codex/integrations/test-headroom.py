@@ -35,9 +35,9 @@ shadow.mkdir()
 os.environ["CODEX_HOME"] = str(shadow)
 
 
-def turn(requests, prompt, expected_path):
+def turn(requests, prompt, expected_path, *flags):
     subprocess.run(
-        ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "-m", "mock-model", prompt],
+        ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "-m", "mock-model", *flags, prompt],
         stdin=subprocess.DEVNULL, check=True, timeout=60,
     )
     observed = requests.pop(prompt, [])
@@ -47,9 +47,9 @@ def turn(requests, prompt, expected_path):
         assert request["model"] == "mock-model"
 
 
-def app_config(provider):
+def app_config(provider, *flags):
     with subprocess.Popen(
-        ["codex", "app-server", "--stdio", "--config", f'model_provider="{provider}"'],
+        ["codex", "app-server", "--stdio", "--config", f'model_provider="{provider}"', *flags],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     ) as process:
         try:
@@ -79,12 +79,21 @@ async def retrieve(server, key):
         return json.loads(result.content[0].text)["original_content"]
 
 
+headroom_off = 'mcp_servers={"headroom"={enabled=false}}'
+disable_headroom = ("--config", headroom_off, "--config", "mcp_servers.headroom.enabled=false")
+
 with proxy["upstream_requests"](upstream) as requests:
     turn(requests, "before startup", "/backend-api/codex/responses")
     with proxy["running_proxy"](start, ready) as url:
         turn(requests, "proxy ready", "/v1/responses")
         cfg = app_config("tenzyu")
         assert cfg["model_providers"]["tenzyu"]["base_url"] == f"http://{url.netloc}/v1"
+        turn(requests, "proxy ready, MCP disabled", "/v1/responses", *disable_headroom)
+        multiple_off = 'mcp_servers={other={enabled=false,command="unused"},"headroom"={enabled=false}}'
+        turn(requests, "MCP disabled before delimiter", "/v1/responses", f"-c={multiple_off}", "--")
+        disabled = app_config("tenzyu", "--config", headroom_off)["mcp_servers"]["headroom"]
+        assert disabled["enabled"] is False
+        assert disabled["command"] == cfg["mcp_servers"]["headroom"]["command"]
         other = app_config("other")
         assert other["model_providers"][other["model_provider"]]["base_url"] == upstream + "/other"
         assert other["mcp_servers"]["headroom"] == cfg["mcp_servers"]["headroom"]
@@ -105,3 +114,7 @@ with proxy["upstream_requests"](upstream) as requests:
         assert asyncio.run(retrieve(cfg["mcp_servers"]["headroom"], key)) == data
         print("Codex recovered a compressed tool result through the managed MCP adapter")
     turn(requests, "after shutdown", "/backend-api/codex/responses")
+    turn(requests, "after shutdown, MCP disabled", "/backend-api/codex/responses", *disable_headroom)
+    disabled = app_config("tenzyu", f"--config={headroom_off}")["mcp_servers"]["headroom"]
+    assert disabled["enabled"] is False
+    assert disabled["command"] == cfg["mcp_servers"]["headroom"]["command"]
