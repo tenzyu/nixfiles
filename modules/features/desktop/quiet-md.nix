@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.quiet-md = {
+  flake.modules.user.quiet-md = {
     config,
     lib,
     pkgs,

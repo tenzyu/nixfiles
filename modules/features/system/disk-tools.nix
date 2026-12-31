@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.disk-tools = {
+  flake.modules.user.disk-tools = {
     config,
     lib,
     pkgs,

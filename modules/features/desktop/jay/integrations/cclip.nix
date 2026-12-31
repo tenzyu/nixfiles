@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.jay = {
+  flake.modules.user.jay = {
     config,
     helpers,
     lib,

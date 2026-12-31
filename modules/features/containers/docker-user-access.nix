@@ -12,5 +12,5 @@
       });
   };
 
-  flake.modules.homeManager.docker-user-access = {};
+  flake.modules.user.docker-user-access = {};
 }

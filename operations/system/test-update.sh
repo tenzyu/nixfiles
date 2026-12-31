@@ -25,8 +25,8 @@ esac'
 "$CHMOD" +x "$scratch/bin/nix" "$scratch/bin/gh"
 export NIX_CONFIG='max-jobs = 0'
 export EXPECTED_CONFIG=$'max-jobs = 0\nextra-access-tokens = github.com=ghp_fixture_secret'
-"$bash_path" -x "$script" nixpkgs home-manager > "$scratch/log" 2>&1
-[[ $(<"$scratch/args") == $'flake\nupdate\nnixpkgs\nhome-manager' ]]
+"$bash_path" -x "$script" nixpkgs wrappers > "$scratch/log" 2>&1
+[[ $(<"$scratch/args") == $'flake\nupdate\nnixpkgs\nwrappers' ]]
 [[ $(<"$scratch/log") != *ghp_fixture_secret* ]]
 [[ $NIX_CONFIG == 'max-jobs = 0' ]]
 "$bash_path" "$script"

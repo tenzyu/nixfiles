@@ -1,4 +1,8 @@
-{inputs, ...}: {
+{
+  inputs,
+  self,
+  ...
+}: {
   flake.modules.nixos.splitcast-capture = {
     config,
     lib,
@@ -13,16 +17,10 @@
       nix.settings = import ./_splitcast-cache.nix;
     };
   };
-  flake.modules.homeManager.splitcast-capture = {
-    config,
-    lib,
-    ...
-  }: {
-    imports = [inputs.splitcast.homeManagerModules.default];
-    services.splitcast = lib.mkIf config.local.features.splitcast-capture.enable {
-      enable = true;
-      role = "capture";
-      rustCandidate = lib.mkDefault false;
-    };
-  };
+  flake.modules.user.splitcast-capture.imports = [
+    {
+      key = toString ./_splitcast-user.nix;
+      imports = [(import ./_splitcast-user.nix self.lib.splitcastRuntime)];
+    }
+  ];
 }

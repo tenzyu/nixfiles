@@ -42,6 +42,8 @@
         after = ["symlinkScript"];
         data = ''
           mv "$out/share/dbus-1/services/"{fr.emersion.mako,org.freedesktop.Notifications}.service
+          mkdir -p "$out/share/systemd/user"
+          ln -s ../../../lib/systemd/user/mako.service "$out/share/systemd/user/mako.service"
         '';
       };
       settings =
@@ -83,7 +85,7 @@
     };
   };
 
-  flake.modules.homeManager.mako = {
+  flake.modules.user.mako = {
     config,
     helpers,
     lib,
@@ -93,8 +95,8 @@
     inherit (config.local) features;
     jay = helpers.featureEnabled "jay" features;
     theme =
-      if helpers.featureEnabled "catppuccin" features && config.catppuccin.enable && config.catppuccin.mako.enable
-      then config.catppuccin.mako
+      if helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && config.local.catppuccin.mako.enable
+      then config.local.catppuccin.mako
       else null;
     flavor = theme.flavor or null;
     accent = theme.accent or self.wrappers.mako.accent;
@@ -108,6 +110,10 @@
   in {
     config = lib.mkIf features.mako.enable {
       home.packages = [mako];
+      # Session-bus activation belongs to the account. The host filters
+      # D-Bus directories out of the global profile link paths.
+      xdg.dataFile."dbus-1/services/org.freedesktop.Notifications.service".source =
+        "${mako}/share/dbus-1/services/org.freedesktop.Notifications.service";
     };
   };
 }

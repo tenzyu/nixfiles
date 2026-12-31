@@ -9,7 +9,7 @@ Apply [ADR 0005](../adr/0005-configuration-ownership.md) to the setting an adapt
 - [Jay](../../../modules/features/desktop/jay/default.nix) owns [rendering checks](../../../modules/features/desktop/jay/checks.nix). Compare [Jay clipboard binding](../../../modules/features/desktop/jay/integrations/cclip.nix) with [Herdr clipboard fallback](../../../modules/features/development/herdr/integrations/jay.nix).
 - Persistence spans [Personal files](../../../modules/hosts/neko5/storage/home.nix), [application state](../../../modules/features/desktop/firefox.nix), [Service claim](../../../modules/features/networking/iwd.nix), [inventory](../../../modules/features/system/_preservation.nix) and [mounts and recovery](../../../modules/hosts/neko5/storage/ephemeral-root.nix).
 - Compare workload and package ownership in [Immich guest](../../../modules/workloads/immich.nix) and [Aviary recipe](../../../pkgs/aviary/package.nix).
-- Framework assembly includes [Account and Home Manager projection](../../../modules/framework/configurations.nix).
+- Framework assembly includes [Account and native user profile projection](../../../modules/framework/configurations.nix).
 - Cross-owner checks include [Host policy](../../../modules/checks/host-policy.nix), [Preservation](../../../modules/hosts/neko5/storage/checks.nix) and [recovery VM](../../../modules/hosts/neko5/storage/vm.nix).
 
 ### Feature entry points
@@ -18,7 +18,7 @@ Use one file with optional `<name>.checks.nix`, or group modules in `<name>/` un
 
 ### Host entry points
 
-[Module discovery](../../../modules/default.nix) loads only the required regular `hosts/<name>/configuration.nix`. Only `hardware-configuration.nix` may accompany `configuration.nix` at the root. Keep simple choices there. Import distinct concerns such as `kernel/` or `storage/` explicitly at flake, NixOS or Home Manager scope. Move reusable behavior to features, keeping selections and machine values local.
+[Module discovery](../../../modules/default.nix) loads only the required regular `hosts/<name>/configuration.nix`. Only `hardware-configuration.nix` may accompany `configuration.nix` at the root. Keep simple choices there. Import distinct concerns such as `kernel/` or `storage/` explicitly at flake, NixOS or user profile scope. Move reusable behavior to features, keeping selections and machine values local.
 
 ### Private inputs
 
@@ -26,7 +26,7 @@ Outside hosts, discovery recurses through public Nix files. Name explicitly impo
 
 A system counterpart makes user choices system-wide. Register one only when required.
 
-Use native deferred account and Home Manager modules. For unexpected settings, [inspect the winning definitions](../playbooks/inspect.md). Check [selection priorities](../adr/0001-canonical-feature-semantics.md) and [configuration cases](../../../tests/framework/configurations.nix).
+Use native deferred account and user profile modules. For unexpected settings, [inspect the winning definitions](../playbooks/inspect.md). Check [selection priorities](../adr/0001-canonical-feature-semantics.md) and [configuration cases](../../../tests/framework/configurations.nix).
 
 Features declare package exceptions. [Policy tests](../../../tests/framework/policies.nix) cover their union across scopes. Native modules can change Nixpkgs policy.
 

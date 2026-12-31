@@ -4,6 +4,7 @@
   ...
 }: {
   perSystem = {
+    adapterFixture,
     computeFixture,
     frameworkBase,
     ...
@@ -11,7 +12,7 @@
     frameworkSuites.codex-rtk = let
       inherit (computeFixture) user;
       summarize = cfg: let
-        home = cfg.home-manager.users.${user};
+        home = cfg.local.profiles.${user};
       in {
         enabled = cfg.local.features.codex-rtk.enable;
         systemFile = cfg.environment.etc ? "codex/config.toml";
@@ -31,14 +32,19 @@
       probe = providers.nixosConfigurations.codex-rtk-probe;
       splitFixture = providers.nixosConfigurations.codex-rtk-split.config;
       priorityFixture = providers.nixosConfigurations.codex-rtk-priority.config;
-      standaloneFixture = providers.homeConfigurations.codex-rtk-standalone.config;
+      standaloneFixture = adapterFixture.profileWith {
+        local.features = {
+          codex.enable = true;
+          rtk.enable = true;
+        };
+      };
 
       providers =
         (frameworkBase.extendModules {
           modules = [
             {
               flake.modules = {
-                homeManager = {inherit (self.modules.homeManager) codex rtk headroom codex-headroom;};
+                user = {inherit (self.modules.user) codex rtk headroom codex-headroom;};
                 nixos = {inherit (self.modules.nixos) codex-rtk;};
               };
               configurations.nixos.codex-rtk-probe.module = {
@@ -72,19 +78,8 @@
               configurations.nixos.codex-rtk-priority.module = {
                 system.stateVersion = "26.11";
                 local.features.codex-rtk.enable = lib.mkDefault false;
-                home-manager.users.alice.home.sessionVariables.CODEX_HOME = "/home/alice/.local/share/codex";
+                local.profiles.alice.home.sessionVariables.CODEX_HOME = "/home/alice/.local/share/codex";
                 local.users.alice.features = {
-                  codex.enable = true;
-                  rtk.enable = true;
-                };
-              };
-              configurations.homeManager.codex-rtk-standalone.module = {
-                home = {
-                  username = "alice";
-                  homeDirectory = "/home/alice";
-                  stateVersion = "26.11";
-                };
-                local.features = {
                   codex.enable = true;
                   rtk.enable = true;
                 };
@@ -112,7 +107,7 @@
         systemFile = cfg.environment.etc ? "codex/config.toml";
         agents =
           lib.mapAttrs (_: home: home.home.file ? ".codex/AGENTS.md")
-          cfg.home-manager.users;
+          cfg.local.profiles;
       };
     in {
       testComputeHostEnablesCodexRtk = {
@@ -148,7 +143,7 @@
       testNoEligibleUserDisablesIntegration = {
         expr = summarize (extend [
           {
-            home-manager.users.${user}.local.features = {
+            local.profiles.${user}.local.features = {
               codex.enable = lib.mkForce false;
               rtk.enable = lib.mkForce false;
             };
@@ -170,10 +165,10 @@
       testCodexGuardIsIndependentOfRtk = {
         expr = let
           codexOnly = summarize (extend [
-            {home-manager.users.${user}.local.features.rtk.enable = lib.mkForce false;}
+            {local.profiles.${user}.local.features.rtk.enable = lib.mkForce false;}
           ]);
           rtkOnly = summarize (extend [
-            {home-manager.users.${user}.local.features.codex.enable = lib.mkForce false;}
+            {local.profiles.${user}.local.features.codex.enable = lib.mkForce false;}
           ]);
           split = summaryOf splitFixture;
         in {
@@ -186,13 +181,13 @@
           split = {
             inherit (split) enabled systemFile;
             codexonly = let
-              features = splitFixture.home-manager.users.codexonly.local.features;
+              features = splitFixture.local.profiles.codexonly.local.features;
             in {
               codex = features.codex.enable;
               rtk = features.rtk.enable;
             };
             rtkonly = let
-              features = splitFixture.home-manager.users.rtkonly.local.features;
+              features = splitFixture.local.profiles.rtkonly.local.features;
             in {
               codex = features.codex.enable;
               rtk = features.rtk.enable;
@@ -239,8 +234,8 @@
         expr = {
           enabled = priorityFixture.local.features.codex-rtk.enable;
           systemFile = priorityFixture.environment.etc ? "codex/config.toml";
-          agents = guideTools priorityFixture.home-manager.users.alice.home.file.".local/share/codex/AGENTS.md".text;
-          rtkFile = priorityFixture.home-manager.users.alice.home.file ? ".local/share/codex/RTK.md";
+          agents = guideTools priorityFixture.local.profiles.alice.home.file.".local/share/codex/AGENTS.md".text;
+          rtkFile = priorityFixture.local.profiles.alice.home.file ? ".local/share/codex/RTK.md";
         };
         expected = {
           enabled = true;
@@ -250,7 +245,21 @@
         };
       };
 
-      testStandaloneHomeManagerHasNoSystemGrant = {
+      testCodexPackageOverrideBeatsAdapter = {
+        expr = let
+          package = probe.pkgs.writeShellScriptBin "codex" "exit 1";
+          profile =
+            (extend [
+              {local.profiles.${user}.local.codex.package = lib.mkForce package;}
+            ]).local.profiles.${
+              user
+            };
+        in
+          builtins.elem package profile.home.packages;
+        expected = true;
+      };
+
+      testStandaloneProfileHasNoSystemGrant = {
         expr = {
           codex = standaloneFixture.local.features.codex.enable;
           rtk = standaloneFixture.local.features.rtk.enable;

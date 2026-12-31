@@ -62,10 +62,10 @@
     };
   };
 
-  flake.modules.homeManager.jay = {
+  flake.modules.user.jay = {
     helpers,
     config,
-    osConfig ? null,
+    osConfig,
     lib,
     pkgs,
     ...
@@ -77,10 +77,7 @@
     };
     appPrefix = config.local.app2unit.scope.argv;
     inherit (config.local) jay;
-    jayPackage =
-      if osConfig == null
-      then throw "Jay requires its NixOS session owner"
-      else osConfig.local.jay.package;
+    jayPackage = osConfig.local.jay.package;
     inherit (helpers) composition;
     exec = argv: {
       type = "exec";
@@ -469,7 +466,7 @@
       home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils swaylock];
       assertions = [
         {
-          assertion = osConfig != null && osConfig.local.features.jay.enable && osConfig.security.pam.services ? swaylock;
+          assertion = osConfig.local.features.jay.enable && osConfig.security.pam.services ? swaylock;
           message = "Jay native controls require the NixOS Jay session and swaylock PAM integration.";
         }
       ];

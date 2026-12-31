@@ -55,15 +55,14 @@ Interactive builds and switches show seconds per executed phase.
 
 ## Lock updates
 
-Run `just update` or `just update nixpkgs home-manager`. If signed out, run
+Run `just update` or `just update nixpkgs wrappers`. If signed out, run
 `gh auth login --hostname github.com`. Updates reuse CLI authentication once,
 respect explicit GitHub tokens and neither write credentials nor activate.
 Never dump environments or Nix configuration during updates.
 
 ## Feature navigation
 
-Evaluated system and Home Manager features cover hosts, users and standalone
-configurations. Rows cannot confirm activation. For JSON run
+Evaluated features cover NixOS hosts and their native user profiles. Rows cannot confirm activation. For JSON run
 
 ~~~sh
 just feature-data
@@ -73,7 +72,7 @@ just feature-data origins.nixos.neko5.home.tenzyu.jay
 
 Choose which files to open. Cancel at any selector.
 
-- **Selection** shows host and user declarations, including embedded Home Manager overrides.
+- **Selection** shows host and user declarations, including native profile overrides.
 - **Registration** includes inactive conditional integrations.
 - **Effective** opens surviving native definitions in repository files.
   Synthetic, default and upstream locations appear only as references.
@@ -83,6 +82,32 @@ Native metadata identifies files. rg estimates lines, defaulting to line 1.
 Store and external paths stay closed. Set one vi-compatible executable via
 `NIXFILES_EDITOR`, `VISUAL` or `EDITOR` in that order (default `nvim`).
 No shell evaluates it. Use nix-inspect for full values and nixd for navigation.
+
+## Native user profiles
+
+NixOS installs each account’s packages under `/etc/profiles/per-user`.
+The system unit `nixfiles-profile-<user>.service` waits for the account’s
+mounts, then applies its configuration links as that user. Logind waits for
+the same unit before starting the user manager, including for lingering
+accounts on neko7.
+
+On the first approved switch, links from a previous Home Manager generation
+can be replaced at matching targets. If that generation’s files are still in
+the store, obsolete links that still match it are retired too. A conflict
+fails the service and reports the path in its journal. Preserve the entry,
+inspect its ownership, and move it aside only after deciding which copy to
+keep. Restart the profile service after resolving the conflict. If the user
+manager cannot start, resolve the conflict from an existing administrator
+session or the host’s recovery environment.
+
+For an approved rollback to a Home Manager generation, retain that system
+generation and its store closure. The native profile records its links in
+`~/.local/state/nixfiles-profile/current.json`. On neko5 this journal survives
+the root reset alongside preserved application directories. Before switching back, move
+aside any links reported as collisions whose destinations still match that
+record. Keep local files and application state in place. The earlier
+generation recreates its own links. Use the [neko5 recovery procedure](neko5-recovery.md)
+for storage and boot rollback.
 
 ## Nix store
 

@@ -135,8 +135,7 @@
       accountModule.extraGroups = ["wheel"];
       homeModule = {
         imports = [./desktop/home.nix ./kernel/module-history.nix];
-        services.splitcast.settings.peer.ssh_host = "neko7";
-        home.stateVersion = "26.11";
+        local.splitcast.settings.peer.ssh_host = "neko7";
         # Only explicit output links should pin completed builds on this laptop.
         xdg.configFile."iets/iets.toml".text = "build-gc-root = false\n";
         local.user.email = "tenzyu.on@gmail.com";

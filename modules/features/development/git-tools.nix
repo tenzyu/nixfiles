@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.git-tools = {
+  flake.modules.user.git-tools = {
     config,
     lib,
     pkgs,
@@ -10,7 +10,7 @@
   in {
     config = lib.mkIf config.local.features.git-tools.enable {
       home.packages = [pkgs.gh] ++ lib.optional useLazygit pkgs.lazygit;
-      programs.zsh.shellAliases.lg = lib.mkIf (useLazygit && (helpers.featureEnabled "zsh" config.local.features)) "lazygit";
+      local.zsh.shellAliases.lg = lib.mkIf (useLazygit && (helpers.featureEnabled "zsh" config.local.features)) "lazygit";
     };
   };
 }

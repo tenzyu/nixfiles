@@ -9,7 +9,7 @@
     };
   };
 
-  flake.modules.homeManager.discord-phoenix = {
+  flake.modules.user.discord-phoenix = {
     config,
     lib,
     pkgs,

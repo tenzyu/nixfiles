@@ -10,8 +10,8 @@
     inherit (desktopFixture) host user;
     fzf =
       if desktopFixture.hm.local.features.fzf.enable
-      then desktopFixture.hm.programs.fzf
-      else (homeWith host user {local.features.fzf.enable = lib.mkForce true;}).programs.fzf;
+      then desktopFixture.hm.local.fzf
+      else (homeWith host user {local.features.fzf.enable = lib.mkForce true;}).local.fzf;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       fzf-search = pkgs.runCommand "fzf-search" {nativeBuildInputs = [pkgs.diffutils];} ''

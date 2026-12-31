@@ -6,32 +6,32 @@
     pkgs,
     ...
   }: let
-    inherit (adapterFixture) active standaloneWith;
+    inherit (adapterFixture) active profileWith;
     inherit (config.packages) zsh zsh-plain;
-    account = standaloneWith {
-      local.features.zsh.enable = true;
-      xdg.enable = false;
-      xdg.configHome = "/fixture/alice/config";
-      xdg.dataHome = "/fixture/alice/custom data";
-      xdg.stateHome = "/fixture/alice/custom state";
-      home.stateVersion = lib.mkForce "26.11";
-      home.sessionVariables = {
-        EDITOR = "fixture-editor";
-        HISTFILE = "$HOME/bash-history";
-      };
-      programs = {
-        zsh.plugins = [
-          {
-            name = "proof";
-            src = pkgs.writeTextDir "proof.plugin.zsh" "typeset -g plugin_loaded=yes";
-          }
-        ];
+    account = profileWith {
+      local.features = {
+        zsh.enable = true;
         zoxide.enable = true;
         fzf.enable = true;
         yazi.enable = true;
         starship.enable = true;
-        direnv.enable = true;
+        opencode-direnv.enable = true;
       };
+      xdg.configHome = "/fixture/alice/config";
+      xdg.cacheHome = "/fixture/alice/cache";
+      xdg.dataHome = "/fixture/alice/custom data";
+      xdg.stateHome = "/fixture/alice/custom state";
+      home.sessionPath = ["$HOME/custom bin"];
+      home.sessionVariables = {
+        EDITOR = "fixture-editor";
+        HISTFILE = "$HOME/bash-history";
+      };
+      local.zsh.plugins = [
+        {
+          name = "proof";
+          src = pkgs.writeTextDir "proof.plugin.zsh" "typeset -g plugin_loaded=yes";
+        }
+      ];
     };
   in {
     checks.zsh =
@@ -40,11 +40,13 @@
         THEMED = lib.getExe zsh;
         PLAIN = lib.getExe zsh-plain;
         NATIVE = lib.getExe pkgs.zsh;
-        REDIRECT = account.home.file.".zshenv".source;
+        EZA_BIN = "${lib.getBin config.packages.eza}/bin";
+        RIPGREP_BIN = "${lib.getBin config.packages.ripgrep}/bin";
+        REDIRECT = pkgs.writeText "zsh-redirect" account.home.file.".zshenv".text;
         BOOTSTRAP = account.home.file.".config/zsh/session.zsh".source;
         SESSION = account.xdg.configFile."zsh/session.zsh".source;
-        PLUGIN = account.home.file."/fixture/alice/.zsh/plugins/proof".source;
-        INTERACTIVE = account.xdg.configFile."zsh/interactive.zsh".source;
+        PLUGIN = account.home.file.".zsh/plugins/proof".source;
+        INTERACTIVE = pkgs.writeText "zsh-interactive" account.xdg.configFile."zsh/interactive.zsh".text;
       } ''
         bash ${./_zsh/test-startup.sh}
         touch "$out"
@@ -65,7 +67,7 @@
           }).config;
       in {
         expr = {
-          plain = account.programs.zsh.package.outPath;
+          plain = account.local.zsh.package.outPath;
           installed = builtins.elem zsh-plain.outPath (map (p: p.outPath) account.home.packages);
           disabled = lib.intersectLists [zsh.outPath zsh-plain.outPath] (map (p: p.outPath) adapterFixture.embedded.home.packages);
           redirect = adapterFixture.embedded.home.file ? ".zshenv";
@@ -88,16 +90,14 @@
             local.features = {
               zsh.enable = true;
               fastfetch.enable = enabled;
-            };
-            home.sessionVariables = lib.optionalAttrs enabled {EDITOR = "fixture-editor";};
-            programs = {
               tmux.enable = enabled;
               zoxide.enable = enabled;
               yazi.enable = enabled;
             };
+            home.sessionVariables = lib.optionalAttrs enabled {EDITOR = "fixture-editor";};
           };
         in
-          lib.getAttrs (lib.intersectLists ["ta" "tn" "tls" "nf" "cd" "yy" "v" "n"] (lib.attrNames home.programs.zsh.shellAliases)) home.programs.zsh.shellAliases;
+          lib.getAttrs (lib.intersectLists ["ta" "tn" "tls" "nf" "cd" "yy" "v" "n"] (lib.attrNames home.local.zsh.shellAliases)) home.local.zsh.shellAliases;
       in {
         expr = {
           off = aliases false;
@@ -118,18 +118,21 @@
         };
       };
 
-      testStandaloneWifiAliasHasOneOwner = {
+      testZshWifiAliasFollowsHostNetworkOwner = {
         expr = let
-          wifi = features:
-            (standaloneWith {
-              local.features = features // {zsh.enable = true;};
-            }).programs.zsh.shellAliases.wifi or null;
+          wifi = networking: let
+            host = active.extendModules {modules = [{inherit networking;}];};
+            profile = homeWith host "alice" {local.features.zsh.enable = true;};
+          in
+            profile.local.zsh.shellAliases.wifi or null;
         in {
-          selected = wifi {iwd.enable = true;};
+          iwd = wifi {wireless.iwd.enable = true;};
+          networkmanager = wifi {networkmanager.enable = true;};
           unspecified = wifi {};
         };
         expected = {
-          selected = "iwctl";
+          iwd = "iwctl";
+          networkmanager = "nmtui";
           unspecified = null;
         };
       };

@@ -20,19 +20,18 @@
         ];
       }).config;
     session = c: let
-      home = c.home-manager.users.${user};
+      home = c.local.profiles.${user};
     in {
       inherit (c.networking) hostName;
       inherit (c.system) stateVersion;
       inherit (home.home) homeDirectory sessionVariables sessionPath;
-      homeVersion = home.home.stateVersion;
       history = {
         inherit (home.xdg) stateHome;
-        inherit (home.programs.zsh.history) path size save;
+        inherit (home.local.zsh.history) path size save;
       };
-      firefox = home.programs.firefox.configPath;
+      firefox = home.local.firefox.configPath;
       inherit (c.networking.firewall) interfaces;
-      inherit (home.xdg.mimeApps) defaultApplications;
+      mimeApps = home.xdg.configFile."mimeapps.list";
     };
     launchers = host:
       lib.filter (name: lib.elem name ["start-jay" "start-gamescope"])
@@ -45,9 +44,9 @@
         launchers daily
         == ["start-jay"]
         && launchers gamescope == ["start-gamescope"]
-        && !lib.any (p: lib.getName p == "swaylock") gamescope.home-manager.users.${user}.home.packages
+        && !lib.any (p: lib.getName p == "swaylock") gamescope.local.profiles.${user}.home.packages
         && session daily == session gamescope
-        && daily.home-manager.users.${user}.local.osuLazer.disableIntelCcs
-        && !gamescope.home-manager.users.${user}.local.osuLazer.disableIntelCcs;
+        && daily.local.profiles.${user}.local.osuLazer.disableIntelCcs
+        && !gamescope.local.profiles.${user}.local.osuLazer.disableIntelCcs;
     };
 }

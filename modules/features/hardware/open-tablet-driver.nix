@@ -23,7 +23,7 @@
         lib.mapAttrs (_: _: {
           directories = [".config/OpenTabletDriver"];
         })
-        config.home-manager.users;
+        config.local.profiles;
     };
   };
 }

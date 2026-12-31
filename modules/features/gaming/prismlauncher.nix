@@ -3,7 +3,7 @@
     "prismlauncher"
   ];
 
-  flake.modules.homeManager.prismlauncher = {
+  flake.modules.user.prismlauncher = {
     config,
     lib,
     pkgs,

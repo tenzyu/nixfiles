@@ -1,9 +1,33 @@
-{inputs, ...}: {
-  flake.modules.homeManager.zed-editor = {
+{
+  inputs,
+  self,
+  ...
+}: {
+  flake.wrappers.zed-editor = {
+    lib,
+    pkgs,
+    wlib,
+    ...
+  }: {
+    imports = [wlib.modules.default];
+    package = lib.mkDefault pkgs.zed-editor;
+
+    # Project shells supply compilers, SDKs and project-specific tools.
+    runtimePkgs = with pkgs; [
+      vtsls
+      tailwindcss-language-server
+      prettier
+      rust-analyzer
+      nixd
+      alejandra
+    ];
+  };
+
+  flake.modules.user.zed-editor = {
     config,
     configurationName,
+    helpers,
     name,
-    osConfig,
     lib,
     pkgs,
     ...
@@ -30,35 +54,57 @@
     nixosLocalFeaturesOptionsExpr = "(${nixosOptionsExpr}).local.features";
     nixosLocalUserOptionsExpr = "(${nixosOptionsExpr}).local.users.type.getSubOptions [ ${userKey} ]";
     nixosLocalUserFeaturesOptionsExpr = "(${nixosLocalUserOptionsExpr}).features";
-    embeddedHomeUserOptionsExpr = "(${nixosOptionsExpr}).\"home-manager\".users.type.getSubOptions [ ${userKey} ]";
-    embeddedHomeUserLocalFeaturesOptionsExpr = "(${embeddedHomeUserOptionsExpr}).local.features";
+    profileOptionsExpr = "(${nixosOptionsExpr}).local.profiles.type.getSubOptions [ ${userKey} ]";
+    profileFeaturesOptionsExpr = "(${profileOptionsExpr}).local.features";
     flakePartsOptionsExpr = "(${flakeExpr}).debug.options";
+    cfg = config.local.zed;
+    theme = config.local.catppuccin.zed;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    useIcons = themed && theme.icons.enable;
+    flavorName = flavor:
+      if flavor == "frappe"
+      then "Frappé"
+      else lib.toSentenceCase flavor;
+    themeName =
+      "Catppuccin ${flavorName theme.flavor}"
+      + lib.optionalString (theme.accent != "mauve") " (${theme.accent})"
+      + lib.optionalString (!theme.italics) " - No Italics";
+    themeSource = (self.lib.catppuccinSources pkgs).zed;
+    remoteName = cfg.package.remoteServerExecutableName;
   in {
+    options.local.zed = {
+      package = lib.mkPackageOption pkgs "zed-editor" {};
+      settings = lib.mkOption {
+        type = (pkgs.formats.json {}).type;
+        default = {};
+        description = "Zed settings written to its XDG configuration directory.";
+      };
+    };
+
     config = lib.mkIf config.local.features.zed-editor.enable {
-      programs.zed-editor = {
-        enable = true;
-        package = pkgs.zed-editor;
+      home.packages = [
+        (self.wrappers.zed-editor.wrap {
+          inherit pkgs;
+          inherit (cfg) package;
+        })
+      ];
+      home.file = lib.optionalAttrs (cfg.package ? remote_server) {
+        ".zed_server/${remoteName}".source = lib.getExe' cfg.package.remote_server remoteName;
+      };
+      xdg.configFile = {
+        "zed/settings.json".text = builtins.toJSON cfg.settings;
+        "zed/themes/catppuccin.json" = lib.mkIf themed {
+          source = "${themeSource}/catppuccin-${lib.optionalString (!theme.italics) "no-italics-"}${theme.accent}.json";
+        };
+      };
 
-        mutableUserSettings = false;
-        installRemoteServer = true;
+      local.zed.settings = lib.mkMerge [
+        {
+          auto_install_extensions =
+            lib.genAttrs
+            (["nix" "toml" "dockerfile"] ++ lib.optional useIcons "catppuccin-icons")
+            (_: true);
 
-        # Editor-owned language servers and formatters only. Project shells
-        # supply compilers, SDKs, build tools and project-specific formatters.
-        extraPackages = with pkgs; [
-          vtsls
-          tailwindcss-language-server
-          prettier
-          rust-analyzer
-          nixd
-          alejandra
-        ];
-        extensions = [
-          "nix"
-          "toml"
-          "dockerfile"
-        ];
-
-        userSettings = {
           auto_update = false;
           vim_mode = true;
 
@@ -121,23 +167,15 @@
               };
               settings = {
                 formatting = {command = ["alejandra"];};
-                options =
-                  {
-                    flake-parts = {expr = flakePartsOptionsExpr;};
-                  }
-                  // lib.optionalAttrs (osConfig != null) {
-                    nixos-current = {expr = nixosOptionsExpr;};
-                    nixos-current-local-features = {expr = nixosLocalFeaturesOptionsExpr;};
-                    nixos-current-local-user = {expr = nixosLocalUserOptionsExpr;};
-                    nixos-current-local-user-features = {expr = nixosLocalUserFeaturesOptionsExpr;};
-                    embedded-home-current-user = {expr = embeddedHomeUserOptionsExpr;};
-                    embedded-home-current-user-local-features = {expr = embeddedHomeUserLocalFeaturesOptionsExpr;};
-                  }
-                  // lib.optionalAttrs (osConfig == null) {
-                    standalone-home = {
-                      expr = "(${flakeExpr}).homeConfigurations.${configurationKey}.options";
-                    };
-                  };
+                options = {
+                  flake-parts = {expr = flakePartsOptionsExpr;};
+                  nixos-current = {expr = nixosOptionsExpr;};
+                  nixos-current-local-features = {expr = nixosLocalFeaturesOptionsExpr;};
+                  nixos-current-local-user = {expr = nixosLocalUserOptionsExpr;};
+                  nixos-current-local-user-features = {expr = nixosLocalUserFeaturesOptionsExpr;};
+                  nixos-current-profile = {expr = profileOptionsExpr;};
+                  nixos-current-profile-features = {expr = profileFeaturesOptionsExpr;};
+                };
               };
             };
 
@@ -263,8 +301,13 @@
             working_directory = "current_project_directory";
             shell = "system";
           };
-        };
-      };
+        }
+        (lib.mkIf themed {
+          theme.light = themeName;
+          theme.dark = themeName;
+          icon_theme = lib.mkIf useIcons "Catppuccin ${flavorName theme.icons.flavor}";
+        })
+      ];
     };
   };
 
@@ -273,12 +316,11 @@
     lib,
     ...
   }: let
-    inherit (adapterFixture) active standaloneWith;
-    standalone = standaloneWith {local.features.zed-editor.enable = true;};
+    inherit (adapterFixture) active;
   in {
     frameworkSuites.configurations.testEditorUsesActualConfigurationScope = {
       expr = let
-        embeddedEditor =
+        profile =
           (active.extendModules {
             modules = [
               {
@@ -287,21 +329,22 @@
                 networking.hostName = lib.mkForce "physical-host-name";
               }
             ];
-          }).config.home-manager.users.alice;
-        editorOptions = home: home.programs.zed-editor.userSettings.lsp.nixd.settings.options;
-        standaloneOptions = editorOptions standalone;
-        embeddedOptions = editorOptions embeddedEditor;
+          }).config.local.profiles.alice;
+        settings = builtins.fromJSON (builtins.unsafeDiscardStringContext profile.xdg.configFile."zed/settings.json".text);
+        scope = settings.lsp.nixd.settings.options;
       in {
-        standaloneScope = lib.attrNames standaloneOptions;
-        standaloneTarget = lib.hasSuffix ''.homeConfigurations."adapter-standalone".options'' standaloneOptions.standalone-home.expr;
-        embeddedKey = lib.hasSuffix ''getSubOptions [ "alice" ]'' embeddedOptions.embedded-home-current-user.expr;
-        embeddedTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' embeddedOptions.nixos-current.expr;
+        inherit (settings) auto_install_extensions;
+        userKey = lib.hasSuffix ''.local.profiles.type.getSubOptions [ "alice" ]'' scope.nixos-current-profile.expr;
+        hostTarget = lib.hasSuffix ''.nixosConfigurations."adapter-active".options'' scope.nixos-current.expr;
       };
       expected = {
-        standaloneScope = ["flake-parts" "standalone-home"];
-        standaloneTarget = true;
-        embeddedKey = true;
-        embeddedTarget = true;
+        auto_install_extensions = {
+          dockerfile = true;
+          nix = true;
+          toml = true;
+        };
+        userKey = true;
+        hostTarget = true;
       };
     };
   };

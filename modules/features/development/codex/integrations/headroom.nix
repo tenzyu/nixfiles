@@ -6,7 +6,7 @@
     endpoint = "${headroom.url}/v1";
   };
 in {
-  flake.modules.homeManager.codex-headroom = {
+  flake.modules.user.codex-headroom = {
     config,
     lib,
     pkgs,
@@ -40,7 +40,7 @@ in {
     '';
   in {
     config = lib.mkIf (config.local.features.codex.enable && config.local.features.codex-headroom.enable && config.systemd.user.services ? headroom) {
-      programs.codex.package = pkgs.symlinkJoin {
+      local.codex.package = pkgs.symlinkJoin {
         name = codex.name;
         paths = [codex];
         postBuild = "ln -sfn ${launcher} $out/bin/codex";
@@ -56,13 +56,13 @@ in {
     ...
   }: let
     inherit (computeFixture) host user;
-    current = host.config.home-manager.users.${user};
+    current = host.config.local.profiles.${user};
     withFeatures = features:
       (host.extendModules {
         modules = [
-          {home-manager.users.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
+          {local.profiles.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
         ];
-      }).config.home-manager.users.${
+      }).config.local.profiles.${
         user
       };
     home =
@@ -88,7 +88,7 @@ in {
       codexHome = import ../_home.nix lib sample;
       guide = sample.home.file."${codexHome.relative}/AGENTS.md".text or "";
     in
-      sample.programs.codex.package.outPath
+      sample.local.codex.package.outPath
       == host.pkgs.llm-agents.codex.outPath
       && !(lib.hasInfix "headroom_retrieve" guide);
     service = home.systemd.user.services.headroom.Service;
@@ -99,7 +99,7 @@ in {
         assert !(withoutService.systemd.user.services ? headroom) && usesPlainCodex withoutService;
           pkgs.runCommand "check-codex-headroom" {
             nativeBuildInputs = [
-              home.programs.codex.package
+              home.local.codex.package
               (pkgs.python3.withPackages (p: [p.mcp p.websockets]))
             ];
           } ''

@@ -37,7 +37,7 @@ No config.so is installed. Require reproducible builds against the exact package
 ## Ownership and guardrails
 
 - Jay owns composition, windows, input/output, actions, graphical session, capture and native portal backend.
-- NixOS and Home Manager own lifecycle policy, permissions/PAM, settings, dependencies and generation rollback.
+- NixOS and native user profiles own lifecycle policy, permissions/PAM, settings, dependencies and generation rollback.
 - [v1.15.1 compositor source](https://github.com/mahkoh/jay/blob/e0a14f3b49002ee94d77d0dd7994d927a21d7798/src/compositor.rs) calls `portal::run_from_compositor`. D-Bus files cannot prove lazy startup. Keep the backend, GTK fallback and dconf pending independent capture and picker tests.
 - Pair [Jay's CLI implementation](https://github.com/mahkoh/jay/tree/e0a14f3b49002ee94d77d0dd7994d927a21d7798/src/cli) with the packaged compositor. Preserve clipboard contents on failure. Test output, cursor, color and performance parity on hardware.
 - Restrict locker capabilities to the launch tag. PAM handles authentication separately. Require successful lock/unlock, recovery and acceptance before auto-lock.

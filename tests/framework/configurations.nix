@@ -6,12 +6,13 @@
 }: let
   inherit (import ./fixtures/adapter.nix {
     base = frameworkBase;
-    inherit lib;
+    inherit lib homeWith;
   }) fixture outputs active embedded;
   conflict = outputs.nixosConfigurations.adapter-conflict.config;
   disabledHost = outputs.nixosConfigurations.adapter-disabled;
   disabled = disabledHost.config;
-  standalone = outputs.homeConfigurations.adapter-standalone.config;
+  defaults = outputs.nixosConfigurations.adapter-defaults.config;
+  profile = defaults.local.profiles.alice;
   mergeStateVersionDefinition = definition: let
     option = active.options.system.stateVersion;
     original = map (d: d // {value = lib.mkOverride option.highestPrio d.value;}) option.definitionsWithLocations;
@@ -28,7 +29,7 @@
     builtins.filter
     (entry:
       !entry.assertion
-      && lib.hasPrefix "A Home Manager user enabled feature 'adapter-check'," entry.message)
+      && lib.hasInfix "enabled feature 'adapter-check'," entry.message)
     config.assertions;
   queryPolicy = config: {
     inherit (config.nixpkgs.config) permittedInsecurePackages;
@@ -74,12 +75,12 @@ in {
   testNativeStateVersionScopes = {
     expr = {
       system = active.config.system.stateVersion;
-      home = embedded.home.stateVersion;
+      stateHome = embedded.xdg.stateHome;
       unset = (disabledHost.extendModules {modules = [{system.stateVersion = lib.mkDefault "23.05";}];}).config.system.stateVersion;
     };
     expected = {
       system = "24.05";
-      home = "25.11";
+      stateHome = "/fixture/state";
       unset = "23.05";
     };
   };
@@ -103,7 +104,7 @@ in {
 
   testUnregisteredUserFeatureIsRejected = {
     expr = {
-      known = active.config.home-manager.users.alice.home.sessionVariables.ADAPTER_HOME;
+      known = active.config.local.profiles.alice.home.sessionVariables.ADAPTER_HOME;
       unknown = (builtins.tryEval (builtins.deepSeq unknownUserFeatures true)).success;
     };
     expected = {
@@ -119,11 +120,12 @@ in {
       embeddedDefault = embedded.local.features.adapter-home-default.enable;
       assertions = crossScopeFailures active.config;
       inherit (active.config.environment.variables) ADAPTER_SYSTEM ADAPTER_IMPORT;
-      inherit (active.config.home-manager) useGlobalPkgs useUserPackages;
+      profilePackage = builtins.elem active.pkgs.hello embedded.home.packages;
+      accountPackage = builtins.elem embedded.home.profilePackage active.config.users.users.alice.packages;
       inherit (active.config.users.users.alice) linger home extraGroups;
       homeDirectory = embedded.home.homeDirectory;
       authorizedKeys = active.config.users.users.alice.openssh.authorizedKeys.keys;
-      inherit (embedded.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_DIRECT ADAPTER_SCOPE;
+      inherit (embedded.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_DIRECT ADAPTER_SCOPE ADAPTER_CONFIGURATION;
       inherit (embedded.local) user context;
     };
     expected = {
@@ -133,8 +135,8 @@ in {
       assertions = [];
       ADAPTER_SYSTEM = "enabled";
       ADAPTER_IMPORT = "included";
-      useGlobalPkgs = true;
-      useUserPackages = true;
+      profilePackage = true;
+      accountPackage = true;
       linger = true;
       home = "/fixture/alice";
       homeDirectory = "/fixture/alice";
@@ -143,7 +145,8 @@ in {
       ADAPTER_HOME = "enabled";
       ADAPTER_EXTRA = "included";
       ADAPTER_DIRECT = "direct";
-      ADAPTER_SCOPE = "embedded";
+      ADAPTER_SCOPE = "adapter-active";
+      ADAPTER_CONFIGURATION = "adapter-active";
       user.email = "alice@example.invalid";
       context = {
         flakePath = "/fixture";
@@ -211,16 +214,16 @@ in {
               };
             }
           ];
-        }).config.home-manager.users.alice.local.features;
+        }).config.local.profiles.alice.local.features;
       reset =
         (active.extendModules {
           modules = [{local.users.alice.features.adapter-home-default.enable = lib.mkForce null;}];
-        }).config.home-manager.users.alice.local.features;
+        }).config.local.profiles.alice.local.features;
     in {
       forceTrueOverHostFalse = selected.adapter-home-default.enable;
       forceFalseOverHostTrue = selected.adapter-check.enable;
       nativePositiveWithoutHostSelection = selected.adapter-unselected-empty.enable;
-      nativeFalseWithoutHostSelectionSuppressesHmDefault = selected.adapter-unselected-on.enable;
+      nativeFalseWithoutHostSelectionSuppressesProfileDefault = selected.adapter-unselected-on.enable;
       resetSelectionToHomeDefault = reset.adapter-home-default.enable;
     };
     expected = {
@@ -228,7 +231,7 @@ in {
       forceTrueOverHostFalse = true;
       forceFalseOverHostTrue = false;
       nativePositiveWithoutHostSelection = true;
-      nativeFalseWithoutHostSelectionSuppressesHmDefault = false;
+      nativeFalseWithoutHostSelectionSuppressesProfileDefault = false;
     };
   };
 
@@ -290,11 +293,11 @@ in {
             ];
           }).config.flake.nixosConfigurations.managed-user-probe.config;
         u = h.users.users.${name};
-        hm = h.home-manager.users.${name};
+        managed = h.local.profiles.${name};
       in {
         inherit (u) group home description;
-        inherit (hm.home) username homeDirectory;
-        inherit (hm.home.sessionVariables) MANAGED_NAME MANAGED_VALUE;
+        inherit (managed.home) username homeDirectory;
+        inherit (managed.home.sessionVariables) MANAGED_NAME MANAGED_VALUE;
       };
     in {
       alice = observe "alice";
@@ -337,7 +340,7 @@ in {
       c = (h.extendModules {modules = [{users.users.alice.home = "/native/alice";}];}).config;
     in {
       account = c.users.users.alice.home;
-      home = c.home-manager.users.alice.home.homeDirectory;
+      home = c.local.profiles.alice.home.homeDirectory;
     };
     expected = {
       account = "/native/alice";
@@ -350,7 +353,7 @@ in {
       systemFeature = disabled.local.features.adapter-check.enable;
       account = disabled.users.users ? alice;
       group = disabled.users.groups ? alice;
-      home = disabled.home-manager.users ? alice;
+      home = disabled.local.profiles ? alice;
       assertions = crossScopeFailures disabled;
     };
     expected = {
@@ -365,13 +368,13 @@ in {
   testPackagePolicyAndOverlays = {
     expr = {
       active = queryPolicy active.config;
-      standalone = queryPolicy standalone;
+      defaults = queryPolicy defaults;
       disabled = queryPolicy disabled;
       overlays = lib.filter (name: builtins.hasAttr name active.pkgs) ["llm-agents" "stable" "unstable"];
     };
     expected = {
       active = activePolicy;
-      standalone = activePolicy;
+      defaults = activePolicy;
       disabled = {
         permittedInsecurePackages = [];
         allowed = false;
@@ -388,7 +391,7 @@ in {
         (frameworkBase.extendModules {
           modules = [
             {
-              flake.modules.homeManager = lib.genAttrs probes (name: {
+              flake.modules.user = lib.genAttrs probes (name: {
                 local.features.${name}.enable = lib.mkDefault true;
               });
               flake.local.featurePolicies = lib.genAttrs probes (name: {
@@ -404,7 +407,7 @@ in {
           modules = [
             {
               local.users.alice.features.policy-probe.enable = true;
-              home-manager.users.alice.local.features = {
+              local.profiles.alice.local.features = {
                 policy-probe.enable = lib.mkForce false;
                 policy-other.enable = lib.mkForce true;
               };
@@ -412,7 +415,7 @@ in {
           ];
         }).config;
       observe = c: name: {
-        enabled = c.home-manager.users.alice.local.features.${name}.enable;
+        enabled = c.local.profiles.alice.local.features.${name}.enable;
         unfree = c.nixpkgs.config.allowUnfreePredicate {pname = "${name}-unfree";};
         insecure = lib.elem "${name}-insecure" c.nixpkgs.config.permittedInsecurePackages;
       };
@@ -451,9 +454,9 @@ in {
       in
         (builtins.tryEval (builtins.deepSeq (builtins.attrNames policies) true)).success;
     in {
-      public = probe "registered-policy-probe" {flake.modules.homeManager.registered-policy-probe = {};};
+      public = probe "registered-policy-probe" {flake.modules.user.registered-policy-probe = {};};
       missing = probe "missing-policy-probe" {};
-      private = probe "_private-policy-probe" {flake.modules.homeManager._private-policy-probe = {};};
+      private = probe "_private-policy-probe" {flake.modules.user._private-policy-probe = {};};
     };
     expected = {
       public = true;
@@ -469,77 +472,63 @@ in {
           modules = [
             {
               users.users.alice.home = lib.mkForce "/native/alice";
-              home-manager.users.alice.home.stateVersion = lib.mkForce "24.11";
+              local.profiles.alice.xdg.stateHome = lib.mkForce "/native/state";
             }
           ];
         }).config;
-      home = host.home-manager.users.alice;
+      home = host.local.profiles.alice;
     in {
       accountHome = host.users.users.alice.home;
-      inherit (home.home) username homeDirectory stateVersion;
+      inherit (home.home) username homeDirectory;
+      inherit (home.xdg) stateHome;
       metadata = home.local.user;
     };
     expected = {
       accountHome = "/native/alice";
       username = "alice";
       homeDirectory = "/native/alice";
-      stateVersion = "24.11";
+      stateHome = "/native/state";
       metadata.email = "alice@example.invalid";
     };
   };
 
-  testStandaloneModuleProvidesNativeDefaults = {
-    expr = let
-      projected =
-        (fixture.extendModules {
-          modules = [
-            {
-              configurations.homeManager.adapter-defaults.module = {
-                home = {
-                  username = "bob";
-                  homeDirectory = "/fixture/bob";
-                };
-                local.features.adapter-check.enable = true;
-              };
-            }
-          ];
-        }).config.flake.homeConfigurations.adapter-defaults.config;
-    in {
-      inherit (projected.home) username homeDirectory stateVersion;
+  testUserModuleProvidesNativeDefaults = let
+    projected = defaults.local.profiles.bob;
+  in {
+    expr = {
+      inherit (projected.home) username homeDirectory;
+      inherit (projected.xdg) stateHome;
       scope = projected.home.sessionVariables.ADAPTER_SCOPE;
       metadata = projected.local.user;
     };
     expected = {
       username = "bob";
       homeDirectory = "/fixture/bob";
-      stateVersion = "26.11";
-      scope = "standalone";
+      stateHome = "/fixture/bob/.local/state";
+      scope = "adapter-defaults";
       metadata.email = "fallback@example.invalid";
     };
   };
 
-  testStandaloneHomeOptions = {
+  testNativeProfileOptions = {
     expr = {
-      inherit (standalone.home) username homeDirectory stateVersion preferXdgDirectories;
-      inherit (standalone.local) user context;
-      inherit (standalone.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_SCOPE;
-      xdg = standalone.xdg.enable;
-      homeManager = standalone.programs.home-manager.enable;
+      inherit (profile.home) username homeDirectory;
+      inherit (profile.local) user context;
+      inherit (profile.home.sessionVariables) ADAPTER_HOME ADAPTER_EXTRA ADAPTER_SCOPE;
+      inherit (profile.xdg) configHome dataHome cacheHome stateHome;
     };
     expected = {
       username = "alice";
       homeDirectory = "/fixture/alice";
-      stateVersion = "25.11";
-      preferXdgDirectories = true;
       user.email = "fallback@example.invalid";
-      context = {
-        flakePath = null;
-      };
+      context.flakePath = null;
       ADAPTER_HOME = "enabled";
       ADAPTER_EXTRA = "included";
-      ADAPTER_SCOPE = "standalone";
-      xdg = true;
-      homeManager = true;
+      ADAPTER_SCOPE = "adapter-defaults";
+      configHome = "/fixture/alice/.config";
+      dataHome = "/fixture/alice/.local/share";
+      cacheHome = "/fixture/alice/.cache";
+      stateHome = "/fixture/alice/.local/state";
     };
   };
 }

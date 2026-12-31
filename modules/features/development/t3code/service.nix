@@ -16,7 +16,7 @@ in {
   }: let
     pkgs = inputs.nixpkgs.legacyPackages.${system};
     inherit (computeFixture) host user;
-    home = host.config.home-manager.users.${user};
+    home = host.config.local.profiles.${user};
     capabilitiesFor = home: {
       cce = home.local.features.code-context-engine.enable;
       graphify = home.local.features.graphify.enable;
@@ -37,9 +37,9 @@ in {
         withFeatures = features:
           (host.extendModules {
             modules = [
-              {home-manager.users.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
+              {local.profiles.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
             ];
-          }).config.home-manager.users.${
+          }).config.local.profiles.${
             user
           };
         standalone = withFeatures {
@@ -90,7 +90,7 @@ in {
     };
   };
 
-  flake.modules.homeManager.t3code-neko7 = {
+  flake.modules.user.t3code-neko7 = {
     config,
     lib,
     ...

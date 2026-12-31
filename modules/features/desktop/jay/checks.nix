@@ -69,12 +69,12 @@
             ];
           }).config;
         selected = changed.local.jay.package;
-        changedHome = changed.home-manager.users.${user};
+        changedHome = changed.local.profiles.${user};
         renamed =
           parse
           (host.extendModules {
             modules = [{networking.hostName = lib.mkForce "jay-identity-fixture";}];
-          }).config.home-manager.users.${
+          }).config.local.profiles.${
             user
           };
         outputIdentity =

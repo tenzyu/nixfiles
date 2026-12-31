@@ -11,7 +11,7 @@
     };
   };
 
-  flake.modules.homeManager.file-services = {
+  flake.modules.user.file-services = {
     config,
     lib,
     pkgs,

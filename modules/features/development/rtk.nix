@@ -14,7 +14,7 @@
       "bun run lint"
     ];
     # Record an explicit refusal so `rtk init` never prompts through a
-    # read-only Home Manager link.
+    # read-only managed link.
     telemetry = {
       enabled = false;
       consent_given = false;
@@ -22,7 +22,7 @@
     };
   };
 in {
-  flake.modules.homeManager.rtk = {
+  flake.modules.user.rtk = {
     config,
     lib,
     pkgs,

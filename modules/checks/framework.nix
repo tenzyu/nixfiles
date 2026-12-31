@@ -19,7 +19,7 @@
       flake.lib.nixfilesOverlays = self.lib.nixfilesOverlays;
     };
     homeWith = host: user: settings: let
-      users = host.options.home-manager.users;
+      users = host.options.local.profiles;
       extra = {
         file = "homeWith";
         value.${user} = settings;
@@ -28,6 +28,15 @@
     in
       assert users.highestPrio == lib.modules.defaultOverridePriority;
         merged.${user};
+    isolatedHome = ''
+      export HOME="$TMPDIR/home"
+      export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+      export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+      export XDG_CONFIG_DIRS="$TMPDIR/etc/xdg" XDG_DATA_DIRS="$TMPDIR/share"
+      export XDG_RUNTIME_DIR="$TMPDIR/run"
+      mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CONFIG_DIRS" "$XDG_DATA_DIRS"
+      mkdir -m 700 "$XDG_RUNTIME_DIR"
+    '';
     suitesRoot = ../../tests/framework;
     sharedSuites =
       lib.mapAttrs' (file: _:
@@ -52,41 +61,32 @@
           pkgs.runCommand "framework-module-layout" {
             nativeBuildInputs = [pkgs.nix pkgs.gnugrep];
           } ''
+            ${isolatedHome}
             export NIX_STATE_DIR="$TMPDIR/nix-state"
             bash ${../../tests/framework/test-module-layout.sh} ${../default.nix} ${inputs.nixpkgs}/lib ${inputs.import-tree}
             touch "$out"
           '';
       };
+    profileScripts = lib.fileset.toSource {
+      root = ../framework/_configurations;
+      fileset = lib.fileset.unions [
+        ../framework/_configurations/apply-files.sh
+        ../framework/_configurations/apply-files.py
+        ../framework/_configurations/test-apply-files.sh
+      ];
+    };
+    legacyFiles = pkgs.runCommand "home-manager-files" {} ''
+      mkdir -p "$out/.config"
+      touch "$out/.config/replaced" "$out/.config/retired"
+    '';
     homeCollisions =
-      lib.mapAttrs (name: host:
-        pkgs.linkFarm "home-collisions-${name}" (lib.mapAttrs (user: home: let
-            environment = host.config.systemd.services."home-manager-${user}".environment;
-            probe = home.home.activation.checkLinkTargets.data;
-          in
-            pkgs.runCommand "home-collisions-${name}-${user}"
-            (lib.filterAttrs (key: _: lib.hasPrefix "HOME_MANAGER_BACKUP_" key) environment)
-            ''
-              export HOME="$TMPDIR/home"
-              newGenPath="$TMPDIR/generation"
-              mkdir -p "$HOME" "$newGenPath/home-files"
-              echo managed > "$newGenPath/home-files/example"
-              echo local > "$HOME/example"
-              (
-                ${probe}
-              )
-              backup="$HOME/example.$HOME_MANAGER_BACKUP_EXT"
-              echo original > "$backup"
-              if (
-                ${probe}
-              ); then
-                exit 1
-              fi
-              test "$(cat "$HOME/example")" = local
-              test "$(cat "$backup")" = original
-              touch "$out"
-            '')
-          host.config.home-manager.users))
-      self.nixosConfigurations;
+      pkgs.runCommand "home-collisions" {
+        nativeBuildInputs = [pkgs.jq pkgs.python3];
+      } ''
+        ${isolatedHome}
+        bash ${profileScripts}/test-apply-files.sh ${profileScripts}/apply-files.sh ${legacyFiles}
+        touch "$out"
+      '';
   in {
     options.frameworkSuites = lib.mkOption {
       type = lib.types.lazyAttrsOf (lib.types.lazyAttrsOf (lib.types.uniq lib.types.raw));
@@ -97,21 +97,27 @@
     config._module.args.homeWith = homeWith;
     config._module.args.adapterFixture = import ../../tests/framework/fixtures/adapter.nix {
       base = self.debug;
-      inherit lib;
+      inherit lib homeWith;
     };
     config.frameworkSuites = sharedSuites;
     config.checks = lib.optionalAttrs (system == "x86_64-linux") {
       framework =
         (pkgs.linkFarm "framework-check" {
           suites = pkgs.linkFarm "framework-suites" suiteChecks;
-          home-collisions = pkgs.linkFarm "home-collisions" homeCollisions;
+          home-collisions = homeCollisions;
         }).overrideAttrs (old: {
-          passthru = (old.passthru or {}) // {suites = suiteChecks;};
+          passthru =
+            (old.passthru or {})
+            // {
+              inherit homeCollisions;
+              suites = suiteChecks;
+            };
         });
       composition-diagnostics =
         pkgs.runCommand "composition-diagnostics" {
           nativeBuildInputs = [pkgs.nix pkgs.gnugrep];
         } ''
+          ${isolatedHome}
           export NIX_STATE_DIR="$TMPDIR/nix-state"
           bash ${../../tests/framework/test-composition-diagnostics.sh} ${inputs.nixpkgs}/lib ${../../lib/composition.nix} ${../../tests/framework/fixtures/composition-diagnostics.nix}
           touch "$out"

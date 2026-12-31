@@ -1,17 +1,16 @@
 {
   pkgs,
   wrapper,
-  standaloneWith,
+  profileWith,
   neovim,
 }: let
   themed = {
     local.features.neovim.enable = true;
     local.features.catppuccin.enable = true;
-    nix.package = pkgs.nix;
   };
-  account = standaloneWith (themed
+  account = profileWith (themed
     // {
-      programs.neovim = {
+      local.neovim = {
         extraPackages = [pkgs.hello];
         plugins = [pkgs.vimPlugins.vim-surround];
       };
@@ -23,7 +22,7 @@
       settings = {inherit catppuccin;};
     };
 in
-  assert builtins.elem neovim (standaloneWith themed).home.packages;
+  assert builtins.elem neovim (profileWith themed).home.packages;
     pkgs.runCommand "check-neovim" {} ''
       run_editor() {
         local root="$PWD/$1"

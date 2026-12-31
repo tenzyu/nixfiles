@@ -25,7 +25,7 @@
   }: {
     preservation.preserveAt.fcitx5 = lib.mkIf (config.i18n.inputMethod.enable && config.i18n.inputMethod.type == "fcitx5") {
       persistentStoragePath = "/persist";
-      users = lib.mapAttrs (_: _: {directories = [".config/fcitx5" ".config/mozc" ".local/share/fcitx5"];}) config.home-manager.users;
+      users = lib.mapAttrs (_: _: {directories = [".config/fcitx5" ".config/mozc" ".local/share/fcitx5"];}) config.local.profiles;
     };
   };
 }

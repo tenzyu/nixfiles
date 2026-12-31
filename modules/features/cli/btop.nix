@@ -39,8 +39,10 @@
       pkgs.runCommand "btop-sorting" {
         nativeBuildInputs = [(pkgs.python3.withPackages (p: [p.pexpect]))];
       } ''
-        export HOME="$TMPDIR/home" TERM=xterm-256color
-        mkdir -p "$HOME"
+        export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
+        export XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+        export TERM=xterm-256color
+        mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
         python - <<'PYTHON'
         import pexpect
         child = pexpect.spawn("${lib.getExe config.packages.btop}", dimensions=(46, 160), timeout=15)
@@ -55,7 +57,7 @@
       '';
   };
 
-  flake.modules.homeManager.btop = {
+  flake.modules.user.btop = {
     config,
     lib,
     pkgs,
@@ -63,9 +65,9 @@
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    theme = config.catppuccin.btop;
+    theme = config.local.catppuccin.btop;
     wrapper = self.wrappers.btop;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
     package =
       if !themed
       then apps.btop-plain

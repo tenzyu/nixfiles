@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.ozone-wayland = {
+  flake.modules.user.ozone-wayland = {
     config,
     lib,
     ...

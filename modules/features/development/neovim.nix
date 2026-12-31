@@ -46,7 +46,7 @@ in {
     };
   };
 
-  flake.modules.homeManager.neovim = {
+  flake.modules.user.neovim = {
     config,
     helpers,
     lib,
@@ -54,14 +54,11 @@ in {
     ...
   }: let
     theme =
-      if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && config.catppuccin.nvim.enable
-      then removeAttrs config.catppuccin.nvim.settings ["compile_path"]
+      if helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && config.local.catppuccin.nvim.enable
+      then {flavour = config.local.catppuccin.nvim.flavor;} // config.local.catppuccin.nvim.settings
       else null;
-    cfg = config.programs.neovim;
-    plugins =
-      builtins.filter (entry:
-        theme == null || (entry.plugin or entry) != config.catppuccin.sources.nvim)
-      cfg.plugins;
+    cfg = config.local.neovim;
+    plugins = cfg.plugins;
     package =
       if theme == defaultTheme && plugins == [] && cfg.extraPackages == []
       then self.packages.${pkgs.stdenv.hostPlatform.system}.neovim
@@ -72,14 +69,14 @@ in {
           runtimePkgs = cfg.extraPackages;
           settings.extraPlugins =
             map (entry: let
-              plugin = entry.plugin or entry;
+              inherit (entry) plugin;
             in
               {
                 name = lib.getName plugin;
                 dir = toString plugin;
-                lazy = entry.optional or false;
+                lazy = entry.optional;
               }
-              // lib.optionalAttrs ((entry.config or null) != null) {
+              // lib.optionalAttrs (entry.config != null) {
                 config = lib.generators.mkLuaInline (
                   if entry.type == "lua"
                   then "function()\n${entry.config}\nend"
@@ -89,6 +86,32 @@ in {
             plugins;
         };
   in {
+    options.local.neovim = {
+      extraPackages = lib.mkOption {
+        type = lib.types.listOf lib.types.package;
+        default = [];
+      };
+      plugins = lib.mkOption {
+        type = lib.types.listOf (lib.types.coercedTo lib.types.package (plugin: {inherit plugin;}) (lib.types.submodule {
+          options = {
+            plugin = lib.mkOption {type = lib.types.package;};
+            optional = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+            };
+            config = lib.mkOption {
+              type = lib.types.nullOr lib.types.lines;
+              default = null;
+            };
+            type = lib.mkOption {
+              type = lib.types.enum ["lua" "viml"];
+              default = "viml";
+            };
+          };
+        }));
+        default = [];
+      };
+    };
     config = lib.mkIf config.local.features.neovim.enable {
       home.packages = [package];
       home.sessionVariables = {
@@ -108,7 +131,7 @@ in {
     checks.neovim = import ./_neovim/check.nix {
       inherit pkgs;
       inherit (self'.packages) neovim;
-      inherit (adapterFixture) standaloneWith;
+      inherit (adapterFixture) profileWith;
       wrapper = self.wrappers.neovim;
     };
   };

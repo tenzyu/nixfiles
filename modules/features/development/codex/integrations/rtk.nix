@@ -23,7 +23,7 @@ in {
     pkgs,
     ...
   }: let
-    users = lib.filterAttrs (_: home: helpers.featureEnabled "codex" home.local.features) config.home-manager.users;
+    users = lib.filterAttrs (_: home: helpers.featureEnabled "codex" home.local.features) config.local.profiles;
     # Proxy inference does not need the separate ChatGPT Apps OAuth session.
     settings.features.apps = false;
     settings.hooks.PreToolUse = [
@@ -51,7 +51,7 @@ in {
     ...
   }: let
     host = computeFixture.host;
-    home = host.config.home-manager.users.${computeFixture.user};
+    home = host.config.local.profiles.${computeFixture.user};
     codex = import ../_home.nix lib home;
     systemConfig = host.config.environment.etc."codex/config.toml".source;
     agentsText = home.home.file."${codex.relative}/AGENTS.md".text;
@@ -63,7 +63,7 @@ in {
         inherit pkgs systemConfig agentsText;
         reviewer = home.home.file."${codex.relative}/agents/diff-reviewer.toml".source;
         rtkConfig = home.xdg.configFile."rtk/config.toml".source;
-        codex = home.programs.codex.package;
+        codex = home.local.codex.package;
         rtk = host.pkgs.llm-agents.rtk;
       };
     };
@@ -76,6 +76,9 @@ in {
           pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk;
           noRtk = dispatcher pkgs null;
         } ''
+          export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
+          export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/run"
+          mkdir -m 0700 "$XDG_RUNTIME_DIR"
           python3 - <<'PY'
           import json
           import os
@@ -126,7 +129,6 @@ in {
           checks = runpy.run_path("${../../agent-policy/checks.py}")
           checks["check_guide"](os.environ["agentsText"], "headroom_retrieve")
           PY
-          export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
           python3 ${./test-dispatch.py} ${../../agent-policy/checks.py}
           touch "$out"
         '';

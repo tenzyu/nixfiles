@@ -15,16 +15,16 @@
         common.enable = true;
         catppuccin.enable = themed;
       };
-      programs.git.settings.user = lib.mkIf themed {
+      local.git.settings.user = lib.mkIf themed {
         name = "Test User";
         email = "test@example.invalid";
       };
     };
   themed = home true;
   plain = home false;
-  custom = adapterFixture.standaloneWith {
+  custom = adapterFixture.profileWith {
     local.features.git.enable = true;
-    programs.delta = {
+    local.delta = {
       enableGitIntegration = lib.mkForce false;
       options.width = 83;
     };
@@ -49,12 +49,11 @@ in {
       assert !(disabled.xdg.configFile ? "git/config");
       assert !(lib.any (p: builtins.elem (lib.getName p) ["git" "delta"]) disabled.home.packages);
       assert lib.all (p: builtins.elem p themed.home.packages) [git delta];
-      assert managed.onChange == "";
         pkgs.runCommand "git-package" {nativeBuildInputs = [git delta];} ''
           export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/xdg"
           mkdir -p "$HOME" "$XDG_CONFIG_HOME/git"
-          if ${lib.getExe custom.programs.git.package} config pager.diff; then exit 1; fi
-          ${lib.getExe custom.programs.git.package.configuration.delta} --show-config | grep -E 'width += 83'
+          if ${lib.getExe custom.local.git.package} config pager.diff; then exit 1; fi
+          ${lib.getExe custom.local.git.package.configuration.delta} --show-config | grep -E 'width += 83'
           ${lib.getExe pkgs.delta} --show-config | grep -E 'side-by-side += false'
           test "$(${lib.getExe alternateGit} config pager.diff)" = "${lib.getExe pkgs.delta}"
           test "$(${lib.getExe alternateGit} config --get-all credential.helper)" = fixture
@@ -137,7 +136,7 @@ in {
           mkdir -p "$XDG_CONFIG_HOME/git"
           ln -s ${plain.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
           test "$(${native} config user.email)" = alice@example.invalid
-          ${lib.getExe plain.programs.git.package} config --list --name-only > "$TMPDIR/plain-keys"
+          ${lib.getExe plain.local.git.package} config --list --name-only > "$TMPDIR/plain-keys"
           if grep -Fx delta.features "$TMPDIR/plain-keys"; then exit 1; fi
           "$(${native} config pager.diff)" --show-config | grep -E 'side-by-side += true'
           touch "$out"

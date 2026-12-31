@@ -111,7 +111,7 @@ t3-status:
 # Read the selected Jay shortcuts, modes and actions.
 [group('Diagnostics')]
 jay-bindings:
-    @nix eval --json '.#nixosConfigurations.neko5.config.home-manager.users.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
+    @nix eval --json '.#nixosConfigurations.neko5.config.local.profiles.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
 
 # Optional session-bus portal method headers only; no payload or root access.
 [group('Diagnostics')]

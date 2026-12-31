@@ -28,7 +28,7 @@
     };
   };
 
-  flake.modules.homeManager.dolphin = {
+  flake.modules.user.dolphin = {
     config,
     lib,
     pkgs,

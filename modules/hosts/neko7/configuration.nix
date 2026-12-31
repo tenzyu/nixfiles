@@ -108,7 +108,6 @@
       enable = true;
       accountModule.extraGroups = ["wheel"];
       homeModule = {
-        home.stateVersion = "26.11";
         local.user.email = "tenzyu.on@gmail.com";
       };
 

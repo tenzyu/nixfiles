@@ -1,7 +1,7 @@
 {
   lib,
   nixosFeatureNames,
-  homeFeatureNames,
+  userFeatureNames,
   features,
 }: let
   inherit (lib) mkOption types;
@@ -16,7 +16,6 @@
     flakePath = nullable types.str;
   };
 
-  # Only metadata that Home Manager has no native option for.
   homeUser = {
     email = mkOption {
       type = types.str;
@@ -44,41 +43,25 @@
           homeModule = mkOption {
             type = types.deferredModule;
             default = {};
-            description = "Native Home Manager module for this managed user.";
+            description = "Native user profile module for this managed user.";
           };
-          features = features.selectionOptions homeFeatureNames;
+          features = features.selectionOptions userFeatureNames;
         };
       });
     };
   };
-
-  nixosOptionsModule = {
+in {
+  nixosModule = {
     _file = toString ./options.nix;
     options.local = nixosOptions;
   };
-  homeOptionsModule = {
+  userModule = {
     _file = toString ./options.nix;
+    imports = [./profile.nix ./files.nix ./xdg.nix];
     options.local = {
       user = homeUser;
       inherit context;
-      features = features.actualFeatureOptions homeFeatureNames;
+      features = features.actualFeatureOptions userFeatureNames;
     };
-  };
-  homeDefaultsModule = {
-    programs.home-manager.enable = lib.mkDefault true;
-    xdg.enable = lib.mkDefault true;
-    home.preferXdgDirectories = lib.mkDefault true;
-    home.stateVersion = lib.mkDefault "26.11";
-  };
-in {
-  # Static modules are both the introspection schema and the native option
-  # declarations. Deferred modules are imported once in the target fixpoint.
-  inherit homeDefaultsModule;
-  homeBaseModule.imports = [homeOptionsModule homeDefaultsModule];
-  nixosConfigurationModuleType = types.deferredModuleWith {
-    staticModules = [nixosOptionsModule];
-  };
-  homeConfigurationModuleType = types.deferredModuleWith {
-    staticModules = [homeOptionsModule];
   };
 }

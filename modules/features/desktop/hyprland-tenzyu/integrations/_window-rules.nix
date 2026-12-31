@@ -16,7 +16,7 @@
             type = lib.types.bool;
             default = false;
           };
-          options.wayland.windowManager.hyprland.settings.window_rule = lib.mkOption {
+          options.local.hyprland.settings.window_rule = lib.mkOption {
             type = lib.types.listOf lib.types.anything;
             default = [];
           };
@@ -25,9 +25,9 @@
             hyprland-tenzyu.enable = hyprland;
           };
         }
-        (import module).flake.modules.homeManager.${application}
+        (import module).flake.modules.user.${application}
       ];
-    }).config.wayland.windowManager.hyprland.settings.window_rule;
+    }).config.local.hyprland.settings.window_rule;
 in {
   expr = {
     neither = evaluate false false;

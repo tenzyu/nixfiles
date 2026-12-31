@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.hyprland-tenzyu = {
+  flake.modules.user.hyprland-tenzyu = {
     config,
     lib,
     ...
@@ -14,7 +14,7 @@
   in {
     config = lib.mkIf config.local.features.hyprland-tenzyu.enable {
       # Preserve two separate rules and their order; only share the match.
-      wayland.windowManager.hyprland.settings.window_rule =
+      local.hyprland.settings.window_rule =
         map (effect: {
           inherit match;
           "${effect}" = true;

@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.iwd = {
+  flake.modules.user.iwd = {
     config,
     helpers,
     lib,

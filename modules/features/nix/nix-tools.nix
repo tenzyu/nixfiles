@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.nix-tools = {
+  flake.modules.user.nix-tools = {
     config,
     lib,
     pkgs,

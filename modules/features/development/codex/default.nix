@@ -12,15 +12,17 @@
     };
   };
 
-  flake.modules.homeManager.codex = {
+  flake.modules.user.codex = {
     config,
     lib,
     pkgs,
     ...
   }: {
+    options.local.codex.package = lib.mkPackageOption pkgs "codex" {nullable = true;};
+
     config = lib.mkIf config.local.features.codex.enable {
-      programs.codex.package = lib.mkDefault pkgs.llm-agents.codex;
-      home.packages = [config.programs.codex.package];
+      local.codex.package = lib.mkDefault pkgs.llm-agents.codex;
+      home.packages = [config.local.codex.package];
     };
   };
 }

@@ -17,7 +17,7 @@
         alternatePort = 4373;
         withoutT3 =
           (host.extendModules {
-            modules = [{home-manager.users.${user}.local.features.t3code-neko7.enable = lib.mkForce false;}];
+            modules = [{local.profiles.${user}.local.features.t3code-neko7.enable = lib.mkForce false;}];
           }).config;
         withoutRoute =
           (host.extendModules {
@@ -25,7 +25,7 @@
           }).config;
         dashboard = host: (builtins.head host.services.grafana.provision.dashboards.settings.providers).options.path;
         changed = withPort "t3code" alternatePort;
-        t3Env = host: host.home-manager.users.${user}.systemd.user.services.t3code-neko7.Service.Environment;
+        t3Env = host: host.local.profiles.${user}.systemd.user.services.t3code-neko7.Service.Environment;
         route = host: host.systemd.services.t3code-tailnet.script;
         probe = host: (lib.findFirst (p: p.job_name == "t3-control-plane") (throw "Missing T3 probe") host.services.prometheus.scrapeConfigs).static_configs;
         matches = host: port: let
@@ -37,7 +37,7 @@
           && map (group: group.targets) (probe host) == [["${url}/"]];
         contracts = {
           disabled-listener-no-probe =
-            !(withoutT3.home-manager.users.${user}.systemd.user.services ? t3code-neko7)
+            !(withoutT3.local.profiles.${user}.systemd.user.services ? t3code-neko7)
             && withoutT3.services.prometheus.enable
             && !(lib.any (job: job.job_name == "t3-control-plane") withoutT3.services.prometheus.scrapeConfigs);
           disabled-route-keeps-local-probe =
@@ -56,7 +56,7 @@
             && route baseline == route mcpChanged
             && probe baseline == probe mcpChanged;
           headroom-order = let
-            services = baseline.home-manager.users.${user}.systemd.user.services;
+            services = baseline.local.profiles.${user}.systemd.user.services;
           in
             lib.elem "headroom.service" services.t3code-neko7.Unit.After == (services ? headroom);
         };

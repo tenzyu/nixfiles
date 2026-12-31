@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.opencode = {
+  flake.modules.user.opencode = {
     config,
     lib,
     pkgs,

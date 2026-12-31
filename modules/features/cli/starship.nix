@@ -22,33 +22,43 @@
   perSystem = {
     adapterFixture,
     config,
-    pkgs,
-    ...
-  }: let
-    custom = adapterFixture.standaloneWith {
-      local.features.starship.enable = true;
-      programs.starship.settings.add_newline = false;
-    };
-  in {
-    packages.starship-plain = pkgs.starship;
-    checks.starship = pkgs.runCommand "starship-palette" {} ''
-      export HOME="$TMPDIR"
-      ${config.packages.starship}/bin/starship print-config > config
-      grep -Fx 'palette = "catppuccin_mocha"' config
-      grep -Fx '[palettes.catppuccin_mocha]' config
-      ${custom.programs.starship.package}/bin/starship print-config | grep -Fx 'add_newline = false'
-      touch "$out"
-    '';
-  };
-
-  flake.modules.homeManager.starship = {
-    config,
     lib,
     pkgs,
     ...
   }: let
+    custom = adapterFixture.profileWith {
+      local.features.starship.enable = true;
+      local.starship.settings.add_newline = false;
+    };
+  in {
+    packages.starship-plain = pkgs.starship;
+    checks.starship = pkgs.runCommand "starship-palette" {nativeBuildInputs = [pkgs.zsh];} ''
+      export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
+      export XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+      export ZDOTDIR="$XDG_CONFIG_HOME/zsh" TERM=xterm-256color
+      mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+      ${config.packages.starship}/bin/starship print-config > config
+      grep -Fx 'palette = "catppuccin_mocha"' config
+      grep -Fx '[palettes.catppuccin_mocha]' config
+      ${custom.local.starship.package}/bin/starship print-config | grep -Fx 'add_newline = false'
+      printf '%s\n' ${lib.escapeShellArg custom.local.zsh.initContent} > starship-init.zsh
+      PATH=${lib.makeBinPath [pkgs.starship]}:$PATH zsh -f -c 'source ./starship-init.zsh; print -r -- "$PROMPT"' |
+        grep -F ${lib.escapeShellArg (lib.getExe custom.local.starship.package)}
+      touch "$out"
+    '';
+  };
+
+  flake.modules.user.starship = {
+    config,
+    lib,
+    pkgs,
+    helpers,
+    ...
+  }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    cfg = config.programs.starship;
+    cfg = config.local.starship;
+    theme = config.local.catppuccin.starship;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
     package =
       if cfg.settings == {}
       then apps.starship-plain
@@ -60,12 +70,37 @@
           settings = lib.mkForce cfg.settings;
         };
   in {
-    config = lib.mkIf config.local.features.starship.enable {
-      programs.starship = {
-        enable = true;
-        inherit package;
+    options.local.starship = {
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = package;
+        description = "Starship package installed in the user profile.";
       };
-      home.file.${cfg.configPath} = lib.mkIf (cfg.settings != {}) {enable = false;};
+      settings = lib.mkOption {
+        inherit (pkgs.formats.toml {}) type;
+        default = {};
+        description = "Starship TOML settings.";
+      };
+      enableZshIntegration = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Initialize Starship in interactive Zsh sessions.";
+      };
+    };
+    config = lib.mkIf config.local.features.starship.enable {
+      local.starship.settings = lib.mkIf themed (
+        {
+          format = lib.mkDefault "$all";
+          palette = "catppuccin_${theme.flavor}";
+        }
+        // lib.importTOML "${(self.lib.catppuccinSources pkgs).starship}/${theme.flavor}.toml"
+      );
+      home.packages = [cfg.package];
+      local.zsh.initContent = lib.mkIf cfg.enableZshIntegration (lib.mkOrder 920 ''
+        if [[ "$TERM" != dumb && "$TERM" != linux ]]; then
+          eval "$(PATH=${lib.escapeShellArg (lib.makeBinPath [cfg.package])}:$PATH ${lib.escapeShellArg (lib.getExe cfg.package)} init zsh)"
+        fi
+      '');
     };
   };
 }

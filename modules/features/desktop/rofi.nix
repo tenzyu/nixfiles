@@ -35,7 +35,7 @@
     };
   };
 
-  flake.modules.homeManager.rofi = {
+  flake.modules.user.rofi = {
     config,
     helpers,
     lib,
@@ -43,12 +43,12 @@
     ...
   }: let
     inherit (config.local) features;
-    theme = config.catppuccin.rofi;
+    theme = config.local.catppuccin.rofi;
   in {
     options.local.rofi.package = lib.mkOption {
       type = lib.types.package;
       default =
-        if !(helpers.featureEnabled "catppuccin" features && config.catppuccin.enable && theme.enable)
+        if !(helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && theme.enable)
         then pkgs.rofi
         else if theme.flavor == self.wrappers.rofi.flavor
         then self.packages.${pkgs.stdenv.hostPlatform.system}.rofi

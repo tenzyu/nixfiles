@@ -210,6 +210,15 @@ in
       import textwrap
       import tomllib
 
+      def account_env(user, codex_dir=".codex"):
+          home = f"/home/{user}"
+          return shlex.join([
+              "env", f"HOME={home}", f"CODEX_HOME={home}/{codex_dir}",
+              f"XDG_CONFIG_HOME={home}/.config", f"XDG_DATA_HOME={home}/.local/share",
+              f"XDG_CACHE_HOME={home}/.cache", f"XDG_STATE_HOME={home}/.local/state",
+              f"XDG_RUNTIME_DIR={home}/.run", "PATH=/run/current-system/sw/bin",
+          ]) + " "
+
       machine.wait_for_unit("multi-user.target")
 
       system_toml = tomllib.loads(machine.succeed("cat /etc/codex/config.toml"))
@@ -222,6 +231,8 @@ in
 
       machine.succeed(textwrap.dedent("""
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex /home/tenzyu/.config /home/tenzyu/.config/rtk /home/tenzyu/.local /home/tenzyu/.local/share /home/tenzyu/work
+        install -d -m 0700 -o tenzyu -g users /home/tenzyu/.run
+        install -d -m 0700 -o outsider -g users /home/outsider/.run
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/AGENTS.md /home/tenzyu/.codex/AGENTS.md
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/rtk-config.toml /home/tenzyu/.config/rtk/config.toml
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex/agents
@@ -240,10 +251,8 @@ in
           assert needle in agents, (needle, agents)
 
       app_server = json.loads(machine.succeed(
-          "timeout 90 runuser -u tenzyu -- env "
-          "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex "
-          "PATH=/run/current-system/sw/bin "
-          "${python}/bin/python3 /etc/codex-rtk-test/app_server_probe.py ${codex}/bin/codex /home/tenzyu/work"
+          "timeout 90 runuser -u tenzyu -- " + account_env("tenzyu")
+          + "${python}/bin/python3 /etc/codex-rtk-test/app_server_probe.py ${codex}/bin/codex /home/tenzyu/work"
       ))
       entries = app_server["result"]["data"]
       assert len(entries) == 1, entries
@@ -280,9 +289,8 @@ in
           event = json.loads(payload)
           event["tool_input"]["command"] = command
           raw = machine.succeed(
-              "printf '%s' " + shlex.quote(json.dumps(event)) + " | timeout 30 runuser -u tenzyu -- env "
-              "HOME=/home/tenzyu XDG_CONFIG_HOME=/home/tenzyu/.config CODEX_HOME=/home/tenzyu/.codex "
-              "PATH=/run/current-system/sw/bin " + shlex.quote(guard)
+              "printf '%s' " + shlex.quote(json.dumps(event)) + " | timeout 30 runuser -u tenzyu -- "
+              + account_env("tenzyu") + shlex.quote(guard)
           )
           return json.loads(raw) if raw.strip() else {}
 
@@ -305,9 +313,8 @@ in
       assert specific["updatedInput"]["command"] == "rtk git status", guarded
 
       outsider = machine.succeed(
-          "printf '%s' " + shlex.quote(payload) + " | timeout 30 runuser -u outsider -- env "
-          "USER=tenzyu HOME=/home/outsider XDG_CONFIG_HOME=/home/outsider/.config "
-          "PATH=/run/current-system/sw/bin " + shlex.quote(guard)
+          "printf '%s' " + shlex.quote(payload) + " | timeout 30 runuser -u outsider -- "
+          + account_env("outsider") + "USER=tenzyu " + shlex.quote(guard)
       )
       assert outsider.strip() == "", repr(outsider)
 
@@ -342,10 +349,8 @@ in
       """))
 
       shadow_server = json.loads(machine.succeed(
-          "timeout 90 runuser -u tenzyu -- env "
-          "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex-shadow "
-          "PATH=/run/current-system/sw/bin "
-          "${python}/bin/python3 /etc/codex-rtk-test/app_server_probe.py ${codex}/bin/codex /home/tenzyu/work"
+          "timeout 90 runuser -u tenzyu -- " + account_env("tenzyu", ".codex-shadow")
+          + "${python}/bin/python3 /etc/codex-rtk-test/app_server_probe.py ${codex}/bin/codex /home/tenzyu/work"
       ))
       shadow_entries = shadow_server["result"]["data"]
       assert len(shadow_entries) == 1, shadow_entries
@@ -363,11 +368,8 @@ in
 
       machine.succeed("echo LOG_BODY_MUST_STAY_LOCAL > /tmp/build.log")
       exec_output = machine.succeed(
-          "timeout 120 runuser -u tenzyu -- env "
-          "HOME=/home/tenzyu CODEX_HOME=/home/tenzyu/.codex "
-          "XDG_CONFIG_HOME=/home/tenzyu/.config XDG_DATA_HOME=/home/tenzyu/.local/share "
-          "RTK_HOOK_AUDIT=1 PATH=/run/current-system/sw/bin "
-          "${codex}/bin/codex exec --skip-git-repo-check -C /home/tenzyu/work "
+          "timeout 120 runuser -u tenzyu -- " + account_env("tenzyu") + "RTK_HOOK_AUDIT=1 "
+          + "${codex}/bin/codex exec --skip-git-repo-check -C /home/tenzyu/work "
           + shlex.quote("run git status")
           + " < /dev/null"
       )

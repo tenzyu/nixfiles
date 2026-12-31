@@ -1,5 +1,5 @@
 {inputs, ...}: {
-  flake.modules.homeManager.castalia = {
+  flake.modules.user.castalia = {
     config,
     lib,
     pkgs,

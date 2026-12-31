@@ -81,7 +81,7 @@ in {
     };
   };
 
-  flake.modules.homeManager.android-mic = {
+  flake.modules.user.android-mic = {
     config,
     lib,
     pkgs,

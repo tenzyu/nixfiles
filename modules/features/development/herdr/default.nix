@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.herdr = {
+  flake.modules.user.herdr = {
     config,
     lib,
     pkgs,

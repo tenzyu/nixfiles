@@ -62,22 +62,23 @@
     lib,
     ...
   }: let
-    custom = adapterFixture.standaloneWith {
+    custom = adapterFixture.profileWith {
       local.features.yazi.enable = true;
       local.features.catppuccin.enable = true;
-      nix.package = pkgs.nix;
-      programs.yazi.settings.mgr.sort_by = "size";
-      xdg.configFile."yazi/theme.toml".source = lib.mkForce (pkgs.writeText "custom-theme" "");
+      local.yazi.settings.mgr.sort_by = "size";
+      xdg.configFile."yazi/theme.toml".source = pkgs.writeText "custom-theme" "";
     };
   in {
     checks.yazi = assert custom.xdg.configFile."yazi/theme.toml".enable;
       pkgs.runCommand "yazi-hidden" {
         nativeBuildInputs = [(pkgs.python3.withPackages (p: [p.pexpect]))];
       } ''
-        export HOME="$TMPDIR/home" TERM=xterm-256color
-        mkdir -p "$HOME"
-        grep -F 'sort_by = "size"' ${custom.programs.yazi.package.generatedConfig}/yazi.toml
-        grep -F 'show_hidden = true' ${custom.programs.yazi.package.generatedConfig}/yazi.toml
+        export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
+        export XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+        export TERM=xterm-256color
+        mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+        grep -F 'sort_by = "size"' ${custom.local.yazi.package.generatedConfig}/yazi.toml
+        grep -F 'show_hidden = true' ${custom.local.yazi.package.generatedConfig}/yazi.toml
         touch .visible-proof
         python - <<'PYTHON'
         import os, pexpect
@@ -92,7 +93,7 @@
             assert child.exitstatus == 0
             assert views == set(Path(os.environ["TMPDIR"]).glob("yazi.????????"))
         launch()
-        for folder in [Path.home()/".config/yazi", Path.home()/"custom config"]:
+        for folder in [Path(os.environ["XDG_CONFIG_HOME"])/"yazi", Path.home()/"custom config"]:
             if folder.name != "yazi":
                 os.environ["YAZI_CONFIG_HOME"] = str(folder)
             folder.mkdir(parents=True)
@@ -106,7 +107,7 @@
       '';
   };
 
-  flake.modules.homeManager.yazi = {
+  flake.modules.user.yazi = {
     config,
     lib,
     pkgs,
@@ -114,15 +115,15 @@
     ...
   }: let
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
-    cfg = config.programs.yazi;
-    theme = config.catppuccin.yazi;
+    cfg = config.local.yazi;
+    theme = config.local.catppuccin.yazi;
     wrapper = self.wrappers.yazi;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && theme.enable;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
     defaults = apps.yazi-plain.configuration.settings.yazi;
     package =
       if cfg.settings == defaults && !themed
       then apps.yazi-plain
-      else if cfg.settings == defaults && theme.flavor == wrapper.flavor && theme.accent == wrapper.accent && themed
+      else if themed && cfg.settings == defaults && theme.flavor == wrapper.flavor && theme.accent == wrapper.accent
       then apps.yazi
       else
         (
@@ -135,22 +136,41 @@
           }
           // lib.optionalAttrs themed {inherit (theme) flavor accent;});
   in {
+    options.local.yazi = {
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = package;
+        description = "Yazi package installed in the user profile.";
+      };
+      settings = lib.mkOption {
+        inherit (pkgs.formats.toml {}) type;
+        default = {};
+        description = "Yazi TOML settings.";
+      };
+      enableZshIntegration = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Install the Yazi directory-switching function in Zsh.";
+      };
+    };
     config = lib.mkIf config.local.features.yazi.enable {
-      programs.yazi = {
-        enable = true;
-        enableZshIntegration = true;
-        settings = defaults;
-        inherit package;
-      };
-      xdg.configFile = {
-        "yazi/yazi.toml".enable = false;
-        "yazi/theme.toml" = lib.mkIf themed {
-          enable = (
-            toString config.xdg.configFile."yazi/theme.toml".source != "${config.catppuccin.sources.yazi}/${theme.flavor}/catppuccin-${theme.flavor}-${theme.accent}.toml"
-          );
-        };
-        "yazi/Catppuccin-${theme.flavor}.tmTheme" = lib.mkIf themed {enable = false;};
-      };
+      local.yazi.settings = defaults;
+      home.packages = [cfg.package];
+      local.zsh.shellAliases.yy = "yazi";
+      local.zsh.initContent = lib.mkIf cfg.enableZshIntegration (lib.mkOrder 920 ''
+        function y() {
+          local tmp cwd status_code
+          tmp=$(mktemp -t yazi-cwd.XXXXX) || return
+          ${lib.getExe cfg.package} "$@" --cwd-file="$tmp"
+          status_code=$?
+          cwd=$(<"$tmp")
+          rm -f -- "$tmp"
+          if [[ -n "$cwd" && "$cwd" != "$PWD" ]]; then
+            builtin cd -- "$cwd" || return
+          fi
+          return "$status_code"
+        }
+      '');
     };
   };
 }

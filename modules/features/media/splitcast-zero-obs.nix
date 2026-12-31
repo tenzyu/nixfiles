@@ -8,16 +8,16 @@
       nixpkgs.overlays = [(import "${inputs.splitcast-zero}/splitcast-zero/nix/overlay.nix")];
     };
   };
-  flake.modules.homeManager.splitcast-zero-obs = {
+  flake.modules.user.splitcast-zero-obs = {
     config,
     lib,
     pkgs,
     ...
   }: {
     config = lib.mkIf config.local.features.splitcast-zero-obs.enable {
-      programs.obs-studio.plugins = [
+      local.obsStudio.plugins = [
         (pkgs.obs-studio-plugins.splitcast-zero.override {
-          obs-studio = config.programs.obs-studio.package;
+          obs-studio = config.local.obsStudio.package;
         })
       ];
       home.packages = [pkgs.osu-lazer-capture];

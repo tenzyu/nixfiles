@@ -6,7 +6,7 @@
   }: {
     config = lib.mkIf (config.local.features.neko5-hardware.enable && config.local.features.pipewire.enable) {
       # Keep the established 48 kHz rate. The osu! playback quantum ceiling
-      # lives in its Home Manager client config: AppImage's FHS namespace
+      # lives in its user profile client config: AppImage's FHS namespace
       # does not expose the host /etc/pipewire.
       services.pipewire.extraConfig.pipewire."90-neko5-rate"."context.properties" = {
         "default.clock.rate" = 48000;

@@ -1,5 +1,5 @@
 {self, ...}: {
-  flake.modules.homeManager.gitui = {
+  flake.modules.user.gitui = {
     config,
     lib,
     pkgs,
@@ -8,7 +8,7 @@
   }: {
     config = lib.mkIf config.local.features.gitui.enable {
       home.packages = [self.packages.${pkgs.stdenv.hostPlatform.system}.gitui];
-      programs.zsh.shellAliases.lg = lib.mkIf (helpers.featureEnabled "zsh" config.local.features) "gitui";
+      local.zsh.shellAliases.lg = lib.mkIf (helpers.featureEnabled "zsh" config.local.features) "gitui";
     };
   };
 
@@ -27,7 +27,7 @@
             git-tools.enable = true;
             gitui.enable = enabled;
           };
-        }).programs.zsh.shellAliases.lg;
+        }).local.zsh.shellAliases.lg;
     in {
       expr = [(alias true) (alias false)];
       expected = ["gitui" "lazygit"];

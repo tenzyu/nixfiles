@@ -12,7 +12,7 @@ in {
     preview = config.local.features.preview-gateway.enable or false;
     t3 =
       lib.any (home: home.systemd.user.services ? t3code-neko7)
-      (lib.attrValues (config.home-manager.users or {}));
+      (lib.attrValues (config.local.profiles or {}));
     dashboard = import ./_platform-observability/platform-dashboard.nix {
       inherit pkgs endpoints t3;
       prometheusPort = prometheus.port;

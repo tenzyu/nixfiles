@@ -3,7 +3,7 @@
     "parsec-bin"
   ];
 
-  flake.modules.homeManager.parsec = {
+  flake.modules.user.parsec = {
     config,
     lib,
     pkgs,

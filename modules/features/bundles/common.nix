@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.common = {
+  flake.modules.user.common = {
     config,
     lib,
     ...
@@ -34,7 +34,7 @@
 
       home.sessionPath = ["${home}/.local/bin" "${vars.CARGO_HOME}/bin" goBin];
 
-      programs.git.settings.user = lib.mkDefault {
+      local.git.settings.user = lib.mkDefault {
         name = config.home.username;
         email = config.local.user.email;
       };

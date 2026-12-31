@@ -45,7 +45,7 @@
     };
   };
 
-  flake.modules.homeManager.gaming-core = {
+  flake.modules.user.gaming-core = {
     config,
     osConfig ? null,
     lib,

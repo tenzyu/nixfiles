@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.zex = {
+  flake.modules.user.zex = {
     config,
     lib,
     pkgs,

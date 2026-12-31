@@ -15,7 +15,7 @@
           userSelection = os.local.users.${user}.features.steam.enable;
           systemFeature = os.local.features.steam.enable;
           systemProgram = os.programs.steam.enable;
-          homeFeature = os.home-manager.users.${user}.local.features.steam.enable;
+          homeFeature = os.local.profiles.${user}.local.features.steam.enable;
         };
         expected = {
           systemWithoutUserSelection = false;
@@ -34,7 +34,7 @@
             }).config;
         in {
           system = host.config.local.features.gaming-core.enable;
-          home = host.config.home-manager.users.${user}.local.features.gaming-core.enable;
+          home = host.config.local.profiles.${user}.local.features.gaming-core.enable;
           hostHomeChoice = host.config.local.users.${user}.features.gaming-core.enable;
           explicitSystemOff = off.local.features.gaming-core.enable;
         };

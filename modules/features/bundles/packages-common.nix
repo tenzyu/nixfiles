@@ -71,7 +71,7 @@
       '';
   };
 
-  flake.modules.homeManager.packages-common = {
+  flake.modules.user.packages-common = {
     config,
     lib,
     pkgs,

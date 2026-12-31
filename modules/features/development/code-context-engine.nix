@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.code-context-engine = {
+  flake.modules.user.code-context-engine = {
     config,
     lib,
     pkgs,

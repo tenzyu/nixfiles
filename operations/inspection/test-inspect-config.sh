@@ -17,7 +17,8 @@ cat > flake.nix <<'NIX'
     nixosConfigurations.fixture.config = {
       services.test.enable = true;
       system.build.toplevel.drvPath = "before.drv";
-      home-manager.users.dev.home.activationPackage.drvPath = "home.drv";
+      local.profiles.dev = {};
+      systemd.units."nixfiles-profile-dev.service".unit.drvPath = "home.drv";
       environment.etc."preservation.json".text = builtins.toJSON [
         {owner = "radio"; path = "/var/lib/radio";}
       ];
@@ -89,11 +90,12 @@ grep -F 'tests/receiver.ts:1' report
 grep -F 'assets/theme.toml:1' report
 if grep -F 'unrelated.nix' report; then exit 1; fi
 if just impact unknown; then exit 1; fi
-sed -i 's/before.drv/after.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
+sed -i 's/before.drv/after.drv/;s/home.drv/profile.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
 graph=$("$INSPECT_CONFIG" graph radio)
 jq -e 'any(.links[]; .relation == "disables") and all(.links[]; .relation != "preserves")' "$graph"
 just diff-config > changes
 grep -F 'system/fixture  before.drv -> after.drv' changes
+grep -F 'home/fixture/dev  home.drv -> profile.drv' changes
 grep -F 'feature/fixture/system/radio  on -> off' changes
 grep -F 'persist/fixture/var/lib/radio  radio -> receiver' changes
 just retire radio HEAD > report

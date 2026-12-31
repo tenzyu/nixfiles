@@ -67,7 +67,7 @@
       };
   };
 
-  flake.modules.homeManager.alacritty = {
+  flake.modules.user.alacritty = {
     config,
     helpers,
     lib,
@@ -76,9 +76,9 @@
   }: let
     inherit (config.local) features;
     jay = helpers.featureEnabled "jay" features;
-    theme = config.catppuccin.alacritty;
+    theme = config.local.catppuccin.alacritty;
     flavor =
-      if helpers.featureEnabled "catppuccin" features && config.catppuccin.enable && theme.enable
+      if helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && theme.enable
       then theme.flavor
       else null;
   in {

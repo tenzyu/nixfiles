@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.graphify = {
+  flake.modules.user.graphify = {
     config,
     lib,
     pkgs,

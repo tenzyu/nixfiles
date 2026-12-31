@@ -1,5 +1,5 @@
 {inputs, ...}: {
-  flake.modules.homeManager.onair = {
+  flake.modules.user.onair = {
     config,
     lib,
     pkgs,

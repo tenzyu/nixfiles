@@ -97,9 +97,9 @@ jobs:
           set -euo pipefail
           attr=.#nixosConfigurations.neko7.config
           nix eval --raw "$attr.containers.neko7-mc.path" | grep -Fx /nix/var/nix/profiles/system
-          nix eval --json "$attr.home-manager.users.tenzyu.systemd.user.services.t3code-neko7.Service.ExecStart" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and contains("/nix/profiles/t3-runtime/bin/t3"))'
-          nix eval --json "$attr.home-manager.users.tenzyu.local.features.splitcast-production-profile.enable" | jq -e '. == true'
-          nix eval --json "$attr.home-manager.users.tenzyu.services.splitcast.enable" | jq -e '. == false'
+          nix eval --json "$attr.local.profiles.tenzyu.systemd.user.services.t3code-neko7.Service.ExecStart" | jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and contains("/nix/profiles/t3-runtime/bin/t3"))'
+          nix eval --json "$attr.local.profiles.tenzyu.local.features.splitcast-production-profile.enable" | jq -e '. == true'
+          nix eval --json "$attr.local.profiles.tenzyu.systemd.user.services" --apply builtins.attrNames | jq -e 'index("splitcast-production") == null and index("splitcast-capture") == null'
           nix eval --json "$attr.system.preSwitchChecks" --apply builtins.attrNames | jq -e 'index("minecraft-workload-profile") != null and index("neko7-workload-profiles") != null'
           host_drv=$(nix eval --raw "$attr.system.build.toplevel.drvPath")
           nix-store --query --requisites "$host_drv" > /tmp/neko7-host-derivations

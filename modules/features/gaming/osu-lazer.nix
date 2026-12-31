@@ -1,5 +1,5 @@
 {inputs, ...}: {
-  flake.modules.homeManager.osu-lazer = {
+  flake.modules.user.osu-lazer = {
     config,
     lib,
     pkgs,
@@ -48,8 +48,7 @@
     };
 
     config = lib.mkIf config.local.features.osu-lazer.enable {
-      # Home Manager compiles shared-mime-info and desktop caches into the
-      # profile; no mutable MIME database or file-manager-specific hook.
+      # Compile the archive types into the profile's MIME database.
       home.packages = [osuLauncher mimePackage];
       xdg.mime.enable = true;
       xdg.mimeApps = {

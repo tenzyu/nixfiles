@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.home-layout = {
+  flake.modules.user.home-layout = {
     config,
     lib,
     ...
@@ -51,7 +51,7 @@
     preservation.preserveAt.home-layout = {
       persistentStoragePath = "/persist";
       users = helpers.mapUsersWithFeature "home-layout" config (name: _: let
-        home = config.home-manager.users.${name};
+        home = config.local.profiles.${name};
         inherit (home.xdg.userDirs) documents download music pictures videos;
       in {
         directories =

@@ -61,7 +61,7 @@ Compare both versions offline with writers stopped. Check hidden paths,
 symlinks and nested mounts against the target system's `etc/preservation.json`.
 Confirm personal paths with the owner. Restore only selected data to
 `@persist/home/tenzyu`, preserving numeric ownership, modes, ACLs and xattrs.
-Omit generated Home Manager links. The initrd requires a nonempty
+Omit generated configuration links from both native profiles and older Home Manager generations. The initrd requires a nonempty
 `@persist/home/tenzyu/.nixfiles/flake.nix`.
 
 If the root is empty, use independent installation media. Mount the current

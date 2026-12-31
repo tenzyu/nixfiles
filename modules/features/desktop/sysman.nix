@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.sysman = {
+  flake.modules.user.sysman = {
     config,
     lib,
     pkgs,

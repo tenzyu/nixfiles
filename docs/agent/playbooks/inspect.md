@@ -28,7 +28,7 @@ just diff-config HEAD~1 HEAD     # previous commit to current commit
 just diff-config main WORKTREE
 ```
 
-Compare system and Home Manager derivations, feature selections and Preservation claims. A changed derivation indicates a recipe change. Verify runtime effects separately.
+Compare system and user profile derivations, feature selections and Preservation claims. A changed derivation indicates a recipe change. Verify runtime effects separately.
 
 Both revisions must expose `debug.flake` feature inventories. Identical commits share evaluation. `WORKTREE` always evaluates separately and includes new files only after staging. Success exits zero even with differences.
 
@@ -85,8 +85,8 @@ scratch=$(mktemp -d)
 nix build .#git -o "$scratch/git"
 "$scratch/git/bin/git" config alias.st
 nix flake archive --dry-run --json > "$scratch/inputs.json"
-hm=$(jq -r '.inputs["home-manager"].path' "$scratch/inputs.json")
-rg -n 'configPath' "$hm/modules/programs/starship.nix"
+src=$(jq -r '.inputs.wrappers.path' "$scratch/inputs.json")
+rg -n 'starship' "$src"/modules
 ```
 
 The managed Codex Bash hook rejects two or more literal Nix store path

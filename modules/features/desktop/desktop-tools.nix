@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.desktop-tools = {
+  flake.modules.user.desktop-tools = {
     config,
     lib,
     pkgs,

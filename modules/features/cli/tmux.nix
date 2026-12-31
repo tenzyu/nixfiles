@@ -42,6 +42,7 @@
 in {
   flake.wrappers.tmux = {
     wlib,
+    config,
     lib,
     pkgs,
     ...
@@ -68,30 +69,54 @@ in {
         bind -r L resize-pane -R 5
       ''}
       ${extraConfig {
-        configFile = lib.escapeShellArg "#{config_files}";
+        configFile = lib.escapeShellArg config.constructFiles.generatedConfig.path;
         lazygit = lib.getExe pkgs.lazygit;
       }}
       ${lib.optionalString settings.newSession "new-session -A -s 0"}
     '';
   };
   perSystem = {pkgs, ...}: {packages.tmux-plain = pkgs.tmux;};
-  flake.modules.homeManager.tmux = {
+  flake.modules.user.tmux = {
     config,
     lib,
     pkgs,
+    helpers,
     ...
-  }: {
+  }: let
+    cfg = config.local.tmux;
+    theme = config.local.catppuccin.tmux;
+    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    package = self.wrappers.tmux.wrap {
+      inherit pkgs;
+      inherit (cfg) package;
+      secureSocket = pkgs.stdenv.hostPlatform.isLinux;
+      disableConfirmationPrompt = false;
+      allowPassthrough = false;
+      updateEnvironment = [];
+      configAfter = lib.mkAfter cfg.extraConfig;
+      plugins = lib.optional themed {
+        plugin = (self.lib.catppuccinSources pkgs).tmux;
+        configBefore = ''
+          set -g @catppuccin_flavor '${theme.flavor}'
+          ${theme.extraConfig}
+        '';
+      };
+    };
+  in {
+    options.local.tmux = {
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.tmux;
+        description = "Tmux package to wrap for the user profile.";
+      };
+      extraConfig = lib.mkOption {
+        type = lib.types.lines;
+        default = "";
+        description = "Tmux commands appended to the generated configuration.";
+      };
+    };
     config = lib.mkIf config.local.features.tmux.enable {
-      programs.tmux =
-        settings
-        // {
-          enable = true;
-          extraConfig = extraConfig {
-            configFile = "~/.config/tmux/tmux.conf";
-            lazygit = "lazygit";
-          };
-          package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.tmux-plain;
-        };
+      home.packages = [package];
     };
   };
 }

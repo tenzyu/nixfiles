@@ -9,5 +9,5 @@
       lib.mkAfter (helpers.userNamesWithFeature "nix-access" config);
   };
 
-  flake.modules.homeManager.nix-access = {};
+  flake.modules.user.nix-access = {};
 }

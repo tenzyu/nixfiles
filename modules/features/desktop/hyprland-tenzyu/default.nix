@@ -1,4 +1,4 @@
-{
+{inputs, ...}: {
   flake.modules.nixos.hyprland-tenzyu = {
     config,
     lib,
@@ -9,9 +9,8 @@
     };
   };
 
-  flake.modules.homeManager.hyprland-tenzyu = {
+  flake.modules.user.hyprland-tenzyu = {
     config,
-    osConfig ? null,
     lib,
     pkgs,
     ...
@@ -45,19 +44,34 @@
 
     modBindWithFlags = key: dispatcher: flags:
       bindWithFlags (lua ''mod .. " + ${key}"'') dispatcher flags;
+
+    hypridle = inputs.wrappers.wrappers.hypridle.apply {
+      inherit pkgs;
+      package = lib.mkIf (config.local.hypridle.package != null) config.local.hypridle.package;
+      inherit (config.local.hypridle) settings;
+    };
+    idleConfig = pkgs.writeText "hypridle.conf" hypridle.constructFiles.generatedConfig.content;
   in {
+    options.local.hypridle = {
+      package = lib.mkPackageOption pkgs "hypridle" {nullable = true;};
+      settings = lib.mkOption {
+        type = inputs.wrappers.lib.types.hyprConfValue;
+        default = {};
+      };
+      systemdTarget = lib.mkOption {
+        type = lib.types.str;
+        default = "graphical-session.target";
+      };
+    };
+
     config = lib.mkIf config.local.features.hyprland-tenzyu.enable {
       local.features.hyprland-core.enable = lib.mkDefault true;
 
       home.packages = [pkgs.cliphist pkgs.grimblast];
 
-      wayland.windowManager.hyprland = {
-        configType = "lua";
-
-        package = lib.mkIf (osConfig != null) null;
-        portalPackage = lib.mkIf (osConfig != null) null;
-
-        systemd.enable = lib.mkIf (osConfig == null) true;
+      local.hyprland = {
+        package = null;
+        portalPackage = null;
 
         settings = {
           mod = {
@@ -362,28 +376,42 @@
         };
       };
 
-      services.hypridle = {
-        enable = true;
-        settings = {
-          general = {
-            after_sleep_cmd = "hyprctl dispatch dpms on";
-            before_sleep_cmd = "loginctl lock-session";
-            ignore_dbus_inhibit = false;
-            lock_cmd = "pidof hyprlock || hyprlock";
-          };
-
-          listener = [
-            {
-              timeout = 180;
-              on-timeout = "loginctl lock-session";
-            }
-            {
-              timeout = 210;
-              on-timeout = "hyprctl dispatch dpms off";
-              on-resume = "hyprctl dispatch dpms on";
-            }
-          ];
+      local.hypridle.settings = {
+        general = {
+          after_sleep_cmd = "hyprctl dispatch dpms on";
+          before_sleep_cmd = "loginctl lock-session";
+          ignore_dbus_inhibit = false;
+          lock_cmd = "pidof hyprlock || hyprlock";
         };
+
+        listener = [
+          {
+            timeout = 180;
+            on-timeout = "loginctl lock-session";
+          }
+          {
+            timeout = 210;
+            on-timeout = "hyprctl dispatch dpms off";
+            on-resume = "hyprctl dispatch dpms on";
+          }
+        ];
+      };
+
+      xdg.configFile."hypr/hypridle.conf" = lib.mkIf (config.local.hypridle.settings != {}) {source = idleConfig;};
+      systemd.user.services.hypridle = lib.mkIf (config.local.hypridle.package != null) {
+        Unit = {
+          ConditionEnvironment = "WAYLAND_DISPLAY";
+          Description = "hypridle";
+          After = [config.local.hypridle.systemdTarget];
+          PartOf = [config.local.hypridle.systemdTarget];
+          X-Restart-Triggers = lib.optional (config.local.hypridle.settings != {}) "${idleConfig}";
+        };
+        Service = {
+          ExecStart = lib.getExe hypridle.package;
+          Restart = "always";
+          RestartSec = "10";
+        };
+        Install.WantedBy = [config.local.hypridle.systemdTarget];
       };
     };
   };

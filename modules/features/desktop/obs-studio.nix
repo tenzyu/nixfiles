@@ -1,11 +1,25 @@
 {
-  flake.modules.homeManager.obs-studio = {
+  flake.modules.user.obs-studio = {
     config,
     lib,
+    pkgs,
     ...
-  }: {
+  }: let
+    cfg = config.local.obsStudio;
+  in {
+    options.local.obsStudio = {
+      package = lib.mkPackageOption pkgs "obs-studio" {};
+      plugins = lib.mkOption {
+        type = lib.types.listOf lib.types.package;
+        default = [];
+        description = "Plugins loaded by the OBS Studio package.";
+      };
+    };
+
     config = lib.mkIf config.local.features.obs-studio.enable {
-      programs.obs-studio.enable = true;
+      home.packages = [
+        (pkgs.wrapOBS.override {obs-studio = cfg.package;} {inherit (cfg) plugins;})
+      ];
     };
   };
 

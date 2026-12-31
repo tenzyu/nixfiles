@@ -33,7 +33,7 @@
             }
           ];
         })
-        config.home-manager.users;
+        config.local.profiles;
     };
   };
 }

@@ -11,20 +11,22 @@
     inherit (desktopFixture) host hm user;
     mako = config.packages.mako;
     makoPackages = packages: lib.filter (p: lib.getName p == "mako") packages;
-    gamescope = lib.head (makoPackages gamescopeFixture.home-manager.users.${user}.home.packages);
+    gamescope = lib.head (makoPackages gamescopeFixture.local.profiles.${user}.home.packages);
   in {
     frameworkSuites.configurations.testMakoOwnsSingleBusProvider = {
       expr = {
         profile = map toString (makoPackages hm.home.packages);
-        dbus = map toString (makoPackages hm.dbus.packages);
+        systemBus = map toString (makoPackages host.config.services.dbus.packages);
+        sessionBus = toString hm.xdg.dataFile."dbus-1/services/org.freedesktop.Notifications.service".source;
         otherHostsUnselected =
           lib.all
-          (other: makoPackages (other.config.home-manager.users.${user}.home.packages or []) == [])
+          (other: makoPackages (other.config.local.profiles.${user}.home.packages or []) == [])
           (lib.attrValues (removeAttrs self.nixosConfigurations [host.config.networking.hostName]));
       };
       expected = {
         profile = [(toString mako)];
-        dbus = [];
+        systemBus = [];
+        sessionBus = "${mako}/share/dbus-1/services/org.freedesktop.Notifications.service";
         otherHostsUnselected = true;
       };
     };
@@ -41,6 +43,7 @@
         grep -Fx 'BusName=org.freedesktop.Notifications' "$unit"
         grep -Fx 'ExecStart=${lib.getExe mako}' "$unit"
         grep -Fx 'ExecReload=${mako}/bin/makoctl reload' "$unit"
+        test "$unit" -ef ${mako}/share/systemd/user/mako.service
         test -x ${mako}/bin/makoctl
         touch "$out"
       '';

@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.easyeffects = {
+  flake.modules.user.easyeffects = {
     config,
     lib,
     helpers,

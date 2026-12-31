@@ -36,7 +36,7 @@ Test changes in a disposable home with `just check opencode-direnv`.
 Add `inputs.nixfiles.url = "github:tenzyu/nixfiles";` to your flake and
 pin the revision you intend to use. For unpublished changes use a local
 `path:` input. With `inputs`, `pkgs` and `system` in scope, the same output
-works in a development shell or either module system.
+works in a development shell, a NixOS module or a native user profile.
 
 ```nix
 devShells.${system}.default = pkgs.mkShell {
@@ -50,7 +50,7 @@ environment.systemPackages = [inputs.nixfiles.packages.${system}.fastfetch];
 ```
 
 ```nix
-# Home Manager
+# Inside a native user profile
 home.packages = [inputs.nixfiles.packages.${system}.btop];
 ```
 

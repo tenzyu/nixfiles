@@ -66,7 +66,7 @@ in {
     };
   };
 
-  flake.modules.homeManager.steam = {
+  flake.modules.user.steam = {
     config,
     osConfig ? null,
     lib,
@@ -104,7 +104,7 @@ in {
     lib,
     ...
   }: let
-    home = gamescopeFixture.home-manager.users.${desktopFixture.user};
+    home = gamescopeFixture.local.profiles.${desktopFixture.user};
     launcher = name: let
       app = lib.findFirst (p: lib.getName p == name) (throw "Missing ${name}") home.home.packages;
     in

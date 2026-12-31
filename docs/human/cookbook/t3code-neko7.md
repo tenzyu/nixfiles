@@ -2,9 +2,9 @@
 
 ## Ownership and scope
 
-Keep one loopback service, Home Manager's `t3code-neko7` unit `t3code-neko7.service`.
+Keep one loopback service, the native user profile unit `t3code-neko7.service`.
 Deploy the independent nixos-unstable T3 CLI profile via [workload releases](workload-releases.md).
-Use Home Manager's `codex` (`pkgs.llm-agents.codex` pinned in `flake.lock`).
+Use the user profile’s `codex` (`pkgs.llm-agents.codex` pinned in `flake.lock`).
 
 With monitoring enabled, only disabling the local service removes the
 `t3-control-plane` probe and Grafana link. Disabling the Tailnet route keeps both.
@@ -142,7 +142,7 @@ Keep writers stopped. Revoke system trust first. Disable `codex-rtk` in
 `modules/hosts/neko7/configuration.nix`, rebuild and get activation approval.
 After activation, verify that the system hook is gone in a fresh Codex app-server.
 
-Home Manager still manages [`~/.codex/AGENTS.md`](../../../modules/features/development/codex/integrations/context.nix)
+The native profile manages [`~/.codex/AGENTS.md`](../../../modules/features/development/codex/integrations/context.nix)
 if CCE, Graphify or Headroom remains enabled. Check that the guide retains
 their instructions and omits `rtk bypass`. Verify ownership of
 `~/.config/rtk/config.toml` separately. The [`rtk` feature](../../../modules/features/development/rtk.nix)

@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.app2unit = {
+  flake.modules.user.app2unit = {
     config,
     lib,
     pkgs,

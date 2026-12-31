@@ -5,8 +5,8 @@ builtins.mapAttrs (_: host: let
 in {
   system = config.system.build.toplevel.drvPath;
   homes =
-    builtins.mapAttrs (_: home: home.home.activationPackage.drvPath)
-    (config.home-manager.users or {});
+    builtins.mapAttrs (name: _: config.systemd.units."nixfiles-profile-${name}.service".unit.drvPath)
+    (config.local.profiles or {});
   claims =
     if inventory == null
     then []

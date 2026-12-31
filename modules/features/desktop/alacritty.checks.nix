@@ -9,7 +9,7 @@
     ...
   }: let
     alacritty = config.packages.alacritty;
-    gamescope = gamescopeFixture.home-manager.users.${desktopFixture.user};
+    gamescope = gamescopeFixture.local.profiles.${desktopFixture.user};
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       alacritty-config =

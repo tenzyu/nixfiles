@@ -27,7 +27,7 @@ in rec {
       };
     });
 
-  # Remove unspecified selections before handing the module to NixOS/Home Manager.
+  # Remove unspecified selections before handing the module to the target module system.
   # This preserves "unspecified" semantics and avoids seed defaults overriding real module defaults.
   compactFeatureSet = features:
     lib.mapAttrs (_: emit) (lib.filterAttrs (_: specified) features);

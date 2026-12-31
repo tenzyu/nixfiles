@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.chatterino = {
+  flake.modules.user.chatterino = {
     config,
     lib,
     pkgs,

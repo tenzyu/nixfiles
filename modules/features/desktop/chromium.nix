@@ -1,13 +1,12 @@
 {
-  flake.modules.homeManager.chromium = {
+  flake.modules.user.chromium = {
     config,
     lib,
+    pkgs,
     ...
   }: {
     config = lib.mkIf config.local.features.chromium.enable {
-      programs.chromium = {
-        enable = true;
-      };
+      home.packages = [pkgs.chromium];
     };
   };
 

@@ -1,5 +1,9 @@
 {
-  perSystem = {adapterFixture, ...}: let
+  perSystem = {
+    adapterFixture,
+    lib,
+    ...
+  }: let
     inherit (adapterFixture) active;
   in {
     frameworkSuites.configurations.testNativeHomeRoutes = {
@@ -15,22 +19,22 @@
                   zsh.enable = true;
                   android-mic.enable = true;
                 };
-                home-manager.users.alice = {
+                local.profiles.alice = {
                   xdg = {
                     configHome = "/fixture/alice/settings";
                     dataHome = "/fixture/alice/data";
-                    stateHome = "/fixture/alice/history";
+                    stateHome = lib.mkForce "/fixture/alice/history";
                   };
                   home.sessionVariables.GOBIN = "/fixture/alice/go/custom-bin";
                   home.sessionVariables.GOMODCACHE = "/fixture/alice/go/custom-mod";
                 };
               }
             ];
-          }).config.home-manager.users.alice;
+          }).config.local.profiles.alice;
         vars = user.home.sessionVariables;
       in {
         inherit (vars) CODEX_HOME CLAUDE_CONFIG_DIR GOPATH ANDROID_USER_HOME;
-        firefox = user.programs.firefox.configPath;
+        firefox = user.local.firefox.configPath;
         inherit (vars) XDG_STATE_HOME HISTFILE;
         goBinInPath = builtins.elem vars.GOBIN user.home.sessionPath;
         codexService = user.systemd.user.sessionVariables.CODEX_HOME;

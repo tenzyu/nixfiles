@@ -130,7 +130,9 @@
     ...
   }: {
     checks.fastfetch = pkgs.runCommand "fastfetch-display" {nativeBuildInputs = [config.packages.fastfetch];} ''
-      export HOME="$TMPDIR"
+      export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
+      export XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+      mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
       fastfetch --pipe true --logo none > summary
       grep -F ' ➜  ' summary
       fastfetch --config examples/13 --pipe true > greeting
@@ -138,7 +140,7 @@
       touch "$out"
     '';
   };
-  flake.modules.homeManager.fastfetch = {
+  flake.modules.user.fastfetch = {
     config,
     lib,
     pkgs,

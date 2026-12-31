@@ -4,7 +4,7 @@
     "discord-unwrapped"
   ];
 
-  flake.modules.homeManager.discord = {
+  flake.modules.user.discord = {
     config,
     lib,
     pkgs,

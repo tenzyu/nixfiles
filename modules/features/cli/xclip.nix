@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.xclip = {
+  flake.modules.user.xclip = {
     config,
     lib,
     pkgs,

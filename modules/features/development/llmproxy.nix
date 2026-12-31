@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.llmproxy = {
+  flake.modules.user.llmproxy = {
     config,
     lib,
     ...

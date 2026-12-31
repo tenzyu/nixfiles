@@ -45,11 +45,7 @@ in {
   nixos = {config, ...}: {
     config = materialize (
       [config.local.features]
-      ++ lib.mapAttrsToList (_: home: home.local.features) config.home-manager.users
+      ++ lib.mapAttrsToList (_: home: home.local.features) config.local.profiles
     );
-  };
-
-  homeManager = {config, ...}: {
-    config = materialize [config.local.features];
   };
 }

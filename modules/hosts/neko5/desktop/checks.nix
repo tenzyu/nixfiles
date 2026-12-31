@@ -12,7 +12,12 @@
     inherit (inputs.nixpkgs) lib;
     host = self.nixosConfigurations.neko5;
     user = "tenzyu";
-    hm = host.config.home-manager.users.${user};
+    hm = host.config.local.profiles.${user};
+    mimeApps = hm.xdg.configFile."mimeapps.list";
+    mimeAppsFile =
+      if (mimeApps.text or null) != null
+      then pkgs.writeText "mimeapps.list" mimeApps.text
+      else mimeApps.source;
     package = name:
       lib.findFirst (p: lib.getName p == name)
       (throw "Missing selected desktop package: ${name}")
@@ -35,26 +40,28 @@
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       # Exercise the same XML, desktop entry and default applications as
-      # the Home Manager profile, without launching the game or building it.
+      # the user profile, without launching the game or building it.
       desktop-mime =
         pkgs.runCommand "desktop-mime" {
           nativeBuildInputs = [pkgs.shared-mime-info pkgs.desktop-file-utils pkgs.perlPackages.FileMimeInfo pkgs.xdg-utils pkgs.glib pkgs.python3];
         } ''
           export HOME="$TMPDIR/home" XDG_DATA_HOME="$TMPDIR/data" XDG_CONFIG_HOME="$TMPDIR/config"
+          export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
           export XDG_DATA_DIRS="$XDG_DATA_HOME" XDG_CONFIG_DIRS="$XDG_CONFIG_HOME"
           export XDG_CURRENT_DESKTOP=jay
-          mkdir -p "$HOME" "$XDG_DATA_HOME/mime/packages" "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME" "$TMPDIR/bin"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          mkdir -p "$HOME" "$XDG_DATA_HOME/mime/packages" "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$TMPDIR/bin"
           cp ${pkgs.shared-mime-info}/share/mime/packages/*.xml "$XDG_DATA_HOME/mime/packages/"
           cp ${package "osu-lazer.xml"}/share/mime/packages/osu-lazer.xml "$XDG_DATA_HOME/mime/packages/"
           cp ${package "osu-lazer.desktop"}/share/applications/osu-lazer.desktop "$XDG_DATA_HOME/applications/"
           cp ${package "zex"}/share/applications/zex.desktop "$XDG_DATA_HOME/applications/"
-          cp ${hm.xdg.configFile."mimeapps.list".source} "$XDG_CONFIG_HOME/mimeapps.list"
+          cp ${mimeAppsFile} "$XDG_CONFIG_HOME/mimeapps.list"
           # An executable stub keeps default-application discovery independent of
           # the installed game; no import or launch is performed by this check.
           printf '#!%s\nexit 99\n' "${pkgs.runtimeShell}" > "$TMPDIR/bin/osu-lazer"
           chmod +x "$TMPDIR/bin/osu-lazer"
           export PATH="$TMPDIR/bin:${package "zex"}/bin:$PATH"
-          update-mime-database "$XDG_DATA_HOME/mime"
+          PKGSYSTEM_ENABLE_FSYNC=0 update-mime-database "$XDG_DATA_HOME/mime"
           desktop-file-validate "$XDG_DATA_HOME/applications/osu-lazer.desktop"
           update-desktop-database "$XDG_DATA_HOME/applications"
           python3 -c 'import zipfile; z=zipfile.ZipFile("archive.zip", "w"); z.writestr("test.txt", "fixture"); z.close()'

@@ -1,7 +1,7 @@
 {computeNetwork, ...}: let
   inherit (computeNetwork.endpoints) headroom codex-lb;
 in {
-  flake.modules.homeManager.headroom = {
+  flake.modules.user.headroom = {
     config,
     lib,
     pkgs,
@@ -44,14 +44,14 @@ in {
     withoutCodex = host.extendModules {
       modules = [
         {
-          home-manager.users.${user}.local.features = {
+          local.profiles.${user}.local.features = {
             codex.enable = lib.mkForce false;
             codex-headroom.enable = lib.mkForce false;
           };
         }
       ];
     };
-    service = withoutCodex.config.home-manager.users.${user}.systemd.user.services.headroom.Service;
+    service = withoutCodex.config.local.profiles.${user}.systemd.user.services.headroom.Service;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       headroom =

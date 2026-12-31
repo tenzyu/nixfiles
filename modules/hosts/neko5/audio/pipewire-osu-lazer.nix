@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.osu-lazer = {
+  flake.modules.user.osu-lazer = {
     config,
     lib,
     osConfig ? {},

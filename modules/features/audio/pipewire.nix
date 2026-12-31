@@ -30,7 +30,7 @@
         lib.mapAttrs (_: _: {
           directories = [".local/state/wireplumber"];
         })
-        config.home-manager.users;
+        config.local.profiles;
     };
   };
 }

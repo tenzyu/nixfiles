@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.dua = {
+  flake.modules.user.dua = {
     config,
     lib,
     pkgs,

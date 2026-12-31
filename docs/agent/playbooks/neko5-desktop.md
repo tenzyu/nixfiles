@@ -98,15 +98,14 @@ Compare full-screen captures in Jay with frozen selections. Check when the image
 ## Test native applications
 
 Run `just check`. Use [official releases](../../human/cookbook/local-packages.md) for Zex and Aviary.
-Check Skwir's minimal deb and archive worker against upstream Home Manager settings,
-validation, mutable state, default file manager and chooser. Exclude Cargo, skwird,
+Check Skwir's minimal deb and archive worker against its declared settings, validation, mutable state, default file manager and chooser. Exclude Cargo, skwird,
 installers and optional portals.
 
 - On native Jay without Xwayland, test GUI launch, Japanese fonts, Fcitx5, clipboard, close and reopen.
 - In disposable Skwir/Zex directories, test copy, move, trash, archive extraction (including ordinary ZIP),
   hidden files, symlinks and file opening. Include USB volumes and network shares. Check GTK FileChooser,
   `xdg-mime query default inode/directory`, `dua i` and `lg`.
-- Test .osz/.osk imports and Home Manager MIME defaults (`osu-lazer %F`).
+- Test .osz/.osk imports and the user profile MIME defaults (`osu-lazer %F`).
   Preserve skin association, ZIP typing, standalone Ark and other MIME policies.
 - Test tty7 shell, agent state, keybindings, OSC 52, detach/reconnect, SSH host verification and recovery.
 - Test Quiet.md round trips and IME in a disposable vault. Avoid production imports.

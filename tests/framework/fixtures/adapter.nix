@@ -1,5 +1,6 @@
 {
   base,
+  homeWith,
   lib,
 }: let
   fixture = base.extendModules {
@@ -10,27 +11,28 @@
             environment.variables.ADAPTER_SYSTEM = "enabled";
           };
         };
-        flake.modules.homeManager.adapter-check = {
+        flake.modules.user.adapter-check = {
           config,
           osConfig,
+          pkgs,
+          configurationName,
           ...
         }: {
           config = lib.mkIf config.local.features.adapter-check.enable {
             home.sessionVariables.ADAPTER_HOME = "enabled";
             local.user.email = lib.mkDefault "fallback@example.invalid";
-            home.sessionVariables.ADAPTER_SCOPE =
-              if osConfig == null
-              then "standalone"
-              else "embedded";
+            home.sessionVariables.ADAPTER_SCOPE = osConfig.networking.hostName;
+            home.sessionVariables.ADAPTER_CONFIGURATION = configurationName;
+            home.packages = [pkgs.hello];
           };
         };
-        flake.modules.homeManager.adapter-home-default.local.features.adapter-home-default.enable =
+        flake.modules.user.adapter-home-default.local.features.adapter-home-default.enable =
           lib.mkDefault true;
-        flake.modules.homeManager.adapter-unselected-on.local.features.adapter-unselected-on.enable =
+        flake.modules.user.adapter-unselected-on.local.features.adapter-unselected-on.enable =
           lib.mkDefault true;
-        flake.modules.homeManager.adapter-unselected-off.local.features.adapter-unselected-off.enable =
+        flake.modules.user.adapter-unselected-off.local.features.adapter-unselected-off.enable =
           lib.mkDefault false;
-        flake.modules.homeManager.adapter-unselected-empty = {};
+        flake.modules.user.adapter-unselected-empty = {};
         flake.local.featurePolicies.adapter-check = {
           unfree = ["adapter-unfree"];
           permittedInsecure = ["adapter-insecure-1"];
@@ -50,7 +52,7 @@
               linger = true;
               openssh.authorizedKeys.keys = ["fixture-key"];
             };
-            home-manager.users.alice.home.sessionVariables.ADAPTER_DIRECT = "direct";
+            local.profiles.alice.home.sessionVariables.ADAPTER_DIRECT = "direct";
             local.context.flakePath = "/fixture";
             system.stateVersion = "24.05";
             local.users.alice = {
@@ -60,7 +62,7 @@
               };
               homeModule = {
                 local.user.email = "alice@example.invalid";
-                home.stateVersion = "25.11";
+                xdg.stateHome = "/fixture/state";
               };
               features = {
                 adapter-check.enable = lib.mkDefault false;
@@ -80,19 +82,20 @@
               homeModule.home.sessionVariables.DISABLED_USER_PROBE = "must-not-materialize";
             };
           };
-        };
-
-        configurations.homeManager.adapter-standalone.module = {
-          local.features.adapter-check.enable = true;
-          home = {
-            username = "alice";
-            homeDirectory = "/fixture/alice";
-            stateVersion = "25.11";
+          adapter-defaults.module.local.users = {
+            alice = {
+              accountModule.home = "/fixture/alice";
+              homeModule.local.features.adapter-check.enable = true;
+            };
+            bob = {
+              accountModule.home = "/fixture/bob";
+              homeModule.local.features.adapter-check.enable = true;
+            };
           };
         };
       }
       {
-        flake.modules.homeManager.adapter-check = {config, ...}: {
+        flake.modules.user.adapter-check = {config, ...}: {
           config = lib.mkIf config.local.features.adapter-check.enable {
             home.sessionVariables.ADAPTER_EXTRA = "included";
           };
@@ -108,9 +111,6 @@
   active = outputs.nixosConfigurations.adapter-active;
 in {
   inherit fixture outputs active;
-  embedded = active.config.home-manager.users.alice;
-  standaloneWith = module:
-    (outputs.homeConfigurations.adapter-standalone.extendModules {
-      modules = [module];
-    }).config;
+  embedded = active.config.local.profiles.alice;
+  profileWith = homeWith outputs.nixosConfigurations.adapter-defaults "alice";
 }

@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.tty7 = {
+  flake.modules.user.tty7 = {
     config,
     lib,
     pkgs,

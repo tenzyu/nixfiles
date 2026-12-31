@@ -12,7 +12,6 @@
     inherit (systemConfig) checks;
     inherit (systemConfig.allModuleArgs) options;
     hostDefinitions = options.configurations.nixos.definitionsWithLocations;
-    homeDefinitions = options.configurations.homeManager.definitionsWithLocations;
     # flake is a submodule option; the outer definitions retain the original
     # declaration locations, unlike the synthetic evaluated module wrappers.
     moduleDefinitions = options.flake.definitionsWithLocations;

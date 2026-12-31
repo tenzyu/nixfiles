@@ -1,8 +1,8 @@
 {lib, ...}: {
-  flake.modules.homeManager.codex = {
+  flake.modules.user.codex = {
     config,
     helpers,
-    osConfig ? null,
+    osConfig,
     pkgs,
     ...
   }: let
@@ -12,9 +12,7 @@
     graphify = helpers.featureEnabled "graphify" features;
     headroom = helpers.featureEnabled "codex-headroom" features && config.systemd.user.services ? headroom;
     managedRtk =
-      osConfig
-      != null
-      && helpers.featureEnabled "codex-rtk" osConfig.local.features
+      helpers.featureEnabled "codex-rtk" osConfig.local.features
       && helpers.featureEnabled "rtk" features;
     blast = cce && graphify;
     guide = import ../../agent-policy/_guide.nix {

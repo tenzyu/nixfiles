@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.aviary = {
+  flake.modules.user.aviary = {
     config,
     lib,
     pkgs,

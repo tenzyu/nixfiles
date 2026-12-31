@@ -23,9 +23,9 @@
               ];
             }).config;
           observe = os: {
-            enabled = os.home-manager.users.${user}.local.features.discord.enable;
+            enabled = os.local.profiles.${user}.local.features.discord.enable;
             admitted = os.nixpkgs.config.allowUnfreePredicate {pname = "discord";};
-            installed = isInstalled "discord" os.home-manager.users.${user}.home.packages;
+            installed = isInstalled "discord" os.local.profiles.${user}.home.packages;
           };
         in {
           registeredSystem = host.options.local.features ? discord;

@@ -1,11 +1,11 @@
 {
-  flake.modules.homeManager.jay = {
+  flake.modules.user.jay = {
     config,
     lib,
-    osConfig ? null,
+    osConfig,
     ...
   }: let
-    hasIme = osConfig != null && osConfig.i18n.inputMethod.enable && osConfig.i18n.inputMethod.type == "fcitx5";
+    hasIme = osConfig.i18n.inputMethod.enable && osConfig.i18n.inputMethod.type == "fcitx5";
     ime =
       if hasIme
       then osConfig.i18n.inputMethod.package

@@ -119,7 +119,7 @@
     };
   };
 
-  flake.modules.homeManager.git = {
+  flake.modules.user.git = {
     config,
     helpers,
     lib,
@@ -128,10 +128,10 @@
   }: let
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
     flavor =
-      if helpers.featureEnabled "catppuccin" config.local.features && config.catppuccin.enable && config.catppuccin.delta.enable
-      then config.catppuccin.delta.flavor
+      if helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && config.local.catppuccin.delta.enable
+      then config.local.catppuccin.delta.flavor
       else null;
-    cfg = config.programs.delta;
+    cfg = config.local.delta;
     selectedDelta =
       if flavor == packages.delta.configuration.flavor && cfg.options == {}
       then packages.delta
@@ -150,18 +150,34 @@
           enableDelta = cfg.enableGitIntegration;
         };
   in {
-    config = lib.mkIf config.local.features.git.enable {
-      programs.git = {
-        enable = true;
-        package = git;
+    options.local = {
+      git = {
+        package = lib.mkOption {type = lib.types.package;};
+        settings = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
+          default = {};
+        };
       };
-      programs.delta.enableGitIntegration = lib.mkDefault true;
-      home.packages = [selectedDelta];
+      delta = {
+        enableGitIntegration = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+        };
+        options = lib.mkOption {
+          type = lib.types.attrsOf lib.types.anything;
+          default = {};
+        };
+      };
+    };
+    config = lib.mkIf config.local.features.git.enable {
+      local.git.package = lib.mkDefault git;
+      home.packages = [config.local.git.package selectedDelta];
 
-      xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI {
-        include.path = git.configuration.constructFiles.gitconfig.outPath;
-        core.hooksPath = "${packages.git-hooks-dispatcher}/hooks";
-      });
+      xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI ({
+          include.path = config.local.git.package.configuration.constructFiles.gitconfig.outPath or [];
+          core.hooksPath = "${packages.git-hooks-dispatcher}/hooks";
+        }
+        // config.local.git.settings));
     };
   };
 

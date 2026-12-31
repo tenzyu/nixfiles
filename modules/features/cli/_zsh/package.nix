@@ -1,5 +1,5 @@
 {
-  history,
+  defaultHistory,
   themed,
   self,
 }: {
@@ -9,6 +9,7 @@
   pkgs,
   ...
 }: let
+  apps = self.packages.${pkgs.stdenv.hostPlatform.system};
   theme = lib.optionalString themed ''
     source ${(self.lib.catppuccinSources pkgs).zsh-syntax-highlighting}/catppuccin_mocha-zsh-syntax-highlighting.zsh
   '';
@@ -71,12 +72,8 @@ in {
     if [[ -r "''${XDG_CONFIG_HOME:-$HOME/.config}/zsh/interactive.zsh" ]]; then
       source "''${XDG_CONFIG_HOME:-$HOME/.config}/zsh/interactive.zsh"
     else
-      path+=(${pkgs.eza}/bin ${pkgs.ripgrep}/bin)
-      HISTSIZE=${toString history.size}
-      SAVEHIST=$HISTSIZE
-      HISTFILE="${history.path}"
-      ${pkgs.coreutils}/bin/mkdir -p -- "''${HISTFILE:h}"
-      setopt HIST_FCNTL_LOCK HIST_IGNORE_DUPS HIST_IGNORE_SPACE SHARE_HISTORY NO_APPEND_HISTORY
+      path+=(${lib.getBin apps.eza}/bin ${lib.getBin apps.ripgrep}/bin)
+      ${defaultHistory pkgs}
       ${theme}
     fi
     typeset +x HISTFILE

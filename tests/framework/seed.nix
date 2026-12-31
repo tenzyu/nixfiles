@@ -8,30 +8,28 @@
     (flake.debug.extendModules {
       modules = [
         {
-          configurations.homeManager.native-priority.module = {
-            home = {
-              username = "alice";
-              homeDirectory = "/fixture/alice";
-              stateVersion = "25.11";
-              sessionVariables = {
-                CODEX_HOME = lib.mkForce "/fixture/agent";
-                CARGO_HOME = lib.mkForce "/fixture/native-cargo";
-                ANDROID_USER_HOME = lib.mkForce "/fixture/native-android";
-                GOBIN = "/fixture/go-bin";
-                GOMODCACHE = "/fixture/go-mod";
-                HISTFILE = lib.mkForce "/fixture/history";
-                UNRELATED_SHELL_VAR = "shell-only";
+          configurations.nixos.native-priority.module = {
+            local.users.alice = {
+              accountModule.home = "/fixture/alice";
+              homeModule = {
+                home.sessionVariables = {
+                  CODEX_HOME = lib.mkForce "/fixture/agent";
+                  CARGO_HOME = lib.mkForce "/fixture/native-cargo";
+                  ANDROID_USER_HOME = lib.mkForce "/fixture/native-android";
+                  GOBIN = "/fixture/go-bin";
+                  GOMODCACHE = "/fixture/go-mod";
+                  HISTFILE = lib.mkForce "/fixture/history";
+                  UNRELATED_SHELL_VAR = "shell-only";
+                };
+                local.features = {
+                  common.enable = true;
+                  home-layout.enable = true;
+                  android-mic.enable = true;
+                };
+                xdg.cacheHome = "/fixture/cache";
+                xdg.dataHome = "/fixture/data";
               };
             };
-            local.features = {
-              common.enable = true;
-              home-layout.enable = true;
-              android-mic.enable = true;
-            };
-            xdg.cacheHome = "/fixture/cache";
-            xdg.dataHome = "/fixture/data";
-          };
-          configurations.nixos.native-priority.module = {
             system.stateVersion = lib.mkDefault "24.05";
             environment.variables.NATIVE_MODULE = lib.mkDefault "fallback";
             boot.kernelParams = lib.mkAfter ["deferred-after"];
@@ -50,7 +48,7 @@
         }
       ];
     }).config.flake;
-  home = fixture.homeConfigurations.native-priority.config;
+  home = os.config.local.profiles.alice;
   os = fixture.nixosConfigurations.native-priority;
 in {
   testNativeConfigurationPrioritiesAndFunctionArguments = {
@@ -111,16 +109,10 @@ in {
         (frameworkBase.extendModules {
           modules = [
             {
-              configurations.homeManager.invalid-local.module = {
-                home = {
-                  username = "alice";
-                  homeDirectory = "/fixture/alice";
-                };
-                local.user.${field} = "alice@example.invalid";
-              };
+              configurations.nixos.invalid-local.module.local.users.alice.homeModule.local.user.${field} = "alice@example.invalid";
             }
           ];
-        }).config.flake.homeConfigurations.invalid-local.config;
+        }).config.flake.nixosConfigurations.invalid-local.config.local.profiles.alice;
     in {
       email = (resolve "email").local.user.email;
       unknown = (builtins.tryEval (builtins.deepSeq (resolve "unknown").local true)).success;

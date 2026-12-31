@@ -3,7 +3,7 @@
   lib,
   ...
 }: {
-  flake.modules.homeManager.opencode-neko7-service = {
+  flake.modules.user.opencode-neko7-service = {
     config,
     lib,
     pkgs,
@@ -51,9 +51,8 @@
 
   perSystem = {adapterFixture, ...}: {
     frameworkSuites.configurations.testOpencodePaths = let
-      renamed = adapterFixture.standaloneWith {
+      renamed = adapterFixture.profileWith {
         local.features.opencode-neko7-service.enable = true;
-        home.username = lib.mkForce "renamed";
         home.homeDirectory = lib.mkForce "/fixture/renamed";
         xdg.stateHome = "/fixture/state";
       };
@@ -61,9 +60,9 @@
     in {
       expr = {
         inherit (opencode) WorkingDirectory EnvironmentFile;
-        nativePath = lib.hasPrefix "PATH=/fixture/state/nix/profile/bin:/run/current-system/sw/bin:/fixture/renamed/.nix-profile/bin:" (builtins.head opencode.Environment);
+        nativePath = lib.hasPrefix "PATH=/fixture/state/nix/profile/bin:/run/current-system/sw/bin:/etc/profiles/per-user/alice/bin:" (builtins.head opencode.Environment);
         loopback = lib.hasSuffix " serve --hostname 127.0.0.1 --port 4096" (builtins.head opencode.ExecStart);
-        disabled = !(adapterFixture.outputs.homeConfigurations.adapter-standalone.config.systemd.user.services ? opencode-neko7-persistent);
+        disabled = !(adapterFixture.embedded.systemd.user.services ? opencode-neko7-persistent);
       };
       expected = {
         WorkingDirectory = "/fixture/renamed/dev/tenzyudotcom";

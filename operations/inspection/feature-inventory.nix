@@ -3,7 +3,6 @@
   checks,
   hostDefinitions,
   options,
-  homeDefinitions,
   moduleDefinitions,
 }: let
   root = toString flake.outPath + "/";
@@ -32,7 +31,7 @@
       )
       definitions);
   registrationSources =
-    lib.genAttrs ["nixos" "homeManager"]
+    lib.genAttrs ["nixos" "user"]
     (class: sourceIndex moduleDefinitions ["modules" class] (_: true));
   nativeOrigins = opts:
     lib.mapAttrs (_: option: let
@@ -43,9 +42,7 @@
     })
     opts;
 
-  # Embedded HM submodule options are not exposed as an evaluated options tree
-  # by the outer NixOS config. Extend only the inspection evaluation, never
-  # the deployed host, to read the real HM option definitions.
+  # Read evaluated user module definitions inside the profile fixpoint.
   homeProbe = {
     lib,
     options,
@@ -61,7 +58,7 @@
 
   hosts =
     lib.mapAttrs (_: host:
-      host.extendModules {modules = [{home-manager.sharedModules = [homeProbe];}];})
+      host.extendModules {modules = [{local.profileModules = [homeProbe];}];})
     flake.nixosConfigurations;
 
   rowsFor = {
@@ -115,31 +112,14 @@
             selections = [
               (seed ["local" "users" user "features"])
               (seed ["local" "users" user "homeModule" "local" "features"])
-              (seed ["home-manager" "users" user "local" "features"])
+              (seed ["local" "profiles" user "local" "features"])
             ];
-            moduleClass = "homeManager";
+            moduleClass = "user";
             originPrefix = ["nixos" configuration "home" user];
           })
-        config.home-manager.users))
+        config.local.profiles))
     hosts;
 
-  standaloneRows =
-    lib.mapAttrsToList (configuration: home:
-      rowsFor {
-        inherit configuration;
-        user = home.config.home.username;
-        scope = "standalone";
-        features = home.config.local.features;
-        selections = [
-          {
-            definitions = homeDefinitions;
-            path = [configuration "module" "local" "features"];
-          }
-        ];
-        moduleClass = "homeManager";
-        originPrefix = ["standalone" configuration];
-      })
-    flake.homeConfigurations;
   checkSources = sourceIndex options.checks.definitionsWithLocations [] (_: true);
 in {
   inherit checkSources;
@@ -150,14 +130,13 @@ in {
     forwarded
     // lib.genAttrs packageChecks (name: [(lib.removePrefix root (toString checks.${name}.passthru.testSource))]);
   claims = lib.mapAttrs (_: host: host.claims) (import ./inspect-hosts.nix hosts);
-  features = lib.concatLists (hostRows ++ standaloneRows);
+  features = lib.concatLists hostRows;
   origins = {
     nixos =
       lib.mapAttrs (_: host: {
         system = nativeOrigins host.options.local.features;
-        home = lib.mapAttrs (_: home: home.local.operatorFeatureOrigins) host.config.home-manager.users;
+        home = lib.mapAttrs (_: home: home.local.operatorFeatureOrigins) host.config.local.profiles;
       })
       hosts;
-    standalone = lib.mapAttrs (_: home: nativeOrigins home.options.local.features) flake.homeConfigurations;
   };
 }

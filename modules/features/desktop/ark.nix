@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.ark = {
+  flake.modules.user.ark = {
     config,
     lib,
     pkgs,

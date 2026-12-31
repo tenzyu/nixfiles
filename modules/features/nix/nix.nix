@@ -25,8 +25,7 @@ in {
           fallback = true;
           narinfo-cache-negative-ttl = 30;
 
-          # Configure Catppuccin on the system daemon, not only in Home Manager.
-          # HM-only nix.settings may not apply to privileged NixOS rebuilds.
+          # Privileged NixOS rebuilds use the system daemon cache settings.
           extra-substituters =
             [
               "https://catppuccin.cachix.org"

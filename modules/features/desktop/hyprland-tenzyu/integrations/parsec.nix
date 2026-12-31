@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.parsec = {
+  flake.modules.user.parsec = {
     config,
     lib,
     ...
@@ -15,8 +15,8 @@
         && config.local.features.hyprland-tenzyu.enable
       ) {
         # Keep independent ordered rules; one rule with six effects would
-        # change the evaluated Home Manager list and could affect precedence.
-        wayland.windowManager.hyprland.settings.window_rule =
+        # change the evaluated list and could affect precedence.
+        local.hyprland.settings.window_rule =
           map (effect: {
             inherit match;
             "${effect}" = true;

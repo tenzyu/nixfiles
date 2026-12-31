@@ -38,7 +38,7 @@
           just --list > all-recipes
           diff -u all-recipes default-help
           just --dry-run update
-          just --dry-run update nixpkgs home-manager
+          just --dry-run update nixpkgs wrappers
           bash ${./test-update.sh} ${./update.sh}
           just --dry-run build
           just --dry-run switch nix

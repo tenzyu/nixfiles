@@ -127,7 +127,7 @@
     };
   };
 
-  flake.modules.homeManager.tofi = {
+  flake.modules.user.tofi = {
     config,
     lib,
     pkgs,

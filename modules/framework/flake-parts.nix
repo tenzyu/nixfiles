@@ -19,7 +19,7 @@
     debug = true;
 
     flake.modules = {
-      homeManager = {};
+      user = {};
       nixos = {};
     };
   };
