@@ -46,6 +46,8 @@ in {
 
           with open(os.environ["systemConfig"], "rb") as handle:
               settings = tomllib.load(handle)
+          assert settings["service_tier"] == "default"
+          assert settings["features"]["fast_mode"] is False
           assert settings["features"]["apps"] is False
           groups = settings["hooks"]["PreToolUse"]
           assert len(groups) == 1, groups

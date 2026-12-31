@@ -21,6 +21,8 @@ in {
     ...
   }: let
     users = lib.filterAttrs (_: home: helpers.featureEnabled "codex" home.local.features) config.local.profiles;
+    settings.service_tier = "default";
+    settings.features.fast_mode = false;
     # Proxy inference does not need the separate ChatGPT Apps OAuth session.
     settings.features.apps = false;
     hook = {
