@@ -9,6 +9,7 @@
         ./operations/inspection
         ./operations/system
         ./operations/cache-delivery
+        ./operations/ci-selection
         ./operations/kernel/recipes.nix
         ./operations/desktop/checks.nix
       ];

@@ -51,19 +51,6 @@
       (lib.mapAttrs (_: entry: entry.check) config.deferredChecks)
       config.patchedChecks
       (lib.optionalAttrs (system == "x86_64-linux") {
-        eval-checks = pkgs.runCommand "eval-checks" {nativeBuildInputs = [pkgs.jq];} ''
-          bash ${../../operations/ci-selection/test-eval-checks.sh} ${../../operations/ci-selection/eval-checks.sh}
-          touch "$out"
-        '';
-
-        ci-plan = pkgs.runCommand "ci-plan" {nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];} ''
-          python3 -B ${lib.fileset.toSource {
-            root = ../../operations/ci-selection;
-            fileset = lib.fileset.unions [../../operations/ci-selection/plan.py ../../operations/ci-selection/test_plan.py];
-          }}/test_plan.py
-          touch "$out"
-        '';
-
         docs =
           pkgs.runCommand "documentation-links" {
             nativeBuildInputs = [pkgs.lychee pkgs.jq];
