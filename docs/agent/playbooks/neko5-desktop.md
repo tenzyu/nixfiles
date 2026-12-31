@@ -10,7 +10,7 @@ Jay, Firefox, Steam, Discord, Protontricks, Prism Launcher's JDKs and the osu! a
 
 Run `nix flake update osu-lazer` independently of nixpkgs. Review `flake.lock`.
 Activation updates the official AppImage. Jay, Gamescope and SplitCast use
-[`osu-lazer`](../../../modules/features/gaming/osu-lazer.nix) from [repinek](https://github.com/repinek/osu-lazer-flake).
+[`osu-lazer`](../../../modules/features/osu-lazer.nix) from [repinek](https://github.com/repinek/osu-lazer-flake).
 Game settings stay writable.
 
 ## Source ownership and performance policy
@@ -69,7 +69,7 @@ Avoid extra bars, polling, timers or daemons.
 
 Keep local VT `start-jay`. Avoid a second session manager. Jay 1.15.1 controls logind and
 [upholds the graphical session target](https://github.com/mahkoh/jay/blob/v1.15.1/src/user_session.rs).
-Reuse [app2unit](../../../modules/features/desktop/app2unit.nix) slice and prefix
+Reuse [app2unit](../../../modules/features/app2unit.nix) slice and prefix
 `local.app2unit.scope` across Jay, Rofi, custom terminals and weight selection.
 Disabling app2unit must preserve launches without prefix or helper.
 Preserve D-Bus, portal, clipboard, IME and compositor startup.

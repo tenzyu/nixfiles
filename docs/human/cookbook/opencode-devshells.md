@@ -1,6 +1,6 @@
 # Enable per-command development environments in OpenCode
 
-The [OpenCode direnv feature](../../../modules/features/development/opencode-direnv.nix) loads an approved environment per shell command. The shared server keeps its own environment.
+The [OpenCode direnv feature](../../../modules/features/opencode-direnv/default.nix) loads an approved environment per shell command. The shared server keeps its own environment.
 
 ## Enable a repository
 

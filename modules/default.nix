@@ -25,20 +25,18 @@
     directories = lib.filterAttrs (_: type: type == "directory") entries;
     check = name: let
       owner = lib.removePrefix "_" name;
+      hasOwner =
+        entries."${owner}.nix" or null == "regular"
+        || entries."default.nix" or null == "regular";
     in
-      if lib.hasPrefix "_" name && (owner == "" || lib.hasPrefix "_" owner || entries."${owner}.nix" or null != "regular")
-      then throw "Private directory ${toString dir}/${name} requires a public sibling ${owner}.nix"
+      if lib.hasPrefix "_" name && (owner == "" || lib.hasPrefix "_" owner || !hasOwner)
+      then throw "Private directory ${toString dir}/${name} requires a public sibling ${owner}.nix or default.nix"
       else checkOwners (dir + "/${name}");
   in
     builtins.all check (builtins.attrNames directories);
-
-  integration = ".*/integrations/.*";
 in {
-  # Nix merges list options in module order. Load integrations after their features.
   imports = assert checkOwners ./.; [
     (import-tree (lib.mapAttrsToList hostEntry (builtins.readDir ./hosts)))
-    (import-tree [./framework ./checks ./workloads])
-    (import-tree.matchNot integration ./features)
-    (import-tree.match integration ./features)
+    (import-tree [./framework ./checks ./workloads ./ops ./features])
   ];
 }

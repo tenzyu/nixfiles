@@ -2,14 +2,14 @@
 
 ## Change a configured application
 
-Keep settings, tools and behavior tests beside the [feature](../../../modules/features/). Export unchanged binaries from Nixpkgs. For custom settings use [flake.wrappers](https://nix-community.github.io/nix-wrapper-modules/md/getting-started.html#flake-parts) as in [btop](../../../modules/features/cli/btop.nix). Build and run the package before checking host selection.
+Keep settings, tools and behavior tests beside the [feature](../../../modules/features/). Export unchanged binaries from Nixpkgs. For custom settings use [flake.wrappers](https://nix-community.github.io/nix-wrapper-modules/md/getting-started.html#flake-parts) as in [btop](../../../modules/features/btop.nix). Build and run the package before checking host selection.
 
 Hosts select hooks and services. Keep `NH_OS_FLAKE` in the session, credentials and mutable state outside the store. Check Preservation before changing ephemeral HOME paths.
 
 ## Maintain a package recipe
 
-Wrap the derivation in `pkgs/NAME/package.nix` with `withPackageTest "NAME" ./test.nix`.
-Run `just check package-NAME`. Use `patched = true;` for the CI import store, as in [operator-rom](../../../pkgs/operator-rom/test.nix).
+Wrap the derivation in `public/pkgs/NAME/package.nix` with `withPackageTest "NAME" ./test.nix`.
+Run `just check package-NAME`. Use `patched = true;` for the CI import store, as in [operator-rom](../../../public/pkgs/operator-rom/test.nix).
 
 Host overrides do not affect these derivations. Use `callPackage` for sibling dependencies. Hosts own permissions and handlers.
 
@@ -24,13 +24,13 @@ root.
 
     nix shell --inputs-from . nixpkgs#nix-update -c \
       nix-update --flake --use-github-releases \
-        --override-filename pkgs/zex/package.nix zex
+        --override-filename public/pkgs/zex/package.nix zex
 
 Match the fetcher. cclip builds from source. Verify the artifact, version and hash. For a release file that cannot be prefetched during an isolated build, use the SHA-256 SRI from `nix store prefetch-file --json URL`. That flat hash cannot authenticate a tree fetched by `fetchFromGitHub`.
 
-For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `pkgs/skwir/package.nix`.
+For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `public/pkgs/skwir/package.nix`.
 
-Update [Herdr](../../../pkgs/herdr/package.nix) through the pinned `llm-agents` input.
+Update [Herdr](../../../public/pkgs/herdr/package.nix) through the pinned `llm-agents` input.
 
 Review and test the change before activation. For zex, run these checks.
 

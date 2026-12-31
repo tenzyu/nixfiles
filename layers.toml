@@ -1,0 +1,64 @@
+title = "nixfiles workspace"
+
+[options]
+include_file_types = ["code"]
+include_confidences = ["EXTRACTED"]
+exclude_relations = ["contains", "defines", "method", "rationale_for", "case_of"]
+ignore = [".agents/**", ".github/**", "docs/**", "README.md", "AGENTS.md", "flake.nix", "modules/default.nix"]
+allow_same_layer = true
+drop_unmapped = true
+
+[ratchet]
+max_inversions = 0
+max_cycles = 0
+
+[[layers]]
+id = 0
+name = "Public Foundations"
+description = "Pure reusable lib & nixpkgs-like pkgs"
+rules = [
+  { match = "public/lib/**", package = "public/lib" },
+  { match = "public/pkgs/**", package = "public/pkgs" },
+]
+
+[[layers]]
+id = 1
+name = "Framework"
+description = "Flake-parts skeleton, typed contracts & unit-test kit"
+rules = [
+  { match = "modules/framework/**", package = "framework" },
+]
+
+[[layers]]
+id = 2
+name = "Features"
+description = "Hybrid-flat reusable capabilities (1 attr = 1 path)"
+rules = [
+  { match = "modules/features/*.nix", package = "features/leaves" },
+  { match = "modules/features/*/**", package = "features/{1}" },
+]
+
+[[layers]]
+id = 3
+name = "Workloads & Ops"
+description = "OCI workloads, observability, kernel & CI tooling"
+rules = [
+  { match = "modules/workloads/**", package = "workloads" },
+  { match = "modules/ops/*/**", package = "ops/{1}" },
+]
+
+[[layers]]
+id = 4
+name = "Hosts"
+description = "Concrete machines (explicit selections & option values)"
+rules = [
+  { match = "modules/hosts/*/**", package = "hosts/{1}" },
+]
+
+[[layers]]
+id = 5
+name = "Checks"
+description = "Host-bound integration, VM & fleet verification (Fan-in = 0)"
+rules = [
+  { match = "modules/checks/**", package = "checks" },
+]

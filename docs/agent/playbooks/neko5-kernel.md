@@ -53,7 +53,7 @@ Resolve unknown mappings, missing capabilities and unexpected losses before buil
 
 ## Check build and cache isolation
 
-Check [cold-build concurrency](../../../operations/kernel/cache.nix) separately from daemon limits and two-core CI.
+Check [cold-build concurrency](../../../modules/ops/kernel/_cache.nix) separately from daemon limits and two-core CI.
 
 Use neko7's Nix daemon sandbox. Stable `/build/source` and `/build/build` paths protect
 DWARF and preprocessor keys from changing dev paths. Keep SDK restoration from
@@ -88,10 +88,10 @@ It never installs or publishes outputs.
 ## Full warm build on neko7
 
 Idle the producer and reserve full build space. Run `just kernel warm`.
-The [driver](../../../operations/kernel/warm.sh) fetches or builds reference image, modules and seed,
+The [driver](../../../modules/ops/kernel/warm.sh) fetches or builds reference image, modules and seed,
 replays once, then repeats with ccache logging only on cacheable misses. No activation occurs.
 
-The [replay](../../../operations/kernel/warm.nix) pins the reference derivation, uses only its decoded
+The [replay](../../../modules/ops/kernel/_warm.nix) pins the reference derivation, uses only its decoded
 seed as backend and forces Kbuild with a unique ID. [Nix rebuild](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-build.html)
 compares even the history-dependent seed. Reject differences in config, bzImage, System.map
 or any installed in-tree module.
@@ -110,7 +110,7 @@ Two absent keys cannot prove eviction. For present results that missed, check ba
 
 On idle neko7 reserve two full object trees and private caches.
 Run `just kernel warm incremental` and save the printed report path.
-The [experiment](../../../operations/kernel/incremental.py) shares warm replay's locked kernel,
+The [experiment](../../../modules/ops/kernel/incremental.py) shares warm replay's locked kernel,
 read-only snapshot, make flags and goals. It never installs, activates or publishes kernels.
 
 Time fresh_a on an empty tree, then noop_a on the unchanged tree. Run incremental_b on A's tree with PANIC_TIMEOUT

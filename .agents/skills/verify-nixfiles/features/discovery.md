@@ -24,5 +24,5 @@ entry-point equality and selected names, not every group or recipe.
 
 ## Gotchas
 
-Listing [kernel recipes](../../../../operations/kernel/justfile) exercises
+Listing [kernel recipes](../../../../modules/ops/kernel/justfile) exercises
 discovery only. It does not build a kernel or launch a lab machine.

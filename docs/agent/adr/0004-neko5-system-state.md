@@ -1,7 +1,7 @@
 # Keep neko5 system and home state on Btrfs with Preservation
 
 The [neko5 host](../../../modules/hosts/neko5/configuration.nix)
-uses Preservation directly. The [inventory](../../../modules/features/system/_preservation.nix) collects the native claims described in [ADR 0005](0005-configuration-ownership.md). The stock-kernel recovery variant shares
+uses Preservation directly. The [inventory](../../../public/lib/preservation.nix) collects the native claims described in [ADR 0005](0005-configuration-ownership.md). The stock-kernel recovery variant shares
 the same mounts. Use the offline rescue entry for mount or
 identity failures.
 

@@ -16,7 +16,7 @@
       };
     };
   };
-  policies = import ../../../lib/policies.nix {inherit lib features;};
+  policies = import ../../../public/lib/policies.nix {inherit lib features;};
   materialize = featureSets: let
     allowed = policies.policyForFeatureSets registry featureSets;
   in {

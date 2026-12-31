@@ -2,7 +2,7 @@
 
 ## Execution path
 
-[Shell integration tests](../../../modules/features/development/_opencode-direnv/direnv.test.ts) cover per-command environments. The plugin requires the nearest `.envrc` from the working directory to be `Allowed` because direnv export succeeds without changes for `Denied`. JSON `null` unsets variables. Load failures block execution.
+[Shell integration tests](../../../modules/features/opencode-direnv/_opencode-direnv/direnv.test.ts) cover per-command environments. The plugin requires the nearest `.envrc` from the working directory to be `Allowed` because direnv export succeeds without changes for `Denied`. JSON `null` unsets variables. Load failures block execution.
 
 ## Cache and garbage collection
 

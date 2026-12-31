@@ -27,9 +27,9 @@ See [verification](../../agent/playbooks/t3code-neko7.md#antigravity-after-an-ap
 
 ## Automatic Headroom compression
 
-[Headroom](../../../modules/features/development/headroom.nix) starts before T3.
+[Headroom](../../../modules/features/headroom/default.nix) starts before T3.
 Antigravity can use this service with Codex disabled.
-The [Codex adapter](../../../modules/features/development/codex/integrations/headroom.nix)
+The [Codex adapter](../../../modules/features/codex/integrations/headroom.nix)
 also requires `codex-headroom`. Use managed Codex for CLI and app-server. Keep private
 `model_providers.tenzyu.base_url` at codex-lb's `/backend-api/codex`.
 See [host addresses](../../../modules/hosts/neko7/network/endpoints.nix).
@@ -58,7 +58,7 @@ for `codex_apps`. Headroom and explicitly configured MCP servers keep their own 
 After approved activation, start a fresh Codex app-server and check that
 `codex features list` reports `apps` as false. Keep existing credentials intact.
 
-Each managed account needs Codex for the [system hook](../../../modules/features/development/codex/integrations/rtk.nix).
+Each managed account needs Codex for the [system hook](../../../modules/features/codex/integrations/rtk.nix).
 Enable RTK for command rewrites. [Verify rewrites](../../agent/playbooks/t3code-neko7.md#rtk-after-approved-activation).
 Use `rtk bypass` for original output.
 
@@ -142,10 +142,10 @@ Keep writers stopped. Revoke system trust first. Disable `codex-rtk` in
 `modules/hosts/neko7/configuration.nix`, rebuild and get activation approval.
 After activation, verify that the system hook is gone in a fresh Codex app-server.
 
-The native profile manages [`~/.codex/AGENTS.md`](../../../modules/features/development/codex/integrations/context.nix)
+The native profile manages [`~/.codex/AGENTS.md`](../../../modules/features/codex/integrations/context.nix)
 if CCE, Graphify or Headroom remains enabled. Check that the guide retains
 their instructions and omits `rtk bypass`. Verify ownership of
-`~/.config/rtk/config.toml` separately. The [`rtk` feature](../../../modules/features/development/rtk.nix)
+`~/.config/rtk/config.toml` separately. The [`rtk` feature](../../../modules/features/rtk/default.nix)
 manages it independently of `codex-rtk`.
 
 Check for intervening edits. Restore only displaced originals from private

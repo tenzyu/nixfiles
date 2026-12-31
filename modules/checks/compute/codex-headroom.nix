@@ -40,7 +40,7 @@ in {
       headroom = false;
     };
     usesPlainCodex = sample: let
-      codexHome = import ../../features/development/codex/_home.nix lib sample;
+      codexHome = import ../../features/codex/_home.nix lib sample;
       guide = sample.home.file."${codexHome.relative}/AGENTS.md".text or "";
     in
       sample.local.codex.package.outPath
@@ -62,7 +62,7 @@ in {
             export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
             export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR"
             export ${lib.escapeShellArgs service.Environment}
-            timeout 180 python3 ${../../features/development/codex/integrations/test-headroom.py} ${../../features/development/_headroom/test-proxy.py} ${lib.escapeShellArg route.upstream} ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
+            timeout 180 python3 ${../../features/codex/integrations/test-headroom.py} ${../../features/headroom/_headroom/test-proxy.py} ${lib.escapeShellArg route.upstream} ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
             touch "$out"
           '';
     };

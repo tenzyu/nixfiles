@@ -18,7 +18,7 @@ and build its focused checks with `just check`.
 ```
 
 Look for a nonzero test count and final `OK` in `ci.stderr`. The
-[planner tests](../../../../operations/ci-selection/test_plan.py) use disposable Git
+[planner tests](../../../../modules/ops/ci-selection/test_plan.py) use disposable Git
 history. They do not report jobs selected for the current checkout.
 
 In `plan.stdout`, confirm that the check under review has its intended

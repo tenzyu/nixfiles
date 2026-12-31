@@ -23,12 +23,12 @@
             chmod +x cclipd
             mkdir -p "$XDG_DATA_HOME/cclip"
             chmod 755 "$XDG_DATA_HOME/cclip"
-            bash -euo pipefail ${../../features/desktop/_cclip/cclip-start.sh}
+            bash -euo pipefail ${../../features/cclip/_cclip/cclip-start.sh}
             test "$(stat -c %a "$XDG_DATA_HOME/cclip")" = 700
             printf "%s\n" -c 512 -P 160 | diff - <(head -4 args)
             if grep -Ex -- '-p|-S' args; then exit 1; fi
             rm args
-            flock "$XDG_DATA_HOME/cclip/capture.lock" bash -euo pipefail ${../../features/desktop/_cclip/cclip-start.sh}
+            flock "$XDG_DATA_HOME/cclip/capture.lock" bash -euo pipefail ${../../features/cclip/_cclip/cclip-start.sh}
             test ! -e args
             touch "$out"
           '';
@@ -39,7 +39,7 @@
             nativeBuildInputs = [pkgs.python3];
           } ''
             test -x ${package "cclip-start"}/bin/cclip-start
-            python3 ${../../features/desktop/_cclip/test-cclip-data-control.py} ${package "cclip"}/bin
+            python3 ${../../features/cclip/_cclip/test-cclip-data-control.py} ${package "cclip"}/bin
             touch "$out"
           '';
       };

@@ -17,24 +17,24 @@ On neko7, `just eval-checks` returns individual check derivation paths as JSON, 
 
 ## Add a check
 
-Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.<case>`, fixtures in subdirectories. Run [all suites](../../../tests/framework/) with `just check framework`. Simple selections and Preservation paths need only declarations.
+Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.<case>`, fixtures in subdirectories. Run [all suites](../../../modules/checks/_framework/) with `just check framework`. Simple selections and Preservation paths need only declarations.
 
 - Register ordinary checks in `perSystem.checks`, CI import-store checks in `perSystem.patchedChecks`.
 - For `perSystem.deferredChecks`, verify the actual runner. Stateful jobs use `validation.stateful`. Add [compute jobs or matrix entries](../../../.github/workflows/compute-host.yml) explicitly. Wire neko5 build requirements through `system.checks`. Run on-demand checks when changing their integration, including `just check codex-rtk` and `just check splitcast-configs`.
-- Put named machine assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../operations/cache-delivery/default.nix) beside their owners.
+- Put named machine assertions in [hostContracts](../../../modules/checks/host-policy.nix) and extra [cacheInputs](../../../modules/ops/cache-delivery/default.nix) beside their owners.
 
 ## GitHub Actions
 
-`just check-ci` tests [selection rules](../../../operations/ci-selection/test_plan.py). The [planner](../../../operations/ci-selection/plan.py) considers both sides of renames. PRs test the merge result. Dispatches test the selected ref.
+`just check-ci` tests [selection rules](../../../modules/ops/ci-selection/test_plan.py). The [planner](../../../modules/ops/ci-selection/plan.py) considers both sides of renames. PRs test the merge result. Dispatches test the selected ref.
 
 Before merging privilege, migration or lifecycle changes, obtain candidate integration evidence from [Nix validation](../../../.github/workflows/nix-validation.yml) (including MCP and [Btrfs recovery](../adr/0004-neko5-system-state.md)) or compute integration. See [CI cache recovery](../../human/cookbook/ci-cache.md).
 
 ## Catppuccin source updates
 
-After changing Catppuccin or its nixpkgs pin, run `bash modules/features/desktop/_catppuccin/refresh.sh` on x86_64-linux. Review and stage `modules/features/desktop/_catppuccin/` with `flake.lock`. Refresh can build Whiskers. Locked Firefox, Starship and palette snapshots avoid import from derivation during validation.
+After changing Catppuccin or its nixpkgs pin, run `bash modules/features/catppuccin/_catppuccin/refresh.sh` on x86_64-linux. Review and stage `modules/features/catppuccin/_catppuccin/` with `flake.lock`. Refresh can build Whiskers. Locked Firefox, Starship and palette snapshots avoid import from derivation during validation.
 
 ## Check operator commands
 
-Choose `just check NAME` by [behavior](../../../operations/system/). Use `inspection` for provenance and retirement, `operator-recipes` or `kernel-recipes` for CLI changes, `workload-images` for image names, `store-gc` for cleanup, `operator-substitution` for SSH-NG and `operator-interface` for contention and ROM output.
+Choose `just check NAME` by [behavior](../../../modules/ops/system/). Use `inspection` for provenance and retirement, `operator-recipes` or `kernel-recipes` for CLI changes, `workload-images` for image names, `store-gc` for cleanup, `operator-substitution` for SSH-NG and `operator-interface` for contention and ROM output.
 
 Prefer native recipes or packaged UIs with equivalent safeguards before adding parsers. Fixtures cannot verify live editors, daemon operations or activation.

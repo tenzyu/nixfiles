@@ -27,7 +27,7 @@ in {
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
-        antigravity = import ../../../features/development/t3code/_antigravity.nix {
+        antigravity = import ../../../features/t3code/_antigravity.nix {
           inherit pkgs lib capabilities;
           agents = inputs.llm-agents.packages.${system};
           inherit (computeNetwork.endpoints) headroom;

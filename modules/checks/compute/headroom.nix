@@ -29,7 +29,7 @@ in {
           export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
           export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR"
           export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt ${lib.escapeShellArgs service.Environment}
-          timeout 90 python3 ${../../features/development/_headroom/test-proxy.py} ${lib.escapeShellArg codex-lb.url} ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
+          timeout 90 python3 ${../../features/headroom/_headroom/test-proxy.py} ${lib.escapeShellArg codex-lb.url} ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
           touch "$out"
         '';
     };

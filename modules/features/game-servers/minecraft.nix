@@ -31,7 +31,7 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ../../../lib/service-layout.nix {inherit lib;};
+    layout = import ../../../public/lib/service-layout.nix {inherit lib;};
     inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
     mkMinecraftModule = spec: {pkgs, ...}: let
       d = layout.mkGameDirectories spec;

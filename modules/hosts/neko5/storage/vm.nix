@@ -4,7 +4,7 @@
   modules = [
     inputs.sops-nix.nixosModules.sops
     inputs.preservation.nixosModules.default
-    ../../../features/networking/_ssh-state.nix
+    ../../../features/ssh/_ssh-state.nix
     ./home.nix
     (import ./ephemeral-root.nix inputs.preservation)
     ({

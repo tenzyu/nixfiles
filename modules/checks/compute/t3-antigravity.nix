@@ -24,7 +24,7 @@ in {
       headroom = home.systemd.user.services ? headroom;
     };
     antigravityFor = home:
-      import ../../features/development/t3code/_antigravity.nix {
+      import ../../features/t3code/_antigravity.nix {
         inherit pkgs lib;
         capabilities = capabilitiesFor home;
         agents = inputs.llm-agents.packages.${system};
@@ -65,7 +65,7 @@ in {
             mkdir -p "$XDG_CONFIG_HOME/git"
             ln -s ${home.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
             test "$(git config core.hooksPath)" = "${config.packages.git-hooks-dispatcher}/hooks"
-            timeout 150 python3 ${../../features/development/t3code/test-antigravity.py} ${../../features/development/agent-policy/checks.py}
+            timeout 150 python3 ${../../features/t3code/test-antigravity.py} ${../../features/agent-policy/checks.py}
             touch "$out"
           '';
     };

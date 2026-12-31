@@ -15,7 +15,7 @@
   fixture ? null,
 }: let
   inherit (lib) escapeShellArg getExe;
-  safety = callPackage ../../../../../lib/safety-shell (lib.optionalAttrs (fixture != null) {
+  safety = callPackage ../../../../../public/lib/safety-shell (lib.optionalAttrs (fixture != null) {
     native = fixture.nativeScript;
   });
   fixed = name: value: "readonly ${name}=${escapeShellArg (toString value)}";

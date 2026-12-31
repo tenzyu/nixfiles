@@ -1,7 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
-memory_snapshot := "operations/desktop/memory-snapshot.py"
+memory_snapshot := "modules/ops/desktop/memory-snapshot.py"
 
 inspect_config := "nix run .#inspect-config --"
 
@@ -12,27 +12,27 @@ default:
 # Update flake.lock using the existing GitHub CLI login; optionally select inputs.
 [group('System')]
 update *inputs:
-    @bash operations/system/update.sh "$@"
+    @bash modules/ops/system/update.sh "$@"
 
 # Build the local NixOS system without activation.
 [group('System')]
 build evaluator="iets":
-    @bash operations/system/os.sh build "$1"
+    @bash modules/ops/system/os.sh build "$1"
 
 # Switch to the built system. Add --profile to record timings.
 [group('System')]
 switch *args:
-    @bash operations/system/os.sh switch "$@"
+    @bash modules/ops/system/os.sh switch "$@"
 
 # Build and register the next boot generation without live activation.
 [group('System')]
 boot evaluator="iets":
-    @bash operations/system/os.sh boot "$1"
+    @bash modules/ops/system/os.sh boot "$1"
 
 # Inspect the evaluated derivation/output; does not activate.
 [group('System')]
 plan evaluator="iets":
-    @bash operations/system/os.sh plan "$1"
+    @bash modules/ops/system/os.sh plan "$1"
 
 # Read the private cache's public key on the server (never the secret).
 [group('Cache')]
@@ -131,7 +131,7 @@ realise output:
 # Test signed imports in disposable stores after building operator-rom.
 [group('Checks')]
 check-cache:
-    @python3 -B operations/cache-delivery/test-receive-cache.py
+    @python3 -B modules/ops/cache-delivery/test-receive-cache.py
 
 # Show the private cache endpoints and expected outputs.
 [group('Cache')]
@@ -154,7 +154,7 @@ check name="validation": _git-flake
 # Evaluate individual checks with the installed iets client in a bounded scope.
 [group('Checks')]
 eval-checks: _git-flake
-    @systemd-run --user --scope -q -p MemoryHigh=13G -p MemoryMax=15G -p MemorySwapMax=0 bash operations/ci-selection/eval-checks.sh
+    @systemd-run --user --scope -q -p MemoryHigh=13G -p MemoryMax=15G -p MemorySwapMax=0 bash modules/ops/ci-selection/eval-checks.sh
 
 # Run all flake checks, including integration tests.
 [group('Checks')]
@@ -164,7 +164,7 @@ check-all: _git-flake
 # Test CI selection against disposable merge commits.
 [group('Checks')]
 check-ci:
-    @python3 -B operations/ci-selection/test_plan.py
+    @python3 -B modules/ops/ci-selection/test_plan.py
 
 # Show the revision under review and any local edits.
 [group('Inspection')]
@@ -221,11 +221,11 @@ retire feature base="":
 # Resolve one installable without building or importing it.
 [group('System')]
 remote-plan installable output="out":
-    @bash operations/system/remote-realise.sh --plan "$1" "$2"
+    @bash modules/ops/system/remote-realise.sh --plan "$1" "$2"
 
 # Build, measure and verify the neko5 kernel. Run `just kernel` for help.
 [group('System')]
-mod kernel 'operations/kernel/justfile'
+mod kernel 'modules/ops/kernel/justfile'
 
 # Search across host, user, scope, feature; jump to local definitions.
 [group('Inspection')]
@@ -245,7 +245,7 @@ validation-plan: _git-flake
 # Whole-DAG remote realisation with cache-first runtime import (no activation).
 [group('System')]
 remote-realise installable output="out":
-    bash operations/system/remote-realise.sh "$1" "$2"
+    bash modules/ops/system/remote-realise.sh "$1" "$2"
 
 # Show system state owners, retained generations and unclaimed disk usage.
 [group('Store')]

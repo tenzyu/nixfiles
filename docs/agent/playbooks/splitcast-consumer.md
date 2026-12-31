@@ -1,12 +1,12 @@
 # Splitcast consumer
 
-Update `splitcast` for [capture](../../../modules/features/media/splitcast-capture.nix) and [production](../../../modules/features/media/splitcast-production.nix). [OBS](../../human/cookbook/splitcast-zero-obs.md) pins `splitcast-zero` separately. Deploy via [workload releases](../../human/cookbook/workload-releases.md).
+Update `splitcast` for [capture](../../../modules/features/splitcast/splitcast-capture.nix) and [production](../../../modules/features/splitcast/splitcast-production.nix). [OBS](../../human/cookbook/splitcast-zero-obs.md) pins `splitcast-zero` separately. Deploy via [workload releases](../../human/cookbook/workload-releases.md).
 
 ## Update and check the product input
 
 1. Review the upstream release and run `just update splitcast`.
 2. Keep the upstream Nixpkgs lock. Overriding it changes derivation inputs and can invalidate cache compatibility.
-3. Compare the output store paths with the signed cache. Update [cache policy](../../../modules/features/media/_splitcast-cache.nix) only after verifying provenance and signatures. The key and URL apply only to selected consumer roles.
+3. Compare the output store paths with the signed cache. Update [cache policy](../../../modules/features/splitcast/_splitcast-cache.nix) only after verifying provenance and signatures. The key and URL apply only to selected consumer roles.
 4. Run the [validation](ci-validation.md) checks and the upstream product tests.
 5. Inspect the generated unit and TOML, peer settings and cgroup teardown before requesting deployment approval.
 

@@ -21,7 +21,7 @@
       mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CONFIG_DIRS" "$XDG_DATA_DIRS"
       mkdir -m 700 "$XDG_RUNTIME_DIR"
     '';
-    suitesRoot = ../../tests/framework;
+    suitesRoot = ./_framework;
     sharedSuites =
       lib.mapAttrs' (file: _:
         lib.nameValuePair (lib.removeSuffix ".nix" file)
@@ -47,7 +47,7 @@
           } ''
             ${isolatedHome}
             export NIX_STATE_DIR="$TMPDIR/nix-state"
-            bash ${../../tests/framework/test-module-layout.sh} ${../default.nix} ${inputs.nixpkgs}/lib ${inputs.import-tree}
+            bash ${./_framework/test-module-layout.sh} ${../default.nix} ${inputs.nixpkgs}/lib ${inputs.import-tree}
             touch "$out"
           '';
       };
@@ -92,7 +92,7 @@
         } ''
           ${isolatedHome}
           export NIX_STATE_DIR="$TMPDIR/nix-state"
-          bash ${../../tests/framework/test-composition-diagnostics.sh} ${inputs.nixpkgs}/lib ${../../lib/composition.nix} ${../../tests/framework/fixtures/composition-diagnostics.nix}
+          bash ${./_framework/test-composition-diagnostics.sh} ${inputs.nixpkgs}/lib ${../../public/lib/composition.nix} ${./_framework/fixtures/composition-diagnostics.nix}
           touch "$out"
         '';
     };

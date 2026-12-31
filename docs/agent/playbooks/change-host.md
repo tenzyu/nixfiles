@@ -6,4 +6,4 @@
 
 ## Verify the neko7 QEMU guest
 
-Run `just check framework.suites.configurations` for the [guest profile](../../../modules/features/virtualization/qemu-guest-profile.nix). Verify the live agent handshake with the hypervisor separately. Persistent changes and reboots require approval.
+Run `just check framework.suites.configurations` for the [guest profile](../../../modules/features/qemu-guest-profile.nix). Verify the live agent handshake with the hypervisor separately. Persistent changes and reboots require approval.

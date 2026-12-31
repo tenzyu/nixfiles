@@ -13,7 +13,7 @@ Start with the [task playbook](docs/agent/README.md), [ownership decision](docs/
 
 Keep inputs beside the feature and selections on the host. Preserve explicit choices, disabled alternatives and native priorities. [Trace callers](docs/agent/playbooks/inspect.md#change-or-retire-a-feature) and migrate them before removing an interface.
 
-Require only proven dependencies. For optional peers use `helpers.featureEnabled "name" config.local.features`. For required peers keep direct option access. See [feature predicates](lib/features.nix) and [user selection](lib/users.nix) before filtering users or features.
+Require only proven dependencies. For optional peers use `helpers.featureEnabled "name" config.local.features`. For required peers keep direct option access. See [feature predicates](public/lib/features.nix) and [user selection](public/lib/users.nix) before filtering users or features.
 
 ## Shared decisions
 

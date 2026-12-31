@@ -18,7 +18,7 @@ preservation: {
   });
 in {
   imports = [
-    (import ../../../features/system/_preservation.nix {
+    (import ../../../../public/lib/preservation.nix {
       inherit preservation;
       credentials = {
         login = config.sops.secrets.tenzyu-password.sopsFile;

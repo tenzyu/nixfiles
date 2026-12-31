@@ -52,7 +52,7 @@ Custom and desktop menus accept listed actions only.
 
 ## Jay-native controls
 
-See [Jay configuration](../../../modules/features/desktop/jay/default.nix) and [native control design](../../agent/memory/jay-book-native-design.md).
+See [Jay configuration](../../../modules/features/jay/default.nix) and [native control design](../../agent/memory/jay-book-native-design.md).
 
 Press **Super+;** for one shortcut. Mako shows help for six seconds without taking focus.
 The bar stays blue until a bound key (including inherited shortcuts) restores its color
@@ -118,7 +118,7 @@ See the [clipboard test](../../agent/playbooks/neko5-desktop.md#check-clipboard-
 
 ## Twitch chat and stream information
 
-The [Chatterino feature](../../../modules/features/desktop/chatterino.nix) uses stock `chatterino2`. Launch `chatterino` from the application launcher.
+The [Chatterino feature](../../../modules/features/chatterino.nix) uses stock `chatterino2`. Launch `chatterino` from the application launcher.
 Add Twitch in account settings. Use `/settitle <title>` and `/setgame osu!` in your channel.
 You manage credentials and preferences. No native messaging or autostart applies.
 
@@ -126,11 +126,11 @@ You manage credentials and preferences. No native messaging or autostart applies
 
 Install and update `~/.local/opt/discord-phoenix/bin/discord-phoenix` manually.
 Use `discord-phoenix-native` or **Discord Phoenix (native)**.
-The [launcher](../../../modules/features/desktop/discord-phoenix.nix) scopes nix-ld, GStreamer and
+The [launcher](../../../modules/features/discord-phoenix.nix) scopes nix-ld, GStreamer and
 static CJK fonts to Phoenix without downloading or patching Discord.
 System fonts, packaged Discord and manual launchers stay unchanged.
 
-[GNOME Keyring](../../../modules/features/desktop/gnome-keyring.nix) provides Secret Service via login PAM.
+[GNOME Keyring](../../../modules/features/gnome-keyring.nix) provides Secret Service via login PAM.
 After approved activation and fresh login, verify login persistence across relaunch.
 Compare Japanese glyphs, voice and GPU rendering with manual launch.
 Global shortcuts portal support remains unverified.

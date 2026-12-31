@@ -104,8 +104,8 @@ in {
       checks.cache-pipeline = assert lib.assertMsg contract "Nix cache pipeline contract violated";
         pkgs.runCommand "cache-pipeline" {nativeBuildInputs = [pkgs.bash pkgs.nix pkgs.gnugrep pkgs.gnused pkgs.util-linux pkgs.coreutils];} ''
           ${selector.package}/bin/selector4nix --config-file ${toml} check
-          bash -n ${../../features/nix/_nix-cache/test-http-cache-pipeline.sh}
-          bash ${../../features/nix/_nix-cache/test-cache-trust.sh} ${../../features/nix/_nix-cache/cache-trust.sh}
+          bash -n ${../../features/nix-cache/_nix-cache/test-http-cache-pipeline.sh}
+          bash ${../../features/nix-cache/_nix-cache/test-cache-trust.sh} ${../../features/nix-cache/_nix-cache/cache-trust.sh}
           export HOME="$TMPDIR/home" NIX_CONF_DIR="$TMPDIR/conf" NIX_USER_CONF_FILES=/dev/null
           unset NIX_CONFIG
           mkdir -p "$HOME" "$NIX_CONF_DIR"

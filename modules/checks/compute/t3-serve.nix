@@ -66,7 +66,7 @@ in {
         assertContracts "T3 networking" contracts (pkgs.runCommand "t3-serve-contract" {
             nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
           } ''
-            cp ${../../features/development/t3code/test-restore.sh} test.sh
+            cp ${../../features/t3code/test-restore.sh} test.sh
             chmod u+w test.sh
             substituteInPlace test.sh --replace-fail /usr/bin/env ${pkgs.coreutils}/bin/env
             bash test.sh ${pkgs.writeText "t3-serve-restore" (route baseline)} ${endpoints.t3code.url}

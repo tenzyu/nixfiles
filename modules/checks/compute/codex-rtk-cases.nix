@@ -278,7 +278,7 @@
 
       testGuideCapabilities = let
         guide = enabled:
-          import ../../features/development/agent-policy/_guide.nix ({
+          import ../../features/agent-policy/_guide.nix ({
               inherit lib;
               cce = false;
               graphify = false;

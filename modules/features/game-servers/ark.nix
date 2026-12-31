@@ -13,7 +13,7 @@ in {
     pkgs,
     ...
   }: let
-    layout = import ../../../lib/service-layout.nix {inherit lib;};
+    layout = import ../../../public/lib/service-layout.nix {inherit lib;};
     spec = (import ./_specs.nix computeIdentity.deploymentPrefix links).ark;
     inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
     mkArkModule = spec: {pkgs, ...}: let

@@ -14,10 +14,10 @@ What would retire this declaration?
 | --- | --- | --- |
 | Machine | [hosts](../../../modules/hosts/) | Selections, hardware, disks, peers, deployment, recovery |
 | Capability | [features](../../../modules/features/) | NixOS, user profiles, state claims, adapters, checks |
-| Independent operation | [operations](../../../operations/) | Group scripts here when the operation can be run, tested and retired independently. Otherwise keep them with the owner they serve. |
+| Independent operation | [operations](../../../modules/ops/) | Group scripts here when the operation can be run, tested and retired independently. Otherwise keep them with the owner they serve. |
 | Guest release | [workloads](../../../modules/workloads/) | Guest configuration and image contract |
 | Configured application | [features](../../../modules/features/) | Package, plugins, theme, runtime tools, tests. Hosts and users select it. |
-| Package recipe | [pkgs](../../../pkgs/) | Recipe and test |
+| Package recipe | [pkgs](../../../public/pkgs/) | Recipe and test |
 | Composition | [framework](../../../modules/framework/) | Native projection, discovery, output assembly |
 | Shared guarantee | [checks](../../../modules/checks/) | Fleet, deployment, end-to-end contracts |
 
@@ -33,4 +33,4 @@ Owners supply [check placement](../playbooks/ci-validation.md) with derivations.
 
 Use one entry point per machine. Supply a recipe and test before package selection. Checks retire with features. Shared tests use controlled inputs or evaluated selections. Keep explicit machine expectations in machine tests. Moves need no CI path registration.
 
-[Inspection tools](../../../operations/inspection/) own read-only queries and checks. Git reverts restore declarations only. Follow the [storage recovery procedure](../../human/cookbook/neko5-recovery.md) for persistent state.
+[Inspection tools](../../../modules/ops/inspection/) own read-only queries and checks. Git reverts restore declarations only. Follow the [storage recovery procedure](../../human/cookbook/neko5-recovery.md) for persistent state.

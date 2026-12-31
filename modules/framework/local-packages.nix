@@ -5,7 +5,7 @@
       tests =
         (package.tests or {})
         // {
-          nixfiles = import ../../lib/package-test.nix {inherit name test package pkgs;};
+          nixfiles = import ../../public/lib/package-test.nix {inherit name test package pkgs;};
         };
     in
       package
@@ -17,13 +17,17 @@
     scope = pkgs.lib.filesystem.packagesFromDirectoryRecursive {
       inherit newScope;
       callPackage = newScope {};
-      directory = ../../pkgs;
+      directory = ../../public/pkgs;
     };
   in
     scope.packages scope;
-in {
-  flake.overlays.local-packages = _final: prev:
+  overlay = _final: prev:
     localPackages.${prev.stdenv.hostPlatform.system} or {};
+in {
+  flake.overlays = {
+    local-packages = overlay;
+    default = overlay;
+  };
 
   perSystem = {
     system,

@@ -6,7 +6,7 @@ Check [locked inputs](../../../flake.lock) and [measure the active session](neko
 
 [nixpkgs](https://github.com/NixOS/nixpkgs/blob/ff8c1669a92f2e940794464130164ea73ed8c9a6/nixos/modules/services/desktops/gnome/gcr-ssh-agent.nix) ties GCR to Keyring and starts both service and socket. The socket exports SSH_AUTH_SOCK. Secret Service is independent.
 
-The [gnome-keyring feature](../../../modules/features/desktop/gnome-keyring.nix) drops only eager wantedBy startup. Keep socket activation, package, PAM and Secret Service. Never add another OpenSSH agent. Disabling the service can disable its socket through [Install] Also=socket. GCR stays active after use because stopping it can lose unlocked identities.
+The [gnome-keyring feature](../../../modules/features/gnome-keyring.nix) drops only eager wantedBy startup. Keep socket activation, package, PAM and Secret Service. Never add another OpenSSH agent. Disabling the service can disable its socket through [Install] Also=socket. GCR stays active after use because stopping it can lose unlocked identities.
 
 At fresh login expect a listening socket and inactive service unless a client already triggered it. Test `ssh-add -l` (nonzero is valid without identities), existing SSH authentication, keyring unlock and credential consumers. Check stale manual user enable symlinks separately from system links. Never kill an active agent or delete keys. Initial inactivity cannot predict memory after use.
 

@@ -14,7 +14,7 @@ in {
   }: let
     kernelPkgs = pkgs.stable;
     profile = import ./profile.nix;
-    policy = import ../../../../operations/kernel/profile.nix {
+    policy = import ../../../ops/kernel/_profile.nix {
       inherit lib profile;
       inherit (config) boot;
       observed = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile manifest));
@@ -95,7 +95,7 @@ in {
     patches = basePatches ++ [compact];
     hasInventory = builtins.any (p: (p.name or "") == compact.name) config.boot.kernelPatches;
     tuned = builtins.any (p: !builtins.elem (p.name or "") (map (patch: patch.name) patches)) config.boot.kernelPatches;
-    mounts = import ../../../../operations/kernel/cache.nix;
+    mounts = import ../../../ops/kernel/_cache.nix;
     codec = "${kernelPkgs.python3}/bin/python3 ${self.lib.kernelSeed}";
     baseline =
       (extendModules {
@@ -169,7 +169,7 @@ in {
                 then "''"
                 else mounts.manual
               }
-              source ${../../../../operations/kernel/generation.sh} "$TMPDIR/objects" \
+              source ${../../../ops/kernel/generation.sh} "$TMPDIR/objects" \
                 ${
                 if tuned
                 then baseline.kcache
@@ -210,7 +210,7 @@ in {
             restoreSource
             + old.postInstall
             + ''
-              ${kernelPkgs.python3}/bin/python3 ${../../../../operations/kernel/inventory.py} \
+              ${kernelPkgs.python3}/bin/python3 ${../../../ops/kernel/inventory.py} \
                 --compare "$modules/lib/modules/${old.passthru.modDirVersion}" ${required}
             '';
           outputChecks.kcache.allowedReferences = [];
@@ -221,7 +221,7 @@ in {
         requested = pkgs.writeText "runtime.modules" (lib.concatLines policy.runtimeModules);
       in [
         (pkgs.runCommand "neko5-runtime-modules" {} ''
-          ${pkgs.python3}/bin/python3 ${../../../../operations/kernel/inventory.py} \
+          ${pkgs.python3}/bin/python3 ${../../../ops/kernel/inventory.py} \
             --compare "${kernel.modules}/lib/modules/${kernel.modDirVersion}" ${requested}
           touch "$out"
         '')

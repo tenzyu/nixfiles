@@ -45,7 +45,7 @@ jobs:
             --option allow-import-from-derivation false --cores 2 --max-jobs 1 \
             .#nixosConfigurations.neko5.config.boot.kernelPackages.kernel.configfile
       - name: Notify neko7 and import the signed runtime outputs
-        run: python3 operations/cache-delivery/receive_cache.py
+        run: python3 modules/ops/cache-delivery/receive_cache.py
       - name: Assemble the selected initrd
         run: |
           nix build --no-link --no-update-lock-file --no-write-lock-file \

@@ -17,7 +17,7 @@ just check codex-rtk
 
 Run `just check headroom` for the standalone proxy and `just check codex-headroom`
 for Codex routing, fallback and MCP retrieval.
-For [T3 changes](../../../modules/features/development/t3code/), run `just check t3-serve`,
+For [T3 changes](../../../modules/features/t3code/), run `just check t3-serve`,
 `just check workload-admission` and `just check t3-antigravity`.
 
 Only a signed-in turn can verify that agy loads the guide, invokes the hooks

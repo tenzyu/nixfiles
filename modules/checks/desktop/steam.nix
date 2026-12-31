@@ -16,7 +16,7 @@
       pkgs.runCommand "steam-gaming-launch-tests" {
         nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.diffutils];
       } ''
-        ${pkgs.bash}/bin/bash ${../../features/gaming/_steam/test-launch.sh} ${launcher "steam-gaming"} ${launcher "game-scope"}
+        ${pkgs.bash}/bin/bash ${../../features/steam/_steam/test-launch.sh} ${launcher "steam-gaming"} ${launcher "game-scope"}
         touch "$out"
       '';
   };

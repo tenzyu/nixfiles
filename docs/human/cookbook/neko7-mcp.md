@@ -2,7 +2,7 @@
 
 Cloudflare MCP Portal → private CIDR route → cloudflared → Stateless MCP HTTP listener → 単一 Desktop Commander backend。neko7 の public origin や inbound port は開けない。
 
-[サービス](../../../modules/features/development/neko7-mcp.nix) · [経路](../../../modules/hosts/neko7/network/endpoints.nix) · [依存関係](../../../modules/features/development/_neko7-mcp/neko7-mcp-package-lock.json) · [利用契約](../../../modules/features/development/_neko7-mcp/neko7-mcp-discovery.mjs)
+[サービス](../../../modules/features/neko7-mcp/default.nix) · [経路](../../../modules/hosts/neko7/network/endpoints.nix) · [依存関係](../../../modules/features/neko7-mcp/_neko7-mcp/neko7-mcp-package-lock.json) · [利用契約](../../../modules/features/neko7-mcp/_neko7-mcp/neko7-mcp-discovery.mjs)
 
 Cloudflare の Portal は `mcp.tenzyu.com`。Cloudflare が route、Access policy、Managed OAuth を管理する。NixOS の有効化は `local.features.neko7-mcp.enable`。稼働中の設定は別途確認する。
 
@@ -22,14 +22,14 @@ Cloudflare の Portal は `mcp.tenzyu.com`。Cloudflare が route、Access polic
 Dashboard の Tunnel UUID に対応する JSON を登録する。既存の bearer は保持する。資格情報は Git や Nix store に入れない。
 
     sudo systemctl stop neko7-mcp-tunnel
-    nix shell nixpkgs#jq nixpkgs#openssl -c bash -c 'sudo env PATH="$PATH" bash modules/features/development/_neko7-mcp/provision.sh "$1" "$2"' _ "$HOME/.cloudflared/<UUID>.json" "<UUID>"
+    nix shell nixpkgs#jq nixpkgs#openssl -c bash -c 'sudo env PATH="$PATH" bash modules/features/neko7-mcp/_neko7-mcp/provision.sh "$1" "$2"' _ "$HOME/.cloudflared/<UUID>.json" "<UUID>"
 
 専用 Storage Image が未作成の場合のみ、空き容量を確認して 100 GiB を確保する。
 既存の MCP データはコピーし、旧ディレクトリは残す。
 既存の image に対して再実行しない。
 
     sudo systemctl stop neko7-mcp
-    nix shell nixpkgs#e2fsprogs nixpkgs#rsync nixpkgs#util-linux nixpkgs#procps -c bash -c 'sudo env PATH="$PATH" bash modules/features/development/_neko7-mcp/provision-storage.sh --allocate-100GiB'
+    nix shell nixpkgs#e2fsprogs nixpkgs#rsync nixpkgs#util-linux nixpkgs#procps -c bash -c 'sudo env PATH="$PATH" bash modules/features/neko7-mcp/_neko7-mcp/provision-storage.sh --allocate-100GiB'
 
 Cloudflare Gateway の Proxy を有効にし、Gateway Network Policy で
 `10.254.0.1:18788/TCP` 宛の MCP Portal traffic のみ許可し、他を拒否する。
@@ -97,7 +97,7 @@ Seed は mount ごとに一度だけ実行し、成功後は active (exited) に
 
 Host を停止せず、管理者が private origin へ直接接続する。Bearer を引数やログに展開しない。
 
-    sudo nix shell nixpkgs#python3 -c python3 modules/features/development/_neko7-mcp/test-neko7-mcp-lifecycle.py \
+    sudo nix shell nixpkgs#python3 -c python3 modules/features/neko7-mcp/_neko7-mcp/test-neko7-mcp-lifecycle.py \
       --endpoint http://10.254.0.1:18788/mcp \
       --bearer-file /var/lib/neko7-mcp-credentials/bearer \
       --count 100 --parallel 4 --output /tmp/neko7-origin-baseline.json

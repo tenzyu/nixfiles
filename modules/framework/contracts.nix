@@ -11,7 +11,7 @@ in {
         options = {
           host = mkOption {
             type = types.str;
-            description = "Host name whose custom kernel manifest is managed by operations/kernel.";
+            description = "Host name whose custom kernel manifest is managed by modules/ops/kernel.";
           };
           manifest = mkOption {
             type = types.str;
@@ -20,7 +20,7 @@ in {
         };
       });
       default = null;
-      description = "Typed kernel build target contract populated by a host and read by operations/kernel.";
+      description = "Typed kernel build target contract populated by a host and read by modules/ops/kernel.";
     };
 
     compute = {

@@ -4,11 +4,11 @@
 
 On main pushes the [workflow](../../../.github/workflows/neko5-kernel.yml)
 sends an empty `POST /main` to [neko7](../../../modules/hosts/neko7/network/endpoints.nix)
-with short-lived Tailnet identity. The [hook](../../../operations/cache-delivery/notify_hook.py)
+with short-lived Tailnet identity. The [hook](../../../modules/ops/cache-delivery/notify_hook.py)
 checks tags via Tailscale WhoIs. HTTP 202 means queued. Senders control
 neither revision nor command.
 
-The [producer](../../../operations/cache-delivery/build-outputs.sh) pins main once per run.
+The [producer](../../../modules/ops/cache-delivery/build-outputs.sh) pins main once per run.
 A package failure fails the service but allows independent builds.
 Inspect `journalctl -u neko5-kernel.service -b`, fix and retry on neko7
 with `just kernel notify`. Boot queues main. Mid-build notifications
@@ -18,7 +18,7 @@ Harmonia serves known daemon paths beyond GC-rooted targets, excluding
 isolated MCP storage. Restrict both ports to authorized Tailnet clients.
 Enroll neko5 with the [verified key](nix-remote-realisation.md#signed-http-cache).
 
-The [receiver](../../../operations/cache-delivery/receive_cache.py) evaluates the same plan as `just cache-plan` on its
+The [receiver](../../../modules/ops/cache-delivery/receive_cache.py) evaluates the same plan as `just cache-plan` on its
 own main checkout and waits up to four hours for outputs. Both enrollment and receipt use `.producer.host` and `.producer.keyName` from that plan. Imports require the pinned signature and matching
 NAR hashes, sizes and references. Failures fail CI without local compilation.
 The runner checks scheduling and assembles the initrd. Main runs
@@ -40,7 +40,7 @@ just value neko5 specialisation.neko5-recovery.configuration.boot.kernelPackages
 
 Optional daily `kcache` has zero build slots. Missing seeds preserve the prior
 backend. Promotion requires verified store contents and a reference-free
-local build. The [decoder](../../../operations/kernel/seed.py) checks layout and size
+local build. The [decoder](../../../modules/ops/kernel/seed.py) checks layout and size
 before updating the read-only backend. Build users can read it. Never share
 private debug data or add writable sandbox paths. See [kernel reuse](neko5-kernel-profile.md#reuse-across-kernel-generations)
 for retention, recovery and measurement.

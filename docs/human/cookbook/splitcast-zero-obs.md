@@ -6,7 +6,7 @@ Update with `just update`, or update only capture with
 `just update splitcast-zero`. No version edits are necessary.
 Review the lock diff and build the neko5 generation before activation.
 
-Use the [packaged plugin and launcher](../../../modules/features/media/splitcast-zero-obs.nix). Avoid manually loading the same module ID.
+Use the [packaged plugin and launcher](../../../modules/features/splitcast/splitcast-zero-obs.nix). Avoid manually loading the same module ID.
 
 Choose **osu! lazer (Capture)** in the app launcher. No terminal, no Enter.
 Capture is authorized until osu! exits; focus or fullscreen changes do not

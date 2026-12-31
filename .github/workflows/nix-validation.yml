@@ -17,7 +17,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     env:
-      SELECTOR_DIR: operations/ci-selection
+      SELECTOR_DIR: modules/ops/ci-selection
     outputs:
       checks: ${{ steps.select.outputs.checks }}
       integrations: ${{ steps.select.outputs.integrations }}

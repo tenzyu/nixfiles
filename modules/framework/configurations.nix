@@ -4,12 +4,12 @@
   inputs,
   ...
 }: let
-  features = import ../../lib/features.nix {inherit lib;};
-  users = import ../../lib/users.nix {inherit lib features;};
+  features = import ../../public/lib/features.nix {inherit lib;};
+  users = import ../../public/lib/users.nix {inherit lib features;};
   helpers = {
     inherit (features) featureEnabled;
     inherit (users) userNamesWithFeature mapUsersWithFeature;
-    composition = import ../../lib/composition.nix {inherit lib;};
+    composition = import ../../public/lib/composition.nix {inherit lib;};
   };
 
   public = lib.filterAttrs (name: _: !(lib.hasPrefix "_" name));

@@ -1,8 +1,8 @@
 {
   perSystem = {pkgs, ...}: let
-    library = pkgs.callPackage ../../lib/safety-shell {};
-    fixtures = ../../lib/safety-shell/test-operations.sh;
-    native = ../../lib/safety-shell/native.py;
+    library = pkgs.callPackage ../../public/lib/safety-shell {};
+    fixtures = ../../public/lib/safety-shell/test-operations.sh;
+    native = ../../public/lib/safety-shell/native.py;
   in {
     checks.safety-shell =
       pkgs.runCommand "safety-shell-tests" {

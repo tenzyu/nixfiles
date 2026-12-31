@@ -1,5 +1,5 @@
 {lib, ...}: let
-  inherit (import ../../features/development/agent-policy/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
+  inherit (import ../../features/agent-policy/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
 in {
   perSystem = {
     computeFixture,
@@ -9,14 +9,14 @@ in {
   }: let
     host = computeFixture.host;
     home = host.config.local.profiles.${computeFixture.user};
-    codex = import ../../features/development/codex/_home.nix lib home;
+    codex = import ../../features/codex/_home.nix lib home;
     systemConfig = host.config.environment.etc."codex/config.toml".source;
     agentsText = home.home.file."${codex.relative}/AGENTS.md".text;
   in {
     deferredChecks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-rtk.runBy = "on-demand";
       codex-rtk.reason = "Codex system hook VM integration";
-      codex-rtk.check = import ../../features/development/codex/integrations/_codex-rtk-vm.nix {
+      codex-rtk.check = import ../../features/codex/integrations/_codex-rtk-vm.nix {
         inherit pkgs systemConfig agentsText;
         reviewer = home.home.file."${codex.relative}/agents/diff-reviewer.toml".source;
         rtkConfig = home.xdg.configFile."rtk/config.toml".source;
@@ -83,10 +83,10 @@ in {
           assert not decision('cat build.log$extension')
           assert not decision('printf "%s" "cat output.log"')
           assert not decision('echo "$(cat output.log)" | head -3')
-          checks = runpy.run_path("${../../features/development/agent-policy/checks.py}")
+          checks = runpy.run_path("${../../features/agent-policy/checks.py}")
           checks["check_guide"](os.environ["agentsText"], "headroom_retrieve")
           PY
-          python3 ${../../features/development/codex/integrations/test-dispatch.py} ${../../features/development/agent-policy/checks.py}
+          python3 ${../../features/codex/integrations/test-dispatch.py} ${../../features/agent-policy/checks.py}
           touch "$out"
         '';
     };
