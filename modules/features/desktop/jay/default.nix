@@ -1,12 +1,4 @@
 {self, ...}: {
-  perSystem = {
-    pkgs,
-    lib,
-    ...
-  }: {
-    packages = lib.optionalAttrs (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.swaylock) {inherit (pkgs) swaylock;};
-  };
-
   flake.modules.nixos.jay = {
     config,
     lib,
