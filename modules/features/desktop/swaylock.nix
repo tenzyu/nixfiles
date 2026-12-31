@@ -49,10 +49,13 @@
 
         custom="$TMPDIR/custom config"
         printf '%s\n' 'color=445566' > "$custom"
-        for flag in -C --config; do
-          check_lock_failure "$flag" "$custom" --color=778899
+        check_custom_config() {
+          check_lock_failure "$@" --color=778899
           grep -F 'Config Line #1: color=445566' stderr
-        done
+        }
+        check_custom_config -C "$custom"
+        check_custom_config --config "$custom"
+        check_custom_config "--config=$custom"
 
         test -z "$(ls -A "$HOME")"
         touch "$out"
