@@ -2,8 +2,9 @@
 
 ## Sub-features
 
-Operators can list workload images in plan order. The recipe fixture
-checks discovery against a small independent workload definition.
+Operators can list workload images in plan order. The fixture runs the
+recipe against the evaluated release plan alongside an unrelated image
+package and compares the result with the declared workload names.
 
 ## How to get to it (user POV)
 
