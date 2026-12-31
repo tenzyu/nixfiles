@@ -1,5 +1,6 @@
 {
   lib,
+  inputs,
   self,
   ...
 }: let
@@ -38,16 +39,13 @@ in {
       })
       enabledClients;
 
-    skillNames =
-      if cfg.package != null && cfg.installSkills && builtins.pathExists "${cfg.package}/share/agent-harness/skills"
-      then builtins.attrNames (builtins.readDir "${cfg.package}/share/agent-harness/skills")
-      else [];
+    skillNames = lib.optionals cfg.installSkills (builtins.attrNames (builtins.readDir "${inputs.agent-harness}/skills"));
   in {
     options.local.agentHarness = {
       package = lib.mkOption {
-        type = lib.types.nullOr lib.types.package;
-        default = null;
-        description = "Optional detached agent-harness package supplying the harness CLI and curated skills.";
+        type = lib.types.package;
+        default = inputs.agent-harness.packages.${pkgs.stdenv.hostPlatform.system}.default;
+        description = "Shared harness CLI, hooks and manual skills.";
       };
       installSkills = lib.mkOption {
         type = lib.types.bool;
@@ -65,7 +63,7 @@ in {
       local.ai.capabilities.harness = true;
       home.packages =
         lib.optional (caps.cce && caps.graphify) pkgs.diff-blast
-        ++ lib.optional (cfg.package != null) cfg.package;
+        ++ [cfg.package];
       home.file =
         lib.optionalAttrs (enabledClients != {}) clientFiles
         // (lib.listToAttrs (map (name: {
@@ -185,10 +183,17 @@ in {
     };
 
     checks = lib.optionalAttrs (system == "x86_64-linux") {
-      agent-harness-core =
+      agent-harness-core = let
+        harness = probeHome.local.agentHarness.package;
+        skillFiles = lib.filterAttrs (_: file: file.enable && lib.hasPrefix ".agents/skills/" file.target) probeHome.home.file;
+      in
         pkgs.runCommand "check-agent-harness-core" {
           nativeBuildInputs = [pkgs.python3];
-          dispatch = pipeline.dispatcher pkgs null;
+          inherit harness;
+          dispatch = pipeline.dispatcher pkgs null harness;
+          skillLinks = builtins.toJSON (lib.mapAttrsToList (_: file: {
+            inherit (file) target source;
+          }) skillFiles);
         } ''
           export HOME="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache" XDG_CONFIG_HOME="$TMPDIR/config"
           python3 - <<'PY'
@@ -196,6 +201,19 @@ in {
           from pathlib import Path
 
           dispatch = os.environ["dispatch"]
+
+          # Exercise discovery through the native profile's read-only directory links.
+          harness = Path(os.environ["harness"])
+          (Path.home() / ".agents/skills").mkdir(parents=True)
+          for link in json.loads(os.environ["skillLinks"]):
+              target = Path.home() / link["target"]
+              target.symlink_to(link["source"])
+          packaged = harness / "share/agent-harness/skills"
+          expected = {skill.parent.name for skill in packaged.glob("*/SKILL.md")}
+          assert {"how", "orchestrator"} <= expected, expected
+          report = subprocess.check_output([harness / "bin/harness", "doctor", "--json"])
+          discovered = set(json.loads(report)["skills"]["skills"])
+          assert discovered == expected, (discovered, expected)
 
           def run_dispatch(cmd, extra_env=None, session="core-1"):
               payload = {
@@ -216,8 +234,12 @@ in {
 
           def submit(text, session="role", **env):
               event = dict(hook_event_name="UserPromptSubmit", session_id=session, prompt=text)
-              assert not subprocess.check_output([dispatch], input=json.dumps(event), text=True,
+              raw = subprocess.check_output([dispatch], input=json.dumps(event), text=True,
                                                  env=dict(os.environ, **env)).strip()
+              if text in ("$orchestrator", "[role:orchestrator]"):
+                  assert "harness route resolve" in json.loads(raw)["hookSpecificOutput"]["additionalContext"]
+              else:
+                  assert not raw
 
           def denied(result):
               assert result["hookSpecificOutput"]["permissionDecision"] == "deny", result
@@ -243,16 +265,11 @@ in {
               denied(run_dispatch("pytest -q", {"AGENT_ROLE": "orchestrator"}, session="role"))
 
           # An alias and its canonical name share a single injection stamp.
-          cards = Path("decks/principles")
-          cards.mkdir(parents=True)
           canonical = "separate-before-serializing-shared-state"
-          (cards.parent / "decks.toml").write_text(f'[principle_aliases]\nother = "{canonical}"\n')
-          (cards / f"principle-{canonical}.md").write_text("Card body")
-          env = {"HARNESS_PRINCIPLES_DIR": str(cards.resolve())}
-          for alias in ("serialize-shared-state-mutations", "other"):
-              result = run_dispatch(f"echo [p:{alias}]", env, session=alias)
+          for alias in ("serialize-shared-state-mutations", canonical):
+              result = run_dispatch(f"echo [p:{alias}]", session=alias)
               assert f"[p:{canonical}]" in result["hookSpecificOutput"]["additionalContext"]
-              assert run_dispatch(f"echo [p:{canonical}]", env, session=alias) == {}
+              assert run_dispatch(f"echo [p:{canonical}]", session=alias) == {}
 
           # 4. Deck hook forces principle card into context once per session
           injected = run_dispatch("true", {"HARNESS_ARENA_CARD": "D"}, session="arena-1")

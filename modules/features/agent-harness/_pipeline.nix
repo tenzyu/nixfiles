@@ -23,18 +23,26 @@
       inspect top
     '';
 
-  dispatcher = pkgs: rtk:
+  dispatcher = pkgs: rtk: harness:
     pkgs.writeShellScript "agent-dispatch" ''
       IFS= read -r -d "" payload || :
-      guard_out=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./orchestrator_guard.py} codex <<< "$payload") || guard_out=""
+      ${lib.optionalString (harness != null) ''
+      guard_out=$(${harness}/bin/harness guard hook --format codex --only guard <<< "$payload") || exit 2
       if [[ -n $guard_out ]]; then
         printf '%s\n' "$guard_out"
         exit 0
       fi
-      cmd=$(${lib.getExe pkgs.jq} -er '
+      play() {
+        ${harness}/bin/harness guard hook --format codex --only play <<< "$payload"
+      }
+      ''}
+      if ! cmd=$(${lib.getExe pkgs.jq} -er '
         select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
         | .tool_input.command | strings
-      ' <<< "$payload" 2>/dev/null) || exit 0
+      ' <<< "$payload" 2>/dev/null); then
+        ${if harness == null then "exit 0" else "play"}
+        exit $?
+      fi
       emit_telemetry() {
         local decision="$1" detail="$2"
         ${lib.getExe pkgs.jq} -cn --argjson p "$payload" --arg d "$decision" --arg detail "$detail" \
@@ -50,11 +58,13 @@
         ${lib.getExe pkgs.jq} -n --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
         exit 0
       fi
-      deck_out=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./deck_hook.py} codex <<< "$payload") || deck_out=""
+      ${lib.optionalString (harness != null) ''
+      deck_out=$(play) || exit 2
       if [[ -n $deck_out ]]; then
         printf '%s\n' "$deck_out"
         exit 0
       fi
+      ''}
       result=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./nudge.py} <<< "$payload") || exit 0
       if [[ -n $result ]]; then
         if [[ $result == pass ]]; then
@@ -91,9 +101,8 @@
   in {
     guide = baseGuide + extraGuide;
     policy = commandPolicy pkgs;
-    dispatch = dispatcher pkgs rtk;
-    orchestratorGuard = ./orchestrator_guard.py;
-    deckHook = ./deck_hook.py;
+    # ACP already dispatched the native event. Only apply shell policy to its Bash projection.
+    dispatch = dispatcher pkgs rtk null;
     telemetry = ./telemetry.py;
     diffReviewerText = ''
       Verify the requested Git endpoints. Start with git diff --stat --find-renames, then inspect individual hunks with --no-ext-diff --no-textconv -U3.

@@ -7,7 +7,7 @@
       case "$account" in
         ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: home: let
           rtk = home.local.ai.tools.rtk;
-        in "${lib.escapeShellArg name}) exec ${dispatcher pkgs rtk} ;;")
+        in "${lib.escapeShellArg name}) exec ${dispatcher pkgs rtk home.local.agentHarness.package} ;;")
         users)}
       esac
       exit 0

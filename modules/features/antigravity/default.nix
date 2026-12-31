@@ -18,6 +18,7 @@ in {
       type = lib.types.package;
       default = import ./_wrap.nix {
         inherit pkgs lib capabilities headroom;
+        harness = config.local.agentHarness.package;
         agents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
       };
       description = "Wrapped Antigravity CLI package (agy and optional headroom_retrieve).";

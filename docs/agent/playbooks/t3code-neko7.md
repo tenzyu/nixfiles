@@ -13,6 +13,7 @@ just check rtk-rewrites
 just check codex-rtk-artifacts
 just check framework.suites.codex-rtk
 just check codex-rtk
+just check agent-harness-core
 ```
 
 Run `just check headroom` for the standalone proxy and `just check codex-headroom`
@@ -46,7 +47,9 @@ Start fresh T3 app-servers and threads. Check that `configRequirements/read` rep
 `apps`, `plugins`, `remote_plugin` and `plugin_sharing` as false under
 `requirements.featureRequirements`. Verify that `codex -c features.plugins=true features list`
 still reports `plugins` as false. Confirm the thread lists ordinary skills and
-omits remote plugin skills.
+omits remote plugin skills. For the manual harness skills, check that the
+`nixfiles-profile-tenzyu` service linked `~/.agents/skills/{how,orchestrator}/SKILL.md`
+into the harness package. Confirm both names in a fresh Codex `skills/list` response.
 
 1. Check for one `UserPromptSubmit` and one unfiltered `PreToolUse` hook in `/etc/codex/config.toml` and the
    three-line exploration guide in `~/.codex/AGENTS.md`. Confirm the guide
@@ -58,7 +61,7 @@ omits remote plugin skills.
    Neither registration nor the visible command confirms a rewrite. Repeat in a native
    subagent and a managed shadow home. Check that `bunx biome check .` and
    `pnpm lint` run unchanged.
-4. Submit `$orchestrator` in a test thread. Confirm that a direct file read is denied there and permitted in a separate worker session. Submit `$orchestrator-off` to resume ordinary work. An explicit `AGENT_ROLE=orchestrator` remains in force.
+4. Check `command -v harness` and run `python3 -B checks/deployment.py` in the harness checkout. Update the local Git pin with `nix flake update agent-harness` after reviewing a harness commit. Rebuild both the host and T3 profile. Submit `$orchestrator` in a test thread. Confirm that a direct file read is denied there and permitted in a separate worker session. Submit `$orchestrator-off` to resume ordinary work. An explicit `AGENT_ROLE=orchestrator` remains in force.
 5. Confirm private authentication, unrelated hooks and instructions remain intact.
 
 ### Headroom after approved activation

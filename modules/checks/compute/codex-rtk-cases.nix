@@ -43,7 +43,7 @@
           modules = [
             {
               flake.modules = {
-                user = {inherit (self.modules.user) codex rtk headroom codex-headroom;};
+                user = {inherit (self.modules.user) codex rtk headroom codex-headroom agent-harness;};
                 nixos = {inherit (self.modules.nixos) codex-rtk;};
               };
               configurations.nixos.codex-rtk-probe.module = {

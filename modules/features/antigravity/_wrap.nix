@@ -4,6 +4,7 @@
   agents,
   capabilities,
   headroom,
+  harness,
 }: let
   inherit (import ../agent-harness/_pipeline.nix {inherit lib;}) mkClientAdapter;
   core = mkClientAdapter {
@@ -21,7 +22,7 @@
     hooks = [
       {
         type = "command";
-        command = "${adapter} ${core.dispatch} ${core.policy} ${core.orchestratorGuard} ${core.deckHook} ${core.telemetry}";
+        command = "${adapter} ${core.dispatch} ${core.policy} ${harness}/bin/harness ${core.telemetry}";
         timeout = 8;
       }
     ];

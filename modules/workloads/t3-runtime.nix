@@ -29,6 +29,7 @@ in {
           else
             import ../features/antigravity/_wrap.nix {
               inherit pkgs lib capabilities headroom;
+              harness = home.local.agentHarness.package;
               agents = inputs.llm-agents.packages.${system};
             };
         t3code = pkgs.t3code.override {
@@ -38,7 +39,7 @@ in {
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
-          paths = [t3code antigravity pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
+          paths = [t3code antigravity home.local.agentHarness.package pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
           passthru.info = {
             inherit (t3code) version;

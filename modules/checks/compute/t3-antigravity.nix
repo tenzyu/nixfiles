@@ -22,6 +22,7 @@ in {
       import ../../features/antigravity/_wrap.nix {
         inherit pkgs lib;
         capabilities = capabilitiesFor home;
+        harness = home.local.agentHarness.package;
         agents = inputs.llm-agents.packages.${system};
         inherit (computeNetwork.endpoints) headroom;
       };

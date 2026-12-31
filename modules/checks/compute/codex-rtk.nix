@@ -32,8 +32,8 @@ in {
           nativeBuildInputs = [pkgs.python3];
           inherit systemConfig requirements agentsText;
           policy = commandPolicy pkgs;
-          pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk;
-          noRtk = dispatcher pkgs null;
+          pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk home.local.agentHarness.package;
+          noRtk = dispatcher pkgs null home.local.agentHarness.package;
         } ''
           export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
           export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/run"

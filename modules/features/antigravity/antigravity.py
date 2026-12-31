@@ -362,11 +362,11 @@ def retrieve(key):
 
 
 def emit_telemetry(payload):
-    if len(sys.argv) <= 6:
+    if len(sys.argv) <= 5:
         return
     try:
         subprocess.run(
-            [sys.executable, "-I", sys.argv[6]],
+            [sys.executable, "-I", sys.argv[5]],
             input=json.dumps(payload),
             text=True,
             timeout=1,
@@ -378,19 +378,15 @@ def emit_telemetry(payload):
         pass
 
 
-def run_sidecar(argv_idx, event):
-    if len(sys.argv) <= argv_idx:
-        return {}
+def harness(event, only):
     try:
         raw = subprocess.check_output(
-            [sys.executable, "-I", sys.argv[argv_idx], "antigravity"],
-            input=json.dumps(event),
-            text=True,
-            timeout=2,
+            [sys.argv[4], "guard", "hook", "--format", "antigravity", "--only", only],
+            input=json.dumps(event), text=True, timeout=2,
         )
         return json.loads(raw) if raw.strip() else {}
-    except Exception:
-        return {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {"decision": "deny", "reason": "Harness unavailable. Check the T3 runtime package."}
 
 
 def compress(event, command):
@@ -446,18 +442,19 @@ def compress(event, command):
 def hook(event):
     event_name = event.get("hookEventName")
     if event_name == "PreInvocation":
-        run_sidecar(4, event)
         try:
-            return handle_pre_invocation(event)
+            barrier = handle_pre_invocation(event)
         except Exception:
-            return {}
+            barrier = {}
+        return barrier or harness(event, "play")
     call = event.get("toolCall") or {}
     call_name = call.get("name", "")
     args = parse_tool_args(call.get("args"))
+    context = {}
     if event_name == "PreToolUse":
-        guard_res = run_sidecar(4, event)
-        if guard_res:
-            return guard_res
+        context = harness(event, "all")
+        if context.get("decision") == "deny":
+            return context
         if call_name == "exit_plan_mode":
             try:
                 return handle_exit_plan_mode(event, args)
@@ -470,17 +467,14 @@ def hook(event):
                 return {}
         if call_name in ("write_file", "edit_file"):
             return {}
-        deck_res = run_sidecar(5, event)
-        if deck_res:
-            return deck_res
     if call_name == "read_file":
         if event_name != "PreToolUse" or any(k in args for k in ("StartLine", "EndLine", "ByteOffset")):
-            return {}
+            return context
         command = "cat -- " + shlex.quote(args["Path"])
     elif call_name == "run_command":
         command = args["CommandLine"]
     else:
-        return {}
+        return context
     if event_name == "PostToolUse":
         try:
             return compress(event, command)
@@ -497,6 +491,8 @@ def hook(event):
     result = json.loads(raw or "{}").get("hookSpecificOutput", {})
     if result.get("permissionDecision") == "deny":
         return {"decision": "deny", "reason": result["permissionDecisionReason"]}
+    if context:
+        return context
     if "additionalContext" in result:
         return {"reason": result["additionalContext"]}
     if call_name == "run_command" and "updatedInput" in result:
