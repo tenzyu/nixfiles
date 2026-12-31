@@ -5,10 +5,11 @@
 Keep `nix.settings.accept-flake-config = false` in `nix`. Never trust arbitrary
 `nixConfig` globally to fix cache misses. See [nix.nix](../../../modules/features/nix/default.nix)
 and [shared-caches.json](../../../modules/features/nix/shared-caches.json) for
-shared providers and keys. CI shares the selected Numtide pin. Only the
+shared providers and keys. [Public CI](../../../.github/workflows/ci.yml) uses
+the signed Numtide and SplitCast profiles. Only the
 [trusted main workflow](ci-cache.md#private-ci-binary-cache) gets private cache
-identity. The isolated worker stays unenrolled. Only capture or production
-enables the SplitCast provider and key in `modules/features/splitcast/_splitcast-cache.nix`.
+identity. The isolated worker stays unenrolled. On deployed hosts, only capture
+or production enables the [SplitCast provider](../../../modules/features/splitcast/_splitcast-cache.nix).
 
 Granting `nix-access` gives the human account privileged daemon `trusted-users`
 access. Treat it as a security decision.
