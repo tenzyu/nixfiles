@@ -5,7 +5,7 @@
   capabilities,
   headroom,
 }: let
-  inherit (import ../development/agent-policy/_pipeline.nix {inherit lib;}) dispatcher commandPolicy;
+  inherit (import ../agent-policy/_pipeline.nix {inherit lib;}) dispatcher commandPolicy;
   adapter = "${pkgs.python3.interpreter} -I ${./antigravity.py} ${toString headroom.port}";
   hook = {
     matcher = "^run_command$";
@@ -25,7 +25,7 @@
     };
   });
   guide = pkgs.writeText "t3-agy-AGENTS.md" (
-    import ../development/agent-policy/_guide.nix {
+    import ../agent-policy/_guide.nix {
       inherit lib;
       inherit (capabilities) cce graphify rtk headroom;
       retrieve = "`headroom_retrieve HASH`";

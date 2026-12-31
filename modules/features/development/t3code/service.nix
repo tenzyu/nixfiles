@@ -47,7 +47,7 @@ in {
             mkdir -p "$XDG_CONFIG_HOME/git"
             ln -s ${home.xdg.configFile."git/config".source} "$XDG_CONFIG_HOME/git/config"
             test "$(git config core.hooksPath)" = "${config.packages.git-hooks-dispatcher}/hooks"
-            timeout 150 python3 ${./test-antigravity.py} ${../development/agent-policy/checks.py}
+            timeout 150 python3 ${./test-antigravity.py} ${../agent-policy/checks.py}
             touch "$out"
           '';
     };
