@@ -28,6 +28,10 @@ Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.
 
 ## GitHub Actions
 
+While the harness uses a local Git pin, Actions substitutes an evaluation-only
+input during Nix setup. Run the [excluded targets](../../../todo.md) on neko7.
+The local manifest and validation tiers include them.
+
 Use `just relay-manifest` to inspect placement and `just check-ci` to test [selection](../../../modules/ops/ci-selection/test_plan.py). The [CI gate](../../../.github/workflows/ci.yml) publishes `relay-plan.json` for the checked-out SHA. Reproduce T0 and T1 with `just check validation.tiers.t0` and `just check validation.tiers.t1`. Run matrix entries individually with `just check NAME` or build the recorded package target.
 
 The [planner](../../../modules/ops/ci-selection/plan.py) compares a PR merge with its first parent, including both sides of renames. Markdown-only PRs under docs or touching only the root README and AGENTS guides run the docs check. An isolated host PR runs scoped T0 and T1 farms, including shared static checks and host policy, plus that host's T2 integrations. The neko5 recovery VM runs for disk or Preservation changes. Host metadata, neko7 producer and builder declarations, mixed changes and pushes keep fleet coverage through T2.
