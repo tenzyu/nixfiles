@@ -82,9 +82,10 @@ in {
           pkgs.runCommand "architecture" {} ''
             export PYTHONPATH=${lib.fileset.toSource {
               root = ./.;
-              fileset = lib.fileset.unions [./audit_graph.py ./feature_graph.py];
+              fileset = lib.fileset.unions [./audit_graph.py ./feature_graph.py ./layers.py ./test_architecture.py];
             }}
-            ${config.packages.feature-graph}/bin/python3 -B ${./test_architecture.py} ${nixSources} ${pkgs.writeText "architecture-files.json" (builtins.toJSON files)} ${../../../layers.toml}
+            ${config.packages.feature-graph}/bin/python3 -B ${./test_layer_policy.py} ${../../../layers.toml}
+            ${config.packages.feature-graph}/bin/python3 -B "$PYTHONPATH/test_architecture.py" ${nixSources} ${pkgs.writeText "architecture-files.json" (builtins.toJSON files)} ${../../../layers.toml}
             touch "$out"
           '';
       checks.inspection = assert lib.assertMsg (hasOrigins "system" && hasOrigins "home")

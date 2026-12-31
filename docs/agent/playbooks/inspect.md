@@ -37,7 +37,7 @@ cce index
 cce search "services.openssh.enable"
 ```
 
-Regenerate after edits. The graph includes ignored names. Follow check edges from `declares` through `owns`. Verify dynamic inputs separately.
+Regenerate after edits. The graph includes ignored names. Follow check edges from `declares` through `owns`. [layers.toml](../../../layers.toml) classifies packages for both the audit and `just check architecture`. Every Nix file needs a mapping or an explicit exclusion. Keep host-output exceptions for operations and workloads and impure lab reads file-specific. The gate inspects direct Nix references and module arguments. Verify computed dependencies separately.
 
 ```sh
 html=$(just graph)

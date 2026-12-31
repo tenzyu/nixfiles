@@ -7,13 +7,10 @@ import sys
 
 import networkx as nx
 
-
-def layer(path):
-    parts = path.split("/")
-    return "/".join(parts[:2]) if parts[0] in {"modules", "public"} else parts[0]
+from layers import Layers
 
 
-def audit(links):
+def audit(links, layers):
     graph = nx.DiGraph()
     owners = defaultdict(set)
     declarations = defaultdict(set)
@@ -31,7 +28,9 @@ def audit(links):
             declarations[target].add(path)
 
     checks = Counter(path for check, files in declarations.items() for path in owners.get(check, files))
-    across = sorted((a, b) for a, b in graph.edges if layer(a) != layer(b))
+    mapped = {path: layers.resolve(path) for path in graph}
+    across = sorted((a, b) for a, b in graph.edges
+                    if mapped[a] and mapped[b] and mapped[a][1] != mapped[b][1])
     return {
         "fileEdges": graph.number_of_edges(),
         "cycles": sorted(sorted(group) for group in nx.strongly_connected_components(graph) if len(group) > 1),
@@ -43,4 +42,4 @@ def audit(links):
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(json.loads(Path(sys.argv[1]).read_text())["links"]), indent=2))
+    print(json.dumps(audit(json.loads(Path(sys.argv[1]).read_text())["links"], Layers(Path("layers.toml"))), indent=2))

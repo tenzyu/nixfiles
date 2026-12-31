@@ -5,7 +5,10 @@ import json
 from pathlib import Path
 import re
 import sys
-import tomllib
+from tree_sitter import Language, Parser
+import tree_sitter_nix
+
+from layers import Layers
 
 from audit_graph import audit
 from feature_graph import inputs
@@ -20,70 +23,38 @@ BUILTIN_ARGS = frozenset({
 DOT_ARG_DEF_RE = re.compile(r"\b_module\.args\.([A-Za-z_][A-Za-z0-9_-]*)\s*=")
 BLOCK_ARG_DEF_RE = re.compile(r"\b_module\.args\s*=\s*\{")
 ATTR_KEY_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_-]*)\s*=")
-FEATURE_DEF_RE = re.compile(
-    r"^\s*(?:flake\.modules\.[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)|options\.local\.features\.([A-Za-z0-9_-]+))\s*="
-)
-FEATURE_REF_RE = re.compile(
-    r"""(?:\bconfig\.local\.features\.([A-Za-z0-9_-]+)\b|\bfeatureEnabled\s+"([A-Za-z0-9_-]+)")"""
-)
+FEATURE_ENABLED = re.compile(r'\bfeatureEnabled\s+"([A-Za-z0-9_-]+)"')
 
 
-def glob_to_regex(pattern: str) -> re.Pattern[str]:
-    pat = pattern.strip().lstrip("./").rstrip("/")
-    out = ["^"]
-    i = 0
-    while i < len(pat):
-        if pat[i : i + 3] == "/**" and i + 3 == len(pat):
-            out.append("(?:/.*)?")
-            i += 3
-        elif pat[i : i + 3] == "**/":
-            out.append("(?:.*/)?")
-            i += 3
-        elif pat[i : i + 2] == "**":
-            out.append(".*")
-            i += 2
-        elif pat[i] == "*":
-            out.append("([^/]+)")
-            i += 1
-        elif pat[i] == "?":
-            out.append("([^/])")
-            i += 1
-        else:
-            out.append(re.escape(pat[i]))
-            i += 1
-    out.append("$")
-    return re.compile("".join(out))
-
-
-def load_layers(path: Path):
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
-    opts = data.get("options") or {}
-    ratchet = data.get("ratchet") or {}
-    ignores = [glob_to_regex(p) for p in (opts.get("ignore") or [])]
-    rules = []
-    for entry in data.get("layers") or []:
-        lid = int(entry["id"])
-        for rule in entry.get("rules") or []:
-            tmpl = str(rule.get("package") or rule.get("name"))
-            matches = rule.get("match")
-            if isinstance(matches, str):
-                matches = [matches]
-            for pat in matches:
-                rules.append((glob_to_regex(str(pat)), tmpl, lid))
-    max_inv = int(ratchet.get("max_inversions", 0))
-    max_cyc = int(ratchet.get("max_cycles", 0))
-    return ignores, rules, max_inv, max_cyc
-
-
-def resolve_pkg(rel: str, ignores, rules):
-    if any(rx.match(rel) for rx in ignores):
-        return None
-    for rx, tmpl, lid in rules:
-        m = rx.match(rel)
-        if m:
-            pkg = re.sub(r"\{(\d+)\}", lambda g: m.group(int(g.group(1))), tmpl)
-            return pkg, lid
-    return None
+def nix_attributes(tree):
+    """Read real selections, including interpolations, without scanning comments or generated code."""
+    pending = [tree.root_node]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.named_children)
+        if node.type not in {"binding", "select_expression", "inherit_from"}:
+            continue
+        if node.type == "inherit_from":
+            source = node.child_by_field_name("expression")
+            if source.type == "variable_expression":
+                for name in node.child_by_field_name("attrs").named_children:
+                    yield False, (source.text.decode(), name.text.decode()), node.start_point.row + 1
+            continue
+        attrs = node.child_by_field_name("attrpath")
+        if not attrs:
+            continue
+        parts = tuple(n.text.decode().strip('"') for n in attrs.children_by_field_name("attr"))
+        definition = node.type == "binding"
+        if not definition:
+            source = node.child_by_field_name("expression")
+            if source.type != "variable_expression":
+                continue
+            parts = (source.text.decode(), *parts)
+            if node.parent.type == "inherit_from":
+                for name in node.parent.child_by_field_name("attrs").children_by_field_name("attr"):
+                    yield False, (*parts, name.text.decode()), node.start_point.row + 1
+                continue
+        yield definition, parts, node.start_point.row + 1
 
 
 def strip_comment(line: str) -> str:
@@ -141,27 +112,34 @@ def block_keys(text: str, start_brace: int):
     return keys
 
 
-def implicit_nix_edges(root: Path, files: set[str]):
+def implicit_nix_edges(root, packages, references, errors):
+    parser = Parser(Language(tree_sitter_nix.language()))
+    module_prov = defaultdict(set)
+    selections = defaultdict(list)
     arg_prov = defaultdict(set)
     feat_prov = defaultdict(set)
     texts = {}
-    for rel in sorted(files):
-        if not rel.endswith(".nix"):
+    for rel, package in packages.items():
+        if not package or not rel.endswith(".nix"):
             continue
         p = root / rel
         if not p.is_file():
             continue
         txt = p.read_text(encoding="utf-8", errors="replace")
         texts[rel] = txt
+        for definition, parts, line_no in nix_attributes(parser.parse(txt.encode())):
+            if not definition:
+                selections[rel].append((parts, line_no))
+            elif parts[:2] == ("flake", "modules") and len(parts) >= 4:
+                module_prov[parts[2:4]].add(rel)
+                feat_prov[parts[3]].add(rel)
+            elif parts[:3] == ("options", "local", "features") and len(parts) == 4:
+                feat_prov[parts[3]].add(rel)
         for raw in txt.splitlines():
             line = strip_comment(raw)
             for m in DOT_ARG_DEF_RE.finditer(line):
                 if m.group(1) not in BUILTIN_ARGS:
                     arg_prov[m.group(1)].add(rel)
-            for m in FEATURE_DEF_RE.finditer(line):
-                fn = m.group(1) or m.group(2)
-                if fn:
-                    feat_prov[fn].add(rel)
         for m in BLOCK_ARG_DEF_RE.finditer(txt):
             for k in block_keys(txt, m.end() - 1):
                 if k not in BUILTIN_ARGS:
@@ -181,14 +159,26 @@ def implicit_nix_edges(root: Path, files: set[str]):
                     for prov in sorted(arg_prov[head]):
                         if prov != rel:
                             yield rel, prov, f"module_arg:{head}"
-        for raw in txt.splitlines():
-            line = strip_comment(raw)
-            for m in FEATURE_REF_RE.finditer(line):
-                fn = m.group(1) or m.group(2)
-                provs = feat_prov.get(fn)
-                if provs and rel not in provs:
-                    for prov in sorted(provs):
-                        yield rel, prov, f"feature_ref:{fn}"
+        layer = packages[rel][1]
+        features = {m[1] for raw in txt.splitlines() for m in FEATURE_ENABLED.finditer(strip_comment(raw))}
+        for parts, line in selections[rel]:
+            if parts[:2] == ("builtins", "getFlake") and rel not in references.get("get_flake", []):
+                errors.append(f"{rel}:{line}: unreviewed builtins.getFlake")
+            elif parts[:2] == ("self", "nixosConfigurations"):
+                if layer < 4 and not (layer == 3 and rel in references.get("host_outputs", [])):
+                    errors.append(f"{rel}:{line}: L{layer} -> L4 via {'.'.join(parts)}")
+            elif parts[:2] == ("self", "modules") and len(parts) >= 4 and parts[2] in {"nixos", "user"}:
+                for provider in module_prov[parts[2:4]] - {rel}:
+                    yield rel, provider, ".".join(parts[:4])
+            elif len(parts) >= 4 and parts[0] in {"config", "osConfig"} and parts[1:3] == ("local", "features"):
+                features.add(parts[3])
+        for name in features:
+            # Multiple files can contribute to the same feature. Its own enable
+            # guard does not introduce a dependency on the other contributors.
+            if rel in feat_prov[name]:
+                continue
+            for provider in feat_prov[name]:
+                yield rel, provider, f"feature_ref:{name}"
 
 
 def tarjan_cycles(nodes, adj):
@@ -228,7 +218,12 @@ def tarjan_cycles(nodes, adj):
 
 def check(root: Path, files_list: list[str], layers_path: Path):
     files = set(files_list)
-    ignores, rules, max_inv, max_cyc = load_layers(layers_path)
+    layers = Layers(layers_path)
+    try:
+        packages = {path: layers.resolve(path) for path in sorted(files)}
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    errors = []
 
     lit_links = []
     pkg_adj = defaultdict(set)
@@ -236,8 +231,8 @@ def check(root: Path, files_list: list[str], layers_path: Path):
     inversions = defaultdict(list)
 
     def record(src: str, dst: str, label: str):
-        sm = resolve_pkg(src, ignores, rules)
-        tm = resolve_pkg(dst, ignores, rules)
+        sm = packages[src]
+        tm = packages[dst]
         if not sm or not tm:
             return
         sp, sl = sm
@@ -255,14 +250,13 @@ def check(root: Path, files_list: list[str], layers_path: Path):
         if kind == "file":
             record(source, target, relation)
 
-    for src, dst, label in implicit_nix_edges(root, files):
+    for src, dst, label in implicit_nix_edges(root, packages, layers.references, errors):
         record(src, dst, label)
 
-    errors = []
-    for group in audit(lit_links)["cycles"]:
+    for group in audit(lit_links, layers)["cycles"]:
         errors.append(f"Mutually dependent files: {group}")
 
-    if len(inversions) > max_inv:
+    if len(inversions) > layers.ratchet.get("max_inversions", 0):
         for (sp, sl, tp, tl), evs in sorted(inversions.items()):
             sample = "; ".join(sorted(set(evs))[:3])
             errors.append(
@@ -271,7 +265,7 @@ def check(root: Path, files_list: list[str], layers_path: Path):
             )
 
     cycles = tarjan_cycles(pkg_layer.keys(), pkg_adj)
-    if len(cycles) > max_cyc:
+    if len(cycles) > layers.ratchet.get("max_cycles", 0):
         for comp in cycles:
             errors.append(f"Package dependency cycle violates layers.toml: {comp}")
 

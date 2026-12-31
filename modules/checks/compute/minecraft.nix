@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   ...
 }: let
@@ -16,20 +15,19 @@ in {
           config.containers.neko7-mc.config.system.build.toplevel = toplevel;
         };
         packages = computeProducer: let
-          feature = import ../../features/game-servers/minecraft.nix {
+          release = import ../../workloads/minecraft.nix {
             config.local.compute = {
               identity = computeIdentity;
               network = computeNetwork;
               host = computeProducer;
             };
-            inherit inputs;
             self.nixosConfigurations = {
               neko7 = host "incumbent-guest";
               alternate = host "alternate-guest";
             };
           };
         in
-          (feature.perSystem {
+          (release.perSystem {
             inherit lib;
             system = "x86_64-linux";
           }).packages;

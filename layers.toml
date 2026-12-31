@@ -6,7 +6,21 @@ include_confidences = ["EXTRACTED"]
 exclude_relations = ["contains", "defines", "method", "rationale_for", "case_of"]
 ignore = [".agents/**", ".github/**", "docs/**", "README.md", "AGENTS.md", "flake.nix", "modules/default.nix"]
 allow_same_layer = true
-drop_unmapped = true
+drop_unmapped = false
+
+# Reviewed L3 consumers of evaluated host outputs. Keep exceptions file-specific.
+[nix_references]
+host_outputs = [
+  "modules/ops/cache-delivery/default.nix",
+  "modules/ops/kernel/recipes.nix",
+  "modules/workloads/minecraft.nix",
+  "modules/workloads/t3-runtime.nix",
+]
+get_flake = [
+  "modules/ops/kernel/lab/_cost.nix",
+  "modules/ops/kernel/lab/_probe.nix",
+  "modules/ops/kernel/lab/_warm.nix",
+]
 
 [ratchet]
 max_inversions = 0

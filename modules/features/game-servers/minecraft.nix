@@ -1,12 +1,10 @@
 {
   config,
   inputs,
-  self,
   ...
 }: let
   computeIdentity = config.local.compute.identity;
   computeNetwork = config.local.compute.network;
-  computeProducer = config.local.compute.host;
   inherit (computeNetwork) links;
   spec =
     (import ./_specs.nix computeIdentity.deploymentPrefix links).minecraft
@@ -14,17 +12,6 @@
       extraModules = [inputs.nix-minecraft.nixosModules.minecraft-servers];
     };
 in {
-  perSystem = {
-    system,
-    lib,
-    ...
-  }: {
-    packages = lib.optionalAttrs (system == "x86_64-linux") {
-      "${computeIdentity.deploymentPrefix}-minecraft-system" =
-        self.nixosConfigurations.${computeProducer}.config.containers.${spec.containerName}.config.system.build.toplevel;
-    };
-  };
-
   flake.modules.nixos.game-minecraft = {
     config,
     lib,
