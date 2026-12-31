@@ -13,7 +13,7 @@
   };
 in
   withPackageTest "graphify" ./test.nix (stable.graphify.overridePythonAttrs (old: {
-    patches = (old.patches or []) ++ [./nix.patch];
+    patches = (old.patches or []) ++ [./nix.patch ./query-budget.patch];
     dependencies = old.dependencies ++ [stable.python3Packages.tree-sitter-grammars.tree-sitter-nix];
     # Avoid re-exec outside the wrapped Python environment.
     makeWrapperArgs = (old.makeWrapperArgs or []) ++ ["--set" "PYTHONHASHSEED" "0"];

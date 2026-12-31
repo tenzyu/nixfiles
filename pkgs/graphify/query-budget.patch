@@ -1,0 +1,12 @@
+--- a/graphify/cli.py
++++ b/graphify/cli.py
+@@ -2400,7 +2400,8 @@
+         except (ValueError, OSError) as exc:
+             print(f"warning: ignoring project settings in {graph_root / RC_FILENAME}: {exc}", file=sys.stderr)
+             project_settings = {}
+-        effective_budget = budget if budget is not None else project_settings.get("query_budget", 2000)
++        default_budget = 800 if os.environ.get("GRAPHIFY_SEARCH") == "1" else 2000
++        effective_budget = budget if budget is not None else project_settings.get("query_budget", default_budget)
+         effective_depth = depth if depth is not None else project_settings.get("query_depth", 2)
+         effective_demote_docs = (
+             demote_docs_flag

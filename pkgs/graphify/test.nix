@@ -13,8 +13,40 @@
     "$root/bin/graphify-index"
     wait "$worker"
     key=$(printf %s "$PWD" | sha256sum | cut -d' ' -f1)
-    test -s "$XDG_CACHE_HOME/graphify/$key/graph.json"
-    "$root/bin/graphify-search" isolated_symbol | grep -F isolated_symbol
+    graph="$XDG_CACHE_HOME/graphify/$key/graph.json"
+    test -s "$graph"
+    search="$root/bin/graphify-search"
+    export GRAPHIFY_QUERY_LOG="$TMPDIR/queries.jsonl"
+    "$search" isolated_symbol | grep -F isolated_symbol
+    "$search" isolated_symbol --budget 1600 >/dev/null
+    alternate="$TMPDIR/alternate.json"
+    cp "$graph" "$alternate"
+    echo 'query_budget=400' > "$TMPDIR/.graphifyrc"
+    "$search" isolated_symbol --graph "$alternate" >/dev/null
+    "$search" isolated_symbol --graph="$alternate" --budget=1200 >/dev/null
+    "$root/bin/graphify" query isolated_symbol --graph "$graph" >/dev/null
+    python3 - "$graph" "$alternate" <<'PY'
+    import json
+    import os
+    from pathlib import Path
+    import sys
+
+    graph, alternate = sys.argv[1:]
+    rows = map(json.loads, Path(os.environ["GRAPHIFY_QUERY_LOG"]).read_text().splitlines())
+    queries = [(row["corpus"], row["token_budget"]) for row in rows]
+    assert queries == [(graph, 800), (graph, 1600), (alternate, 400), (alternate, 1200), (graph, 2000)], queries
+    PY
+    "$search" --help | grep -F 'Usage: graphify query'
+    status=0
+    "$search" zzzzqqqq_missing > "$TMPDIR/search.out" 2> "$TMPDIR/search.err" || status=$?
+    test "$status" = 4
+    grep -Fx 'No matching nodes found.' "$TMPDIR/search.out"
+    test ! -s "$TMPDIR/search.err"
+    status=0
+    "$search" isolated_symbol --budget=bad > "$TMPDIR/search.out" 2> "$TMPDIR/search.err" || status=$?
+    test "$status" = 1
+    grep -Fx 'error: --budget must be an integer' "$TMPDIR/search.err"
+    ! grep -F Traceback "$TMPDIR/search.err"
     test "$(git status --porcelain --untracked-files=all)" = "A  example.py"
   '';
 }
