@@ -11,7 +11,7 @@
   graph = local ../graphify/package.nix;
   cce = local ../code-context-engine/package.nix;
 in
-  withPackageTest "diff-blast" ./test.nix (runCommand "diff-blast" {} ''
+  withPackageTest "diff-blast" ./test.nix (runCommand "diff-blast" {passthru = {inherit cce graph;};} ''
     mkdir -p "$out/bin"
     substitute ${./blast.py} "$out/bin/diff-blast" \
       --replace-fail '@graphify-index@' '${graph}/bin/graphify-index' \

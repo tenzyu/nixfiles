@@ -2,7 +2,6 @@
 """Find affected callers and tests in the current checkout for a Git diff."""
 import argparse
 from collections import defaultdict
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, "@checkout@")
-from checkout import cache_dir, checkout_root
+from checkout import checkout_root
 
 
 def git(*args):
@@ -44,6 +43,34 @@ def callers(graph, files, symbols, depth):
 
 def run(*args):
     return subprocess.run(args, capture_output=True, text=True, errors="replace")
+
+
+def clip(text, limit):
+    return text.encode()[:limit].decode(errors="ignore")
+
+
+def path_summary(scope, paths, limit):
+    if len(paths) == 1:
+        return clip(f"{scope}: {paths[0]}", limit)
+    prefix = f"{scope} ({len(paths)} paths): "
+    for count in range(min(8, len(paths)), 0, -1):
+        omitted = len(paths) - count
+        suffix = f" (+{omitted} omitted)" if omitted else ""
+        names = ", ".join(paths[:count])
+        available = limit - len((prefix + suffix).encode())
+        if len(names.encode()) <= available:
+            return prefix + names + suffix
+    if available > 3:
+        return prefix + clip(paths[0], available - 3) + "…" + suffix
+    return clip(f"{scope}: " + ", ".join(paths[:2]), limit)
+
+
+def graph_callers(paths, symbols, depth):
+    result = run("@graphify-index@", "--cached-only")
+    if result.returncode:
+        reason = result.stderr.strip()
+        return [], "Graphify " + (reason if reason in {"cold", "busy", "stale"} else "unavailable")
+    return list(callers(json.loads(result.stdout), paths, set(symbols), depth)), ""
 
 
 def main():
@@ -86,29 +113,39 @@ def main():
         r"^(?:@@ .*? @@ |[+-](?![+-]))\s*(?:(?:pub|export|async|def|fn|function|class|const|let|var)\s+)*([\w.]+)",
         patch, re.M)))
     scope = args.revision or ("Staged" if args.staged else "Unstaged")
-    lines = [f"{scope}: " + ", ".join(paths), "Symbols: " + ", ".join(symbols[:20])]
-    lines.append("Current checkout hints:")
-    home = cache_dir(root, "graphify", create=False)
-    result = run("@graphify-index@")
-    affected = []
-    if result.returncode:
-        lines.append(f"graphify-index failed ({result.returncode})")
-    elif (home / "graph.json").exists():
-        with (home / "lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_SH)
-            affected = list(callers(json.loads((home / "graph.json").read_text()), paths, set(symbols), args.depth))
+    budget = args.budget
+    lines = [
+        path_summary(scope, paths, max(48, budget // 4)),
+        clip("Symbols: " + ", ".join(symbols[:20]), budget // 6),
+        "Current checkout hints:",
+    ]
+    try:
+        affected, error = graph_callers(paths, symbols, args.depth)
+    except (OSError, ValueError, KeyError):
+        affected, error = [], "Graphify unavailable"
+    if error:
+        lines.append(error)
     names = {Path(path).stem.lower() for path in paths}
     callers_set = {path for _, path in affected}
     tests = [p for p in git("ls-files", "-z").split("\0") if re.search(r"test|spec", p, re.I)
              and (any(name in p.lower() for name in names) or p in callers_set)]
-    lines.append("Tests: " + ", ".join(tests[:8]))
-    lines.extend(f"Caller +{hop}: {path}" for hop, path in affected[:20])
+    lines.append(clip("Tests: " + ", ".join(tests[:8]), budget // 6))
+    prefix = "\n".join(lines) + "\n"
+    heading = "CCE (current checkout):\n"
+    remaining = budget - len((prefix + heading).encode())
+    if remaining <= 0:
+        sys.stdout.write(clip(prefix, budget))
+        return
+    if affected:
+        hints = "\n".join(f"Caller +{hop}: {path}" for hop, path in affected[:20])
+        prefix += clip(hints, remaining * 2 // 3) + "\n"
     query = " ".join(symbols[:8] + paths[:4] + ["tests"])
-    result = run("@cce-search@", "--top-k", "4", "--", query)
-    chunks = f"cce-search failed ({result.returncode})" if result.returncode else result.stdout
-    prefix = "\n".join(lines).encode()[:args.budget * 2 // 3]
-    output = prefix + b"\nCCE (current checkout):\n" + chunks.encode()
-    sys.stdout.write(output[:args.budget].decode(errors="ignore"))
+    result = run("@cce-search@", "--cached-only", "--top-k", "4", "--", query)
+    if result.returncode:
+        chunks = f"cce-search failed ({result.returncode})\n"
+    else:
+        chunks = "\n".join(line for line in result.stdout.splitlines() if line.strip() and query not in line) + "\n"
+    sys.stdout.write(clip(prefix + heading + chunks, budget))
 
 
 if __name__ == "__main__":

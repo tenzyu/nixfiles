@@ -19,6 +19,12 @@
     search="$root/bin/graphify-search"
     export GRAPHIFY_QUERY_LOG="$TMPDIR/queries.jsonl"
     touch -t 200001010000 "$graph"
+    "$root/bin/graphify-index" --cached-only > ../snapshot
+    cmp "$graph" ../snapshot
+    git init -q ../empty
+    if (cd ../empty && "$root/bin/graphify-index" --cached-only) > ../miss 2> ../reason; then exit 1; fi
+    grep -Fx cold ../reason
+    test ! -s ../miss
     "$search" isolated_symbol | grep -F isolated_symbol
     "$search" isolated_symbol --budget 1600 >/dev/null
     test "$(stat -c %Y "$graph")" = 946684800
@@ -71,5 +77,25 @@
     "$search" other.py::renamed_orchid | grep -F 'src=other.py'
     rm other.py
     "$search" renamed_orchid | grep -F 'src=example.py'
+    chmod -R a-w "$XDG_CACHE_HOME"
+    "$search" renamed_orchid | grep -F renamed_orchid
+    echo 'def sandbox_feature(): return 3' > example.py
+    if "$root/bin/graphify-index" --cached-only > ../miss 2> ../reason; then exit 1; fi
+    grep -Fx stale ../reason
+    test ! -s ../miss
+    unsafe="$TMPDIR/unsafe/agent-index-$(id -u)"
+    mkdir -p "$unsafe"
+    chmod 777 "$unsafe"
+    if TMPDIR="$TMPDIR/unsafe" "$search" sandbox_feature > ../unsafe.out 2> ../unsafe.err; then exit 1; fi
+    test -z "$(ls -A "$unsafe")"
+    "$search" sandbox_feature | grep -F sandbox_feature
+    fallback="$TMPDIR/agent-index-$(id -u)/graphify-$key"
+    touch -t 200001010000 "$fallback/graph.json"
+    "$search" sandbox_feature | grep -F sandbox_feature
+    "$root/bin/graphify-index" --cached-only > ../snapshot
+    cmp "$fallback/graph.json" ../snapshot
+    test "$(stat -c %Y "$fallback/graph.json")" = 946684800
+    test "$(stat -c %a "$fallback")" = 700
+    chmod -R u+w "$XDG_CACHE_HOME"
   '';
 }
