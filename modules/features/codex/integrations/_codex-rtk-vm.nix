@@ -241,6 +241,8 @@ in
       machine.succeed(textwrap.dedent("""
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.codex /home/tenzyu/.config /home/tenzyu/.config/rtk /home/tenzyu/.local /home/tenzyu/.local/share /home/tenzyu/work
         install -d -m 0700 -o tenzyu -g users /home/tenzyu/.run
+        runuser -u tenzyu -- mkdir -p /home/tenzyu/.local/state/agent-harness
+        ln -s ${import ../../agent-harness/_fixture.nix pkgs} /home/tenzyu/.local/state/agent-harness/selected
         install -d -m 0700 -o outsider -g users /home/outsider/.run
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/AGENTS.md /home/tenzyu/.codex/AGENTS.md
         install -m 0644 -o tenzyu -g users /etc/codex-rtk/rtk-config.toml /home/tenzyu/.config/rtk/config.toml

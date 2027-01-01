@@ -22,13 +22,11 @@ just switch nix
 Host and builder select the route. Daily recipes default to iets. Select
 native Nix explicitly. Failures stop without fallback.
 
-If iets reports that pure evaluation forbids access to the local
-`agent-harness` Git input, try `just plan nix` for a pure native evaluation.
+If iets reports a pure evaluation failure, try `just plan nix` for a native evaluation.
 To allow local reads for a trusted checkout, run `just plan --impure`.
 After approval, use `just switch --impure` or `just switch nix --impure`.
 `just switch -- --impure` also works.
-`just build` and `just boot` also accept `--impure`. The input still needs
-the revision pinned in `flake.lock`.
+`just build` and `just boot` also accept `--impure`.
 
 `iets eval-jobs` registers locked derivations and sources. Before NH activation the
 [adapter](../../../modules/ops/system/os.sh) verifies identity, local validity and

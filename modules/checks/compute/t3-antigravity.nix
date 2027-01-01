@@ -52,6 +52,7 @@ in {
         assert (capabilitiesFor optedOut).headroom;
         assert !(capabilitiesFor disabled).headroom && !(ordersHeadroom disabled);
           pkgs.runCommand "check-t3-antigravity" {
+            harnessRelease = import ../../features/agent-harness/_fixture.nix pkgs;
             nativeBuildInputs = [pkgs.python3];
             runtime = config.packages.neko7-t3-runtime;
             standaloneAntigravity = standalone.local.antigravity.package;
@@ -62,6 +63,8 @@ in {
           } ''
             export PATH="$runtime/bin:$PATH"
             export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR" XDG_CACHE_HOME="$TMPDIR/cache"
+            mkdir -p "$HOME/.local/state/agent-harness"
+            ln -s "$harnessRelease" "$HOME/.local/state/agent-harness/selected"
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt ${lib.escapeShellArgs service.Environment}
             export XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data" XDG_STATE_HOME="$TMPDIR/state"
             mkdir -p "$XDG_CONFIG_HOME/git"

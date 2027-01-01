@@ -25,14 +25,7 @@ in {
           enableCodex = false;
           enableOpencode = false;
         };
-        t3code =
-          if inputs.agent-harness.ciPlaceholder or false
-          then baseT3
-          else
-            inputs.agent-harness.lib.withT3Composer {
-              t3code = baseT3;
-              catalog = "${home.local.agentHarness.bootstrap}/share/agent-harness/composer.json";
-            };
+        t3code = import ../features/agent-harness/_t3 {t3code = baseT3;};
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";

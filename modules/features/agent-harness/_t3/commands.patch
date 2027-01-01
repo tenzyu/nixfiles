@@ -1,0 +1,57 @@
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -5,6 +5,7 @@
+ } from "@t3tools/contracts";
+ // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure provider mapping.
+ import * as NodeCrypto from "node:crypto";
++import { readHarnessCommands, withHarnessCommands } from "./harnessCommands.ts";
+ import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+ import * as HostProcess from "@t3tools/shared/HostProcess";
+ import * as HttpObservability from "@t3tools/shared/httpObservability";
+@@ -2322,9 +2323,12 @@
+           },
+           { concurrency: "unbounded" },
+         );
+-        const commandProviders = loadOptions.usageLimitsCommand
++        const commandProviders = withHarnessCommands(
++          loadOptions.usageLimitsCommand
+-          ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
++            ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
+-          : currentProviders;
++            : currentProviders,
++          yield* Effect.promise(readHarnessCommands),
++        );
+         const providers = loadOptions.workspaceSnapshotsOnDemand
+           ? withoutWorkspaceSnapshots(
+               commandProviders,
+@@ -2572,11 +2576,12 @@
+             if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {
+               return { providers: [] };
+             }
+-            if (input.workspaceSnapshotsOnDemand !== true) return { providers };
++            const clientProviders = withHarnessCommands(providers, yield* Effect.promise(readHarnessCommands));
++            if (input.workspaceSnapshotsOnDemand !== true) return { providers: clientProviders };
+             const commandProviders =
+               input.usageLimitsCommand === true
+-                ? withUsageLimitsCommands(providers, yield* usageLimitSources.current)
+-                : providers;
++                ? withUsageLimitsCommands(clientProviders, yield* usageLimitSources.current)
++                : clientProviders;
+             if (instanceId === undefined || cwd === undefined) {
+               return { providers: withoutWorkspaceSnapshots(commandProviders) };
+             }
+@@ -2691,6 +2696,14 @@
+                         withMcpFailures,
+                       )
+                     : updates,
++                (updates) => Stream.zipLatestWith(
++                  updates,
++                  Stream.tick("5 seconds").pipe(
++                    Stream.mapEffect(() => Effect.promise(readHarnessCommands)),
++                    Stream.changesWith((a, b) => sameJsonValue(a, b)),
++                  ),
++                  withHarnessCommands,
++                ),
+                 // Stripped before the de-dupe below, so snapshot-only changes send nothing.
+                 Stream.mapEffect((commandProviders) =>
+                   workspaceSnapshotsOnDemand

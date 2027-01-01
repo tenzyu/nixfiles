@@ -17,6 +17,8 @@ host_outputs = [
   "modules/workloads/t3-runtime.nix",
 ]
 get_flake = [
+  # Only the explicit per-user init command evaluates the committed release.
+  "modules/features/agent-harness/_manager.nix",
   "modules/ops/kernel/lab/_cost.nix",
   "modules/ops/kernel/lab/_probe.nix",
   "modules/ops/kernel/lab/_warm.nix",

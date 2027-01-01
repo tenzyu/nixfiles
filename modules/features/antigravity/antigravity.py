@@ -386,7 +386,7 @@ def harness(event, only):
         )
         return json.loads(raw) if raw.strip() else {}
     except (OSError, subprocess.SubprocessError, ValueError):
-        return {"decision": "deny", "reason": "Harness unavailable. Check the T3 runtime package."}
+        return {"decision": "deny", "reason": "Harness unavailable. Check harness release status or run harness release init CHECKOUT."}
 
 
 def compress(event, command):

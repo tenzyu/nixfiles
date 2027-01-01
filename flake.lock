@@ -1,25 +1,5 @@
 {
   "nodes": {
-    "agent-harness": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1798803025,
-        "narHash": "sha256-l9h7Ug01vwGB64t9/ZZeTdKiUL1oLhN6PYx0u8zpZv4=",
-        "ref": "refs/heads/main",
-        "rev": "784e4990a3ac689ccd632c7ed890ace3c06ccdab",
-        "revCount": 67,
-        "type": "git",
-        "url": "file:///home/tenzyu/dev/agent-harness"
-      },
-      "original": {
-        "type": "git",
-        "url": "file:///home/tenzyu/dev/agent-harness"
-      }
-    },
     "bun2nix": {
       "inputs": {
         "flake-parts": [
@@ -453,7 +433,6 @@
     },
     "root": {
       "inputs": {
-        "agent-harness": "agent-harness",
         "catppuccin": "catppuccin",
         "disko": "disko",
         "flake-compat": "flake-compat",

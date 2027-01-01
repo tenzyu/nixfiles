@@ -35,6 +35,7 @@ in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-rtk-artifacts =
         pkgs.runCommand "check-codex-rtk-artifacts" {
+          harnessRelease = import ../../features/agent-harness/_fixture.nix pkgs;
           nativeBuildInputs = [pkgs.python3];
           inherit systemConfig requirements agentsText;
           policy = commandPolicy pkgs;
@@ -42,6 +43,8 @@ in {
           noRtk = codexDispatcher pkgs withoutRewrite;
         } ''
           export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
+          mkdir -p "$HOME/.local/state/agent-harness"
+          ln -s "$harnessRelease" "$HOME/.local/state/agent-harness/selected"
           export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/run"
           mkdir -m 0700 "$XDG_RUNTIME_DIR"
           python3 - <<'PY'

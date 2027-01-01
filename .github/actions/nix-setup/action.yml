@@ -41,13 +41,3 @@ runs:
           fallback = true
           narinfo-cache-negative-ttl = 30
           ${{ steps.policy.outputs.config }}
-
-    # Override before the first evaluation, including the gate and private relay.
-    - name: Exclude the local agent-harness input (see todo.md)
-      shell: bash
-      run: |
-        set -euo pipefail
-        harness="$RUNNER_TEMP/agent-harness"
-        mkdir -p "$harness/skills"
-        cp "$GITHUB_ACTION_PATH/harness.nix" "$harness/flake.nix"
-        nix flake lock --override-input agent-harness "path:$harness" --output-lock-file flake.lock

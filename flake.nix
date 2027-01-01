@@ -10,10 +10,6 @@
     };
 
   inputs = {
-    agent-harness = {
-      url = "git+file:///home/tenzyu/dev/agent-harness";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
     nixpkgs-stable.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst";
 

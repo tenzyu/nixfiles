@@ -26,7 +26,7 @@ in {
     };
     artifacts = {
       "${computeIdentity.deploymentPrefix}-minecraft-system" = artifact ["modules/features/game-servers/"];
-      neko7-t3-runtime = artifact ["modules/features/t3code/" "modules/features/antigravity/"];
+      neko7-t3-runtime = artifact ["modules/features/t3code/" "modules/features/antigravity/" "modules/features/agent-harness/"];
       neko7-splitcast-runtime = (artifact ["modules/features/splitcast/"]) // {caches = ["numtide" "splitcast"];};
     };
     outputs = entry: let

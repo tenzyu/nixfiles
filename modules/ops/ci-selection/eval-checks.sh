@@ -14,24 +14,10 @@ trap 'rm -rf -- "$tmp"' EXIT
 nix eval "${flags[@]}" --no-update-lock-file "$target" \
   --apply 'checks: builtins.attrNames (builtins.removeAttrs checks ["validation"])' >"$tmp/names"
 
-# Pure iets cannot fetch the local Git URL. Keep the locked content hash.
-if jq -e '.nodes[.nodes[.root].inputs["agent-harness"]].locked
-  | .type == "git" and (.url | startswith("file://"))' flake.lock >/dev/null; then
-  nix flake prefetch --json --inputs-from . flake:agent-harness |
-    jq -e '.storePath' >"$tmp/harness"
-  jq -e --slurpfile source "$tmp/harness" '
-    ($source[0] | select(startswith("/nix/store/"))) as $path
-    | .nodes[.root].inputs["agent-harness"] as $id
-    | .nodes[$id].locked |= {type: "path", path: $path, narHash}
-  ' flake.lock >"$tmp/flake.lock"
-else
-  cp flake.lock "$tmp/flake.lock"
-fi
-
 export IETS_NIX_FALLBACK=never
 for group in framework remaining; do
   iets eval "${flags[@]}" --readonly-mode --workers 1 \
-    --reference-lock-file "$tmp/flake.lock" "$target.validation.evalGroups.$group" >"$tmp/$group"
+    "$target.validation.evalGroups.$group" >"$tmp/$group"
 done
 
 jq -es --slurpfile names "$tmp/names" '

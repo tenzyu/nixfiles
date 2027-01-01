@@ -2,7 +2,41 @@
 
 Keep one loopback user unit, `t3code-neko7.service`. Use the [T3 profile](workload-releases.md#t3) and user profile Codex. Only disabling local T3 removes its monitoring probe and Grafana link.
 
-The T3 client bundles the pinned harness catalog. Update the agent-harness input and rebuild the T3 profile to refresh it. After activation, select `$guide-scout` and `/play-feature` in a draft. Expect `[child:guide:scout]` and `[playbook:feature]`. Cancel the draft. These suggestions require no generated provider skills.
+## Harness releases
+
+Before the first approved activation, initialize as tenzyu from a trusted
+checkout with the new command catalog. Run from nixfiles with approval for
+the user profile change. This also migrates an old bootstrap selection before
+the native profile removes its managed link.
+
+```sh
+launcher=$(nix build --no-link --print-out-paths .#nixosConfigurations.neko7.config.local.profiles.tenzyu.local.agentHarness.package)
+"$launcher/bin/harness" release init ~/dev/agent-harness
+"$launcher/bin/harness" release status
+```
+
+Initialization builds committed HEAD and its tests, preserves the current
+selection and installs a manager in `~/.local/state/agent-harness/manager`.
+A fresh install selects the tested release. If the preserved release still
+uses skills, switch to a command-based release before retiring the old links.
+Use the launcher path above until activation puts the new wrapper on PATH.
+
+```sh
+harness release update ~/dev/agent-harness
+harness release status
+harness release switch
+```
+
+Check the pending revision before switching. To recover, use
+`harness release rollback` and inspect status. Keep previous Nix profile
+generations. Re-run `harness release init ~/dev/agent-harness` to repair or
+refresh the manager. If selection and profile disagree, inspect both before
+changing either. System rollback does not roll back the user release.
+
+T3 reads `selected/share/agent-harness/composer.json` under the same state
+directory. Allow five seconds for an open client to refresh after a switch.
+A missing or invalid catalog leaves native completions available.
+After activation, select `$guide-scout` and `/play-feature` in a draft. Expect `[child:guide:scout]` and `[playbook:feature]`. Cancel the draft. These suggestions require no generated provider skills.
 
 ## Preconditions for activation
 

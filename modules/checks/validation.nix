@@ -1,4 +1,4 @@
-{inputs, ...}: {
+{...}: {
   perSystem = {
     pkgs,
     lib,
@@ -56,10 +56,6 @@
         registry)
       && builtins.deepSeq registry true;
     select = matches: lib.filterAttrs (name: _: matches registry.${name});
-    # Remove the local-only targets from both the planner and its aggregate builds.
-    ciPlaceholder = inputs.agent-harness.ciPlaceholder or false;
-    ciExcluded = lib.optionals ciPlaceholder ["agent-harness-core" "codex-rtk-artifacts" "codex-rtk" "t3-antigravity"];
-    ciChecks = removeAttrs registeredChecks ciExcluded;
     publicTier = tier: select (meta: meta.trust == "public" && meta.tier == tier);
     # A host-only change still needs the repository-wide static checks.
     sharedStatic = lib.genAttrs ["formatting" "architecture" "docs"] (_: {tier = "t0";});
@@ -69,10 +65,10 @@
       // lib.optionalAttrs (checks ? host-policy) {host-policy = config.hostPolicies.${host};};
     hostFarms = lib.genAttrs hosts (host: pkgs.linkFarm "validation-${host}" (scoped host focusedChecks));
     scopedTier = host: tier:
-      pkgs.linkFarm "validation-${tier}-${host}" (scoped host (publicTier tier ciChecks));
+      pkgs.linkFarm "validation-${tier}-${host}" (scoped host (publicTier tier registeredChecks));
     tierFarms =
       lib.genAttrs tiers (tier:
-        pkgs.linkFarm "validation-${tier}" (publicTier tier ciChecks))
+        pkgs.linkFarm "validation-${tier}" (publicTier tier registeredChecks))
       // lib.concatMapAttrs (host: _: {
         "t0-${host}" = scopedTier host "t0";
         "t1-${host}" = scopedTier host "t1";
@@ -270,11 +266,10 @@
                 tiers = tierFarms;
                 relayManifest = {
                   inherit caches;
-                  checks = removeAttrs registry ciExcluded;
-                  scopes = lib.genAttrs hosts (host: lib.attrNames (scoped host ciChecks));
+                  checks = registry;
+                  scopes = lib.genAttrs hosts (host: lib.attrNames (scoped host registeredChecks));
                   fullPaths = ["flake.lock" "flake.nix" "modules/checks/validation.nix"];
-                  artifacts = removeAttrs config.checks.workload-images.artifacts (lib.optional ciPlaceholder "neko7-t3-runtime");
-                  inherit (config.checks.workload-images) imagePaths workloads;
+                  inherit (config.checks.workload-images) artifacts imagePaths workloads;
                 };
                 patched = pkgs.linkFarm "validation-patched" config.patchedChecks;
                 evalGroups = {

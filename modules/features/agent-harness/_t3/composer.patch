@@ -1,0 +1,60 @@
+--- a/apps/web/src/components/chat/ComposerCommandMenu.tsx
++++ b/apps/web/src/components/chat/ComposerCommandMenu.tsx
+@@ -41,4 +41,11 @@
+
+ export type ComposerCommandItem =
++  | {
++      id: string;
++      type: "harness";
++      tag: string;
++      label: string;
++      description: string;
++    }
+   | {
+       id: string;
+--- a/apps/web/src/components/chat/ChatComposer.tsx
++++ b/apps/web/src/components/chat/ChatComposer.tsx
+@@ -156,4 +156,5 @@
+ import { ComposerStashMenu } from "./ComposerStashMenu";
+ import { useComposerTriggerState } from "./useComposerTriggerState";
++import { withHarnessItems } from "./harnessMenu";
+ import { useComposerMenuItems } from "./useComposerMenuItems";
+ import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
+@@ -1511,5 +1512,5 @@
+   const linkedEnvironments = useLinkedEnvironments(environmentId);
+   const {
+-    items: composerMenuItems,
++    items: nativeMenuItems,
+     isLoading: isComposerMenuLoading,
+     emptyState: composerMenuEmptyState,
+@@ -1542,4 +1543,10 @@
+   });
+
++  const composerMenuItems = withHarnessItems(
++    nativeMenuItems,
++    selectedProviderSlashCommands,
++    composerTrigger,
++    activePendingProgress?.customAnswer ?? prompt,
++  );
+   const composerMenuOpen = Boolean(composerTrigger);
+   const composerMenuSearchKey = composerTrigger
+@@ -2688,6 +2695,10 @@
+       return;
+     }
+-    if (item.type === "skill") {
+-      if (snapshot.value[trigger.rangeStart] === ":") {
++    if (item.type === "skill" || item.type === "harness") {
++      if (item.type === "harness") {
++        if (!composerMenuItemsRef.current.some((candidate) => candidate.id === item.id)) return;
++        if (snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd).toLowerCase() !==
++            item.label[0] + trigger.query.toLowerCase()) return;
++      } else if (snapshot.value[trigger.rangeStart] === ":") {
+         if (!environmentId || !gitCwd) return;
+         const workKey = attachmentTargetKey;
+@@ -2713,5 +2724,5 @@
+         return;
+       }
+-      const replacement = `$${item.skill.name} `;
++      const replacement = item.type === "harness" ? `${item.tag} ` : `$${item.skill.name} `;
+       const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
+         snapshot.value,

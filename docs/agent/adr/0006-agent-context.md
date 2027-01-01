@@ -12,13 +12,14 @@ Headroom 0.44.0 supports one upstream per API family on each listener. Declare i
 
 Coding Agent tools (`graphify`, `code-context-engine`, `rtk`, `headroom`, `agent-harness`) publish capabilities and proxies into the typed L1 `local.ai.*` registry (`just contracts`), and agent clients (`codex`, `t3code`/Antigravity) register under `local.ai.clients.<name>` rather than duplicating pairwise integration glue. `agent-harness` supplies the launcher shared by PATH and absolute hook commands. The adapters call `harness guard hook` for JSONL telemetry (`$XDG_CACHE_HOME/agent-hooks/events.jsonl`), the role boundary (session-scoped via `$orchestrator` or `[role:orchestrator]`, released by `$orchestrator-off` or `[role:default]`, also enforced by `AGENT_ROLE=orchestrator`), and card injection (active under `HARNESS_ARENA_CARD` or `[deck:X]` tags).
 
-For the initial deployment, pin the local Git input to a committed harness with
-`lib.mkLauncher` and activate Home Manager. Older pins retain the legacy fixed
-package. Use the harness input override for isolated verification. After bootstrap,
-run `harness release update ~/dev/agent-harness` as the user, inspect
-`harness release status`, or recover with `harness release rollback`.
-The harness owns release verification, generations and skill selection. Refresh
-the input and rebuild for launcher, dependency or managed skill name changes.
+Nixfiles supplies a shared entry point and the T3 client adapter. A user-owned
+Nix profile selects the harness independently of system and T3 generations.
+[Initialize the manager](../../human/cookbook/t3code-neko7.md#harness-releases)
+from a trusted committed checkout before activation. The manager uses the
+harness flake's launcher, package, checks and locked dependencies. Activation
+does not build or select releases. Missing executables fail closed in hooks.
+Manual commands arrive through hooks. T3 reads the selected catalog and
+nixfiles leaves provider skill discovery alone.
 
 Keep the Responses patch until the unmodified WebSocket test passes upstream. Retrieve missing evidence by hash.
 

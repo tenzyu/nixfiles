@@ -21,8 +21,7 @@ On NixOS, run `iets build --builder daemon .#checks.x86_64-linux.host-policy` an
 ## Check evaluation on neko7
 
 Use `just eval-checks` for individual check paths and `just check` to build the aggregate.
-For the local agent-harness Git input, `nix flake prefetch --json --inputs-from . flake:agent-harness` fetches the pinned revision into the Nix store. Both iets runs use that path and the locked content hash through a temporary `--reference-lock-file`. The checkout keeps its Git lock.
-Recheck parity against native Nix when changing the pin.
+Both evaluator groups use the repository lock directly.
 
 At `081ae774`, Nix 2.35.6 and iets 0.4.1 agreed on all three system paths,
 66 packages and 87 checks, including deferred checks and validation. With
