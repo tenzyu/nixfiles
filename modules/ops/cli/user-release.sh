@@ -79,7 +79,14 @@ if [[ $1 == t3 ]]; then
   [[ $command == *"path=$profile/bin/t3 ;"* ]] || die "Expected $profile/bin/t3 in $unit."
 fi
 systemctl --user stop "$unit"
-[[ $(systemctl --user show "$unit" -p ActiveState --value) == inactive ]] || die 'Incomplete stop.'
+state=$(systemctl --user show "$unit" -p ActiveState --value)
+# T3 can finish a requested shutdown with exit 130, which systemd reports as failed.
+if [[ $1 == t3 && $state == failed ]]; then
+  [[ $(systemctl --user show "$unit" -p Result --value) == exit-code &&
+    $(systemctl --user show "$unit" -p ExecMainStatus --value) == 130 ]] || die 'T3 shutdown failed.'
+else
+  [[ $state == inactive ]] || die 'Incomplete stop.'
+fi
 [[ $(systemctl --user show "$unit" -p MainPID --value) == 0 ]] || die 'Writer still running.'
 nix-env --profile "$profile" "${change[@]}"
 [[ $profile -ef $candidate ]] || die "Unexpected selection: $profile"

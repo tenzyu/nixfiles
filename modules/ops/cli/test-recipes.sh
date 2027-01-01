@@ -46,6 +46,8 @@ case "$tool" in
       *FragmentPath*) echo "${UNIT_PATH:-$PROFILE/share/systemd/user/splitcast-production.service}" ;;
       *ExecStart*) echo "{ path=$PROFILE/bin/t3 ; argv[]=... ; }" ;;
       *ActiveState*) echo "${STATE:-inactive}" ;;
+      *ExecMainStatus*) echo "${EXIT_STATUS:-1}" ;;
+      *Result*) echo "${RESULT:-exit-code}" ;;
       *MainPID*) echo "${PID:-0}" ;;
     esac ;;
   nixos-container) readlink -e "$PROFILE" ;;
@@ -212,6 +214,16 @@ absent 'nix-env'
 reset_calls
 STATE=deactivating reject t3 update
 absent 'nix-env'
+reset_calls
+STATE=failed reject t3 update
+STATE=failed EXIT_STATUS=130 RESULT=timeout reject t3 update
+STATE=failed EXIT_STATUS=130 PID=3 reject t3 update
+absent 'nix-env'
+reset_calls
+STATE=failed EXIT_STATUS=130 just t3 update
+[[ $PROFILE -ef $scratch/new ]]
+[[ $(<"$scratch/calls") == *'ExecMainStatus'*'MainPID'*'nix-env --profile'*'start t3code-neko7.service'* ]]
+ln -sfn "$scratch/old" "$PROFILE"
 reset_calls
 FAIL=nix-env reject t3 update
 absent 'systemctl --user start'
