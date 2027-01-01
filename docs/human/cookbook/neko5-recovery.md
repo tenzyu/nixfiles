@@ -93,7 +93,7 @@ rollback selects code. It cannot restore mutable data.
 
 ## Inspect and reclaim state
 
-Disabling a feature stops mounting its data. Neither boot nor `just store-clean all` deletes it.
+Disabling a feature stops mounting its data. Neither boot nor `just store clean all` deletes it.
 
 Run `just persist` on neko5. A retained owner includes the generation number.
 Keep rollback generations until their data is no longer needed. Older

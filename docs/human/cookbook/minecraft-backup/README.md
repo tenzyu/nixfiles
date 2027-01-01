@@ -1,6 +1,6 @@
 # Back up Minecraft and recover failed operations
 
-Use `game backup minecraft`. Before you run a backup, confirm that the container is running and the guest unit is readable. If the
+Use `just minecraft backup`. Before you run a backup, confirm that the container is running and the guest unit is readable. If the
 unit is cleanly inactive, it stays inactive. If the unit is running, the
 operator preflights the archive as the game UID and then stops the guest
 unit. The operator verifies the stopped unit's job, status, cgroup and exit
@@ -26,7 +26,7 @@ has ordinary access to its older archives.
 
 ## Diagnose and recover
 
-Run `game diagnose minecraft` from the host. It prints the guard's path and
+Run `just minecraft diagnose` from the host. It prints the guard's path and
 metadata, the host container and guest service unit properties, and both
 managers' current job queues. It works while the lifecycle lock is held and
 while admission is blocked. An unavailable query makes the command exit
@@ -79,7 +79,7 @@ exec 9<"$lock" || exit 1
   Preserve existing finals and any retained stage while checking publication.
 
 For an unconfirmed archive, use the path printed as `Archive target` by
-`game backup minecraft`. Treat it as the candidate to inspect.
+`just minecraft backup`. Treat it as the candidate to inspect.
 Inspect the final and any retained stage under the archive account with
 `gzip -t -- "$candidate"` and `tar -tzf "$candidate"`. Look for the
 expected `survival/world/level.dat`. A readable archive helps recover data.

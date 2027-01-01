@@ -29,11 +29,12 @@
       packages.store-gc = gc;
       checks.operator-recipes =
         pkgs.runCommand "operator-recipes" {
-          nativeBuildInputs = [pkgs.just];
+          nativeBuildInputs = [pkgs.just pkgs.util-linux];
         } ''
           cp ${../../../justfile} justfile
           mkdir -p modules/ops/kernel
           cp ${../kernel/justfile} modules/ops/kernel/justfile
+          cp -r ${../cli} modules/ops/cli
           just > default-help
           just --list > all-recipes
           diff -u all-recipes default-help
@@ -44,8 +45,7 @@
           just --dry-run switch nix
           just --dry-run boot
           just --dry-run plan
-          just --dry-run lab fixture
-          just --dry-run lab-stop fixture
+          bash modules/ops/cli/test-recipes.sh
           touch "$out"
         '';
 
@@ -75,7 +75,7 @@
       patchedChecks.operator-interface =
         pkgs.runCommand "operator-interface" {nativeBuildInputs = [pkgs.nix pkgs.just pkgs.bash pkgs.coreutils pkgs.jq pkgs.diffutils pkgs.gawk pkgs.gnused pkgs.util-linux (pkgs.python3.withPackages (ps: [ps.pyte])) config.packages.operator-rom];} ''
           export XDG_STATE_HOME="$TMPDIR/operator-state"
-          bash ${tests}/test-remote-realise.sh ${tests}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../../justfile} ${../kernel/justfile}
+          bash ${tests}/test-remote-realise.sh ${tests}/remote-realise.sh ${lifecycleFixture "neko5" "26.11"} ${../../../justfile} ${../kernel/justfile} ${../cli}
           bash ${tests}/test-os.sh ${tests}/os.sh ${lifecycleFixture "fixture" "26.11"} ${lifecycleFixture "fixture" "26.12"}
           bash ${tests}/test-phase.sh ${tests}/phase.sh
           python3 ${tests}/test-progress.py

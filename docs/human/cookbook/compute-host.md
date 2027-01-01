@@ -40,7 +40,7 @@ fingerprint above before accepting the loopback remote.
 
 ```sh
 incus remote add lab https://127.0.0.1:8443 --project lab
-incus list lab:
+just lab list
 ```
 
 Deny agents `incus-admin` and `incus` membership, host socket access and
@@ -61,12 +61,12 @@ reproducibility and choose unique session names. Export evidence before
 stopping the ephemeral instance. Stopping deletes it.
 
 ```sh
-incus image list images: debian/13
-incus launch images:debian/13 lab:experiment --ephemeral
-incus exec lab:experiment -- sh
-incus file push ./artifact lab:experiment/tmp/artifact
-incus stop lab:experiment
-incus list lab:
+just lab images debian/13
+just lab launch experiment images:debian/13
+just lab exec experiment sh
+just lab push experiment ./artifact tmp/artifact
+just lab stop experiment
+just lab list
 
 ```
 
@@ -75,7 +75,7 @@ For ordinary guest access, create the account inside the guest and use
 agent. CI excludes external aliases and downloads. Durable VMs remain
 unsupported. Separately created managed volumes can survive removal.
 
-Find the HTTP preview address with `incus list lab:`. Forward privately with
+Find the HTTP preview address with `just lab list`. Forward privately with
 `ssh -N -L 18080:INSTANCE_IP:8080 neko7`. Never add public listeners or use
 Funnel. Approved Tailnet HTTP requires an authorized Serve route to host
 loopback. Preserve existing routes. See [platform operations](compute-platform-operations.md)

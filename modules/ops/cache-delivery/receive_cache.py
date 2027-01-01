@@ -110,7 +110,7 @@ def notify(address, port, host, rev):
 def producer_key(key_name):
     key = os.environ.get("NEKO7_CACHE_KEY", "")
     require(re.fullmatch(re.escape(key_name) + r":[A-Za-z0-9+/]{43}=", key),
-            "Set NEKO7_CACHE_KEY to the verified public key from just cache-key")
+            "Set NEKO7_CACHE_KEY to the verified public key from just cache key")
     return key
 
 

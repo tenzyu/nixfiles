@@ -22,7 +22,7 @@ Harmonia serves known daemon paths beyond GC-rooted targets, excluding
 isolated MCP storage. Restrict both ports to authorized Tailnet clients.
 Enroll neko5 with the [verified key](nix-remote-realisation.md#signed-http-cache).
 
-The [receiver](../../../modules/ops/cache-delivery/receive_cache.py) evaluates the same plan as `just cache-plan` on its
+The [receiver](../../../modules/ops/cache-delivery/receive_cache.py) evaluates the same plan as `just cache plan` on its
 own main checkout and waits up to four hours for outputs. Both enrollment and receipt use `.producer.host` and `.producer.keyName` from that plan. Imports require the pinned signature and matching
 NAR hashes, sizes and references. The selected outputs have a combined
 4,000,000,000-byte NAR limit. While paths are missing, `GET /main/<sha>` reports
@@ -51,7 +51,7 @@ private debug data or add writable sandbox paths. See [kernel reuse](neko5-kerne
 for retention, recovery and measurement.
 
 Run `just check cache-producer` for queue and producer tests. With operator-rom
-in the daemon store, `just check-cache` uses a disposable signed cache and empty
+in the daemon store, `just cache test` uses a disposable signed cache and empty
 destinations. Only main exercises GitHub identity, notification, import and
 runner validation together.
 
@@ -59,7 +59,7 @@ runner validation together.
 
 1. Restrict GitHub Environment `nix-cache-production` to main. Give admins
    ownership of `tag:nix-kernel-ci`. Grant this tag only TCP `nix-cache` and `kernel-notify`
-   from `just cache-plan | jq "{cachePort,notifyPort}"` to neko7's exact Tailnet IP.
+   from `just cache plan | jq "{cachePort,notifyPort}"` to neko7's exact Tailnet IP.
    Check broad grants. Exclude SSH, subnet routes and general Tailnet access.
 2. In [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials)
    create a GitHub Actions OIDC identity. Set issuer
@@ -74,7 +74,7 @@ runner validation together.
 3. On neko7, use GitHub CLI with environment variable permissions.
    Run `just kernel connect CLIENT_ID AUDIENCE` to set public `TS_CLIENT_ID`,
    `TS_AUDIENCE` and `NEKO7_CACHE_KEY`. Never copy the signing secret.
-   Verify the local public key pin with `just cache-key`.
+   Verify the local public key pin with `just cache key`.
 4. After merge and approval, activate main on neko7 and neko5.
    Run `just kernel notify` and inspect `journalctl -fu neko5-kernel.service`.
    Check `systemctl is-active neko5-kernel.path neko5-kernel-hook.socket`.

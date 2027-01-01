@@ -2,6 +2,8 @@
 
 Keep one loopback user unit, `t3code-neko7.service`. Use the [T3 profile](workload-releases.md#t3) and user profile Codex. Only disabling local T3 removes its monitoring probe and Grafana link.
 
+Use `just t3` to inspect the runtime, [advance its profile](workload-releases.md#t3) or roll it back. Schedule service changes from an independent SSH session.
+
 ## Harness releases
 
 Before the first approved activation, initialize as tenzyu from a trusted
@@ -10,26 +12,25 @@ the user profile change. This also migrates an old bootstrap selection before
 the native profile removes its managed link.
 
 ```sh
-launcher=$(nix build --no-link --print-out-paths .#nixosConfigurations.neko7.config.local.profiles.tenzyu.local.agentHarness.package)
-"$launcher/bin/harness" release init ~/dev/agent-harness
-"$launcher/bin/harness" release status
+just harness init ~/dev/agent-harness
+just harness status
 ```
 
 Initialization builds committed HEAD and its tests, preserves the current
 selection and installs a manager in `~/.local/state/agent-harness/manager`.
 A fresh install selects the tested release. If the preserved release still
 uses skills, switch to a command-based release before retiring the old links.
-Use the launcher path above until activation puts the new wrapper on PATH.
+Before activation, `just harness status` can query the installed manager directly.
 
 ```sh
-harness release update ~/dev/agent-harness
-harness release status
-harness release switch
+just harness update ~/dev/agent-harness
+just harness status
+just harness switch
 ```
 
 Check the pending revision before switching. To recover, use
-`harness release rollback` and inspect status. Keep previous Nix profile
-generations. Re-run `harness release init ~/dev/agent-harness` to repair or
+`just harness rollback` and inspect status. Keep previous Nix profile
+generations. Re-run `just harness init ~/dev/agent-harness` to repair or
 refresh the manager. If selection and profile disagree, inspect both before
 changing either. System rollback does not roll back the user release.
 
@@ -40,9 +41,9 @@ After activation, select `$guide-scout` and `/play-feature` in a draft. Expect `
 
 ## Preconditions for activation
 
-Run [isolated checks](../../agent/playbooks/t3code-neko7.md#verification) and `just t3-info`. Before installation check the port with `ss -lntp "sport = :$(just t3-info | jq -r .port)"`. Review `just build` or `just realise nixosConfigurations.neko7.config.system.build.toplevel`. Stop on failure. Get separate approval for live edits, activation and reboot.
+Run [isolated checks](../../agent/playbooks/t3code-neko7.md#verification) and `just t3 info`. Before installation check the port with `ss -lntp "sport = :$(just t3 info | jq -r .port)"`. Review `just build` or `just realise nixosConfigurations.neko7.config.system.build.toplevel`. Stop on failure. Get separate approval for live edits, activation and reboot.
 
-After activation run `just t3-status`. Check the binary with `codex --version`. Run `codex login` as tenzyu, never root. Reuse login in Settings → Providers → Codex → Configure manually. Keep credentials out of Nix and logs. For timeouts with valid local login try `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000`.
+After activation run `just t3 status`. Check the binary with `codex --version`. Run `codex login` as tenzyu, never root. Reuse login in Settings → Providers → Codex → Configure manually. Keep credentials out of Nix and logs. For timeouts with valid local login try `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000`.
 
 ## Codex RTK hook
 

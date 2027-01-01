@@ -109,6 +109,7 @@ in {
           bash ${./test-feature-browser.sh} ${./feature-browser.sh}
           cp ${../../../justfile} justfile
           cp ${../kernel/justfile} modules/ops/kernel/justfile
+          cp -r ${../cli} modules/ops/cli
           export INSPECT_CONFIG=${lib.getExe config.packages.inspect-config}
           bash ${./test-inspect-config.sh}
           touch "$out"

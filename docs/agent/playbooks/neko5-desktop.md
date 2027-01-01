@@ -7,8 +7,8 @@ just check
 just check neko5-dbus-activation-contract
 just check jay-config-schema
 just realise nixosConfigurations.neko5.config.system.build.toplevel
-just closure-audit > closure.json
-just closure-why
+just store closure > closure.json
+just store why
 ```
 
 Use each owner's `services.dbus.packages`. Keep workarounds on neko5. Count each NAR once. Daily keeps Steam and GameMode, excludes Parsec launcher, xclip and Gamescope helpers.
@@ -32,17 +32,17 @@ printf '\033]52;c;%s\a' "$(printf 'Herdr clipboard 日本語\nsecond line' | bas
 Run from neko7.
 
 ```sh
-ssh neko5 'python3 /home/tenzyu/.nixfiles/modules/ops/desktop/memory-snapshot.py'
+ssh neko5 'cd ~/.nixfiles && just desktop snapshot'
 ```
 
 Run as the desktop user on neko5.
 
 ```sh
-just jay-audit
-just desktop-paths > paths-idle.json
-just desktop-audit 30 > before.json
-just desktop-audit-wakeups 30 > before-wakeups.json
-just portal-audit 30
+just desktop jay
+just desktop paths > paths-idle.json
+just desktop audit 30 > before.json
+just desktop wakeups 30 > before-wakeups.json
+just desktop portal 30
 busctl --user list --no-legend
 ```
 

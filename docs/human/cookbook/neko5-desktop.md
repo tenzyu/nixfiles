@@ -19,7 +19,7 @@ The ESP usually lists one generation. Roll back with `just boot` on a reviewed s
 
 ## Jay controls
 
-See `just jay-bindings`. `Super+;` arms one shortcut. Escape cancels. Number keys resync workspace cycling. Save work before removing outputs. Test PAM lock, unlock and recovery locally with approval before enabling `local.jay.idleLockMinutes` (off by default).
+See `just desktop bindings`. `Super+;` arms one shortcut. Escape cancels. Number keys resync workspace cycling. Save work before removing outputs. Test PAM lock, unlock and recovery locally with approval before enabling `local.jay.idleLockMinutes` (off by default).
 
 Super+Shift+Space → Application CPU weight or `app-cpu-weight` sets runtime weights 25/100/400. Check scope first. `app2unit -t scope -s app.slice -C -- firefox` cannot move existing instances. Restore 100.
 

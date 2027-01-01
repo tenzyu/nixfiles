@@ -76,6 +76,7 @@ in {
           cp ${../../../justfile} justfile
           mkdir -p modules/ops
           cp -r ${recipes} modules/ops/kernel
+          cp -r ${../cli} modules/ops/cli
           chmod u+w modules/ops/kernel modules/ops/kernel/justfile
           just kernel > help
           just --list kernel > recipes

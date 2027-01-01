@@ -81,6 +81,7 @@ in {
             mkdir -p "$HOME" modules/ops/kernel
             cp ${../../justfile} justfile
             cp ${../ops/kernel/justfile} modules/ops/kernel/justfile
+            cp -r ${../ops/cli} modules/ops/cli
             # Expose the evaluated release plan to the real recipe without
             # fetching inputs or building guests inside this sandbox.
             cat > workloads.json <<'EOF'

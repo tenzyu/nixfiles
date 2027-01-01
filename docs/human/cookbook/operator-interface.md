@@ -1,11 +1,38 @@
 # Nixfiles commands
 
-In the checkout, list recipes with `just` or select via fzf with `just --choose`.
-Run recipes requiring arguments directly.
+Start in the checkout. Run `just` for tasks, `just t3` for a group, and
+`just help` for the full tree. Use `just --list t3` for scriptable help or
+`just --dump --dump-format json` for machine-readable signatures.
+Use `just help t3 update` or `just --dry-run t3 update` to inspect the command without running it.
+Run one operation per invocation. Agents can enforce this with `just --one`.
+
+| Task | Start here |
+| --- | --- |
+| Host, boot or lock changes | `just plan`, `just build`, `just update INPUT` |
+| Independent software generations | [T3, Minecraft and SplitCast](workload-releases.md) · [Harness](t3code-neko7.md#harness-releases) |
+| Guests and services | `just status`, `just lab`, `just minecraft`, `just mcp` |
+| Store, desktop and signed cache | `just store`, `just desktop`, `just cache` |
+| Definitions and verification | `just impact FEATURE`, `just validation-plan`, `just check NAME` |
+
+Use the linked recovery procedures for interrupted jobs and uncertain state.
+Get separate authorization before live changes. Keep a second session for
+operations that can disconnect you.
+
+## Command migration
+
+Replace the first hyphen with a space, e.g. `just t3 info`, `just cache plan`
+and `just store clean all`. Use `just store generations`, `just store diff`,
+`just store closure`, `just store why`, `just cache test` and
+`just failed-services user`. The operator inventory is part of `just status`.
+Use `just lab launch NAME` and `just lab stop NAME` for ephemeral guests.
+Use `just desktop bindings`, `just desktop jay`, `just desktop portal` and
+`just desktop wakeups` for shortcuts, Jay activity, method headers and wakeups.
+
+## Inspect a checkout
 
 ~~~sh
 just features
-just store-summary
+just store summary
 just plan
 just build
 ~~~
@@ -118,8 +145,8 @@ Summary, roots and dead-path browsing are read-only. Review
 [rollback implications](nix-store-clean.md). Both modes require interactive
 confirmation and twice check that current, booted and profile generations agree.
 
-- `just store-clean` removes only dead paths.
-- `just store-clean all` also expires your iets caches, prunes old generations
+- `just store clean` removes only dead paths.
+- `just store clean all` also expires your iets caches, prunes old generations
   through NH and deduplicates the store. You control project roots in both modes.
 
 ## Discover available operations

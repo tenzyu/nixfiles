@@ -8,7 +8,7 @@ The host owns the stable unit, credentials, network and device prerequisites. Na
 | T3 | neko7-t3-runtime | $XDG_STATE_HOME/nix/profiles/t3-runtime |
 | SplitCast | neko7-splitcast-runtime | $XDG_STATE_HOME/nix/profiles/splitcast-production |
 
-User profiles default to `~/.local/state/nix/profiles`. Before first activation, provision reviewed artifacts as the owning account with `nix-env --profile PATH --set OUTPUT`. Verify the target, state, identity and authorization. Never create a second writer or enroll another identity.
+User profiles default to `~/.local/state/nix/profiles`. Before first activation, run `just t3 seed` and `just splitcast seed` as tenzyu on neko7. Each refuses an existing selection and leaves the service alone. Provision the initial root container profile as described below. Verify the target, state, identity and authorization. Never create a second writer or enroll another identity.
 
 ## Advance a release
 
@@ -16,50 +16,47 @@ Only the operator advances profiles. An Incus lab grant does not authorize host 
 
 ### Minecraft
 
-In a separate approved session, [back up and verify Minecraft](minecraft-backup/README.md) before changing the container. Exclude other game and raw container operations. Build before locking.
+In a separate approved session, [back up and verify Minecraft](minecraft-backup/README.md)
+before changing the container. Exclude raw container operations. Check
+`just minecraft diagnose` and `just minecraft generations`. For the first
+installation, run `just minecraft seed` with approval before host activation.
+It refuses an existing profile or active container.
 
-```sh
-candidate=$(just realise neko7-minecraft-system)
-```
+Run `just minecraft deploy --backup-verified` after checking the archive. It
+builds before locking and holds the root-owned lifecycle lock through stop,
+profile selection, restart and guest inspection. Abort on contention, an
+unresolved job guard or incomplete stop. Follow [lock-held recovery](minecraft-backup/README.md#diagnose-and-recover)
+after any uncertain job. Keep the guard until the manager confirms the outcome.
 
-Require a clean `game diagnose minecraft`. Hold the root-owned lock throughout stop, update and restart. Abort on contention, unresolved guard or incomplete stop. Never clear an uncertain guard. Reconcile interrupted jobs with the manager before retrying.
-
-```sh
-sudo bash -euo pipefail -s -- "$candidate" <<'SH'
-candidate=$1
-profile=/nix/var/nix/profiles/per-container/neko7-mc/system
-lock=/run/nixfiles-game-locks/minecraft.lock
-test -x "$candidate/init"
-test -f "$lock" && test ! -L "$lock"
-exec 9<"$lock"
-flock -n -x 9
-test ! -e "$lock.job" && test ! -L "$lock.job"
-systemctl stop container@neko7-mc.service
-test "$(systemctl show -p ActiveState --value container@neko7-mc.service)" = inactive
-test "$(systemctl show -p MainPID --value container@neko7-mc.service)" = 0
-nix-env --profile "$profile" --set "$candidate"
-systemctl start container@neko7-mc.service
-nixos-container run neko7-mc -- readlink -e /run/current-system
-SH
-```
-
-Check guest version, Tailscale and player login. On failure, reacquire the lock with the same guard and job checks, stop the machine, run `sudo nix-env --profile "$profile" --rollback`, restart and verify. Save migrations can be irreversible. Restoring a verified backup requires explicit approval.
+Check guest version, Tailscale and player login. To revert after reviewing save compatibility, run `just minecraft rollback --backup-verified` and verify again. Save migrations can be irreversible. Restoring a verified backup requires explicit approval.
 
 ### T3
 
-Use an independent SSH session. Stop on any failed command. On failed acceptance, stop the unit, run `nix-env --profile "$profile" --rollback` and restart that unit. Schema changes may require application backup and recovery. Software rollback cannot downgrade the database.
+Use a separate SSH session as tenzyu on neko7. Review `just revision`,
+`just t3 info` and `just t3 generations`. Back up mutable state before schema
+changes. After release approval run `just t3 update`. It builds the locked
+runtime before stopping the user unit, verifies a complete stop, selects the
+new profile generation and starts T3. An identical store path skips the restart.
 
-```sh
-candidate=$(just realise neko7-t3-runtime)
-profile="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/t3-runtime"
-systemctl --user stop t3code-neko7.service
-nix-env --profile "$profile" --set "$candidate"
-systemctl --user start t3code-neko7.service
-```
+Check `just t3 status` and a provider turn. For failed acceptance, inspect
+`just t3 generations` before `just t3 rollback`. Rollback selects the previous
+generation, skipping deleted generations. A failed selection leaves T3 stopped.
+Inspect the journal and profile before retrying. Use `just t3 stop` and
+`just t3 start` around approved database recovery. Software rollback cannot
+downgrade the database.
+
+`just update nixpkgs` changes the upstream pin. A reviewed host switch owns the
+unit and prerequisites. [Harness releases](t3code-neko7.md#harness-releases)
+select hooks and the command catalog independently.
 
 ### SplitCast
 
-Stop any active unit, build and advance the pinned profile, then run `systemctl --user daemon-reload`. Keep the upstream migration gate. GPU and media tests and manual activation require separate approval. To revert, run `nix-env --profile "$profile" --rollback` and reload the user manager.
+As tenzyu on neko7, inspect `just splitcast generations` and run
+`just splitcast update` for an approved revision. The command builds before
+stopping the unit, changes the profile and reloads the user manager.
+Keep the upstream migration gate. GPU and media tests and manual activation
+require separate approval. To revert, run `just splitcast rollback` and inspect
+the profile again. Both changes leave production stopped.
 
 ## Verify the release
 

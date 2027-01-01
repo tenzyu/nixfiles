@@ -9,9 +9,9 @@ their last root disappears.
 On neko5, scheduled optimisation replaces immediate deduplication. Missed runs do not catch up. Inspect `systemctl list-timers nix-gc.timer nix-optimise.timer`, then inventory roots and dead paths.
 
 ```sh
-just store-summary
-just store-roots
-just store-dead
+just store summary
+just store roots
+just store dead
 ```
 
 ## Choose the scope
@@ -21,9 +21,9 @@ targets must agree before preview and again after confirmation. Nix computes
 reachability at collection time. The initial dead-path count excludes anything
 still pinned by a profile or cache. Closure sizes cannot predict free space.
 
-- `just store-clean` requires `GC` and runs local daemon GC through sudo.
+- `just store clean` requires `GC` and runs local daemon GC through sudo.
   It leaves generations and cache roots intact.
-- `just store-clean all` requires `GC ALL`. Review the NH profile plan and
+- `just store clean all` requires `GC ALL`. Review the NH profile plan and
   the caller's iets cache dry run first. NH can ask for sudo during preview.
   After confirmation, `iets cache gc --ttl 0` expires the caller's evaluator
   caches, including implicit build and shell roots. NH cleans old generations

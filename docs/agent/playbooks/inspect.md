@@ -43,8 +43,7 @@ Regenerate after edits. The graph includes ignored names. Follow check edges fro
 ```sh
 html=$(just graph)
 graphify query "cclip-start.sh" --graph "${html%.html}.json" --depth 1 --budget 800
-tool=$(nix build --no-link --print-out-paths .#feature-graph)
-"$tool/bin/python3" modules/ops/inspection/audit_graph.py "${html%.html}.json"
+just audit-graph "${html%.html}.json"
 ```
 
 ## Inspect a package or pinned input

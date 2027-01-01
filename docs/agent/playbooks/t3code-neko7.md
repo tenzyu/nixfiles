@@ -21,18 +21,7 @@ a clean isolated nixfiles checkout with a trusted harness checkout. Both
 adapters then use the same committed package under a disposable HOME.
 
 ```sh
-repo=$HOME/dev/agent-harness
-nix build --no-link --no-update-lock-file --expr '
-  {tree, ref}: let
-    checks = (builtins.getFlake tree).checks.x86_64-linux;
-    release = builtins.getFlake ref;
-    test = drv: drv.overrideAttrs {
-      harnessRelease = release.packages.x86_64-linux.default;
-      realHarness = "1";
-    };
-  in [release.checks.x86_64-linux.unit-tests (test checks.t3-antigravity) (test checks.codex-rtk-artifacts)]
-' --argstr tree "git+file://$PWD?rev=$(git rev-parse HEAD)" \
-  --argstr ref "git+file://$repo?rev=$(git -C "$repo" rev-parse HEAD)"
+just harness check ~/dev/agent-harness
 ```
 
 Run `just check headroom` for the standalone proxy and `just check codex-headroom`
@@ -80,7 +69,7 @@ and confirm ordinary provider skills remain discoverable.
    Neither registration nor the visible command confirms a rewrite. Repeat in a native
    subagent and a managed shadow home. Check that `bunx biome check .` and
    `pnpm lint` run unchanged.
-4. Check `command -v harness` and run `python3 -B checks/deployment.py` in the harness checkout. Check `harness release status`. Submit `$orchestrator` in a test thread. Confirm that a direct file read is denied there and permitted in a separate worker session. Submit `$orchestrator-off` to resume ordinary work. An explicit `AGENT_ROLE=orchestrator` remains in force.
+4. Check `command -v harness` and run `python3 -B checks/deployment.py` in the harness checkout. Check `just harness status`. Submit `$orchestrator` in a test thread. Confirm that a direct file read is denied there and permitted in a separate worker session. Submit `$orchestrator-off` to resume ordinary work. An explicit `AGENT_ROLE=orchestrator` remains in force.
 5. Confirm private authentication, unrelated hooks and instructions remain intact.
 
 ### Headroom after approved activation

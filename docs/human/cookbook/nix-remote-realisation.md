@@ -128,7 +128,7 @@ Activate neko7 first from a recovery-capable console. Retrieve only the
 new generation's public key by authenticated console or SSH.
 
 ~~~sh
-just cache-key
+just cache key
 ~~~
 
 Never use unsigned HTTP for the key. Securely back up the root-only secret
@@ -137,7 +137,7 @@ outside the store in `/var/lib/nix-cache-signing`. Rotate keys explicitly.
 Activate the neko5 client generation. With Nix idle, enroll on neko5.
 
 ~~~sh
-just cache-trust 'neko7-cache-1:REPLACE_WITH_VERIFIED_PUBLIC_KEY'
+just cache trust 'neko7-cache-1:REPLACE_WITH_VERIFIED_PUBLIC_KEY'
 ~~~
 
 Enrollment atomically saves the verified key and optional topology include,

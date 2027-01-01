@@ -1,17 +1,21 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
-memory_snapshot := "modules/ops/desktop/memory-snapshot.py"
-
 inspect_config := "nix run .#inspect-config --"
 
 [private]
 default:
     @just --list
 
+# List all operations or inspect one signature, e.g. just help t3 update.
+help *recipe:
+    @for name in "$@"; do [[ -n $name && $name != -* ]] || exit 2; done
+    @if (( $# )); then just --show "$@"; else just --list --list-submodules; fi
+
 # Update flake.lock using the existing GitHub CLI login; optionally select inputs.
 [group('System')]
 update *inputs:
+    @for input in "$@"; do [[ -n $input && $input != -* && $input != *[[:space:]]* ]] || exit 2; done
     @bash modules/ops/system/update.sh "$@"
 
 # Build the local NixOS system without activation.
@@ -34,25 +38,10 @@ boot evaluator="iets" *args:
 plan evaluator="iets" *args:
     @bash modules/ops/system/os.sh plan "$@"
 
-# Read the private cache's public key on the server (never the secret).
-[group('Cache')]
-cache-key:
-    @nixfiles-cache-key
-
-# Enroll a verified public key on the client; run with Nix idle.
-[group('Cache')]
-cache-trust key:
-    @nixfiles-cache-trust "$1"
-
 # List buildable guest images without building or deploying them.
 [group('Compute')]
 images:
     @nix eval --json .#checks.x86_64-linux.workload-images.workloads | jq -r '.[].name'
-
-# Native inventory across operator and lab projects.
-[group('Compute')]
-instances:
-    sudo incus list local: --all-projects
 
 # A read-only view of native managers, no persisted inventory.
 [group('Compute')]
@@ -64,79 +53,10 @@ status:
     @free -h
     @df -h / /nix/store
 
-# Ephemeral agent instances use the enrolled restricted remote directly.
-[group('Compute')]
-lab name image="images:debian/13":
-    incus launch "$2" "lab:$1" --ephemeral
-
-# Stopping an ephemeral instance deletes it; export evidence first.
-[group('Compute')]
-lab-stop name:
-    incus stop "lab:$1"
-
-# Read-only, full-system PSS and interval activity. JSON to stdout.
-[group('Diagnostics')]
-desktop-audit seconds="10":
-    @sudo -- "$(command -v python3)" {{memory_snapshot}} --audit --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"
-
-# Resolve perf from the locked nixpkgs input before sudo; requested tracepoints are required.
-[group('Diagnostics')]
-desktop-audit-wakeups seconds="10":
-    @nix shell --inputs-from . --no-update-lock-file --no-write-lock-file nixpkgs#perf --command bash -euc 'sudo -- "$(command -v python3)" {{memory_snapshot}} --audit --wakeups "$(command -v perf)" --seconds "$1" --jay-bin "$(command -v jay || true)" --jay-display "${WAYLAND_DISPLAY:-}"' bash "$1"
-
-# Jay-native read-only JSONL inspection; no root privileges required.
-[group('Diagnostics')]
-jay-audit:
-    @python3 {{memory_snapshot}} --jay-only
-
-# Observe actual UNIX protocol consumers and selected D-Bus registrations.
-[group('Diagnostics')]
-desktop-paths:
-    @sudo -- "$(command -v python3)" {{memory_snapshot}} --paths-only
-
-# Show the pinned T3 version and configured listener.
-[group('Inspection')]
-t3-info:
-    @nix eval --json .#neko7-t3-runtime.info
-
-# Check the running T3 service, local HTTP response and Codex CLI on neko7.
-[group('Diagnostics')]
-t3-status:
-    @systemctl --user status t3code-neko7.service --no-pager
-    @journalctl --user -u t3code-neko7.service -n 60 --no-pager
-    @info=$(just t3-info); ss -lntp "sport = :$(jq -r .port <<< "$info")"; curl -fsS "$(jq -r .url <<< "$info")/" >/dev/null
-    @command -v codex
-    @codex --version
-
-# Read the selected Jay shortcuts, modes and actions.
-[group('Diagnostics')]
-jay-bindings:
-    @nix eval --json '.#nixosConfigurations.neko5.config.local.profiles.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
-
-# Optional session-bus portal method headers only; no payload or root access.
-[group('Diagnostics')]
-portal-audit seconds="30":
-    @timeout "$1" dbus-monitor --session --profile "type='method_call',path_namespace='/org/freedesktop/portal/desktop'" || test "$?" -eq 124
-
-# Native realised runtime closure, exact NAR sizes and reference graph (no build).
-[group('Diagnostics')]
-closure-audit root="/run/current-system":
-    @nix path-info --store daemon --recursive --json --json-format 2 "$1"
-
 # Build a flake output without activation or a result link. Print its store path.
 [group('System')]
 realise output:
     @nix build --no-link --print-out-paths ".#$1"
-
-# Test signed imports in disposable stores after building operator-rom.
-[group('Checks')]
-check-cache:
-    @python3 -B modules/ops/cache-delivery/test-receive-cache.py
-
-# Show the private cache endpoints and expected outputs.
-[group('Cache')]
-cache-plan:
-    @nix eval --json .#checks.x86_64-linux.cache-producer.plan
 
 [private]
 _git-flake:
@@ -244,6 +164,16 @@ graph feature="":
     test -s "${file%.json}.html"
     echo "${file%.json}.html"
 
+# Audit the layers and cycles of a JSON graph from just graph.
+[group('LLM & code review')]
+audit-graph file:
+    @tool=$(just realise feature-graph); "$tool/bin/python3" -B modules/ops/inspection/audit_graph.py "$1"
+
+# Refresh locked Catppuccin snapshots after updating its pin. Review before staging.
+[group('System')]
+refresh-theme:
+    @bash modules/features/catppuccin/_catppuccin/refresh.sh
+
 # Compare evaluated configurations at Git revisions or WORKTREE.
 [group('LLM & code review')]
 diff-config base="HEAD" target="WORKTREE":
@@ -291,57 +221,51 @@ persist:
 # Remove one unclaimed /persist path after an interactive confirmation.
 [group('Store')]
 persist-clean path:
+    @[[ $1 == /persist/* && $1 != /persist/ && /$1/ != */../* ]]
     @sudo /run/current-system/sw/bin/persist --remove "$1"
 
-# Read current/booted/next-boot generation identities and filesystem usage.
-[group('Store')]
-store-summary:
-    readlink -e /run/current-system /run/booted-system /nix/var/nix/profiles/system
-    df -h /nix/store
-    nix path-info --store daemon -Sh /run/current-system
-
-# Browse native GC roots. No removal.
-[group('Store')]
-store-roots:
-    nix-store --store daemon --gc --print-roots | less
-
-# Browse the daemon's dead-path snapshot. No removal.
-[group('Store')]
-store-dead:
-    nix-store --store daemon --gc --print-dead | less
-
-# Interactive GC. 'all' also expires iets caches, prunes old generations and deduplicates.
-[group('Store')]
-store-clean mode="gc":
-    @case "$1" in gc|all) ;; *) echo 'Usage: just store-clean [all]' >&2; exit 2 ;; esac
-    @nix run --no-update-lock-file .#store-gc -- "$1"
-
-# Inspect native system generations (never remove them here).
-[group('Store')]
-generations:
-    nix-env --list-generations -p /nix/var/nix/profiles/system
-
-# Compare the booted and active closure using upstream nvd.
-[group('Store')]
-generation-diff:
-    nix shell --inputs-from . nixpkgs#nvd --command nvd diff /run/booted-system /run/current-system
-
-# Choose a requisited store path and ask Nix why the running closure needs it.
-[group('Store')]
-closure-why:
-    @nix shell --inputs-from . nixpkgs#fzf --command bash -euo pipefail -c 'target=$(nix-store --store daemon -qR /run/current-system | fzf --no-multi); nix why-depends --store daemon /run/current-system "$target"'
-
-# Local system service failures; native pager and permissions.
+# Local system or user service failures; native pager and permissions.
 [group('Diagnostics')]
-failed-services:
-    systemctl --failed
-
-# Local user service failures.
-[group('Diagnostics')]
-failed-user-services:
-    systemctl --user --failed
+failed-services scope="system":
+    @case "$1" in system|user) systemctl "--$1" --failed ;; *) exit 2 ;; esac
 
 # Current boot warnings, using native journal pagination.
 [group('Diagnostics')]
 journal:
     journalctl -b -p warning
+
+# Inspect roots, generations and closures. Cleanup requires confirmation.
+[group('Store')]
+mod store 'modules/ops/cli/store.just'
+
+# Inspect neko5 memory, wakeups, Jay, sockets and portals.
+[group('Diagnostics')]
+mod desktop 'modules/ops/cli/desktop.just'
+
+# Inspect cache delivery and enroll a verified key.
+[group('Compute')]
+mod cache 'modules/ops/cli/cache.just'
+
+# Manage ephemeral instances on the restricted Incus remote.
+[group('Compute')]
+mod lab 'modules/ops/cli/lab.just'
+
+# Inspect or change the neko7 T3 user generation. Use an independent SSH session.
+[group('Releases')]
+mod t3 'modules/ops/cli/t3.just'
+
+# Manage the independent agent-harness selection and manager.
+[group('Releases')]
+mod harness 'modules/ops/cli/harness.just'
+
+# Manage the gated production profile on neko7. Activation stays manual.
+[group('Releases')]
+mod splitcast 'modules/ops/cli/splitcast.just'
+
+# Operate the guarded Minecraft container on neko7.
+[group('Releases')]
+mod minecraft 'modules/ops/cli/minecraft.just'
+
+# Provision and inspect the private neko7 MCP endpoint.
+[group('Compute')]
+mod mcp 'modules/ops/cli/mcp.just'

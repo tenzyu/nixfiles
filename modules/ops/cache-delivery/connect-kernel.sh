@@ -1,5 +1,5 @@
 set -euo pipefail
-identity=$(just cache-plan | jq -ec .producer)
+identity=$(just cache plan | jq -ec .producer)
 host=$(jq -er .host <<< "$identity")
 key_name=$(jq -er .keyName <<< "$identity")
 [[ $(uname -n) == "$host" && $# == 2 && -n $1 && -n $2 ]] || {
