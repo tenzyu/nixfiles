@@ -10,7 +10,7 @@ for tool in bash just jq tail mktemp flock mkdir readlink rm awk ln sed rmdir re
   executable=$(type -P "$tool")
   ln -s "$executable" "$scratch/bin/$tool"
 done
-for tool in hostname id git nix nix-env systemctl sudo stat nixos-container gh harness incus game journalctl curl nixfiles-cache-trust; do
+for tool in hostname id git nix nix-env nixos-rebuild systemctl sudo stat nixos-container gh harness incus game journalctl curl nixfiles-cache-trust; do
   printf '#!%s\n' "$BASH" > "$scratch/bin/$tool"
   cat >> "$scratch/bin/$tool" <<'MOCK'
 set -eu
@@ -23,6 +23,13 @@ case "$tool" in
   git) [[ $* == "ls-files --others --exclude-standard" ]] ;;
   nix)
     case "$*" in
+      "eval --no-update-lock-file --no-write-lock-file --json .#configured.neko7.tenzyu.entries --apply "*)
+        echo '[["git.delta","/nix/store/fixture-delta"],["hello","/nix/store/fixture-hello"]]'
+        exit 0 ;;
+      'run --no-update-lock-file --no-write-lock-file .#configured.neko7.tenzyu.packages."hello" --') exit 0 ;;
+      'run --no-update-lock-file --no-write-lock-file .#configured.neko7.tenzyu.packages."git.delta" -- --version two words')
+        [[ $# == 7 && $7 == "two words" ]]
+        exit ;;
       "build --no-update-lock-file --no-write-lock-file --no-link --print-out-paths .#neko7-t3-runtime") exit 0 ;;
       "build "*".#checks.x86_64-linux.architecture") exit 0 ;;
       "build "*".#checks.x86_64-linux.broken") exit 79 ;;
@@ -85,6 +92,9 @@ jq -e '
   (.recipes | has("contracts") and has("check") and has("realise") and has("update"))
 ' "$scratch/schema" > /dev/null
 just help > "$scratch/all"
+[[ $(<"$scratch/all") == *configured:* ]]
+just help configured run > "$scratch/run"
+[[ $(<"$scratch/run") == *'host user key'* ]]
 just help t3 update > "$scratch/update"
 [[ $(<"$scratch/update") == *'user-release.sh t3 update'* ]]
 just --one help update > "$scratch/lock"
@@ -95,6 +105,9 @@ just --one help remote plan > "$scratch/plan"
 [[ $(<"$scratch/plan") == *'installable output="out"'* ]]
 reject help lock
 reject help t3 unknown
+reject configured list neko7 'alice.bob'
+reject configured run neko7 tenzyu 'git.delta#bad'
+reject configured run neko7 tenzyu 'bad/key'
 reject help t3 update switch
 reject t3 build
 reject lock update
@@ -155,6 +168,18 @@ reject --one t3 rollback update
 reject --one t3 update switch
 [[ ! -s $scratch/calls && ! -e $XDG_STATE_HOME ]]
 
+mkdir -p "$scratch/store/ops/cli"
+sed "s|/run/current-system/sw/bin/nixos-rebuild|$scratch/bin/nixos-rebuild|g" \
+  modules/ops/cli/store.just > "$scratch/store/ops/cli/store.just"
+just --justfile "$scratch/store/ops/cli/store.just" generations
+[[ $(<"$scratch/calls") == "nixos-rebuild list-generations" ]]
+reset_calls
+
+just configured list neko7 tenzyu > "$scratch/configured"
+[[ $(<"$scratch/configured") == $'git.delta\t/nix/store/fixture-delta\nhello\t/nix/store/fixture-hello' ]]
+just configured run neko7 tenzyu hello
+just configured run neko7 tenzyu git.delta --version "two words"
+reset_calls
 just --one realise neko7-t3-runtime
 [[ $(<"$scratch/calls") == "nix build --no-update-lock-file --no-write-lock-file --no-link --print-out-paths .#neko7-t3-runtime" ]]
 reset_calls

@@ -31,8 +31,17 @@ if [[ $action == switch && ${1:-} == --rollback ]]; then
   profile=/nix/var/nix/profiles/system
   current=/run/current-system
   [[ $profile -ef $current ]] || die 'Active system differs from the selected profile. Inspect boot changes first.'
-  previous=$(LC_ALL=C nix-env --profile "$profile" --list-generations |
-    awk '/\(current\)/ {print last} {last=$1}')
+  selected=$(readlink -- "$profile")
+  previous=$(/run/current-system/sw/bin/nixos-rebuild list-generations --json |
+    jq -se --arg selected "${selected##*/}" '
+      select(length == 1) | .[0] | arrays
+      | select(all(.[]; (.current | type == "boolean") and
+          (.generation | type == "number" and . > 0 and . == floor)))
+      | select(length == (unique_by(.generation) | length))
+      | (map(select(.current)) | select(length == 1) | .[0].generation) as $current
+      | select($selected == "system-\($current)-link")
+      | map(.generation | select(. < $current)) | max
+    ') || die 'Cannot determine the previous system generation.'
   [[ $previous == "$3" ]] || die 'Review the previous generation with just store generations.'
   candidate=$(readlink -e -- "$profile-$previous-link")
   verify_system "$candidate"

@@ -131,6 +131,10 @@ mod checks 'modules/ops/cli/checks.just'
 [group('Inspection')]
 mod config 'modules/ops/cli/config.just'
 
+# List profile packages or run one by key. Try just configured list neko7 tenzyu.
+[group('Inspection')]
+mod configured 'modules/ops/cli/configured.just'
+
 # Browse features, trace declarations and review retirement.
 [group('Inspection')]
 mod feature 'modules/ops/cli/feature.just'

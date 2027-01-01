@@ -50,6 +50,13 @@ in {
       packages = mkOption {
         type = types.listOf types.package;
         default = [];
+        description = ''
+          Configured keys follow lib.getName, with a suffix for outputs other
+          than out (for example zlib.dev). Repeated paths may share a key.
+          To distinguish variants, set passthru.nixfiles = { feature = "git"; key = "delta"; }
+          for the exact key git.delta. Merge this tag into existing passthru
+          with overrideAttrs so later overrides and priority changes retain it.
+        '';
       };
       sessionVariables = mkOption {
         type = types.attrsOf (types.nullOr (types.oneOf [types.str types.int types.bool]));

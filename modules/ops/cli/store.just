@@ -27,7 +27,7 @@ clean mode="gc":
 
 # Inspect native system generations (never remove them here).
 generations:
-    nix-env --list-generations -p /nix/var/nix/profiles/system
+    /run/current-system/sw/bin/nixos-rebuild list-generations
 
 # Compare the booted and active closure using upstream nvd.
 diff:

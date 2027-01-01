@@ -31,6 +31,38 @@
     nixosModules = system;
     profileModules = [schema.userModule] ++ lib.attrValues profiles;
   };
+
+  configured = profile: let
+    keyFor = package: let
+      tag = package.passthru.nixfiles or null;
+      output = package.outputName or "out";
+    in
+      if tag == null
+      then lib.getName package + lib.optionalString (output != "out") ".${output}"
+      else if
+        builtins.isAttrs tag
+        && (lib.types.strMatching "[a-zA-Z0-9_-]+").check (tag.feature or null)
+        && (lib.types.strMatching "[a-zA-Z0-9_+.-]+").check (tag.key or null)
+      then "${tag.feature}.${tag.key}"
+      else throw "Invalid passthru.nixfiles tag on ${package.name}";
+    entries =
+      map (package: {
+        inherit package;
+        key = keyFor package;
+      })
+      profile.home.packages;
+    named = builtins.groupBy (entry: entry.key) entries;
+    resolve = key: occurrences: let
+      first = (builtins.head occurrences).package;
+    in
+      if lib.all (entry: entry.package.outPath == first.outPath) occurrences
+      then first
+      else throw "Ambiguous configured package '${key}' for ${profile.home.username}";
+    packages = lib.mapAttrs resolve named;
+  in {
+    inherit entries packages;
+    validate = builtins.deepSeq (lib.mapAttrsToList (_: package: package.outPath) packages) true;
+  };
 in {
   options.flake.local.featurePolicies = policy.option;
   options.configurations.nixos = lib.mkOption {
@@ -54,6 +86,10 @@ in {
     });
     default = {};
   };
+
+  config.flake.configured =
+    lib.mapAttrs (_: host: lib.mapAttrs (_: configured) host.config.local.profiles)
+    config.flake.nixosConfigurations;
 
   config.flake.nixosConfigurations =
     lib.mapAttrs (

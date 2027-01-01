@@ -53,6 +53,106 @@
     unrelatedAllowed = false;
   };
 in {
+  testConfiguredPackagesFollowMergedProfiles = let
+    variant = pkgs: pkgs.hello.overrideAttrs (_: {postInstall = "touch $out/variant";});
+    tool = pkgs:
+      (variant pkgs).overrideAttrs (old: {
+        passthru =
+          (old.passthru or {})
+          // {
+            nixfiles = {
+              feature = "fixture";
+              key = "tool";
+            };
+          };
+      });
+    selection =
+      (fixture.extendModules {
+        modules = [
+          {
+            configurations.nixos.adapter-defaults.module.local.profiles = {
+              alice = {pkgs, ...}: {
+                home.packages = lib.mkForce [
+                  ((tool pkgs).overrideAttrs (_: {}))
+                  pkgs.zlib.dev
+                  (lib.hiPrio (tool pkgs))
+                  pkgs.zlib.out
+                ];
+              };
+              bob = {pkgs, ...}: {
+                xdg.mime.enable = false;
+                home.packages = lib.mkMerge [
+                  (lib.mkAfter [pkgs.zlib.dev])
+                  (lib.mkBefore [(tool pkgs)])
+                ];
+              };
+            };
+            configurations.nixos.adapter-active.module.local.profiles.alice = {pkgs, ...}: {
+              home.packages = lib.mkForce [pkgs.hello (variant pkgs)];
+            };
+          }
+        ];
+      }).config.flake;
+    host = selection.nixosConfigurations.adapter-defaults;
+    inherit (host) pkgs;
+    inherit (selection.configured.adapter-defaults) alice bob;
+    paths = user: map (entry: entry.package.outPath) user.entries;
+    ambiguous = selection.configured.adapter-active.alice;
+  in {
+    expr = {
+      forced = paths alice;
+      keys = map (entry: entry.key) alice.entries;
+      selected = alice.packages."zlib.dev".outPath;
+      duplicate = alice.packages."fixture.tool".outPath;
+      ordinary = bob.packages.hello.outPath;
+      variant = bob.packages."fixture.tool".outPath;
+      reordered = map (entry: entry.key) bob.entries;
+      ordered = paths bob == map (package: package.outPath) host.config.local.profiles.bob.home.packages;
+      complete = alice.validate;
+      reorderedValid = bob.validate;
+      collision = (builtins.tryEval ambiguous.validate).success;
+      ambiguous = (builtins.tryEval ambiguous.packages.hello).success;
+      disabled = selection.configured.adapter-disabled ? alice;
+    };
+    expected = {
+      forced = map (package: package.outPath) [(variant pkgs) pkgs.zlib.dev (variant pkgs) pkgs.zlib.out];
+      keys = ["fixture.tool" "zlib.dev" "fixture.tool" "zlib"];
+      selected = pkgs.zlib.dev.outPath;
+      duplicate = (variant pkgs).outPath;
+      ordinary = pkgs.hello.outPath;
+      variant = (variant pkgs).outPath;
+      reordered = ["fixture.tool" "hello" "zlib.dev"];
+      ordered = true;
+      complete = true;
+      reorderedValid = true;
+      collision = false;
+      ambiguous = false;
+      disabled = false;
+    };
+  };
+
+  testConfiguredDiscoveryLeavesHostsLazy = let
+    probe = fixture.extendModules {
+      modules = [
+        {
+          configurations.nixos.unused.module.local.users.alice.homeModule.home.packages =
+            throw "unused profile evaluated";
+          flake.packages.x86_64-linux.standalone = active.pkgs.hello;
+        }
+      ];
+    };
+    flake = probe.config.flake;
+  in {
+    expr = {
+      standalone = flake.packages.x86_64-linux.standalone.outPath;
+      users = builtins.attrNames flake.configured.adapter-defaults;
+    };
+    expected = {
+      standalone = active.pkgs.hello.outPath;
+      users = ["alice" "bob"];
+    };
+  };
+
   testPublicFeatureOrigins = let
     probe =
       (fixture.extendModules {

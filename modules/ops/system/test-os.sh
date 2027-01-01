@@ -129,14 +129,17 @@ fail() {
 
 # Substitute both system paths before touching generations. Elevation only runs the stub.
 sed -i -e "s|/nix/var/nix/profiles/system|$FIXTURE/profiles/system|g" \
+  -e "s|/run/current-system/sw/bin/nixos-rebuild|$FIXTURE/bin/nixos-rebuild|g" \
   -e "s|/run/current-system|$FIXTURE/current|g" modules/ops/system/os.sh
-stub nix-env '
-[[ $* == "--profile $FIXTURE/profiles/system --list-generations" ]] || exit 69
-echo "  2 old"
-echo "  5 selected (current)"
+export GENERATIONS='[{"generation":5,"current":true},{"generation":10,"current":false},
+  {"generation":2,"current":false},{"generation":1,"current":false}]'
+stub nixos-rebuild '
+[[ $* == "list-generations --json" ]] || exit 69
+echo "$GENERATIONS"
+exit "${LIST_STATUS:-0}"
 '
 stub sudo '
-[[ $* == "-- $FIXTURE/current/sw/bin/nixos-rebuild switch --rollback" ]] || exit 70
+[[ $* == "-- $FIXTURE/bin/nixos-rebuild switch --rollback" ]] || exit 70
 exec {contender}<"$FIXTURE/profiles"
 if flock -n "$contender"; then exit 71; fi
 echo rollback >> "$FIXTURE/events"
@@ -156,7 +159,24 @@ fail switch --rollback other 2
 fail switch --rollback fixture 5
 fail switch --rollback fixture 2
 ln -s "$other" "$FIXTURE/profiles/system-2-link"
+ln -s "$other" "$FIXTURE/profiles/system-1-link"
+ln -s "$OUT" "$FIXTURE/profiles/system-10-link"
 fail switch --rollback fixture 1
+fail switch --rollback fixture 10
+fail switch --rollback fixture 02
+LIST_STATUS=1 fail switch --rollback fixture 2
+for invalid in 'bad json' "$GENERATIONS $GENERATIONS" \
+  '[{"generation":2,"current":false},{"generation":5,"current":false}]' \
+  '[{"generation":2,"current":false},{"generation":5,"current":true},{"generation":10,"current":true}]' \
+  '[{"generation":2,"current":false},{"generation":10,"current":true}]' \
+  '[{"generation":5,"current":true}]'; do
+  GENERATIONS="$invalid" fail switch --rollback fixture 2
+done
+for invalid in '{"generation":2,"current":false}' '{"generation":"1","current":false}' \
+  '{"generation":1.5,"current":false}' '{"generation":0,"current":false}' \
+  '{"generation":1,"current":"false"}' '{}'; do
+  GENERATIONS="[${invalid},${GENERATIONS#\[}" fail switch --rollback fixture 2
+done
 mkdir -p "$scratch/wrong-host/bin"
 ln -s "$other/bin/switch-to-configuration" "$scratch/wrong-host/bin/switch-to-configuration"
 ln -sfn "$scratch/wrong-host" "$FIXTURE/profiles/system-2-link"
