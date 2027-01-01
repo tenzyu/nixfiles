@@ -148,19 +148,27 @@ in {
           inherit pkgs flavor;
           settings = cfg.options;
         };
-    git =
-      if cfg.enableGitIntegration && selectedDelta == packages.delta
-      then packages.git
-      else
-        self.wrappers.git.wrap {
-          inherit pkgs;
-          delta = selectedDelta;
-          enableDelta = cfg.enableGitIntegration;
-        };
+    git = config.local.git;
+    # Keep the owner's identity out of the package's system defaults.
+    identity = lib.filterAttrs (section: _: builtins.elem (lib.toLower section) ["user" "author" "committer"]) git.settings;
+    portable = lib.recursiveUpdate {
+      core.hooksPath = "${packages.git-hooks-dispatcher}/hooks";
+    } (removeAttrs git.settings (builtins.attrNames identity));
+    configureGit = package: let
+      wrap = package.wrap or (overrides: self.wrappers.git.wrap (overrides // {inherit pkgs package;}));
+    in
+      wrap {
+        delta = lib.mkDefault selectedDelta;
+        enableDelta = lib.mkDefault cfg.enableGitIntegration;
+        configFile.content = lib.mkAfter (lib.generators.toGitINI portable);
+      };
   in {
     options.local = {
       git = {
-        package = lib.mkOption {type = lib.types.package;};
+        package = lib.mkOption {
+          type = lib.types.package;
+          apply = configureGit;
+        };
         settings = lib.mkOption {
           type = lib.types.attrsOf gitSection;
           default = {};
@@ -178,14 +186,12 @@ in {
       };
     };
     config = lib.mkIf config.local.features.git.enable {
-      local.git.package = lib.mkDefault git;
-      home.packages = [config.local.git.package selectedDelta];
+      local.git.package = lib.mkDefault packages.git;
+      home.packages = [git.package selectedDelta];
 
-      xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI ({
-          include.path = config.local.git.package.configuration.constructFiles.gitconfig.outPath or [];
-          core.hooksPath = "${packages.git-hooks-dispatcher}/hooks";
-        }
-        // config.local.git.settings));
+      xdg.configFile."git/config".text = lib.mkBefore (lib.generators.toGitINI (
+        identity // {include.path = git.package.configuration.constructFiles.gitconfig.outPath;}
+      ));
     };
   };
 
