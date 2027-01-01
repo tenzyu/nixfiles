@@ -85,7 +85,9 @@ def main():
     symbols = list(dict.fromkeys(re.findall(
         r"^(?:@@ .*? @@ |[+-](?![+-]))\s*(?:(?:pub|export|async|def|fn|function|class|const|let|var)\s+)*([\w.]+)",
         patch, re.M)))
-    lines = ["Changed: " + ", ".join(paths), "Symbols: " + ", ".join(symbols[:20])]
+    scope = args.revision or ("Staged" if args.staged else "Unstaged")
+    lines = [f"{scope}: " + ", ".join(paths), "Symbols: " + ", ".join(symbols[:20])]
+    lines.append("Current checkout hints:")
     home = cache_dir(root, "graphify", create=False)
     result = run("@graphify-index@")
     affected = []
@@ -105,7 +107,7 @@ def main():
     result = run("@cce-search@", "--top-k", "4", "--", query)
     chunks = f"cce-search failed ({result.returncode})" if result.returncode else result.stdout
     prefix = "\n".join(lines).encode()[:args.budget * 2 // 3]
-    output = prefix + b"\nCCE:\n" + chunks.encode()
+    output = prefix + b"\nCCE (current checkout):\n" + chunks.encode()
     sys.stdout.write(output[:args.budget].decode(errors="ignore"))
 
 

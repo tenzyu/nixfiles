@@ -25,6 +25,15 @@
     "$root/bin/cce-search" exampleFeature > ../result
     grep -F 'exampleFeature = true;' ../result
     if grep -E 'private.nix|external.nix|token.nix' ../result; then exit 1; fi
+    echo 'def untracked_lotus(): pass' > local.py
+    echo cobalt_only_text > misc.txt
+    git add misc.txt
+    for term in untracked_lotus cobalt_only_text; do
+      "$root/bin/cce-search" "$term" > ../miss
+      grep -F 'Semantic matches in selected tracked files' ../miss
+      grep -F 'rg -n -F -- TERM PATH' ../miss
+      if grep -E 'local.py:|misc.txt:' ../miss; then exit 1; fi
+    done
     git mv sample.nix renamed.nix
     echo '{ newFeature = true; }' > renamed.nix
     ${pkgs.python3}/bin/python3 ${./test-search.py} "$root/bin/cce-search"

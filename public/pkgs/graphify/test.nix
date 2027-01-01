@@ -18,8 +18,10 @@
     test -s "$graph"
     search="$root/bin/graphify-search"
     export GRAPHIFY_QUERY_LOG="$TMPDIR/queries.jsonl"
+    touch -t 200001010000 "$graph"
     "$search" isolated_symbol | grep -F isolated_symbol
     "$search" isolated_symbol --budget 1600 >/dev/null
+    test "$(stat -c %Y "$graph")" = 946684800
     alternate="$TMPDIR/alternate.json"
     cp "$graph" "$alternate"
     echo 'query_budget=400' > "$TMPDIR/.graphifyrc"
@@ -49,5 +51,25 @@
     grep -Fx 'error: --budget must be an integer' "$TMPDIR/search.err"
     if grep -F Traceback "$TMPDIR/search.err"; then exit 1; fi
     test "$(git status --porcelain --untracked-files=all)" = "A  example.py"
+    printf 'from example import isolated_symbol\ndef fresh_caller(): return isolated_symbol()\n' > caller.py
+    git add caller.py
+    "$search" isolated_symbol > ../fresh 2> ../refresh.err
+    grep -F 'fresh_caller() --calls' ../fresh
+    test ! -s ../refresh.err
+    rm caller.py
+    echo 'def renamed_orchid(): return 42' > example.py
+    status=0
+    "$search" isolated_symbol > ../removed || status=$?
+    test "$status" = 4
+    "$search" renamed_orchid | grep -F renamed_orchid
+    cp example.py other.py
+    git add other.py
+    status=0
+    "$search" renamed_orchid > ../ambiguous || status=$?
+    test "$status" = 3
+    grep -F 'path::symbol' ../ambiguous
+    "$search" other.py::renamed_orchid | grep -F 'src=other.py'
+    rm other.py
+    "$search" renamed_orchid | grep -F 'src=example.py'
   '';
 }

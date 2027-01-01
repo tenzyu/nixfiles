@@ -13,18 +13,35 @@
     git commit -qm 'test: seed'
     printf '{\n  newSymbol = 2;\n}\n' > lib.nix
     "$root/bin/diff-blast" > ../working
+    grep -Fx 'Unstaged: lib.nix' ../working
     grep -F 'Symbols: newSymbol' ../working
     grep -F 'Caller +1: caller.nix' ../working
     grep -F 'Caller +2: test-lib.nix' ../working
     grep -F 'Tests: test-lib.nix' ../working
     grep -F 'lib.nix:' ../working
     git add lib.nix
+    echo '{ worktree_only = 3; }' > lib.nix
+    "$root/bin/diff-blast" --staged > ../split
+    grep -Fx 'Staged: lib.nix' ../split
+    grep -F 'Symbols: newSymbol' ../split
+    grep -F 'worktree_only = 3' ../split
     "$root/bin/diff-blast" --staged --depth 1 --budget 240 > ../staged
+    grep -Fx 'Current checkout hints:' ../staged
+    grep -Fx 'CCE (current checkout):' ../staged
     grep -F 'Caller +1:' ../staged
     if grep -F 'Caller +2:' ../staged; then exit 1; fi
     test "$(wc -c < ../staged)" -le 240
     git commit -qm 'feat: rename'
-    "$root/bin/diff-blast" HEAD~1..HEAD | grep -F 'Symbols: newSymbol'
+    "$root/bin/diff-blast" HEAD~1..HEAD > ../dirty
+    grep -Fx 'HEAD~1..HEAD: lib.nix' ../dirty
+    grep -F 'Symbols: newSymbol' ../dirty
+    grep -F 'CCE (current checkout):' ../dirty
+    grep -F 'worktree_only = 3' ../dirty
+    git restore lib.nix
+    "$root/bin/diff-blast" HEAD~1..HEAD > ../clean
+    grep -Fx 'HEAD~1..HEAD: lib.nix' ../clean
+    grep -F 'newSymbol = 2' ../clean
+    if grep -F worktree_only ../clean; then exit 1; fi
     base=$(git rev-parse HEAD~1)
     for revision in "$base" "$base..$(git rev-parse HEAD)" "..HEAD" "HEAD~1...HEAD" "BASE..HEAD"; do
       status=0

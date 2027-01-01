@@ -72,6 +72,7 @@ def search(query, top_k):
                 )
             finally:
                 writer.rename(source)
+        print("Semantic matches in selected tracked files. For exact search: rg -n -F -- TERM PATH", flush=True)
         run_cce(reader, "search", "--top-k", str(top_k), "--", query, pass_fds=(lease,))
 
 
