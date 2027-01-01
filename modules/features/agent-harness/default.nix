@@ -268,9 +268,11 @@ in {
           # An alias and its canonical name share a single injection stamp.
           canonical = "separate-before-serializing-shared-state"
           for alias in ("serialize-shared-state-mutations", canonical):
-              result = run_dispatch(f"echo [p:{alias}]", session=alias)
+              assert run_dispatch(f"echo [p:{alias}]", session=alias) == {}
+              prompt = dict(hook_event_name="UserPromptSubmit", session_id=alias, prompt=f"[p:{alias}]")
+              result = json.loads(subprocess.check_output([dispatch], input=json.dumps(prompt), text=True))
               assert f"[p:{canonical}]" in result["hookSpecificOutput"]["additionalContext"]
-              assert run_dispatch(f"echo [p:{canonical}]", session=alias) == {}
+              submit(f"[p:{canonical}]", session=alias)
 
           # 4. Deck hook forces principle card into context once per session
           injected = run_dispatch("true", {"HARNESS_ARENA_CARD": "D"}, session="arena-1")

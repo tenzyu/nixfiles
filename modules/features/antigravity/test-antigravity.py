@@ -431,12 +431,16 @@ assert invoke_raw({
     "toolCall": {"name": "write_file", "args": {"Path": "example.py"}},
 }) == {}
 
-deck_res = invoke_raw({
-    "hookEventName": "PreToolUse",
-    "conversationId": "arena-agy-1",
+assert invoke_raw({
+    "hookEventName": "PreToolUse", "conversationId": "arena-agy-1",
     "toolCall": {"name": "run_command", "args": {"CommandLine": "true"}},
+}, env={"HARNESS_ARENA_CARD": "A"}) == {}
+deck_res = invoke_raw({
+    "hookEventName": "PreInvocation", "conversationId": "arena-agy-1",
+    "lastUserInput": "Compare options.",
 }, env={"HARNESS_ARENA_CARD": "A"})
-assert "A Minimalist" in deck_res["reason"] and "principle-laziness-protocol" in deck_res["reason"], deck_res
+body = deck_res["injectSteps"][0]["systemMessage"]["systemMessage"]
+assert "A Minimalist" in body and "principle-laziness-protocol" in body, deck_res
 
 events_file = Path(os.environ["XDG_CACHE_HOME"]) / "agent-hooks" / "events.jsonl"
 events = [json.loads(line) for line in events_file.read_text(encoding="utf-8").splitlines()]

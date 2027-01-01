@@ -452,7 +452,7 @@ def hook(event):
     args = parse_tool_args(call.get("args"))
     context = {}
     if event_name == "PreToolUse":
-        context = harness(event, "all")
+        context = harness(event, "guard")
         if context.get("decision") == "deny":
             return context
         if call_name == "exit_plan_mode":
