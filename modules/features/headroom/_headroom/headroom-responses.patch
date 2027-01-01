@@ -1,19 +1,123 @@
 --- a/headroom/proxy/handlers/openai.py
 +++ b/headroom/proxy/handlers/openai.py
-@@ -2700,6 +2700,16 @@
-                 call_id = item.get("call_id")
-                 if isinstance(call_id, str) and call_id in headroom_retrieve_call_ids:
-                     continue
-+                # Responses compresses individual slots outside ContentRouter.apply.
-+                if len(items) - idx <= (profile_kwargs.get("protect_recent") or 0):
-+                    from headroom.transforms.content_router import ContentType, _detect_content
-+                    text = _responses_part_text(item.get("output")) or ""
-+                    if (text.lstrip().startswith(("{", "[", "diff --git ", "--- ", "@@ "))
-+                            or _detect_content(text).content_type == ContentType.SOURCE_CODE):
-+                        if isinstance(call_id, str):
-+                            read_protected_call_ids.add(call_id)
-+                        continue
+@@ -778,2 +778,35 @@
++_LOG_LINE = re.compile(
++    r"^(?:\d{4}-\d\d-\d\d[ T:0-9.,Z+-]*\s+)?\[?(?:INFO|DEBUG|WARN|ERROR|TRACE)\b"
++)
++_CODEX_HEADER = re.compile(
++    r"(?:Chunk ID: [^\r\n]+\r?\n)?Wall time: [^\r\n]+\r?\n"
++    r"Process exited with code 0\r?\n(?:Original token count: \d+\r?\n)?Output:\r?\n"
++)
 +
++
++def _large_log(text: Any) -> bool:
++    if not isinstance(text, str) or not 4096 <= len(text) <= 1_000_000:
++        return False
++    if "hash=" in text or "<<ccr:" in text:
++        return False
++    header = _CODEX_HEADER.match(text)
++    body = text[header.end():] if header else text
++    return len(body) >= 4096 and all(_LOG_LINE.match(line) for line in body.splitlines())
++
++
++def _recoverable_log(original: str, compressed: str) -> bool:
++    # Cached results can outlive the volatile store. Verify each replacement.
++    markers = _CCR_HASH_RE.findall(compressed)
++    if len(markers) != 1 or len(compressed) >= len(original):
++        return False
++    try:
++        from headroom.cache.compression_store import get_compression_store
++
++        entry = get_compression_store().retrieve(markers[0])
++        return entry is not None and entry.original_content == original
++    except Exception:
++        return False
++
++
+ def _openai_responses_cached_ccr_markers_live(result: Any) -> bool:
+     """Return whether CCR markers generated for a cached unit are still retrievable.
+@@ -2638,32 +2671,26 @@
+         read_command_by_call_id: dict[str, str] = {}
+-        if read_protection_enabled():
+-            for item in items:
+-                if not isinstance(item, dict):
+-                    continue
+-                item_type = item.get("type")
+-                if item_type == "function_call":
+-                    command = _tool_call_command_text(item.get("arguments"))
+-                elif item_type == "local_shell_call":
+-                    command = _tool_call_command_text(item.get("action"))
+-                elif item_type == "custom_tool_call":
+-                    # One script can run several commands; its single output is a
+-                    # read when any of them is, or when one's cmd is not a string
+-                    # literal and so might be (over-protecting only costs savings).
+-                    commands = _custom_tool_call_commands(item.get("input"))
+-                    command = next(
+-                        (c for c in commands if c is not None and _is_read_command(c)),
+-                        "exec_command(<cmd not a string literal>)" if None in commands else "",
+-                    )
+-                else:
+-                    continue
+-                call_id = item.get("call_id")
+-                if (
+-                    command
+-                    and isinstance(call_id, str)
+-                    and call_id
+-                    and (item_type == "custom_tool_call" or _is_read_command(command))
+-                ):
+-                    read_command_by_call_id[call_id] = command
++        log_call_ids: set[str] = set()
++        for item in items:
++            if not isinstance(item, dict):
++                continue
++            item_type = item.get("type")
++            if item_type == "function_call":
++                command = _tool_call_command_text(item.get("arguments"))
++            elif item_type == "local_shell_call":
++                command = _tool_call_command_text(item.get("action"))
++            elif item_type == "custom_tool_call":
++                commands = _custom_tool_call_commands(item.get("input"))
++                command = commands[0] if len(commands) == 1 else ""
++            else:
++                continue
++            call_id = item.get("call_id")
++            if not isinstance(call_id, str) or not call_id or not command:
++                continue
++            if re.search(r"\brtk\b|headroom_retrieve|diff-blast|cce-search|graphify-search|\bgit\s+(?:diff|show)\b", command):
++                continue
++            log_call_ids.add(call_id)
++            if read_protection_enabled() and _is_read_command(command):
++                read_command_by_call_id[call_id] = command
+         # Outputs protected by read-command detection. Also unioned into the
+         # cross-turn dedup protection set below: a [↑…] fold of a read would
+         # break the exact-bytes contract just like lossy compression would.
+@@ -2698,7 +2725,12 @@
+             item_type = item.get("type")
+             if item_type in self.OPENAI_RESPONSES_OUTPUT_TYPES:
+                 call_id = item.get("call_id")
+-                if isinstance(call_id, str) and call_id in headroom_retrieve_call_ids:
++                # Guard the entire slot before excluded-tool folds and cross-turn dedup.
++                if not isinstance(call_id, str):
++                    continue
++                read_protected_call_ids.add(call_id)
++                if (call_id not in log_call_ids or call_id in headroom_retrieve_call_ids
++                        or call_id in excluded_call_ids or not _large_log(item.get("output"))):
+                     continue
                  if isinstance(call_id, str) and call_id in read_command_by_call_id:
                      # Finalize by CONTENT (same gate as ContentRouter.apply):
-                     # protect unless the output is confidently non-code DATA.
+@@ -3036,7 +3068,14 @@
+             target_item = updated_items[item_idx]
+             if not isinstance(target_item, dict):
+                 continue
+-            if _set_slot_text(target_item, slot_ref, result.compressed):
++            replacement = result.compressed
++            if target_item.get("type") in self.OPENAI_RESPONSES_OUTPUT_TYPES:
++                if not _recoverable_log(target_item["output"], replacement):
++                    continue
++                header = _CODEX_HEADER.match(target_item["output"])
++                if header and not replacement.startswith(header[0]):
++                    replacement = header[0] + replacement
++            if _set_slot_text(target_item, slot_ref, replacement):
+                 modified = True
+                 tokens_saved_total += result.tokens_saved
+                 for transform in result.transforms_applied:

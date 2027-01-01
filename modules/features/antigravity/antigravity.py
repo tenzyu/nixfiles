@@ -410,7 +410,8 @@ def compress(event, command):
         r"Command exited with code 0\.\r?\n\r?\nCommand output:\r?\n", text)
     prefix = header[0] if header else ""
     text = text[len(prefix):]
-    if "headroom_retrieve" in command or "rtk bypass" in command:
+    if (len(text) < 4096 or "headroom_retrieve" in command or "hash=" in text
+            or "<<ccr:" in text or re.search(r"\brtk\b|diff-blast|cce-search|graphify-search", command)):
         return {}
     if not all(re.match(r"^(?:\d{4}-\d\d-\d\d[ T:0-9.,Z+-]*\s+)?\[?(?:INFO|DEBUG|WARN|ERROR|TRACE)\b", line)
                for line in text.splitlines()):
@@ -422,8 +423,8 @@ def compress(event, command):
         "messages": [{"role": "tool", "tool_call_id": "log", "content": text}],
         "config": {"mode": "ccr"},
     })["messages"][0]["content"]
-    marker = re.search(r"hash=([0-9a-f]+)", compressed)
-    if marker and len(compressed) < len(text) and retrieve(marker[1]) == text:
+    markers = re.findall(r"(?:Retrieve (?:more|original): hash=|<<ccr:)([a-f0-9]{12,24})\b", compressed)
+    if len(markers) == 1 and len(compressed) < len(text) and retrieve(markers[0]) == text:
         out_text = prefix + compressed
         emit_telemetry({
             "hook": "headroom_ccr",

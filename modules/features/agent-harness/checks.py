@@ -1,6 +1,8 @@
 import fcntl
 import json
 import os
+import subprocess
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,8 +51,36 @@ def check_guard(invoke):
     print(f"Evaluator guard: {len(blocked)} blocked, {len(allowed)} allowed")
 
 
+def check_patch(invoke):
+    with tempfile.TemporaryDirectory() as root:
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, capture_output=True)
+
+        git("init", "-q").check_returncode()
+        path = Path(root) / "fixture.py"
+        path.write_text("pass\n")
+        git("add", "fixture.py").check_returncode()
+        lines = [f"def method_{i}(): return {i}\n" for i in range(800)]
+        lines[393] = "def middle_sentinel(): return 393\n"
+        path.write_text("".join(lines))
+        for option in ("--exit-code", "--invalid-fixture-option"):
+            args = ["diff", option]
+            expected = git(*args)
+            command = "git " + " ".join(args)
+            decision = invoke(command)
+            assert not decision, (command, decision)
+            actual = subprocess.run(command.split(), cwd=root, capture_output=True)
+            assert (actual.stdout, actual.stderr, actual.returncode) == (
+                expected.stdout, expected.stderr, expected.returncode)
+            if option == "--exit-code":
+                assert b"middle_sentinel" in actual.stdout and actual.returncode == 1
+            else:
+                assert actual.stderr and actual.returncode > 1
+
+
 def check_pipeline(invoke, state_name):
     check_guard(invoke)
+    check_patch(invoke)
     for cmd in ["git status", "ls -la", "rg foo", "git log --format=%H"]:
         result = invoke(cmd)
         assert result.get("rewrite") == "rtk " + cmd, (cmd, result)
@@ -60,11 +90,14 @@ def check_pipeline(invoke, state_name):
         "git status --porcelain", "cat foo.json | jq .", "cargo check --message-format=json",
         "gh api /repos/x/y --jq .name", "git status && nix eval --json .#x", "rtk git status",
         "cce-search foo", "graphify update .", "git status --porcelain=v2", "cat 'my data.json'",
-        "git status | jq -r .",
+        "git status | jq -r .", "git diff", "git diff --staged", "git -C src diff HEAD",
+        "git --no-pager show HEAD", "git log -p", "git diff --no-index a b", "git format-patch -1",
+        "git diff && git status", "git diff 2> errors",
     ]:
         result = invoke(cmd)
         assert not result, (cmd, result)
     for cmd in [
+        "git diff && git add -A", "git diff | nix-eval-jobs",
         "cat foo.log", "rg .", 'rg ".*"', "grep -R . .", "git add -A",
         'git commit --no-verify -m "x"', "git push --force origin main",
         "git -C repo push origin +HEAD:refs/heads/master", "git add --all && jq .",

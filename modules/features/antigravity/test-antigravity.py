@@ -391,7 +391,10 @@ try:
     assert post(status.replace("code 0", "code 1") + body) == {}
     assert post(status + "diff --git a/x b/x\n" + body) == {}
     assert post(status + body, "git status --porcelain") == {}
-    for cmd in ("rg --json x", "rtk bypass build", "headroom_retrieve " + key):
+    assert post(summary) == {}
+    assert post(logs + "\nINFO " + summary.splitlines()[-1]) == {}
+    for cmd in ("rg --json x", "rtk bypass build", "headroom_retrieve " + key,
+                "rtk git status", "env rtk test", "git diff", "git show HEAD"):
         assert post(logs, cmd) == {}
     for text in ("def f():\n    pass\n" * 400, "diff --git a/x b/x\n" + logs, json.dumps([logs])):
         assert post(text) == {}

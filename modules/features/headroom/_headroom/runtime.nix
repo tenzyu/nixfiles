@@ -3,7 +3,7 @@
   pkgs,
 }: let
   # 0.46.0 in nixos-unstable fails pythonMetadataCheck (headroom-ai).
-  # Drop once Responses honors protect_recent for tool output slots.
+  # Keep Responses tool output exact unless a large log can be recovered.
   base = pkgs.stable.headroom;
   runtimeDirectory = "headroom";
 in {

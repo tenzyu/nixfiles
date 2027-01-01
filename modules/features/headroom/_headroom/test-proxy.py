@@ -64,14 +64,20 @@ def running_proxy(start, ready):
         proxy.wait(timeout=20)
 
 
-def send_tool_output(url, requests, label, body):
+def send_tool_output(url, requests, label, body, command="build", *, custom=False, name="exec_command"):
+    if custom:
+        call = dict(type="custom_tool_call", name="exec", input=f"tools.exec_command({{cmd: {json.dumps(command)}}})")
+    else:
+        call = dict(type="function_call", name=name, arguments=json.dumps({"cmd": command}))
+    call["call_id"] = "call_1"
     headers = {"Authorization": "Bearer synthetic-local-test"}
     with connect(f"ws://{url.netloc}/v1/responses", additional_headers=headers, proxy=None) as client:
         client.send(json.dumps({
             "type": "response.create", "model": "mock-model", "stream": True, "store": False,
             "input": [
-                {"type": "function_call", "name": "exec_command", "call_id": "call_1", "arguments": "{}"},
-                {"type": "function_call_output", "call_id": "call_1", "output": body},
+                call,
+                {"type": call["type"] + "_output", "call_id": "call_1", "output": body},
+                *[{"type": "message", "role": "user", "content": "next"} for _ in range(5)],
                 {"role": "user", "content": label},
             ],
         }))
@@ -90,18 +96,44 @@ def compressed_log(url, requests):
     return data, key
 
 
+def retrieve(url, key):
+    conn = http.client.HTTPConnection(url.hostname, url.port, timeout=2)
+    try:
+        conn.request("GET", f"/v1/retrieve/{key}")
+        response = conn.getresponse()
+        assert response.status == 200
+        return json.load(response)["original_content"]
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     upstream, start, ready = sys.argv[1:]
     with upstream_requests(upstream) as requests, running_proxy(start, ready) as url:
         data, key = compressed_log(url, requests)
-        conn = http.client.HTTPConnection(url.hostname, url.port, timeout=2)
-        try:
-            conn.request("GET", f"/v1/retrieve/{key}")
-            response = conn.getresponse()
-            assert response.status == 200
-            assert json.load(response)["original_content"] == data
-        finally:
-            conn.close()
+        assert retrieve(url, key) == data
+        header = "Chunk ID: abc\nWall time: 0.1 seconds\nProcess exited with code 0\nOutput:\n"
+        patch = "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n" + "".join(
+            f"+def method_{i}(): return {i}\n" for i in range(800))
+        for custom in (False, True):
+            for label, body, command in [
+                ("short", "\n".join(f"INFO ticket={i}" for i in range(55)), "build"),
+                ("git", header + patch, "git diff"),
+                ("json-header", header + json.dumps([{"n": i} for i in range(800)]), "build"),
+                ("rtk", data, "rtk git status"),
+                ("bypass", data, "rtk bypass build"),
+                ("retrieve", data, "headroom_retrieve " + key),
+                ("nested", data + "\nINFO Retrieve more: hash=" + key, "build"),
+                ("failed", header.replace("code 0", "code 1") + data, "build"),
+            ]:
+                assert send_tool_output(url, requests, label, body, command, custom=custom) == body, label
+            summary = send_tool_output(url, requests, "log-header", header + data, custom=custom)
+            assert summary.startswith(header) and len(summary) < len(data)
+            digest = re.search(r"hash=([a-f0-9]+)", summary)[1]
+            assert send_tool_output(url, requests, "summary", summary, custom=custom) == summary
+            assert retrieve(url, digest) == header + data
+        for name in ("headroom_retrieve", "mcp__headroom__headroom_retrieve"):
+            assert send_tool_output(url, requests, name, data, name=name) == data
         for label, body in {
             "source": "".join(f"def lookup_{i}(x):\n    return x + {i}\n" for i in range(200)),
             "patch": "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-old()\n+new()\n" + "+added()\n" * 500,

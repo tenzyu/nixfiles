@@ -63,6 +63,10 @@ def unsafe_push:
     any(.[]; test("(^|:)(refs/heads/)?(main|master)$"))) or
     any(.[]; test("^[+](.*:)?(refs/heads/)?(main|master)$")));
 def raw:
+  program == "rtk" or
+  any(executable; program == "rtk" or
+    any(git_args; .[0] | IN("diff", "show", "diff-tree", "diff-index", "diff-files", "format-patch")) or
+    (.[0] == "git" and any(.[]; . == "-p" or . == "--patch"))) or
   .[0:2] == ["sed","-n"] or .[0] == "jq" or .[0:2] == ["nix","eval"] or
   any(.[]; test("^--(json|jq|porcelain|message-format=json[^ ]*)(=|$)")) or
   (.[0] == "cat" and any(.[]; endswith(".json")));

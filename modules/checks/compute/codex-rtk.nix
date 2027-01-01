@@ -36,7 +36,7 @@ in {
       codex-rtk-artifacts =
         pkgs.runCommand "check-codex-rtk-artifacts" {
           harnessRelease = import ../../features/agent-harness/_fixture.nix pkgs;
-          nativeBuildInputs = [pkgs.python3];
+          nativeBuildInputs = [pkgs.python3 pkgs.gitMinimal];
           inherit systemConfig requirements agentsText;
           policy = commandPolicy pkgs;
           pipeline = codexDispatcher pkgs home;
