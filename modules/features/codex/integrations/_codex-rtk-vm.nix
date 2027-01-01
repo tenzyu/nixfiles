@@ -256,9 +256,9 @@ in
       """))
 
       agents = machine.succeed("cat /home/tenzyu/.codex/AGENTS.md").strip()
-      assert len(agents.splitlines()) == 3 and "RTK.md" not in agents, agents
+      assert len(agents.splitlines()) == 4 and "RTK.md" not in agents, agents
       machine.succeed("test ! -e /home/tenzyu/.codex/RTK.md")
-      for needle in ("cce-search", "graphify-search", "diff-blast", "headroom_retrieve", "rtk bypass"):
+      for needle in ("cce-search", "graphify-search", "diff-blast", "headroom_retrieve", "rtk bypass", "automatically commit"):
           assert needle in agents, (needle, agents)
 
       feature_list = machine.succeed(

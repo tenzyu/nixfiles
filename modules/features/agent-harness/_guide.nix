@@ -16,13 +16,17 @@ lib: ai: client: let
   review =
     lib.optional blast blastGuide
     ++ lib.optional (recovery != []) "Recover missing output with ${lib.concatStringsSep " or " recovery}.";
+  tools =
+    lib.optional caps.cce ''Find code with `cce-search "question"`.''
+    ++ lib.optional caps.graphify "Trace dependencies with `graphify-search NAME`."
+    ++ lib.optional (review != []) (lib.concatStringsSep " " review);
+  extra = client.extraGuide or "";
   guide =
     lib.concatMapStrings (line: line + "\n") (
-      lib.optional caps.cce ''Find code with `cce-search "question"`.''
-      ++ lib.optional caps.graphify "Trace dependencies with `graphify-search NAME`."
-      ++ lib.optional (review != []) (lib.concatStringsSep " " review)
+      tools
+      ++ lib.optional (tools != [] || extra != "") "After successful verification, automatically commit only your own task changes locally using Conventional Commits. Review the diff first and preserve unrelated staged and unstaged edits. Skip read-only tasks, failed verification, empty changes and explicit no-commit requests. Report commit hashes and remaining work. Push only on explicit request."
     )
-    + (client.extraGuide or "");
+    + extra;
 in {
   inherit blast guide headroom rtk;
   files = lib.optionalAttrs (client.enable && client.guidePath != null && guide != "") {

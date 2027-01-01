@@ -44,10 +44,10 @@ for name in ("AGENTS.md", "hooks.json"):
 checks = runpy.run_path(sys.argv[1])
 guide_text = (config / "AGENTS.md").read_text()
 guide_lines = guide_text.splitlines()
-assert len(guide_lines) == 5, guide_lines
-checks["check_guide"]("\n".join(guide_lines[:3]), "headroom_retrieve HASH")
-assert "exit_plan_mode" in guide_lines[3], guide_lines[3]
-assert "task_status" in guide_lines[4], guide_lines[4]
+assert len(guide_lines) == 6, guide_lines
+checks["check_guide"]("\n".join(guide_lines[:4]), "headroom_retrieve HASH")
+assert "exit_plan_mode" in guide_lines[4], guide_lines[4]
+assert "task_status" in guide_lines[5], guide_lines[5]
 hooks = json.loads((config / "hooks.json").read_text())["nixfiles"]
 for variant, enabled in (
     ("standaloneAntigravity", True),

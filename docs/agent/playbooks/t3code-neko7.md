@@ -71,8 +71,8 @@ omits remote plugin skills. Manual harness commands use hooks. Check the
 and confirm ordinary provider skills remain discoverable.
 
 1. Check for one `UserPromptSubmit` and one unfiltered `PreToolUse` hook in `/etc/codex/config.toml` and the
-   three-line exploration guide in `~/.codex/AGENTS.md`. Confirm the guide
-   mentions `rtk bypass` without importing `RTK.md`.
+   four-line shared guide in `~/.codex/AGENTS.md`. Confirm the guide
+   mentions `rtk bypass` without importing `RTK.md` and limits automatic local commits to verified task changes.
 2. In `codex app-server`, check that `hooks/list` reports `source: "system"`,
    `isManaged: true`, `trustStatus: "managed"` and `enabled: true` for RTK.
 3. Request bare `git status` with an available Codex provider. Verify one

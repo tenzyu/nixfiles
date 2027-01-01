@@ -29,10 +29,13 @@ allowed = [
 
 def check_guide(guide, retrieve_marker):
     lines = guide.splitlines()
-    assert len(lines) == 3 and "RTK.md" not in guide, guide
+    assert len(lines) == 4 and "RTK.md" not in guide, guide
     assert "cce-search" in lines[0] and "graphify-search" in lines[1], guide
     for marker in ("diff-blast", "rtk bypass", retrieve_marker):
         assert marker in lines[2], guide
+    for marker in ("After successful verification", "automatically commit only your own task changes",
+                   "Conventional Commits", "explicit no-commit requests", "Push only on explicit request"):
+        assert marker in lines[3], guide
 
 
 def check_guard(invoke):
