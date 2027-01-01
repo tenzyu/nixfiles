@@ -2,6 +2,8 @@
 
 Keep one loopback user unit, `t3code-neko7.service`. Use the [T3 profile](workload-releases.md#t3) and user profile Codex. Only disabling local T3 removes its monitoring probe and Grafana link.
 
+The T3 client bundles the pinned harness catalog. Update the agent-harness input and rebuild the T3 profile to refresh it. After activation, select `$guide-scout` and `/play-feature` in a draft. Expect `[child:guide:scout]` and `[playbook:feature]`. Cancel the draft. These suggestions require no generated provider skills.
+
 ## Preconditions for activation
 
 Run [isolated checks](../../agent/playbooks/t3code-neko7.md#verification) and `just t3-info`. Before installation check the port with `ss -lntp "sport = :$(just t3-info | jq -r .port)"`. Review `just build` or `just realise nixosConfigurations.neko7.config.system.build.toplevel`. Stop on failure. Get separate approval for live edits, activation and reboot.

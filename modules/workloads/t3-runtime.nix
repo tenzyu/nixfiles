@@ -32,10 +32,18 @@ in {
               harness = home.local.agentHarness.package;
               agents = inputs.llm-agents.packages.${system};
             };
-        t3code = pkgs.t3code.override {
+        baseT3 = pkgs.t3code.override {
           enableCodex = false;
           enableOpencode = false;
         };
+        t3code =
+          if inputs.agent-harness.ciPlaceholder or false
+          then baseT3
+          else
+            inputs.agent-harness.lib.withT3Composer {
+              t3code = baseT3;
+              catalog = "${home.local.agentHarness.bootstrap}/share/agent-harness/composer.json";
+            };
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
