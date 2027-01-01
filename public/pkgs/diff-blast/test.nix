@@ -25,6 +25,16 @@
     test "$(wc -c < ../staged)" -le 240
     git commit -qm 'feat: rename'
     "$root/bin/diff-blast" HEAD~1..HEAD | grep -F 'Symbols: newSymbol'
+    base=$(git rev-parse HEAD~1)
+    for revision in "$base" "$base..$(git rev-parse HEAD)" "..HEAD" "HEAD~1...HEAD" "BASE..HEAD"; do
+      status=0
+      "$root/bin/diff-blast" "$revision" > ../output 2> ../error || status=$?
+      test "$status" -eq 2
+      test ! -s ../output
+      grep -F 'diff-blast HEAD~1..HEAD' ../error
+      grep -F 'literal HEAD' ../error
+      grep -F 'git diff BASE TARGET' ../error
+    done
     test -z "$(git status --porcelain)"
     git mv lib.nix 日本語.nix
     "$root/bin/diff-blast" --staged --budget 38 > ../utf8

@@ -9,7 +9,8 @@ Use the checkout's direnv shell. Keep credentials, private media, indexes and gr
 | Evaluated boundaries | `just contracts`, `just check architecture`, [ownership](../memory/architecture.md) |
 | Selections and inputs | `just graph zoxide`, `just impact jay` |
 | [Trusted checkout](../adr/0006-agent-context.md) | `cce-search "SSH host key persistence"` (optional `--top-k 8`), `graphify-index` after edits, `graphify-search services.openssh --depth 1 --budget 800` |
-| Review current callers | `diff-blast`, `diff-blast --staged`, `diff-blast BASE..HEAD` |
+| Review tracked edits | `diff-blast` for unstaged changes and `diff-blast --staged` for staged changes. Inspect untracked files separately with `git status --short`. |
+| Review commits | Check `git rev-parse HEAD` against the requested target. In `diff-blast BASE..HEAD`, replace only BASE. For the last commit run `diff-blast HEAD~1..HEAD`. For a different target use `git diff BASE TARGET`. |
 | Independent review | Fresh `codex review --base <branch>` or `codex review --uncommitted` |
 | [Checks](ci-validation.md) | `just eval-checks` or targeted `nix eval` |
 

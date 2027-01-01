@@ -12,8 +12,9 @@ lib: ai: client: let
   recovery =
     lib.optional headroom (client.retrieveHint or "`headroom_retrieve` by hash")
     ++ lib.optional (rtk != null) "`rtk bypass COMMAND`";
+  blastGuide = "Use `diff-blast` for unstaged tracked edits, `diff-blast --staged` for the index, or `diff-blast BASE..HEAD` for commits. Replace only BASE (e.g. `diff-blast HEAD~1..HEAD`). Keep HEAD literal and verify it matches the review target.";
   review =
-    lib.optional blast "Review changes with `diff-blast`."
+    lib.optional blast blastGuide
     ++ lib.optional (recovery != []) "Recover missing output with ${lib.concatStringsSep " or " recovery}.";
   guide =
     lib.concatMapStrings (line: line + "\n") (
@@ -30,7 +31,7 @@ in {
   reviewer = ''
     Verify the requested Git endpoints. Start with git diff --stat --find-renames, then inspect individual hunks with --no-ext-diff --no-textconv -U3.
     For a working tree include staged, unstaged and untracked changes. For branch reviews use the merge base.
-    ${lib.optionalString blast "Use diff-blast for working changes, --staged for the index or BASE..HEAD for commits. Verify current-checkout hints against both endpoints."}
+    ${lib.optionalString blast "${blastGuide} Verify current-checkout hints against both endpoints."}
     Trace changed contracts to callers and tests. Search deleted names at the base. Expand only unresolved risks.
     Report actionable findings by severity with path, line, trigger and effect. State uncovered areas even when no defect is found.
   '';

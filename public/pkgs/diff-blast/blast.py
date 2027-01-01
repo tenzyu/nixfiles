@@ -47,9 +47,17 @@ def run(*args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    revision_help = (
+        "Use diff-blast BASE..HEAD (e.g. diff-blast HEAD~1..HEAD). "
+        "Replace only BASE. Check that literal HEAD is the intended target "
+        "or use git diff BASE TARGET for other endpoints."
+    )
+    parser = argparse.ArgumentParser(
+        description=__doc__ + " Without arguments, inspect unstaged tracked edits.",
+        epilog=revision_help,
+    )
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--staged", action="store_true")
+    mode.add_argument("--staged", action="store_true", help="inspect staged changes")
     mode.add_argument("revision", nargs="?", help="BASE..HEAD")
     parser.add_argument("--depth", choices=(1, 2), type=int, default=2)
     parser.add_argument("--budget", type=int, default=1600, help="conservative UTF-8 byte ceiling")
@@ -62,11 +70,14 @@ def main():
     diff = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames"]
     if args.staged:
         diff.append("--cached")
-    elif args.revision:
-        if not args.revision.endswith("..HEAD"):
-            parser.error("expected BASE..HEAD")
-        base = git("rev-parse", "--verify", "--end-of-options", args.revision[:-6] + "^{commit}").strip()
-        diff.extend([base, "HEAD"])
+    elif args.revision is not None:
+        base, _, target = args.revision.partition("..")
+        if not base or target != "HEAD":
+            parser.error(revision_help)
+        resolved = run("@git@", "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+        if resolved.returncode:
+            parser.error(f"Cannot resolve base {base!r}. {revision_help}")
+        diff.extend([resolved.stdout.strip(), "HEAD"])
     paths = git(*diff, "--name-only", "-z", "--").split("\0")[:-1]
     if not paths:
         return

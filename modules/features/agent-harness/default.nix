@@ -136,7 +136,13 @@ in {
           caps = probeHome.local.ai.capabilities;
           hasCce = lib.hasInfix "cce-search" mockGuide;
           hasGraphify = lib.hasInfix "graphify-search" mockGuide;
-          hasBlast = lib.hasInfix "diff-blast" mockGuide;
+          hasBlast = lib.all (guide:
+            lib.all (example: lib.hasInfix example guide) [
+              "`diff-blast`"
+              "`diff-blast --staged`"
+              "`diff-blast BASE..HEAD`"
+              "`diff-blast HEAD~1..HEAD`"
+            ]) [mockGuide (guideOf probeHome.local.ai {}).reviewer];
           hasBypass = lib.hasInfix "rtk bypass" mockGuide;
           hasRetrieve = lib.hasInfix "headroom_retrieve HASH" mockGuide;
           hasExtra = lib.hasInfix "Keep mock output concise." mockGuide;
