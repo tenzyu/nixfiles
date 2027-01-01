@@ -5,7 +5,7 @@
   ...
 }: let
   pipeline = import ./_pipeline.nix {inherit lib;};
-  guideOf = import ./_guide.nix;
+  guideOf = import ./_guide.nix lib;
 in {
   flake.modules.nixos.agent-harness = {
     config,
@@ -27,32 +27,9 @@ in {
     pkgs,
     ...
   }: let
-    caps = config.local.ai.capabilities;
+    ai = config.local.ai;
     cfg = config.local.agentHarness;
-    enabledClients = lib.filterAttrs (_: c: c.enable && c.guidePath != null) config.local.ai.clients;
-    clientFiles =
-      lib.mapAttrs' (_name: client: let
-        text =
-          guideOf {
-            inherit lib;
-            cce = caps.cce;
-            graphify = caps.graphify;
-            headroom =
-              if client.useHeadroom != null
-              then client.useHeadroom
-              else caps.headroom;
-            rtk =
-              if client.useRtk != null
-              then client.useRtk
-              else caps.rtk;
-            retrieve = client.retrieveHint;
-          }
-          + client.extraGuide;
-      in {
-        name = client.guidePath;
-        value = lib.mkIf (text != "") {text = lib.mkAfter text;};
-      })
-      enabledClients;
+    clientFiles = lib.concatMapAttrs (_: client: (guideOf ai client).files) ai.clients;
 
     inherit (config.home) homeDirectory;
     placeholder = inputs.agent-harness.ciPlaceholder or false;
@@ -93,10 +70,10 @@ in {
     config = lib.mkIf config.local.features.agent-harness.enable {
       local.ai.capabilities.harness = true;
       home.packages =
-        lib.optional (caps.cce && caps.graphify) pkgs.diff-blast
+        lib.optional (guideOf ai {}).blast pkgs.diff-blast
         ++ [cfg.package];
       home.file =
-        lib.optionalAttrs (enabledClients != {}) clientFiles
+        clientFiles
         // lib.optionalAttrs (!placeholder) (releases.selection {
           inherit lib homeDirectory skillNames;
           inherit (cfg) bootstrap;
@@ -160,6 +137,7 @@ in {
           hasCce = lib.hasInfix "cce-search" mockGuide;
           hasGraphify = lib.hasInfix "graphify-search" mockGuide;
           hasBlast = lib.hasInfix "diff-blast" mockGuide;
+          hasBypass = lib.hasInfix "rtk bypass" mockGuide;
           hasRetrieve = lib.hasInfix "headroom_retrieve HASH" mockGuide;
           hasExtra = lib.hasInfix "Keep mock output concise." mockGuide;
         };
@@ -174,6 +152,7 @@ in {
           hasCce = true;
           hasGraphify = true;
           hasBlast = true;
+          hasBypass = true;
           hasRetrieve = true;
           hasExtra = true;
         };

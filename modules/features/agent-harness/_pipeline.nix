@@ -1,6 +1,4 @@
 {lib}: let
-  guideOf = import ./_guide.nix;
-
   commandPolicy = pkgs:
     pkgs.writeShellScript "agent-command-policy" ''
       policy() {
@@ -90,32 +88,11 @@
       emit_telemetry "pass" ""
       exit 0
     '';
-
-  mkClientAdapter = {
-    pkgs,
-    capabilities,
-    retrieve ? "`headroom_retrieve` by hash",
-    extraGuide ? "",
-    rtk ? null,
-  }: let
-    baseGuide = guideOf {
-      inherit lib retrieve;
-      inherit (capabilities) cce graphify headroom rtk;
-    };
-  in {
-    guide = baseGuide + extraGuide;
-    policy = commandPolicy pkgs;
-    # ACP already dispatched the native event. Only apply shell policy to its Bash projection.
-    dispatch = dispatcher pkgs rtk null;
-    telemetry = ./telemetry.py;
-    diffReviewerText = ''
-      Verify the requested Git endpoints. Start with git diff --stat --find-renames, then inspect individual hunks with --no-ext-diff --no-textconv -U3.
-      For a working tree include staged, unstaged and untracked changes. For branch reviews use the merge base.
-      ${lib.optionalString (capabilities.cce && capabilities.graphify) "Use diff-blast for working changes, --staged for the index or BASE..HEAD for commits. Verify current-checkout hints against both endpoints."}
-      Trace changed contracts to callers and tests. Search deleted names at the base. Expand only unresolved risks.
-      Report actionable findings by severity with path, line, trigger and effect. State uncovered areas even when no defect is found.
-    '';
-  };
 in {
-  inherit commandPolicy dispatcher mkClientAdapter;
+  inherit commandPolicy dispatcher;
+  codexDispatcher = pkgs: home: let
+    ai = home.local.ai;
+    context = import ./_guide.nix lib ai ai.clients.codex;
+  in
+    dispatcher pkgs context.rtk home.local.agentHarness.package;
 }

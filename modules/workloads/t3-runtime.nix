@@ -18,20 +18,9 @@ in {
     host = self.nixosConfigurations.${hostName};
     user = "tenzyu";
     home = host.config.local.profiles.${user};
-    capabilities = home.local.ai.capabilities;
-    headroom = home.local.ai.proxies.default or computeNetwork.endpoints.headroom;
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
-        antigravity =
-          if home.local.features.antigravity.enable
-          then home.local.antigravity.package
-          else
-            import ../features/antigravity/_wrap.nix {
-              inherit pkgs lib capabilities headroom;
-              harness = home.local.agentHarness.package;
-              agents = inputs.llm-agents.packages.${system};
-            };
         baseT3 = pkgs.t3code.override {
           enableCodex = false;
           enableOpencode = false;
@@ -47,7 +36,7 @@ in {
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
-          paths = [t3code antigravity home.local.agentHarness.package pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
+          paths = [t3code home.local.antigravity.package home.local.agentHarness.package pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
           passthru.info = {
             inherit (t3code) version;

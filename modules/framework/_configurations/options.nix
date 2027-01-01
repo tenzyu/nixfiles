@@ -131,10 +131,15 @@
             default = null;
             description = "Override whether this client advertises RTK (null = inherit local.ai.capabilities.rtk).";
           };
+          headroomAvailable = mkOption {
+            type = types.bool;
+            default = true;
+            description = "Whether the client adapter can use the published Headroom listeners.";
+          };
           useHeadroom = mkOption {
             type = types.nullOr types.bool;
             default = null;
-            description = "Override whether this client advertises Headroom (null = inherit local.ai.capabilities.headroom).";
+            description = "Use Headroom when available (null inherits availability, false disables compression and recovery hints).";
           };
         };
       });

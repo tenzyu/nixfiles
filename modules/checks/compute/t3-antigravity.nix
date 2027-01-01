@@ -3,7 +3,6 @@
   inputs,
   ...
 }: let
-  computeNetwork = config.local.compute.network;
   computeIdentity = config.local.compute.identity;
   unit = "t3code-${computeIdentity.deploymentPrefix}";
 in {
@@ -18,40 +17,47 @@ in {
     inherit (computeFixture) host user;
     home = host.config.local.profiles.${user};
     capabilitiesFor = home: home.local.ai.capabilities;
-    antigravityFor = home:
-      import ../../features/antigravity/_wrap.nix {
-        inherit pkgs lib;
-        capabilities = capabilitiesFor home;
-        harness = home.local.agentHarness.package;
-        agents = inputs.llm-agents.packages.${system};
-        inherit (computeNetwork.endpoints) headroom;
-      };
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       t3-antigravity = let
         service = home.systemd.user.services.headroom.Service;
-        withFeatures = features:
+        withProfile = local:
           (host.extendModules {
             modules = [
-              {local.profiles.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
+              {local.profiles.${user}.local = local;}
             ];
           }).config.local.profiles.${
             user
           };
+        withFeatures = features:
+          withProfile {features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;};
         standalone = withFeatures {
+          antigravity = false;
           codex = false;
           codex-headroom = false;
         };
         disabled = withFeatures {headroom = false;};
+        fallback = withProfile {
+          features.headroom.enable = lib.mkForce false;
+          headroom.instances.alt = {
+            port = 8789;
+            upstreamUrl = home.local.ai.proxies.default.upstreamUrl;
+          };
+        };
+        optedOut = withProfile {ai.clients.antigravity.useHeadroom = false;};
         ordersHeadroom = home: lib.elem "headroom.service" home.systemd.user.services.${unit}.Unit.After;
       in
         assert (capabilitiesFor standalone).headroom && ordersHeadroom standalone;
+        assert (capabilitiesFor fallback).headroom && !(ordersHeadroom fallback);
+        assert (capabilitiesFor optedOut).headroom;
         assert !(capabilitiesFor disabled).headroom && !(ordersHeadroom disabled);
           pkgs.runCommand "check-t3-antigravity" {
             nativeBuildInputs = [pkgs.python3];
             runtime = config.packages.neko7-t3-runtime;
-            standaloneAntigravity = antigravityFor standalone;
-            disabledAntigravity = antigravityFor disabled;
+            standaloneAntigravity = standalone.local.antigravity.package;
+            fallbackAntigravity = fallback.local.antigravity.package;
+            optedOutAntigravity = optedOut.local.antigravity.package;
+            disabledAntigravity = disabled.local.antigravity.package;
             inherit (service) ExecStart ExecStartPost;
           } ''
             export PATH="$runtime/bin:$PATH"

@@ -1,5 +1,5 @@
 {lib, ...}: let
-  inherit (import ../../features/agent-harness/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
+  inherit (import ../../features/agent-harness/_pipeline.nix {inherit lib;}) commandPolicy codexDispatcher;
 in {
   perSystem = {
     config,
@@ -10,6 +10,12 @@ in {
     computeFixture = config.hostFixtures.compute;
     host = computeFixture.host;
     home = host.config.local.profiles.${computeFixture.user};
+    withoutRewrite =
+      (host.extendModules {
+        modules = [{local.profiles.${computeFixture.user}.local.ai.clients.codex.useRtk = false;}];
+      }).config.local.profiles.${
+        computeFixture.user
+      };
     codex = import ../../features/codex/_home.nix lib home;
     systemConfig = host.config.environment.etc."codex/config.toml".source;
     requirements = host.config.environment.etc."codex/requirements.toml".source;
@@ -23,7 +29,7 @@ in {
         reviewer = home.home.file."${codex.relative}/agents/diff-reviewer.toml".source;
         rtkConfig = home.xdg.configFile."rtk/config.toml".source;
         codex = home.local.codex.package;
-        rtk = host.pkgs.llm-agents.rtk;
+        rtk = home.local.ai.tools.rtk;
       };
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -32,8 +38,8 @@ in {
           nativeBuildInputs = [pkgs.python3];
           inherit systemConfig requirements agentsText;
           policy = commandPolicy pkgs;
-          pipeline = dispatcher pkgs host.pkgs.llm-agents.rtk home.local.agentHarness.package;
-          noRtk = dispatcher pkgs null home.local.agentHarness.package;
+          pipeline = codexDispatcher pkgs home;
+          noRtk = codexDispatcher pkgs withoutRewrite;
         } ''
           export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
           export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/run"

@@ -1,14 +1,12 @@
 {lib, ...}: let
-  inherit (import ../../agent-harness/_pipeline.nix {inherit lib;}) dispatcher;
+  inherit (import ../../agent-harness/_pipeline.nix {inherit lib;}) codexDispatcher;
 
   guardedHook = pkgs: users:
     pkgs.writeShellScript "codex-rtk-hook" ''
       account="$(${pkgs.coreutils}/bin/id -un 2>/dev/null || true)"
       case "$account" in
-        ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: home: let
-          rtk = home.local.ai.tools.rtk;
-        in "${lib.escapeShellArg name}) exec ${dispatcher pkgs rtk home.local.agentHarness.package} ;;")
-        users)}
+        ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: home: "${lib.escapeShellArg name}) exec ${codexDispatcher pkgs home} ;;")
+          users)}
       esac
       exit 0
     '';

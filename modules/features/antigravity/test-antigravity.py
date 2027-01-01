@@ -49,7 +49,12 @@ checks["check_guide"]("\n".join(guide_lines[:3]), "headroom_retrieve HASH")
 assert "exit_plan_mode" in guide_lines[3], guide_lines[3]
 assert "task_status" in guide_lines[4], guide_lines[4]
 hooks = json.loads((config / "hooks.json").read_text())["nixfiles"]
-for variant, enabled in (("standaloneAntigravity", True), ("disabledAntigravity", False)):
+for variant, enabled in (
+    ("standaloneAntigravity", True),
+    ("fallbackAntigravity", True),
+    ("disabledAntigravity", False),
+    ("optedOutAntigravity", False),
+):
     runtime = Path(os.environ[variant])
     variant_profile = profile.with_name(variant)
     subprocess.run([runtime / "bin/agy", "acp", "--gemini-dir", str(variant_profile), "--help"],

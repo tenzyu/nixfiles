@@ -13,14 +13,25 @@ in {
     computeFixture = config.hostFixtures.compute;
     inherit (computeFixture) host user;
     current = host.config.local.profiles.${user};
-    withFeatures = features:
+    withProfile = local:
       (host.extendModules {
         modules = [
-          {local.profiles.${user}.local.features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;}
+          {local.profiles.${user}.local = local;}
         ];
       }).config.local.profiles.${
         user
       };
+    withFeatures = features:
+      withProfile {features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;};
+    optedOut = withProfile {ai.clients.codex.useHeadroom = false;};
+    alternateOnly = withProfile {
+      features.headroom.enable = lib.mkForce false;
+      ai.clients.codex.useHeadroom = true;
+      headroom.instances.alt = {
+        port = 8789;
+        upstreamUrl = codex-lb.url;
+      };
+    };
     home =
       if current.local.features.codex.enable && current.local.features.codex-headroom.enable && current.systemd.user.services ? headroom
       then current
@@ -40,17 +51,22 @@ in {
       codex-headroom = true;
       headroom = false;
     };
-    usesPlainCodex = sample: let
+    advertisesRecovery = sample: let
       codexHome = import ../../features/codex/_home.nix lib sample;
       guide = sample.home.file."${codexHome.relative}/AGENTS.md".text or "";
     in
+      lib.hasInfix "headroom_retrieve" guide;
+    usesPlainCodex = sample:
       sample.local.codex.package.outPath
       == host.pkgs.llm-agents.codex.outPath
-      && !(lib.hasInfix "headroom_retrieve" guide);
+      && !(advertisesRecovery sample);
     service = home.systemd.user.services.headroom.Service;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-headroom =
+        assert advertisesRecovery home;
+        assert optedOut.systemd.user.services ? headroom && usesPlainCodex optedOut;
+        assert alternateOnly.systemd.user.services ? headroom-alt && usesPlainCodex alternateOnly;
         assert withoutAdapter.systemd.user.services ? headroom && usesPlainCodex withoutAdapter;
         assert !(withoutService.systemd.user.services ? headroom) && usesPlainCodex withoutService;
           pkgs.runCommand "check-codex-headroom" {

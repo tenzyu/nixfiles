@@ -10,7 +10,15 @@ Treat hook feedback as advisory for unsupported shell syntax. Verify caller and 
 
 Headroom 0.44.0 supports one upstream per API family on each listener. Declare isolated listeners under `local.headroom.instances.<name>`, which publish typed endpoints into `local.ai.proxies.<name>` rather than importing private Headroom internals across features. Never infer trust from a model or provider name; test wire protocol, credential routing and recovery with mock endpoints before adding an adapter.
 
-Coding Agent tools (`graphify`, `code-context-engine`, `rtk`, `headroom`, `agent-harness`) publish capabilities and proxies into the typed L1 `local.ai.*` registry (`just contracts`), and agent clients (`codex`, `t3code`/Antigravity) register under `local.ai.clients.<name>` rather than duplicating pairwise integration glue. `agent-harness` supplies the pinned CLI and hooks. The adapters call `harness guard hook` for JSONL telemetry (`$XDG_CACHE_HOME/agent-hooks/events.jsonl`), the role boundary (session-scoped via `$orchestrator` or `[role:orchestrator]`, released by `$orchestrator-off` or `[role:default]`, also enforced by `AGENT_ROLE=orchestrator`), and card injection (active under `HARNESS_ARENA_CARD` or `[deck:X]` tags).
+Coding Agent tools (`graphify`, `code-context-engine`, `rtk`, `headroom`, `agent-harness`) publish capabilities and proxies into the typed L1 `local.ai.*` registry (`just contracts`), and agent clients (`codex`, `t3code`/Antigravity) register under `local.ai.clients.<name>` rather than duplicating pairwise integration glue. `agent-harness` supplies the launcher shared by PATH and absolute hook commands. The adapters call `harness guard hook` for JSONL telemetry (`$XDG_CACHE_HOME/agent-hooks/events.jsonl`), the role boundary (session-scoped via `$orchestrator` or `[role:orchestrator]`, released by `$orchestrator-off` or `[role:default]`, also enforced by `AGENT_ROLE=orchestrator`), and card injection (active under `HARNESS_ARENA_CARD` or `[deck:X]` tags).
+
+For the initial deployment, pin the local Git input to a committed harness with
+`lib.mkLauncher` and activate Home Manager. Older pins retain the legacy fixed
+package. Use the harness input override for isolated verification. After bootstrap,
+run `harness release update ~/dev/agent-harness` as the user, inspect
+`harness release status`, or recover with `harness release rollback`.
+The harness owns release verification, generations and skill selection. Refresh
+the input and rebuild for launcher, dependency or managed skill name changes.
 
 Keep the Responses patch until the unmodified WebSocket test passes upstream. Retrieve missing evidence by hash.
 

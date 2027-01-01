@@ -276,32 +276,58 @@
       };
 
       testGuideCapabilities = let
-        guide = enabled:
-          import ../../features/agent-harness/_guide.nix ({
-              inherit lib;
-              cce = false;
-              graphify = false;
-              headroom = false;
-              rtk = false;
+        guide = capabilities: let
+          cfg = extend [
+            {
+              local.profiles.${user}.local = {
+                ai = {
+                  inherit capabilities;
+                  clients.codex.useRtk = false;
+                };
+                features.codex-headroom.enable = lib.mkForce false;
+              };
             }
-            // enabled);
+          ];
+          home = cfg.local.profiles.${user};
+        in {
+          tools = guideTools (home.home.file.".codex/AGENTS.md".text or "");
+          blast = lib.any (p: lib.getName p == "diff-blast") home.home.packages;
+        };
       in {
         expr = {
+          headroom =
+            guideTools
+            (extend [
+              {local.profiles.${user}.local.ai.clients.codex.useRtk = false;}
+            ]).local.profiles.${
+              user
+            }.home.file.".codex/AGENTS.md".text;
           none = guide {};
-          cce = guideTools (guide {cce = true;});
-          graphify = guideTools (guide {graphify = true;});
-          both = guideTools (guide {
+          cce = guide {cce = true;};
+          graphify = guide {graphify = true;};
+          both = guide {
             cce = true;
             graphify = true;
-          });
-          headroom = guideTools (guide {headroom = true;});
+          };
         };
         expected = {
-          none = "";
-          cce = ["cce-search"];
-          graphify = ["graphify-search"];
-          both = ["cce-search" "graphify-search" "diff-blast"];
           headroom = ["headroom_retrieve"];
+          none = {
+            tools = [];
+            blast = false;
+          };
+          cce = {
+            tools = ["cce-search"];
+            blast = false;
+          };
+          graphify = {
+            tools = ["graphify-search"];
+            blast = false;
+          };
+          both = {
+            tools = ["cce-search" "graphify-search" "diff-blast"];
+            blast = true;
+          };
         };
       };
 
