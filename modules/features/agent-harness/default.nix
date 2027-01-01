@@ -7,6 +7,21 @@
   pipeline = import ./_pipeline.nix {inherit lib;};
   guideOf = import ./_guide.nix;
 in {
+  flake.modules.nixos.agent-harness = {
+    config,
+    helpers,
+    ...
+  }: let
+    users = lib.filterAttrs (_: home: helpers.featureEnabled "agent-harness" home.local.features) config.local.profiles;
+  in {
+    systemd.services =
+      lib.mapAttrs' (name: home:
+        lib.nameValuePair "nixfiles-profile-${name}" {
+          serviceConfig.ExecStartPost = ["${home.local.agentHarness.package}/bin/harness release init"];
+        })
+      users;
+  };
+
   flake.modules.user.agent-harness = {
     config,
     pkgs,
@@ -39,13 +54,29 @@ in {
       })
       enabledClients;
 
+    inherit (config.home) homeDirectory;
+    placeholder = inputs.agent-harness.ciPlaceholder or false;
+    releases = inputs.agent-harness.lib;
     skillNames = lib.optionals cfg.installSkills (builtins.attrNames (builtins.readDir "${inputs.agent-harness}/skills"));
   in {
     options.local.agentHarness = {
-      package = lib.mkOption {
+      bootstrap = lib.mkOption {
         type = lib.types.package;
         default = inputs.agent-harness.packages.${pkgs.stdenv.hostPlatform.system}.default;
-        description = "Shared harness CLI, hooks and manual skills.";
+        description = "Pinned initial harness release.";
+      };
+      package = lib.mkOption {
+        type = lib.types.package;
+        readOnly = true;
+        default =
+          if placeholder
+          then cfg.bootstrap
+          else
+            releases.mkLauncher {
+              inherit pkgs homeDirectory;
+              inherit (cfg) bootstrap;
+            };
+        description = "Shared launcher for PATH and absolute hook commands.";
       };
       installSkills = lib.mkOption {
         type = lib.types.bool;
@@ -66,11 +97,10 @@ in {
         ++ [cfg.package];
       home.file =
         lib.optionalAttrs (enabledClients != {}) clientFiles
-        // (lib.listToAttrs (map (name: {
-            name = ".agents/skills/${name}";
-            value.source = "${cfg.package}/share/agent-harness/skills/${name}";
-          })
-          skillNames))
+        // lib.optionalAttrs (!placeholder) (releases.selection {
+          inherit lib homeDirectory skillNames;
+          inherit (cfg) bootstrap;
+        })
         // lib.optionalAttrs (cfg.modelsText != null) {
           ".agents/models.toml".text = cfg.modelsText;
         };
@@ -88,6 +118,7 @@ in {
       (frameworkBase.extendModules {
         modules = [
           {
+            flake.modules.nixos.agent-harness = self.modules.nixos.agent-harness;
             flake.modules.user = {
               inherit (self.modules.user) agent-harness code-context-engine graphify rtk headroom;
             };
@@ -190,6 +221,9 @@ in {
         pkgs.runCommand "check-agent-harness-core" {
           nativeBuildInputs = [pkgs.python3];
           inherit harness;
+          inherit (probeHome.local.agentHarness) bootstrap;
+          profileHome = probeHome.home.homeDirectory;
+          init = builtins.head adapterProbe.systemd.services.nixfiles-profile-alice.serviceConfig.ExecStartPost;
           dispatch = pipeline.dispatcher pkgs null harness;
           skillLinks = builtins.toJSON (lib.mapAttrsToList (_: file: {
               inherit (file) target source;
@@ -205,11 +239,18 @@ in {
 
           # Exercise discovery through the native profile's read-only directory links.
           harness = Path(os.environ["harness"])
+          state = Path.home() / ".local/state/agent-harness"
+          state.mkdir(parents=True)
+          (state / "bootstrap").symlink_to(os.environ["bootstrap"])
           (Path.home() / ".agents/skills").mkdir(parents=True)
           for link in json.loads(os.environ["skillLinks"]):
               target = Path.home() / link["target"]
-              target.symlink_to(link["source"])
-          packaged = harness / "share/agent-harness/skills"
+              target.symlink_to(Path.home() / Path(link["source"]).relative_to(os.environ["profileHome"]))
+          assert os.environ["init"] == f"{harness}/bin/harness release init"
+          subprocess.run([harness / "bin/harness", "release", "init"], check=True)
+          for link in json.loads(os.environ["skillLinks"]):
+              assert (Path.home() / link["target"] / "SKILL.md").is_file(), link
+          packaged = state / "selected/share/agent-harness/skills"
           expected = {skill.parent.name for skill in packaged.glob("*/SKILL.md")}
           assert {"how", "orchestrator"} <= expected, expected
           report = subprocess.check_output([harness / "bin/harness", "doctor", "--json"])
