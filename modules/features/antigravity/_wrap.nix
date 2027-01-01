@@ -10,21 +10,24 @@
   endpoint = lib.optionalString (client.proxy != null) client.proxy.url;
   guard = lib.optionalString (ai.tools.harness != null) "${ai.tools.harness}/bin/harness";
   adapter = "${pkgs.python3.interpreter} -I ${./antigravity.py} ${lib.escapeShellArg endpoint}";
-  hook = {
-    matcher = "^run_command$";
-    hooks = [
-      {
-        type = "command";
-        command = "${adapter} ${dispatcher pkgs client.rtk null} ${commandPolicy pkgs} ${lib.escapeShellArg guard} ${../agent-harness/telemetry.py}";
-        timeout = 8;
-      }
-    ];
+  handler = {
+    type = "command";
+    command = "${adapter} ${dispatcher pkgs client.rtk null} ${commandPolicy pkgs} ${lib.escapeShellArg guard} ${../agent-harness/telemetry.py}";
+    timeout = 8;
+  };
+  postTools =
+    lib.optional (client.proxy != null) "run_command"
+    ++ lib.optionals (ai.tools.harness != null) [".*delegate_task" ".*tool_call" "mcp_tool" "call_mcp_tool"];
+  toolHook = matcher: {
+    inherit matcher;
+    hooks = [handler];
   };
   hooks = pkgs.writeText "t3-agy-hooks.json" (builtins.toJSON {
     nixfiles = {
-      PreToolUse = [(hook // {matcher = ".*";})];
-      PostToolUse = lib.optional (client.proxy != null) hook;
-      PreInvocation = hook.hooks;
+      PreToolUse = [(toolHook ".*")];
+      PostToolUse = lib.optional (postTools != []) (toolHook "^(${lib.concatStringsSep "|" postTools})$");
+      PreInvocation = [handler];
+      Stop = lib.optional (ai.tools.harness != null) handler;
     };
   });
   guide = pkgs.writeText "t3-agy-AGENTS.md" core.guide;

@@ -98,12 +98,9 @@ def parse_tool_args(raw):
 def parse_nested_mcp_call(tc):
     name = tc.get("name", "")
     args = parse_tool_args(tc.get("args", tc.get("arguments")))
-    if name == "mcp_t3-code_tool_call":
-        inner_name = args.get("name") or args.get("toolName") or ""
-        inner_args = parse_tool_args(args.get("arguments", args.get("input")))
-        return inner_name, inner_args
-    if name == "mcp_tool":
-        inner_name = args.get("toolName") or args.get("name") or ""
+    if name in ("mcp_t3-code_tool_call", "tool_call", "mcp_tool"):
+        primary, alternate = ("toolName", "name") if name == "mcp_tool" else ("name", "toolName")
+        inner_name = args.get(primary) or args.get(alternate) or ""
         inner_args = parse_tool_args(args.get("arguments", args.get("input")))
         if not inner_args and "taskId" in args:
             inner_args = args
@@ -163,21 +160,6 @@ def handle_exit_plan_mode(event, args):
     }
 
 
-def extract_task_status_id(call):
-    name = call.get("name", "")
-    args = parse_tool_args(call.get("args"))
-    if name == "mcp_t3-code_task_status":
-        tid = args.get("taskId")
-        return tid if isinstance(tid, str) and tid else None
-    if name == "mcp_tool":
-        inner_name = args.get("toolName") or args.get("name")
-        if inner_name in ("task_status", "mcp_t3-code_task_status"):
-            nested = parse_tool_args(args.get("arguments", args.get("input")))
-            tid = nested.get("taskId") if nested else args.get("taskId")
-            return tid if isinstance(tid, str) and tid else None
-    return None
-
-
 def task_already_inlined(rows, task_id):
     inlined = False
     child_thread = None
@@ -202,9 +184,9 @@ def task_already_inlined(rows, task_id):
     return inlined
 
 
-def handle_task_status(event, call):
-    task_id = extract_task_status_id(call)
-    if not task_id:
+def handle_task_status(event, args):
+    task_id = args.get("taskId")
+    if not isinstance(task_id, str) or not task_id:
         return {}
     rows = load_post_checkpoint(event.get("transcriptPath"))
     if not task_already_inlined(rows, task_id):
@@ -388,7 +370,10 @@ def harness(event, only):
             [sys.argv[4], "guard", "hook", "--format", "antigravity", "--only", only],
             input=json.dumps(event), text=True, timeout=2,
         )
-        return json.loads(raw) if raw.strip() else {}
+        response = json.loads(raw) if raw.strip() else {}
+        if not isinstance(response, dict):
+            raise ValueError("expected a hook response object")
+        return response
     except (OSError, subprocess.SubprocessError, ValueError):
         return {"decision": "deny", "reason": "Harness unavailable. Check harness release status or run harness release init CHECKOUT."}
 
@@ -452,41 +437,41 @@ def hook(event):
         except Exception:
             barrier = {}
         return barrier or harness(event, "play")
+    if event_name == "Stop":
+        return harness(event, "all")
     call = event.get("toolCall") or {}
     call_name = call.get("name", "")
-    args = parse_tool_args(call.get("args"))
-    context = {}
+    if event_name == "PostToolUse":
+        if call_name != "run_command":
+            return harness(event, "all")
+        if not sys.argv[1]:
+            return {}
+        try:
+            return compress(event, parse_tool_args(call.get("args"))["CommandLine"])
+        except Exception:
+            return {}
     if event_name == "PreToolUse":
         context = harness(event, "guard")
         if context.get("decision") == "deny":
             return context
+    else:
+        return {}
+    name, args = parse_nested_mcp_call(call)
+    try:
         if call_name == "exit_plan_mode":
-            try:
-                return handle_exit_plan_mode(event, args)
-            except Exception:
-                return {}
-        if call_name in ("mcp_t3-code_task_status", "mcp_tool"):
-            try:
-                return handle_task_status(event, call)
-            except Exception:
-                return {}
-        if call_name in ("write_file", "edit_file"):
-            return {}
+            return context or handle_exit_plan_mode(event, args)
+        if name in ("task_status", "mcp_t3-code_task_status"):
+            return context or handle_task_status(event, args)
+    except Exception:
+        return context
     if call_name == "read_file":
-        if event_name != "PreToolUse" or any(k in args for k in ("StartLine", "EndLine", "ByteOffset")):
+        if any(k in args for k in ("StartLine", "EndLine", "ByteOffset")):
             return context
         command = "cat -- " + shlex.quote(args["Path"])
     elif call_name == "run_command":
         command = args["CommandLine"]
     else:
         return context
-    if event_name == "PostToolUse":
-        try:
-            return compress(event, command)
-        except Exception:
-            return {}
-    if event_name != "PreToolUse":
-        return {}
     session = event.get("conversationId", "")
     payload = dict(hook_event_name="PreToolUse", tool_name="Bash", tool_input={"command": command},
                    cwd=event.get("cwd") or "", session_id="agy-" + session if session else "",

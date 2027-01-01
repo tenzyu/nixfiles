@@ -60,6 +60,15 @@ def dispatch(adapter, command, env=None):
     return json.loads(subprocess.check_output(adapter, input=json.dumps(event), text=True, timeout=6, env=env))
 
 
+def handlers(table, event, tool=None):
+    if tool is None:
+        return table[event]
+    return [handler for group in table[event] if re.fullmatch(group["matcher"], tool)
+            for handler in group["hooks"]]
+
+
+dispatch_tools = ("delegate_task", "mcp_t3-code_delegate_task", "mcp__t3_code_direct__delegate_task",
+                  "mcp_t3-code_tool_call", "tool_call", "mcp_tool", "call_mcp_tool")
 for variant, enabled in (
     ("standaloneAntigravity", True),
     ("alternateOnlyAntigravity", False),
@@ -77,7 +86,13 @@ for variant, enabled in (
     assert (runtime / "bin/headroom_retrieve").is_file() == enabled
     variant_guide = (variant_config / "AGENTS.md").read_text()
     assert ("headroom_retrieve" in variant_guide) == enabled
-    assert bool(variant_hooks["PostToolUse"]) == enabled
+    has_harness = variant != "noHarnessAntigravity"
+    assert len(handlers(variant_hooks, "Stop")) == int(has_harness)
+    assert len(handlers(variant_hooks, "PostToolUse", "run_command")) == int(enabled)
+    for tool in dispatch_tools:
+        assert len(handlers(variant_hooks, "PreToolUse", tool)) == 1
+        assert len(handlers(variant_hooks, "PostToolUse", tool)) == int(has_harness)
+    assert not handlers(variant_hooks, "PostToolUse", "read_file")
     assert ("rtk bypass" in variant_guide) == (variant != "optedOutAntigravity")
     if variant == "standaloneAntigravity":
         assert variant_hooks == hooks
@@ -86,6 +101,9 @@ for variant, enabled in (
 
     variant_pre = shlex.split(variant_hooks["PreToolUse"][0]["hooks"][0]["command"])
     assert bool(variant_pre[3]) == enabled
+    if has_harness:
+        missing = dispatch(variant_pre, "git status", missing_env)
+        assert missing["decision"] == "deny" and "Harness unavailable" in missing["reason"], missing
     if variant == "noHarnessAntigravity":
         assert dispatch(variant_pre, "nix-eval-jobs --flake .", missing_env)["decision"] == "deny"
         assert dispatch(variant_pre, "git status", missing_env) == {"overwrite": {"CommandLine": "rtk git status"}}
@@ -93,11 +111,9 @@ for variant, enabled in (
     if variant == "optedOutAntigravity":
         assert dispatch(variant_pre, "git status") == {}
 
-for name in ("PreToolUse", "PostToolUse"):
-    assert re.fullmatch(hooks[name][0]["matcher"], "run_command")
-    assert len(hooks[name][0]["hooks"]) == 1
-assert hooks["PreInvocation"] == hooks["PostToolUse"][0]["hooks"]
-pre = shlex.split(hooks["PreToolUse"][0]["hooks"][0]["command"])
+assert set(hooks) == {"PreToolUse", "PreInvocation", "PostToolUse", "Stop"}
+assert hooks["PreInvocation"] == hooks["Stop"] == handlers(hooks, "PostToolUse", "run_command")
+pre = shlex.split(handlers(hooks, "PreToolUse", "run_command")[0]["command"])
 
 
 def invoke(cmd, session="fixture"):
@@ -115,8 +131,6 @@ def invoke(cmd, session="fixture"):
     return {}
 
 
-missing = dispatch(pre, "git status", missing_env)
-assert missing["decision"] == "deny" and "Harness unavailable" in missing["reason"], missing
 checks["check_pipeline"](invoke, "agy-fixture.json")
 for tool_name in ("read_file", "exit_plan_mode", "mcp_t3-code_task_status", "mcp_tool"):
     assert re.fullmatch(hooks["PreToolUse"][0]["matcher"], tool_name), tool_name
@@ -124,8 +138,12 @@ for tool_name in ("read_file", "exit_plan_mode", "mcp_t3-code_task_status", "mcp
 
 def invoke_raw(event, env=None):
     merged_env = None if env is None else dict(os.environ, **env)
+    tool = event.get("toolCall", {}).get("name")
+    (handler,) = handlers(hooks, event["hookEventName"], tool)
+    assert handler["type"] == "command"
     return json.loads(
-        subprocess.check_output(pre, input=json.dumps(event), text=True, timeout=6, env=merged_env)
+        subprocess.check_output(shlex.split(handler["command"]), input=json.dumps(event),
+                                text=True, timeout=6, env=merged_env)
     )
 
 
@@ -205,14 +223,13 @@ assert invoke_raw({
     "transcriptPath": str(transcript),
     "toolCall": {"name": "mcp_t3-code_task_status", "args": {"taskId": "task-inline"}},
 })["decision"] == "deny"
-assert invoke_raw({
-    "hookEventName": "PreToolUse",
-    "transcriptPath": str(transcript),
-    "toolCall": {
-        "name": "mcp_tool",
-        "args": {"toolName": "task_status", "arguments": json.dumps({"taskId": "task-inline"})},
-    },
-})["decision"] == "deny"
+for wrapper, key in (("mcp_tool", "toolName"), ("mcp_t3-code_tool_call", "name")):
+    args = {key: "task_status", "arguments": json.dumps({"taskId": "task-inline"})}
+    assert invoke_raw({
+        "hookEventName": "PreToolUse",
+        "transcriptPath": str(transcript),
+        "toolCall": {"name": wrapper, "args": json.dumps(args)},
+    })["decision"] == "deny"
 assert invoke_raw({
     "hookEventName": "PreToolUse",
     "transcriptPath": str(transcript),
@@ -394,8 +411,7 @@ assert "reason" in read() and read()["decision"] == "deny"
 def post(text, command="build"):
     event = dict(hookEventName="PostToolUse", result=text,
                  toolCall=dict(name="run_command", args=dict(CommandLine=command)))
-    cmd = shlex.split(hooks["PostToolUse"][0]["hooks"][0]["command"])
-    return json.loads(subprocess.check_output(cmd, input=json.dumps(event), text=True))
+    return invoke_raw(event)
 
 
 logs = "\n".join(f"2026-01-01 INFO server response code=200 id={i}" for i in range(800))
@@ -441,9 +457,41 @@ for conflict, untouched in [("AGENTS.md", "hooks.json"), ("hooks.json", "AGENTS.
     assert (config / conflict).read_text() == "user-owned"
     assert not (config / untouched).is_symlink()
 
-# Check both directions of the hook protocol without duplicating release policy.
+
+def delegation(name):
+    args = {"task": "Inspect the fixture."}
+    if name in ("mcp_t3-code_tool_call", "tool_call"):
+        args = json.dumps({"name": "delegate_task", "arguments": args})
+    elif name == "mcp_tool":
+        args = {"toolName": "delegate_task", "arguments": json.dumps(args)}
+    elif name == "call_mcp_tool":
+        args = {"ServerName": "t3-code", "ToolName": "delegate_task", "Arguments": json.dumps(args)}
+    return dict(conversationId=name, toolCall=dict(name=name, id="call-1", args=args))
+
+
+completed = json.dumps({"structuredContent": {"taskId": "child", "status": "completed"}})
+stop = dict(hookEventName="Stop", fullyIdle=True, terminationReason="NO_TOOL_CALL")
+
+
 if os.environ.get("realHarness"):
-    # 4. Orchestrator physical boundary, deck injection, and events.jsonl telemetry
+    prompt = dict(hookEventName="PreInvocation", conversationId="guide", invocationNum=1)
+    assert invoke("harness play guide t3-async", "guide") == {}
+    assert invoke_raw(prompt)["injectSteps"]
+    assert invoke_raw(prompt) == {}
+
+    for name in dispatch_tools:
+        event = delegation(name)
+        session = event["conversationId"]
+        assert invoke_raw(dict(hookEventName="PreInvocation", conversationId=session, invocationNum=0,
+                               lastUserInput="/orchestrator /grill-me"))["injectSteps"]
+        assert invoke_raw(dict(hookEventName="PreToolUse", **event))["decision"] == "deny"
+        assert invoke_raw(dict(hookEventName="PostToolUse", **event, result=json.dumps({"taskId": "child"}))) == {}
+        waiting = invoke_raw(dict(stop, conversationId=session))
+        assert waiting == {}, (name, waiting)
+        assert invoke_raw(dict(hookEventName="PostToolUse", **event, result=completed)) == {}
+        decision = invoke_raw(dict(stop, conversationId=session))
+        assert decision["decision"] == "continue" and decision["reason"], decision
+
     assert invoke_raw({
         "hookEventName": "PreToolUse",
         "conversationId": "orch-1",
@@ -483,6 +531,14 @@ if os.environ.get("realHarness"):
     assert "A Minimalist" in body and "principle-laziness-protocol" in body, deck_res
 
 else:
+    forwarded = []
+    for name in dispatch_tools:
+        event = dict(hookEventName="PostToolUse", **delegation(name), result=completed)
+        assert invoke_raw(event) == {}
+        forwarded.append(event)
+    assert invoke_raw(stop) == {"decision": "continue", "reason": "fixture"}
+    lifecycle = (Path.home() / "lifecycle.jsonl").read_text().splitlines()
+    assert [json.loads(line) for line in lifecycle] == [*forwarded, stop]
     assert invoke_raw({
         "hookEventName": "PreToolUse", "conversationId": "fixture",
         "toolCall": {"name": "write_file", "args": {"Path": "example.py"}},
