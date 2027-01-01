@@ -8,7 +8,7 @@ trap 'rm -rf "$stage"' EXIT
 
 # Materialize the locked upstream recipes only on explicit dependency updates.
 # The normal evaluator consumes the resulting files, not these derivations.
-base='(builtins.getFlake (toString .)).inputs.catppuccin'
+base='(builtins.getFlake (toString ./.)).inputs.catppuccin'
 nix_eval() {
   nix eval --impure --no-write-lock-file --no-update-lock-file "$@"
 }
@@ -19,6 +19,12 @@ build_port() {
 
 nix_eval --json --expr "let c = $base; in { catppuccin = c.narHash; nixpkgs = c.inputs.nixpkgs.narHash; }" \
   > "$stage/source.json"
+if cmp -s "$stage/source.json" "$dest/source.json"; then exit 0; fi
+changes=$(git status --porcelain -- "$dest"/{firefox,starship,palette,source.json})
+if [[ -n $changes ]]; then
+  echo 'Review local theme edits before running just update catppuccin.' >&2
+  exit 1
+fi
 for port in firefox starship palette; do
   out=$(build_port "$port")
   mkdir -p "$stage/$port"

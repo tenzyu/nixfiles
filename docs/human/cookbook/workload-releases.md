@@ -46,7 +46,7 @@ Inspect the journal and profile before retrying. Use `just --one t3 stop` and
 `just --one t3 start` around approved database recovery. Software rollback cannot
 downgrade the database.
 
-`just lock update nixpkgs` refreshes the pin in `flake.lock`. After review and
+`just update nixpkgs` refreshes the pin in `flake.lock`. After review and
 approval, `just switch` activates the host unit and prerequisites. Use
 `just --one t3 update` to advance the existing T3 user profile. [Harness releases](t3code-neko7.md#harness-releases)
 select hooks and the command catalog independently.

@@ -7,7 +7,7 @@ Use `just --usage t3 update` for arguments, `just help` for the full tree and
 
 | Task | Start here |
 | --- | --- |
-| Host, boot or lock changes | `just plan`, `just build`, `just lock update INPUT` |
+| Host, boot or lock changes | `just plan`, `just build`, `just update INPUT` |
 | Independent software generations | [T3, Minecraft and SplitCast](workload-releases.md) · [Harness](t3code-neko7.md#harness-releases) |
 | Guests and services | `just compute status`, `just lab`, `just minecraft`, `just mcp` |
 | Store, desktop and signed cache | `just store`, `just desktop`, `just cache` |
@@ -79,7 +79,7 @@ Interactive builds and switches show seconds per executed phase.
 
 ## Lock updates
 
-Run `just lock update` or `just lock update nixpkgs wrappers`. If signed out, run
+Run `just update` or `just update nixpkgs wrappers`. If signed out, run
 `gh auth login --hostname github.com`. Updates reuse CLI authentication once,
 respect explicit GitHub tokens and neither write credentials nor activate.
 Never dump environments or Nix configuration during updates.

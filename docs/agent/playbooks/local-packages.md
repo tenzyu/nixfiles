@@ -17,7 +17,7 @@ Prefer pinned `llm-agents` where available, then nixpkgs and official releases. 
 
 ## Update on demand
 
-Update flake inputs with `just lock update`.
+Update flake inputs with `just update`.
 
 For a local package, use the pinned nix-update tool in the repository
 root.
@@ -28,7 +28,7 @@ root.
 
 Match the fetcher. cclip builds from source. Verify the artifact, version and hash. For a release file that cannot be prefetched during an isolated build, use the SHA-256 SRI from `nix store prefetch-file --json URL`. That flat hash cannot authenticate a tree fetched by `fetchFromGitHub`.
 
-For Skwir, update the input tag in `flake.nix`, run `just lock update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `public/pkgs/skwir/package.nix`.
+For Skwir, update the input tag in `flake.nix`, run `just update skwir` and prefetch the matching `skwir-base` deb. Change only the binary hash in `public/pkgs/skwir/package.nix`.
 
 Update [Herdr](../../../modules/features/herdr/default.nix) through the pinned `llm-agents` input.
 

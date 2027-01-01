@@ -7,7 +7,7 @@
   sources = pkgs:
     assert pkgs.lib.assertMsg
     (builtins.fromJSON (builtins.readFile (assets + "/source.json")) == lockedSource)
-    "Catppuccin assets are stale: run bash modules/features/desktop/_catppuccin/refresh.sh and stage modules/features/desktop/_catppuccin with flake.lock.";
+    "Refresh Catppuccin assets with just update catppuccin. Review the snapshot and flake.lock together.";
       inputs.catppuccin.packages.${pkgs.stdenv.hostPlatform.system}
       // {
         firefox = assets + "/firefox";

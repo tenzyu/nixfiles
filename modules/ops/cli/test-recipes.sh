@@ -80,23 +80,22 @@ just > "$scratch/help"
 just --dump --dump-format json > "$scratch/schema"
 jq -e '
   (.modules.t3.recipes | has("update") and has("generations") and has("rollback") and (has("build") | not)) and
-  (.modules.lock.recipes | has("update")) and
-  (.recipes | has("contracts") and has("check") and has("realise") and (has("update") | not))
+  (.recipes | has("contracts") and has("check") and has("realise") and has("update"))
 ' "$scratch/schema" > /dev/null
 just help > "$scratch/all"
 just help t3 update > "$scratch/update"
 [[ $(<"$scratch/update") == *'user-release.sh t3 update'* ]]
-just --one help lock update > "$scratch/lock"
-[[ $(<"$scratch/lock") == *'system/update.sh'* ]]
+just --one help update > "$scratch/lock"
+[[ $(<"$scratch/lock") == *'system/update.sh'*'catppuccin/refresh.sh'* ]]
 just help switch > "$scratch/system"
 [[ $(<"$scratch/system") == *'--rollback HOST GENERATION'* ]]
 just --one help remote plan > "$scratch/plan"
 [[ $(<"$scratch/plan") == *'installable output="out"'* ]]
-reject help update
+reject help lock
 reject help t3 unknown
 reject help t3 update switch
 reject t3 build
-reject update t3
+reject lock update
 reject help misspelled
 reject help --command
 jq -r '.modules | keys[]' "$scratch/schema" > "$scratch/modules"
@@ -145,12 +144,12 @@ reject diagnostics failed invalid
 reject persist clean /persist/
 reject persist clean /persist/path/../other
 reject persist clean /tmp/other
-reject lock update --help
-reject lock update "two words"
-reject --one lock update --help
+reject update --help
+reject update "two words"
+reject --one update --help
 reject --one lab stop fixture switch
 reject --one splitcast update t3 rollback
-reject --one t3 rollback lock update
+reject --one t3 rollback update
 reject --one t3 update switch
 [[ ! -s $scratch/calls && ! -e $XDG_STATE_HOME ]]
 

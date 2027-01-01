@@ -17,6 +17,13 @@ revision:
     @git rev-parse HEAD
     @git status --short
 
+# Refresh flake inputs and any stale theme snapshots. Omit inputs for all. Activation is separate.
+[group('System')]
+update *inputs:
+    @for input in "$@"; do [[ -n $input && $input != -* && $input != *[[:space:]]* ]] || exit 2; done
+    @bash modules/ops/system/update.sh "$@"
+    @bash modules/features/catppuccin/_catppuccin/refresh.sh
+
 # Inspect the evaluated derivation/output; does not activate.
 [group('System')]
 plan evaluator="iets" *args:
@@ -111,9 +118,6 @@ mod minecraft 'modules/ops/cli/minecraft.just'
 [group('Compute')]
 mod mcp 'modules/ops/cli/mcp.just'
 
-# Refresh flake inputs and theme snapshots without activation.
-[group('System')]
-mod lock 'modules/ops/cli/lock.just'
 
 # Plan or build a remote installable and import its closure.
 [group('System')]

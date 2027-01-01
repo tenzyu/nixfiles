@@ -41,7 +41,7 @@ Before merging privilege, migration or lifecycle changes, obtain candidate integ
 
 ## Catppuccin source updates
 
-After changing Catppuccin or its nixpkgs pin, run `just lock refresh-theme` on x86_64-linux. Review and stage `modules/features/catppuccin/_catppuccin/` with `flake.lock`. Refresh can build Whiskers. Locked Firefox, Starship and palette snapshots avoid import from derivation during validation.
+`just update` regenerates stale Catppuccin snapshots on x86_64-linux. Retry an interrupted refresh with `just update catppuccin`. Review and stage `modules/features/catppuccin/_catppuccin/` with `flake.lock`. Refresh can build Whiskers. Locked Firefox, Starship and palette snapshots avoid import from derivation during validation.
 
 ## Check operator commands
 

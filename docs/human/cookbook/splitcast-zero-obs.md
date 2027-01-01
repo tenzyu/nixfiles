@@ -2,8 +2,8 @@
 
 [Capture branch](https://github.com/tenzyu/splitcast/tree/splitcast-zero-stable) · [Locked inputs](../../../flake.lock) · [Separate product update](../../agent/playbooks/splitcast-consumer.md)
 
-Update with `just lock update`, or update only capture with
-`just lock update splitcast-zero`. No version edits are necessary.
+Update with `just update`, or update only capture with
+`just update splitcast-zero`. No version edits are necessary.
 Review the lock diff and build the neko5 generation before activation.
 
 Use the [packaged plugin and launcher](../../../modules/features/splitcast/splitcast-zero-obs.nix). Avoid manually loading the same module ID.
