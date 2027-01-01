@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798756750,
-        "narHash": "sha256-tYJGQwnY1XBzBAv1n7Vz3rCDfv9t7BsYGxzWV8t8UEw=",
+        "lastModified": 1798785752,
+        "narHash": "sha256-DLlIpF/8HBMrB2y+ywqKro2J8kIK5blcTp1z/mCxaxk=",
         "ref": "refs/heads/main",
-        "rev": "847c0ed92b97efb1a5320cd712a97477a6763606",
-        "revCount": 48,
+        "rev": "2206b28a2f64d3bb875e0bd8b2039627d4b24655",
+        "revCount": 49,
         "type": "git",
         "url": "file:///home/tenzyu/dev/agent-harness"
       },
