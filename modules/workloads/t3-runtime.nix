@@ -21,11 +21,9 @@ in {
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
       neko7-t3-runtime = let
-        baseT3 = pkgs.t3code.override {
-          enableCodex = false;
-          enableOpencode = false;
+        t3code = import ../features/agent-harness/_t3 {
+          t3code = inputs.llm-agents.packages.${system}.t3code.override {providerPackages = [];};
         };
-        t3code = import ../features/agent-harness/_t3 {t3code = baseT3;};
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";

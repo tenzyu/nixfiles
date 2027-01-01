@@ -1,30 +1,30 @@
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
-@@ -5,6 +5,7 @@
- } from "@t3tools/contracts";
+@@ -129,6 +129,7 @@
+ import { WorkflowRequestError } from "@t3tools/contracts/workflow";
  // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure provider mapping.
  import * as NodeCrypto from "node:crypto";
 +import { readHarnessCommands, withHarnessCommands } from "./harnessCommands.ts";
  import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
  import * as HostProcess from "@t3tools/shared/HostProcess";
  import * as HttpObservability from "@t3tools/shared/httpObservability";
-@@ -2322,9 +2323,12 @@
+@@ -2368,9 +2369,12 @@
            },
            { concurrency: "unbounded" },
          );
 -        const commandProviders = loadOptions.usageLimitsCommand
+-          ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
+-          : currentProviders;
 +        const commandProviders = withHarnessCommands(
 +          loadOptions.usageLimitsCommand
--          ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
 +            ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
--          : currentProviders;
 +            : currentProviders,
 +          yield* Effect.promise(readHarnessCommands),
 +        );
          const providers = loadOptions.workspaceSnapshotsOnDemand
            ? withoutWorkspaceSnapshots(
                commandProviders,
-@@ -2572,11 +2576,12 @@
+@@ -2617,11 +2621,12 @@
              if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {
                return { providers: [] };
              }
@@ -40,7 +40,7 @@
              if (instanceId === undefined || cwd === undefined) {
                return { providers: withoutWorkspaceSnapshots(commandProviders) };
              }
-@@ -2691,6 +2696,14 @@
+@@ -2736,6 +2741,14 @@
                          withMcpFailures,
                        )
                      : updates,

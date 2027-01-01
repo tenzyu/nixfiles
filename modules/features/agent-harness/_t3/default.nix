@@ -3,6 +3,7 @@
 t3code.override {
   t3code-unwrapped = t3code.unwrapped.overrideAttrs (old: {
     patches = (old.patches or []) ++ [./composer.patch ./commands.patch];
+    patchFlags = ["-p1" "--fuzz=0"];
     postPatch =
       (old.postPatch or "")
       + ''

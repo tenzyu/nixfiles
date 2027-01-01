@@ -1,6 +1,7 @@
 --- a/apps/web/src/components/chat/ComposerCommandMenu.tsx
 +++ b/apps/web/src/components/chat/ComposerCommandMenu.tsx
-@@ -41,4 +41,11 @@
+@@ -43,6 +43,13 @@
+ import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
  export type ComposerCommandItem =
 +  | {
@@ -12,33 +13,42 @@
 +    }
    | {
        id: string;
+       type: "path";
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -156,4 +156,5 @@
+@@ -171,6 +171,7 @@
+ import { ComposerStashBadge } from "./ComposerStashBadge";
  import { ComposerStashMenu } from "./ComposerStashMenu";
  import { useComposerTriggerState } from "./useComposerTriggerState";
 +import { withHarnessItems } from "./harnessMenu";
  import { useComposerMenuItems } from "./useComposerMenuItems";
  import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
-@@ -1511,5 +1512,5 @@
+ import {
+@@ -1583,7 +1584,7 @@
+     composerReviewComments.length === 0;
    const linkedEnvironments = useLinkedEnvironments(environmentId);
    const {
 -    items: composerMenuItems,
 +    items: nativeMenuItems,
+     settledTrigger: settledComposerTrigger,
      isLoading: isComposerMenuLoading,
      emptyState: composerMenuEmptyState,
-@@ -1542,4 +1543,10 @@
+@@ -1615,6 +1616,13 @@
+     questionAttachmentTarget,
+     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
    });
-
 +  const composerMenuItems = withHarnessItems(
 +    nativeMenuItems,
 +    selectedProviderSlashCommands,
 +    composerTrigger,
 +    activePendingProgress?.customAnswer ?? prompt,
 +  );
-   const composerMenuOpen = Boolean(composerTrigger);
-   const composerMenuSearchKey = composerTrigger
-@@ -2688,6 +2695,10 @@
++
+
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- search results from the server decide whether text typed past a space is still a name
+   useLayoutEffect(() => {
+@@ -2812,8 +2820,12 @@
+       }
        return;
      }
 -    if (item.type === "skill") {
@@ -51,10 +61,13 @@
 +      } else if (snapshot.value[trigger.rangeStart] === ":") {
          if (!environmentId || !gitCwd) return;
          const workKey = attachmentTargetKey;
-@@ -2713,5 +2724,5 @@
+         if (pendingDraftWork.has(workKey)) return;
+@@ -2837,7 +2849,7 @@
+         });
          return;
        }
 -      const replacement = `$${item.skill.name} `;
 +      const replacement = item.type === "harness" ? `${item.tag} ` : `$${item.skill.name} `;
        const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
          snapshot.value,
+         trigger.rangeEnd,

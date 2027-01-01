@@ -9,7 +9,27 @@
   args = {inherit lib pkgs;};
   data = import (src + "/data-loading.nix") args;
   pluginArgs = args // {inherit (data) pluginMappings;};
-  resolver = import (src + "/plugin-resolution.nix") pluginArgs;
+  # Use GitHub archives for pinned, submodule-free trees. Keep the upstream NAR hash.
+  resolver = import (src + "/plugin-resolution.nix") (pluginArgs
+    // {
+      pkgs =
+        pkgs
+        // {
+          fetchgit = spec: let
+            repo = builtins.match "https://github.com/([^/]+/[^/]+)" spec.url;
+            original = pkgs.fetchgit spec;
+          in
+            if repo == null || (spec.fetchSubmodules or true)
+            then original
+            else
+              pkgs.fetchzip {
+                inherit (original) name;
+                inherit (spec) sha256;
+                url = "https://codeload.github.com/${builtins.head repo}/tar.gz/${spec.rev}";
+                extension = "tar.gz";
+              };
+        };
+    });
   dev = import (src + "/dev-path.nix") pluginArgs;
   treesitter = import (src + "/treesitter.nix") (args // {inherit (data) treesitterMappings extractLang;});
   dependencies = import (src + "/dependencies.nix") (args // {inherit (data) dependencies;});
