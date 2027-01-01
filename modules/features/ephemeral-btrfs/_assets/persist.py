@@ -143,7 +143,7 @@ def main():
         if not any(status == "unclaimed" for _, status, _ in report.rows):
             print("No unclaimed paths.")
         elif not report.unknown:
-            print("Review each unclaimed path before running just persist-clean /persist/PATH")
+            print("Review each unclaimed path before running just persist clean /persist/PATH")
         return
     target = report.target(path)
     if not sys.stdin.isatty() or input(f"Type DELETE {path} to permanently remove it: ") != f"DELETE {path}":

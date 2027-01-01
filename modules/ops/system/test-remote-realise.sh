@@ -288,7 +288,7 @@ reset
 cp "$justfile" justfile
 mkdir -p modules/ops/kernel
 cp "$kernel_recipes" modules/ops/kernel/justfile
-cp -r "$cli" modules/ops/cli
+cp -R --no-preserve=mode "$cli" modules/ops/cli
 EXPECT_IMPURE=iets just plan --impure > plan-log
 expect 'instantiate plan'
 rm events

@@ -29,7 +29,7 @@
       packages.store-gc = gc;
       checks.operator-recipes =
         pkgs.runCommand "operator-recipes" {
-          nativeBuildInputs = [pkgs.just pkgs.util-linux];
+          nativeBuildInputs = [pkgs.just pkgs.jq pkgs.util-linux];
         } ''
           cp ${../../../justfile} justfile
           mkdir -p modules/ops/kernel
@@ -38,8 +38,8 @@
           just > default-help
           just --list > all-recipes
           diff -u all-recipes default-help
-          just --dry-run update
-          just --dry-run update nixpkgs wrappers
+          just --dry-run lock update
+          just --dry-run lock update nixpkgs wrappers
           bash ${./test-update.sh} ${./update.sh}
           just --dry-run build
           just --dry-run switch nix

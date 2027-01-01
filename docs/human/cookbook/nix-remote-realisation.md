@@ -83,11 +83,11 @@ To realise a package or system without activation, run
 
 ~~~sh
 target=.#nixosConfigurations.neko5.config.system.build.toplevel
-just remote-plan "$target"
-just remote-realise "$target"
+just remote plan "$target"
+just remote realise "$target"
 ~~~
 
-`remote-realise` defaults to native Nix. For iets use `--iets` with the
+`just remote realise` defaults to native Nix. For iets use `--iets` with the
 [adapter](../../../modules/ops/system/remote-realise.sh). See [parity limits](../../agent/playbooks/iets.md).
 Supply one flake installable or instantiated derivation and optionally
 an output (default `out`). Planning may instantiate or fetch sources only.

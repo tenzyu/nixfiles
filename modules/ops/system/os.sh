@@ -6,15 +6,42 @@ operator=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$operator/phase.sh"
 
 usage() {
-  echo 'Usage: bash modules/ops/system/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)] [--] [--impure]' >&2
+  echo 'Usage: bash modules/ops/system/os.sh {plan|build|switch|boot} [iets|nix] [--profile (switch only)] [--] [--impure] | switch --rollback HOST GENERATION' >&2
   exit 2
 }
 die() { echo "$*" >&2; exit 1; }
+
+verify_system() {
+  [[ $1 =~ ^/nix/store/[0-9a-z]{32}-nixos-system-$host-[^/[:space:]]+$ ]] ||
+    die 'Expected exactly one local system output.'
+  [[ -x $1/bin/switch-to-configuration ]] || die 'System has no activation program.'
+}
 
 (( $# >= 1 )) || usage
 action=$1
 shift
 case "$action" in plan|build|switch|boot) ;; *) usage ;; esac
+if [[ $action == switch && ${1:-} == --rollback ]]; then
+  (( $# == 3 )) || usage
+  [[ $2 =~ ^[a-zA-Z0-9_-]+$ && $3 =~ ^[1-9][0-9]*$ ]] || usage
+  host=$(hostname -s)
+  [[ $host == "$2" ]] || die "Expected $2, running on $host."
+  source "$operator/store-policy.sh"
+  lock_system_profile
+  profile=/nix/var/nix/profiles/system
+  current=/run/current-system
+  [[ $profile -ef $current ]] || die 'Active system differs from the selected profile. Inspect boot changes first.'
+  previous=$(LC_ALL=C nix-env --profile "$profile" --list-generations |
+    awk '/\(current\)/ {print last} {last=$1}')
+  [[ $previous == "$3" ]] || die 'Review the previous generation with just store generations.'
+  candidate=$(readlink -e -- "$profile-$previous-link")
+  verify_system "$candidate"
+  sudo -- /run/current-system/sw/bin/nixos-rebuild switch --rollback
+  [[ $(basename -- "$(readlink -- "$profile")") == "system-$previous-link" &&
+    $profile -ef $candidate && $current -ef $candidate ]] ||
+    die 'Rollback mismatch. Inspect the profile and active system before retrying.'
+  exit 0
+fi
 evaluator=
 eval_flags=()
 profile=false
@@ -108,10 +135,8 @@ else
 fi
 
 # Never activate a stale result, a different host, or a non-system output.
-[[ $out =~ ^/nix/store/[0-9a-z]{32}-nixos-system-$host-[^/[:space:]]+$ ]] ||
-  die 'Build did not return exactly one local system output.'
+verify_system "$out"
 verify_result "$result_dir/result" "$out"
-[[ -x $out/bin/switch-to-configuration ]] || die 'Output has no system activation program.'
 if [[ $route == local ]]; then phase_event done local "Output verified"; fi
 if [[ $action != build ]]; then
   source "$operator/store-policy.sh"

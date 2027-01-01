@@ -27,17 +27,13 @@ generations:
 seed:
     @bash modules/ops/cli/user-release.sh t3 seed
 
-# Build the locked runtime, then stop, set and start T3.
+# On neko7, build the locked runtime, stop T3, select its user generation and restart. Use separate SSH.
 update:
     @bash modules/ops/cli/user-release.sh t3 update
 
 # Select the previous generation and restart T3. Database recovery is separate.
 rollback:
     @bash modules/ops/cli/user-release.sh t3 rollback
-
-# Build the pinned runtime without changing the profile.
-build:
-    @just realise neko7-t3-runtime
 
 # Stop T3 before recovering application state.
 stop:

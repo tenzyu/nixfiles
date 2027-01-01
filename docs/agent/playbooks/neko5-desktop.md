@@ -1,6 +1,6 @@
 # Check neko5 desktop changes
 
-See [invariants](../memory/neko5-desktop-invariants.md) and [boot and rollback](../../human/cookbook/neko5-desktop.md). Use `just inspect` or `nix eval`. Compare `nix store diff-closures OLD NEW`. Run `nix flake update osu-lazer` separately. Review `flake.lock`. Keep settings writable.
+See [invariants](../memory/neko5-desktop-invariants.md) and [boot and rollback](../../human/cookbook/neko5-desktop.md). Use `just config inspect` or `nix eval`. Compare `nix store diff-closures OLD NEW`. Run `just lock update osu-lazer` separately. Review `flake.lock`. Keep settings writable.
 
 ```sh
 just check

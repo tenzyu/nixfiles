@@ -49,6 +49,7 @@ Managed OAuth を設定する。
 
     (
       set -euo pipefail
+      [[ $(hostname -s) == neko7 ]]
       requires=$(systemctl show neko7-mcp.service -p Requires --value)
       sudo systemctl stop neko7-mcp-tunnel neko7-mcp
       for unit in $requires; do
@@ -57,7 +58,7 @@ Managed OAuth を設定する。
       done
       sudo systemctl stop neko7-mcp-private-interface
       sudo systemctl stop "$(systemd-escape --path --suffix=mount /var/lib/neko7-mcp-root)"
-      sudo nixos-rebuild switch --flake .#neko7
+      just switch
       sudo systemctl start neko7-mcp-tunnel
     )
 
@@ -102,6 +103,6 @@ VM は backend PID が一定であることと backend crash 後の cgroup resta
 
 ## ロールバックと検証コマンド
 
-停止・ロールバック時は上記の停止手順を使い、別途承認を得る。構成を戻すには `sudo nixos-rebuild switch --rollback` を実行する。両 store、workspace、volume は保持する。Cloudflare route/policy/credential の失効は Cloudflare 側で管理する。
+停止・ロールバック時は上記の停止手順を使い、別途承認を得る。`just store generations` で現在の一つ前の世代番号を確認し、neko7 で `just switch --rollback neko7 世代番号` を実行する。両 store、workspace、volume は保持する。Cloudflare route/policy/credential の失効は Cloudflare 側で管理する。
 
 [隔離環境での検証](../../agent/playbooks/neko7-mcp.md#verification)と Portal 経由の接続確認は別々に行う。

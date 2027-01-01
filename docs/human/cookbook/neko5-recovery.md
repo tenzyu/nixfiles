@@ -95,18 +95,18 @@ rollback selects code. It cannot restore mutable data.
 
 Disabling a feature stops mounting its data. Neither boot nor `just store clean all` deletes it.
 
-Run `just persist` on neko5. A retained owner includes the generation number.
+Run `just persist report` on neko5. A retained owner includes the generation number.
 Keep rollback generations until their data is no longer needed. Older
 Preservation generations without an inventory block cleanup. Once their
 profiles are gone, the former owner may be unknown. Review the contents
-and backups before confirming `just persist-clean /persist/PATH` for one
+and backups before confirming `just persist clean /persist/PATH` for one
 exact `unclaimed` entry. The deletion is permanent.
 
 ## Verify after an update
 
 After reboot, compare the selected and default entries in `bootctl list`
 with the system profile and `/run/booted-system`. Check `systemctl --failed`,
-`just persist`, Wi-Fi, Tailscale, SSH, remote builds and local login.
+`just persist report`, Wi-Fi, Tailscale, SSH, remote builds and local login.
 Verify that a disposable file in each of `/` and `/tmp` survives a switch
 and disappears after reboot. Check that the machine ID, SSH fingerprints
 and declared home data survive both operations. An undeclared home file must disappear. Verify `findmnt -T /nix/store` and the other Btrfs mounts show Zstd.

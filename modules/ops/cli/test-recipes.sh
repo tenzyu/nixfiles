@@ -6,11 +6,11 @@ trap 'rm -rf -- "$scratch"' EXIT
 export HOME="$scratch/home" XDG_STATE_HOME="$scratch/state" FIXTURE="$scratch"
 export PROFILE="$XDG_STATE_HOME/nix/profiles/t3-runtime"
 mkdir -p "$HOME" "$scratch/bin" "$scratch"/{old,new}/bin
-for tool in bash just mktemp flock mkdir readlink rm awk ln sed rmdir realpath env; do
+for tool in bash just jq tail mktemp flock mkdir readlink rm awk ln sed rmdir realpath env; do
   executable=$(type -P "$tool")
   ln -s "$executable" "$scratch/bin/$tool"
 done
-for tool in hostname id nix nix-env systemctl sudo stat nixos-container gh harness incus game journalctl curl nixfiles-cache-trust; do
+for tool in hostname id git nix nix-env systemctl sudo stat nixos-container gh harness incus game journalctl curl nixfiles-cache-trust; do
   printf '#!%s\n' "$BASH" > "$scratch/bin/$tool"
   cat >> "$scratch/bin/$tool" <<'MOCK'
 set -eu
@@ -20,8 +20,15 @@ echo "$tool $*" >> "$FIXTURE/calls"
 case "$tool" in
   hostname) echo "${NODE:-neko7}" ;;
   id) echo "${ACCOUNT:-tenzyu}" ;;
+  git) [[ $* == "ls-files --others --exclude-standard" ]] ;;
   nix)
-    [[ $1 == build && $2 == --no-update-lock-file && $3 == --no-write-lock-file && $4 == --out-link ]]
+    case "$*" in
+      "build --no-update-lock-file --no-write-lock-file --no-link --print-out-paths .#neko7-t3-runtime") exit 0 ;;
+      "build "*".#checks.x86_64-linux.architecture") exit 0 ;;
+      "build "*".#checks.x86_64-linux.broken") exit 79 ;;
+      "log .#checks.x86_64-linux.broken") exit 0 ;;
+    esac
+    [[ $1 == build && $2 == --no-update-lock-file && $3 == --no-write-lock-file && $4 == --out-link ]] || exit 79
     ln -s "$FIXTURE/new" "$5"
     ;;
   nix-env)
@@ -36,6 +43,7 @@ case "$tool" in
     esac ;;
   systemctl)
     case "$*" in
+      *FragmentPath*) echo "${UNIT_PATH:-$PROFILE/share/systemd/user/splitcast-production.service}" ;;
       *ExecStart*) echo "{ path=$PROFILE/bin/t3 ; argv[]=... ; }" ;;
       *ActiveState*) echo "${STATE:-inactive}" ;;
       *MainPID*) echo "${PID:-0}" ;;
@@ -66,24 +74,43 @@ export PATH="$scratch/bin"
 reject() {
   if just "$@" >"$scratch/out" 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi
 }
+reset_calls() { : > "$scratch/calls"; }
+absent() { [[ $(<"$scratch/calls") != *"$1"* ]]; }
 just > "$scratch/help"
 just --dump --dump-format json > "$scratch/schema"
-[[ $(<"$scratch/schema") == *neko7-t3-runtime* ]]
+jq -e '
+  (.modules.t3.recipes | has("update") and has("generations") and has("rollback") and (has("build") | not)) and
+  (.modules.lock.recipes | has("update")) and
+  (.recipes | has("contracts") and has("check") and has("realise") and (has("update") | not))
+' "$scratch/schema" > /dev/null
 just help > "$scratch/all"
 just help t3 update > "$scratch/update"
 [[ $(<"$scratch/update") == *'user-release.sh t3 update'* ]]
-just help update > "$scratch/system"
+just --one help lock update > "$scratch/lock"
+[[ $(<"$scratch/lock") == *'system/update.sh'* ]]
+just help switch > "$scratch/system"
+[[ $(<"$scratch/system") == *'--rollback HOST GENERATION'* ]]
+just --one help remote plan > "$scratch/plan"
+[[ $(<"$scratch/plan") == *'installable output="out"'* ]]
+reject help update
+reject help t3 unknown
+reject help t3 update switch
+reject t3 build
+reject update t3
 reject help misspelled
 reject help --command
-for group in t3 splitcast harness minecraft mcp kernel lab desktop store cache; do
+jq -r '.modules | keys[]' "$scratch/schema" > "$scratch/modules"
+while read -r group; do
   just "$group" > "$scratch/group"
   just --list "$group" > "$scratch/expected"
   [[ -s $scratch/group && $(<"$scratch/group") == "$(<"$scratch/expected")" ]]
+  just --one help "$group" > "$scratch/menu"
+  just --usage "$group" > "$scratch/usage"
+  [[ $(<"$scratch/menu") == "$(<"$scratch/usage")" ]]
   reject "$group" misspelled
-  just "$group" --help > "$scratch/group-help"
-done
+  just "$group" --help > "$scratch/group-help" < /dev/null
+done < "$scratch/modules"
 [[ $(<"$scratch/help") == *t3* && $(<"$scratch/all") == *t3:* && $(<"$scratch/all") == *rollback* ]]
-reject --one t3 update switch
 reject t3 update --help
 reject splitcast update --help
 reject harness update --help
@@ -114,9 +141,35 @@ reject desktop wakeups --help
 reject store clean invalid
 reject cache trust
 reject cache trust invalid
-reject failed-services invalid
-reject update --help
+reject diagnostics failed invalid
+reject persist clean /persist/
+reject persist clean /persist/path/../other
+reject persist clean /tmp/other
+reject lock update --help
+reject lock update "two words"
+reject --one lock update --help
+reject --one lab stop fixture switch
+reject --one splitcast update t3 rollback
+reject --one t3 rollback lock update
+reject --one t3 update switch
 [[ ! -s $scratch/calls && ! -e $XDG_STATE_HOME ]]
+
+just --one realise neko7-t3-runtime
+[[ $(<"$scratch/calls") == "nix build --no-update-lock-file --no-write-lock-file --no-link --print-out-paths .#neko7-t3-runtime" ]]
+reset_calls
+just --one check architecture verbose
+[[ $(<"$scratch/calls") == *"nix build -L --keep-going"*".#checks.x86_64-linux.architecture" ]]
+reset_calls
+reject check broken
+[[ $(<"$scratch/calls") == *"nix build --keep-going"*".#checks.x86_64-linux.broken"*'nix log .#checks.x86_64-linux.broken' ]]
+reset_calls
+reject check architecture switch
+absent nix
+reset_calls
+just --one t3 generations
+[[ $(<"$scratch/calls") == *"nix-env --profile $PROFILE --list-generations" ]]
+
+reset_calls
 just lab launch fixture
 just lab stop fixture
 just minecraft send 'say hello; echo unsafe'
@@ -132,8 +185,6 @@ harness release status
 harness release switch
 harness release rollback" ]]
 
-reset_calls() { : > "$scratch/calls"; }
-absent() { [[ $(<"$scratch/calls") != *"$1"* ]]; }
 reset_calls
 NODE=elsewhere reject t3 seed
 ACCOUNT=root reject t3 seed
@@ -191,7 +242,16 @@ ln -s "$scratch/new/bin/t3" "$scratch/new/share/splitcast/production.toml"
 just splitcast update
 [[ $(<"$scratch/calls") == *neko7-splitcast-runtime*'stop splitcast-production.service'*'--set'*'daemon-reload'* ]]
 absent 'systemctl --user start'
-
+reset_calls
+NODE=neko5 reject splitcast start
+ACCOUNT=root reject splitcast start
+UNIT_PATH="$scratch/other.service" reject splitcast start
+absent 'systemctl --user start'
+reset_calls
+just --one splitcast start
+just --one splitcast stop
+[[ $(<"$scratch/calls") == *'start splitcast-production.service'*'is-active'*'stop splitcast-production.service'* ]]
+absent nix-env
 
 # Never invoke the real manager or sudo, even when running outside a Nix build.
 reset_calls

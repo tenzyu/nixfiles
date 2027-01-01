@@ -174,7 +174,7 @@ def inspect(name, retire, base):
         print("Retirement review")
         print("  Enabled in: " + (", ".join(active) or "none"))
         print("  Explicit selections to review: " + (", ".join(explicit) or "none"))
-        print("Use 'just persist' on the target after activation to inspect actual storage.")
+        print("Use 'just persist report' on the target after activation to inspect actual storage.")
         print("No files, generations or persistent data were removed.")
 
 

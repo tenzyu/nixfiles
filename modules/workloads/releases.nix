@@ -95,7 +95,7 @@ in {
               };
             }
             EOF
-            just images > names
+            just compute images > names
             diff -u ${pkgs.writeText "declared-workloads" (lib.concatMapStrings (name: name + "\n") (lib.attrNames config.workloads))} names
             touch "$out"
           '';

@@ -33,8 +33,8 @@ def checkout(git, tool):
 
 
 def copy_sources(git, root, project):
-    extensions = "nix py sh md js mjs jsx ts tsx go rs toml yaml yml cs csproj cpp c h hpp sql svelte vue json java css html"
-    paths = subprocess.check_output([git, "ls-files", "-z", "--cached", "--", "justfile",
+    extensions = "just nix py sh md js mjs jsx ts tsx go rs toml yaml yml cs csproj cpp c h hpp sql svelte vue json java css html"
+    paths = subprocess.check_output([git, "ls-files", "-z", "--cached", "--", "justfile", "*/justfile",
                                      *(f"*.{ext}" for ext in extensions.split())])
     for name in paths.split(b"\0"):
         if not name:

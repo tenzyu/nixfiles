@@ -32,21 +32,23 @@ Check guest version, Tailscale and player login. To revert after reviewing save 
 
 ### T3
 
-Use a separate SSH session as tenzyu on neko7. Review `just revision`,
-`just t3 info` and `just t3 generations`. Back up mutable state before schema
-changes. After release approval run `just t3 update`. It builds the locked
-runtime before stopping the user unit, verifies a complete stop, selects the
-new profile generation and starts T3. An identical store path skips the restart.
+Use a separate SSH session as tenzyu on neko7. Use `--one` to reject a second recipe on the same line. Review `just revision`,
+`just t3 info` and `just t3 generations`. Use `just realise neko7-t3-runtime` for a
+build-only review. Back up mutable state before schema changes. After release
+approval run `just --one t3 update`. It builds the locked runtime before stopping the
+user unit, verifies a complete stop, selects the new generation and starts T3.
+An identical store path skips the restart.
 
 Check `just t3 status` and a provider turn. For failed acceptance, inspect
-`just t3 generations` before `just t3 rollback`. Rollback selects the previous
+`just t3 generations` before `just --one t3 rollback`. Rollback selects the previous
 generation, skipping deleted generations. A failed selection leaves T3 stopped.
-Inspect the journal and profile before retrying. Use `just t3 stop` and
-`just t3 start` around approved database recovery. Software rollback cannot
+Inspect the journal and profile before retrying. Use `just --one t3 stop` and
+`just --one t3 start` around approved database recovery. Software rollback cannot
 downgrade the database.
 
-`just update nixpkgs` changes the upstream pin. A reviewed host switch owns the
-unit and prerequisites. [Harness releases](t3code-neko7.md#harness-releases)
+`just lock update nixpkgs` refreshes the pin in `flake.lock`. After review and
+approval, `just switch` activates the host unit and prerequisites. Use
+`just --one t3 update` to advance the existing T3 user profile. [Harness releases](t3code-neko7.md#harness-releases)
 select hooks and the command catalog independently.
 
 ### SplitCast
@@ -55,8 +57,10 @@ As tenzyu on neko7, inspect `just splitcast generations` and run
 `just splitcast update` for an approved revision. The command builds before
 stopping the unit, changes the profile and reloads the user manager.
 Keep the upstream migration gate. GPU and media tests and manual activation
-require separate approval. To revert, run `just splitcast rollback` and inspect
-the profile again. Both changes leave production stopped.
+require separate approval. After approval run `just splitcast start`. Use
+`just splitcast stop` to stop production without changing generations. To revert,
+run `just splitcast rollback` and inspect the profile again. Update and rollback
+both leave production stopped.
 
 ## Verify the release
 

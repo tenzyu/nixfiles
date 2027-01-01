@@ -7,8 +7,8 @@ default validation build with its declared membership.
 
 ## How to get to it (user POV)
 
-Run `just check-ci` for the planner tests. Inspect CI placement with
-`just relay-manifest`. Use `just validation-plan` for local check membership
+Run `just checks ci` for the planner tests. Inspect CI placement with
+`just checks manifest`. Use `just checks plan` for local check membership
 and build its focused checks with `just check`.
 
 ## Driving it with verify

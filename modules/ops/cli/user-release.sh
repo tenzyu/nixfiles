@@ -8,7 +8,11 @@ case "$1" in
   splitcast) name=splitcast-production; unit=splitcast-production.service ;;
   *) exit 2 ;;
 esac
-case "$2" in seed|update|rollback|generations) ;; *) exit 2 ;; esac
+case "$2" in
+  seed|update|rollback|generations) ;;
+  start|stop) [[ $1 == splitcast ]] || exit 2 ;;
+  *) exit 2 ;;
+esac
 [[ $(hostname -s) == neko7 && $(id -un) == tenzyu ]] || die 'Run as tenzyu on neko7.'
 profiles=${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles
 profile=$profiles/$name
@@ -29,6 +33,16 @@ if [[ $2 == seed ]]; then
   for link in "$profile"-*-link; do
     [[ ! -L $link && ! -e $link ]] || die "Orphan generation: $link"
   done
+fi
+
+if [[ $2 == start || $2 == stop ]]; then
+  loaded=$(systemctl --user show "$unit" -p FragmentPath --value)
+  [[ $loaded -ef $profile/share/systemd/user/$unit ]] || die "Unexpected unit for $profile."
+  systemctl --user "$2" "$unit"
+  if [[ $2 == start ]]; then
+    systemctl --user is-active --quiet "$unit"
+  fi
+  exit 0
 fi
 
 if [[ $2 == rollback ]]; then

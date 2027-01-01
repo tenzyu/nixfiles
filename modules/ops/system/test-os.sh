@@ -127,6 +127,53 @@ fail() {
   fi
 }
 
+# Substitute both system paths before touching generations. Elevation only runs the stub.
+sed -i -e "s|/nix/var/nix/profiles/system|$FIXTURE/profiles/system|g" \
+  -e "s|/run/current-system|$FIXTURE/current|g" modules/ops/system/os.sh
+stub nix-env '
+[[ $* == "--profile $FIXTURE/profiles/system --list-generations" ]] || exit 69
+echo "  2 old"
+echo "  5 selected (current)"
+'
+stub sudo '
+[[ $* == "-- $FIXTURE/current/sw/bin/nixos-rebuild switch --rollback" ]] || exit 70
+exec {contender}<"$FIXTURE/profiles"
+if flock -n "$contender"; then exit 71; fi
+echo rollback >> "$FIXTURE/events"
+[[ -z ${FAIL_RECOVERY:-} ]] || exit 72
+ln -sfn system-2-link "$FIXTURE/profiles/system"
+[[ -n ${SKIP_ACTIVATION:-} ]] || ln -sfn "$FIXTURE/profiles/system-2-link" "$FIXTURE/current"
+'
+ln -s "$OUT" "$FIXTURE/profiles/system-5-link"
+ln -s system-5-link "$FIXTURE/profiles/system"
+ln -s "$other" "$FIXTURE/current"
+fail switch --rollback fixture 2
+ln -sfn "$OUT" "$FIXTURE/current"
+fail switch --rollback
+fail switch --rollback fixture
+fail switch --rollback fixture 2 --impure
+fail switch --rollback other 2
+fail switch --rollback fixture 5
+fail switch --rollback fixture 2
+ln -s "$other" "$FIXTURE/profiles/system-2-link"
+fail switch --rollback fixture 1
+mkdir -p "$scratch/wrong-host/bin"
+ln -s "$other/bin/switch-to-configuration" "$scratch/wrong-host/bin/switch-to-configuration"
+ln -sfn "$scratch/wrong-host" "$FIXTURE/profiles/system-2-link"
+fail switch --rollback fixture 2
+ln -sfn "$other" "$FIXTURE/profiles/system-2-link"
+[[ ! -e $FIXTURE/events ]]
+FAIL_RECOVERY=1 fail switch --rollback fixture 2
+expect rollback
+reset
+SKIP_ACTIVATION=1 fail switch --rollback fixture 2
+expect rollback
+reset
+ln -sfn system-5-link "$FIXTURE/profiles/system"
+run switch --rollback fixture 2
+expect rollback
+reset
+
 test "$(run plan)" = '{"fixture":true}'
 expect "remote $TARGET iets out"
 reset
@@ -303,6 +350,8 @@ flock -n "$held"
 fail switch
 expect iets valid
 reset
+fail switch --rollback fixture 2
+[[ ! -e $FIXTURE/events ]]
 run build
 expect iets valid
 exec {held}<&-

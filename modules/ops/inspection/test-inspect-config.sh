@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-just() { command just --set inspect_config "$INSPECT_CONFIG" "$@"; }
+chmod u+w modules/ops/cli
+sed -i "s|nix run .#inspect-config --|$INSPECT_CONFIG|g" modules/ops/cli/{feature,config}.just
 git init -q
 git config user.name fixture
 git config user.email fixture@example.invalid
@@ -58,14 +59,14 @@ echo 'unreferenced' > assets/LICENSE
 git add .
 git commit -qm baseline
 touch untracked.nix
-if report=$(just validation-plan 2>&1); then exit 1; fi
+if report=$(just checks plan 2>&1); then exit 1; fi
 grep -Fx untracked.nix <<< "$report"
 rm untracked.nix
-just validation-plan | jq -e '.focused == []'
-test "$(just hosts)" = fixture
-test "$(just value fixture services.test.enable)" = true
-test "$(just origins fixture services.test.enable)" = fixture.nix
-test "$(just feature-data | jq -r '.[].feature')" = radio
+just checks plan | jq -e '.focused == []'
+test "$(just config hosts)" = fixture
+test "$(just config value fixture services.test.enable)" = true
+test "$(just config origins fixture services.test.enable)" = fixture.nix
+test "$(just feature data | jq -r '.[].feature')" = radio
 graph=$("$INSPECT_CONFIG" graph)
 jq -e 'any(.links[]; .source == "file:aggregate.nix" and .relation == "declares" and .target == "check:connectivity" and .confidence == "EXTRACTED") and
        any(.links[]; .source == "file:radio.nix" and .relation == "owns" and .target == "check:connectivity") and
@@ -79,7 +80,7 @@ jq -e 'any(.links[]; .source == "file:radio.nix" and .target == "directory:asset
        any(.links[]; .source == "file:radio.nix" and .target == "file:assets/theme.toml") and
        any(.links[]; .source == "file:radio.nix" and .relation == "matches" and .target == "file:assets/test-radio.sh") and
        all(.links[]; .source != "file:radio.nix" or .target != "file:assets/LICENSE")' "$graph"
-just impact radio > report
+just feature impact radio > report
 grep -F 'fixture/system  on' report
 grep -F 'effective  effective.nix' report
 grep -F 'radio-preservation' report
@@ -89,19 +90,19 @@ grep -F 'host.nix:1' report
 grep -F 'tests/receiver.ts:1' report
 grep -F 'assets/theme.toml:1' report
 if grep -F 'unrelated.nix' report; then exit 1; fi
-if just impact unknown; then exit 1; fi
+if just feature impact unknown; then exit 1; fi
 sed -i 's/before.drv/after.drv/;s/home.drv/profile.drv/;s/enabled = true/enabled = false/;s/owner = "radio"/owner = "receiver"/' flake.nix
 graph=$("$INSPECT_CONFIG" graph radio)
 jq -e 'any(.links[]; .relation == "disables") and all(.links[]; .relation != "preserves")' "$graph"
-just diff-config > changes
+just config diff > changes
 grep -F 'system/fixture  before.drv -> after.drv' changes
 grep -F 'home/fixture/dev  home.drv -> profile.drv' changes
 grep -F 'feature/fixture/system/radio  on -> off' changes
 grep -F 'persist/fixture/var/lib/radio  radio -> receiver' changes
-just retire radio HEAD > report
+just feature retire radio HEAD > report
 grep -F 'fixture /persist/var/lib/radio  current or overlapping: receiver' report
 grep -F 'Enabled in: none' report
-just diff-config HEAD "$(git rev-parse HEAD)" | grep -F 'No changes'
+just config diff HEAD "$(git rev-parse HEAD)" | grep -F 'No changes'
 sed -i 's/checks.x86_64-linux = {/checks = throw "checks forced"; unused = {/;s/"after.drv"/throw "build forced"/' flake.nix
 "$INSPECT_CONFIG" graph radio > /dev/null
-if just diff-config WORKTREE WORKTREE; then exit 1; fi
+if just config diff WORKTREE WORKTREE; then exit 1; fi

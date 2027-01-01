@@ -81,4 +81,4 @@ Check intervening edits and owner release before restoring displaced originals f
 
 Revert the restore unit and activate with approval. Preserve independent routes. Only if restoration added the root, compare the saved snapshot and obtain removal approval before `tailscale serve --https=8445 off`.
 
-For a temporary stop run `systemctl --user stop t3code-neko7.service`. Stop or disable before reusing port or state. For rollback disable `t3code-neko7` and `codex.enable` in the host configuration. Get approval before rebuilding and activating the prior configuration. Preserve `~/.t3` and Codex credentials.
+For a temporary stop run `just t3 stop`. Stop or disable before reusing port or state. For rollback disable `t3code-neko7` and `codex.enable` in the host configuration. Get approval before rebuilding and activating the prior configuration. Preserve `~/.t3` and Codex credentials.

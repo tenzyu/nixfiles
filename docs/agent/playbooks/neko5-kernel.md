@@ -1,6 +1,6 @@
 # Maintain the neko5 kernel
 
-Follow [boot and recovery](../../human/cookbook/neko5-kernel-profile.md). Review both pins after `just update`. Use `nix flake update nixpkgs` for apps and modules, `nix flake update nixpkgs-stable` for both neko5 kernels and neko7.
+Follow [boot and recovery](../../human/cookbook/neko5-kernel-profile.md). Review both pins after `just lock update`. Use `just lock update nixpkgs` for apps and modules, `just lock update nixpkgs-stable` for both neko5 kernels and neko7.
 
 ## Resolve before compiling
 

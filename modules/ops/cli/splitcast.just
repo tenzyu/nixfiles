@@ -21,3 +21,11 @@ update:
 # Stop, roll back and reload. Leave production stopped.
 rollback:
     @bash modules/ops/cli/user-release.sh splitcast rollback
+
+# Start the selected production unit on neko7 after migration and cutover approval.
+start:
+    @bash modules/ops/cli/user-release.sh splitcast start
+
+# Stop the selected production service without changing its profile.
+stop:
+    @bash modules/ops/cli/user-release.sh splitcast stop

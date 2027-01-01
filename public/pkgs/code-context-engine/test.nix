@@ -52,6 +52,8 @@
     "$root/bin/cce-search" exampleFeature > ../result
     grep -F second.nix ../result
     if grep -F renamed.nix ../result; then exit 1; fi
+    touch justfile lib/justfile lib/guest.just
+    git add justfile lib/justfile lib/guest.just
     extensions=(toml yaml yml cs csproj cpp c h sql svelte vue json)
     for ext in "''${extensions[@]}"; do
       echo "multiLanguageFixture$ext" > "probe.$ext"
@@ -74,7 +76,8 @@
     project = Path("../copied")
     copy_sources("git", Path.cwd(), project)
     expected = {"second.nix", *(f"probe.{ext}" for ext in sys.argv[1:])}
-    copied = {path.name for path in project.iterdir()}
+    expected.update({"justfile", "lib/justfile", "lib/guest.just"})
+    copied = {str(path.relative_to(project)) for path in project.rglob("*") if path.is_file()}
     assert copied == expected, copied ^ expected
     PY
     "$root/bin/cce-search" --index-only

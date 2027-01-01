@@ -8,7 +8,7 @@ package and compares the result with the declared workload names.
 
 ## How to get to it (user POV)
 
-Run `just images` to see names and `just check workload-images` to verify
+Run `just compute images` to see names and `just check workload-images` to verify
 the workload listing.
 
 ## Driving it with verify

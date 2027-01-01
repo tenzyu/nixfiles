@@ -1,37 +1,26 @@
 # Nixfiles commands
 
-Start in the checkout. Run `just` for tasks, `just t3` for a group, and
-`just help` for the full tree. Use `just --list t3` for scriptable help or
-`just --dump --dump-format json` for machine-readable signatures.
-Use `just help t3 update` or `just --dry-run t3 update` to inspect the command without running it.
-Run one operation per invocation. Agents can enforce this with `just --one`.
+Run `just` in the checkout. Both `just t3` and `just help t3` list T3 actions.
+Inspect the purpose and implementation offline with `just help t3 update`.
+Use `just --usage t3 update` for arguments, `just help` for the full tree and
+`just --dump --dump-format json` for agents. Use `just --one t3 info` to reject chained recipes.
 
 | Task | Start here |
 | --- | --- |
-| Host, boot or lock changes | `just plan`, `just build`, `just update INPUT` |
+| Host, boot or lock changes | `just plan`, `just build`, `just lock update INPUT` |
 | Independent software generations | [T3, Minecraft and SplitCast](workload-releases.md) · [Harness](t3code-neko7.md#harness-releases) |
-| Guests and services | `just status`, `just lab`, `just minecraft`, `just mcp` |
+| Guests and services | `just compute status`, `just lab`, `just minecraft`, `just mcp` |
 | Store, desktop and signed cache | `just store`, `just desktop`, `just cache` |
-| Definitions and verification | `just impact FEATURE`, `just validation-plan`, `just check NAME` |
+| Definitions and verification | `just feature impact FEATURE`, `just checks plan`, `just check NAME` |
 
 Use the linked recovery procedures for interrupted jobs and uncertain state.
 Get separate authorization before live changes. Keep a second session for
 operations that can disconnect you.
 
-## Command migration
-
-Replace the first hyphen with a space, e.g. `just t3 info`, `just cache plan`
-and `just store clean all`. Use `just store generations`, `just store diff`,
-`just store closure`, `just store why`, `just cache test` and
-`just failed-services user`. The operator inventory is part of `just status`.
-Use `just lab launch NAME` and `just lab stop NAME` for ephemeral guests.
-Use `just desktop bindings`, `just desktop jay`, `just desktop portal` and
-`just desktop wakeups` for shortcuts, Jay activity, method headers and wakeups.
-
 ## Inspect a checkout
 
 ~~~sh
-just features
+just feature browse
 just store summary
 just plan
 just build
@@ -43,6 +32,11 @@ Keep a separate root for longer use.
 
 Switch, boot and generation pruning lock the host profile across checkouts.
 Conflicts leave it unchanged. Direct NH and Nix bypass the lock.
+
+For an approved local recovery, inspect `just store generations` and run
+`just switch --rollback HOST GENERATION` with the previous retained generation
+number. It locks the system profile, checks the host and active generation,
+and activates the previous system. Recover mutable state separately.
 
 ## Live build observation
 
@@ -85,7 +79,7 @@ Interactive builds and switches show seconds per executed phase.
 
 ## Lock updates
 
-Run `just update` or `just update nixpkgs wrappers`. If signed out, run
+Run `just lock update` or `just lock update nixpkgs wrappers`. If signed out, run
 `gh auth login --hostname github.com`. Updates reuse CLI authentication once,
 respect explicit GitHub tokens and neither write credentials nor activate.
 Never dump environments or Nix configuration during updates.
@@ -95,9 +89,9 @@ Never dump environments or Nix configuration during updates.
 Evaluated features cover NixOS hosts and their native user profiles. Rows cannot confirm activation. For JSON run
 
 ~~~sh
-just feature-data
-just feature-data origins.nixos.neko5.system.jay
-just feature-data origins.nixos.neko5.home.tenzyu.jay
+just feature data
+just feature data origins.nixos.neko5.system.jay
+just feature data origins.nixos.neko5.home.tenzyu.jay
 ~~~
 
 Choose which files to open. Cancel at any selector.
@@ -151,7 +145,7 @@ confirmation and twice check that current, booted and profile generations agree.
 
 ## Discover available operations
 
-Check the [justfile](../../../justfile) for defaults and `just validation-plan`
+Check the [justfile](../../../justfile) for defaults and `just checks plan`
 for default and opt-in checks. Incus inventory requires explicit privileges.
-`remote-realise` builds the [whole DAG](nix-remote-realisation.md) on the
+`just remote realise` builds the [whole DAG](nix-remote-realisation.md) on the
 restricted SSH-NG builder and imports the runtime closure without activation.

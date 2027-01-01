@@ -39,8 +39,8 @@ requests the daily image and modules, skipping recovery. Recovery uses stock nix
 eligible for official substitution.
 
 ~~~sh
-just value neko5 boot.kernelPackages.kernel.outPath
-just value neko5 specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath
+just config value neko5 boot.kernelPackages.kernel.outPath
+just config value neko5 specialisation.neko5-recovery.configuration.boot.kernelPackages.kernel.outPath
 ~~~
 
 Optional daily `kcache` has zero build slots. Missing seeds preserve the prior

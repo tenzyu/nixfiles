@@ -4,8 +4,8 @@ Nix manages releases. Incus manages instances and mutable state. After the opera
 
 ```sh
 just
-just images
-just status
+just compute images
+just compute status
 ```
 
 For an ephemeral container, enroll a restricted client first. Check [project limits](compute-host.md) with the operator. Allocation limits do not reserve resources or cap storage. The operator default project remains trusted.

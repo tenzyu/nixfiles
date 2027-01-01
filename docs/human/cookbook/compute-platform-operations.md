@@ -75,7 +75,7 @@ There is no automatic publication, TTL, separate registry or cross-origin guaran
 
 Syncthing and Immich have separate pinned build-only outputs and standalone
 service tests. Immich shares nixos-unstable and keeps PostgreSQL 17.
-List with `just images`. Build with `just realise neko7-syncthing-image`
+List with `just compute images`. Build with `just realise neko7-syncthing-image`
 and `just realise neko7-immich-image`. Until exact-image lifecycle and hardware
 checks pass, defer real-data imports and launches, identity enrollment, VM
 updates, backups and restores. No live migration or publication is approved.

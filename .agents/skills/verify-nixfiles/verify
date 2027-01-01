@@ -10,10 +10,10 @@ checks = {
     "doctor": "just --list",
     "just": "just",
     "kernel": "just --list kernel",
-    "images": "just images",
-    "ci": "just check-ci",
-    "fixture": "just check workload-images",
-    "validation": "just check",
+    "images": "just --one compute images",
+    "ci": "just --one checks ci",
+    "fixture": "just --one check workload-images",
+    "validation": "just --one check",
 }
 parser = argparse.ArgumentParser()
 parser.add_argument("feature", choices=checks)
@@ -21,8 +21,10 @@ parser.add_argument("revision", nargs="?", default="HEAD")
 args = parser.parse_args()
 steps = {"doctor": checks["doctor"]}
 if args.feature == "validation":
-    steps["plan"] = "just validation-plan"
-    steps["manifest"] = "just relay-manifest"
+    steps["plan"] = "just --one checks plan"
+    steps["manifest"] = "just --one checks manifest"
+if args.feature == "images":
+    steps["compute"] = "just --list compute"
 steps[args.feature] = checks[args.feature]
 if args.feature == "kernel":
     steps["kernel-help"] = "just kernel"
@@ -56,8 +58,8 @@ with tempfile.TemporaryDirectory(dir=proof) as scratch:
             output = result.stdout
             if step == "doctor":
                 listing = output
-                if not re.search(r"^ +images\s", output, re.M) or not re.search(r"^ +kernel \.\.\.", output, re.M):
-                    raise SystemExit("Expected images and the kernel module in just --list")
+                if not re.search(r"^ +compute \.\.\.", output, re.M) or not re.search(r"^ +kernel \.\.\.", output, re.M):
+                    raise SystemExit("Expected compute and kernel modules in just --list")
             elif step == "just" and output != listing:
                 raise SystemExit("Default recipe differs from just --list")
             elif step == "kernel":
@@ -74,13 +76,15 @@ with tempfile.TemporaryDirectory(dir=proof) as scratch:
             elif step == "manifest":
                 registry = json.loads(output)["checks"]
                 if set(registry) != focused.union(plan["deferred"]):
-                    raise SystemExit("Relay check names differ from just validation-plan")
+                    raise SystemExit("Relay check names differ from just checks plan")
                 for name, meta in registry.items():
                     patched = name in plan["patched"]
                     trust = "private-relay" if patched else "public"
                     runner = "patched" if patched else plan["deferred"].get(name, {}).get("runBy", "standard")
                     if meta["trust"] != trust or meta["runBy"] != runner:
                         raise SystemExit(f"Expected {name} to use {trust} with runner {runner}")
+            elif step == "compute" and not re.search(r"^ +images\s", output, re.M):
+                raise SystemExit("Missing compute images recipe")
             elif step == "workloads":
                 names = [entry["name"] for entry in json.loads(output)]
                 if (proof / "images.stdout").read_text().splitlines() != names:
@@ -97,7 +101,7 @@ with tempfile.TemporaryDirectory(dir=proof) as scratch:
                     if any(not path.exists() for path in entries):
                         raise SystemExit("Broken validation link in " + output.strip())
                     if members != sorted(plan["focused"]):
-                        raise SystemExit("Validation output differs from just validation-plan. Compare members.json with plan.stdout")
+                        raise SystemExit("Validation output differs from just checks plan. Compare members.json with plan.stdout")
     except SystemExit as error:
         (proof / "failure").write_text(f"{error}\n")
         raise

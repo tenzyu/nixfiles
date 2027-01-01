@@ -4,14 +4,14 @@ Use an isolated checkout on neko7. The [MCP sandbox](../../human/cookbook/neko7-
 
 ~~~sh
 just revision
-just validation-plan
+just checks plan
 just check framework.suites.features
 just check
 ~~~
 
 Use `.#` for worktree checks. `path:$PWD` includes untracked inputs that Git flakes omit. Review new sources with `git status --short` and stage those needed by the check.
 
-Run `just check NAME` for one target. The [plan](../../../modules/checks/validation.nix) identifies patched and deferred checks. Record skips. Use `just check-all` for all declared checks.
+Run `just check NAME` for one target or `just check NAME verbose` for full logs. The [plan](../../../modules/checks/validation.nix) identifies patched and deferred checks. Record skips. Use `just checks all` for all declared checks.
 
 On neko7, `just eval-checks` returns individual check derivation paths as JSON, including deferred checks. It requires 18 GiB available and a systemd user manager. The [iets client](iets.md) may fetch locked sources on first use. Set `IETS_OFFLINE=1` once its inputs are cached. Run `just check` separately for the `validation` aggregate and builds.
 
@@ -31,7 +31,7 @@ Keep interaction cases beside the feature in `perSystem.frameworkSuites.<suite>.
 The harness adapter checks use an isolated protocol fixture. Also run the
 [real release checks](t3code-neko7.md#verification) when changing the protocol.
 
-Use `just relay-manifest` to inspect placement and `just check-ci` to test [selection](../../../modules/ops/ci-selection/test_plan.py). The [CI gate](../../../.github/workflows/ci.yml) publishes `relay-plan.json` for the checked-out SHA. Reproduce T0 and T1 with `just check validation.tiers.t0` and `just check validation.tiers.t1`. Run matrix entries individually with `just check NAME` or build the recorded package target.
+Use `just checks manifest` to inspect placement and `just checks ci` to test [selection](../../../modules/ops/ci-selection/test_plan.py). The [CI gate](../../../.github/workflows/ci.yml) publishes `relay-plan.json` for the checked-out SHA. Reproduce T0 and T1 with `just check validation.tiers.t0` and `just check validation.tiers.t1`. Run matrix entries individually with `just check NAME` or build the recorded package target.
 
 The [planner](../../../modules/ops/ci-selection/plan.py) compares a PR merge with its first parent, including both sides of renames. Markdown-only PRs under docs or touching only the root README and AGENTS guides run the docs check. An isolated host PR runs scoped T0 and T1 farms, including shared static checks and host policy, plus that host's T2 integrations. The neko5 recovery VM runs for disk or Preservation changes. Host metadata, neko7 producer and builder declarations, mixed changes and pushes keep fleet coverage through T2.
 
@@ -41,7 +41,7 @@ Before merging privilege, migration or lifecycle changes, obtain candidate integ
 
 ## Catppuccin source updates
 
-After changing Catppuccin or its nixpkgs pin, run `just refresh-theme` on x86_64-linux. Review and stage `modules/features/catppuccin/_catppuccin/` with `flake.lock`. Refresh can build Whiskers. Locked Firefox, Starship and palette snapshots avoid import from derivation during validation.
+After changing Catppuccin or its nixpkgs pin, run `just lock refresh-theme` on x86_64-linux. Review and stage `modules/features/catppuccin/_catppuccin/` with `flake.lock`. Refresh can build Whiskers. Locked Firefox, Starship and palette snapshots avoid import from derivation during validation.
 
 ## Check operator commands
 
