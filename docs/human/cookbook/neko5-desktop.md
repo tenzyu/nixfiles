@@ -33,7 +33,7 @@ systemctl --user set-property --runtime "$UNIT" CPUWeight=100
 
 Print copies Jay PNG. Super+Shift+S freezes via still/slurp/grim. Preserve selection on cancel or failure. History may contain secrets. Check focus and nested OSC 52 forwarding before changing privileges.
 
-Restart Fcitx5 with Logo+Ctrl+I. In `fcitx5-configtool` put Karukan after keyboard for Logo+I or move Mozc UT back. Keep dictionaries. Check `fcitx5-diagnose`, `fcitx5-remote` and active `fcitx5-remote -n`. Test `GTK_IM_MODULE=fcitx` per new app only.
+Restart Fcitx5 with Logo+Ctrl+I. In `fcitx5-configtool` put Karukan after keyboard for Logo+I or move Mozc UT back. Keep personal dictionaries. Agent harness completions live in T3. Check `fcitx5-diagnose`, `fcitx5-remote` and active `fcitx5-remote -n`. Test `GTK_IM_MODULE=fcitx` per new app only.
 
 Super+N opens iwmenu. Use `wifi` or `iwctl` on VT. Keep passwords out of logs, argv and store. Keep iwd bus access restricted. Roll back and reboot on regressions.
 

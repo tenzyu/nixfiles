@@ -292,7 +292,7 @@ in {
               submit(start)
               assert state.read_text() == "orchestrator" and state.stat().st_mode & 0o777 == 0o600
               submit("continue")
-              for command in ("pytest -q", "echo " + stop, "harness-route", "harness play dict -o output"):
+              for command in ("pytest -q", "echo " + stop, "harness-route", "harness play cards -o output"):
                   denied(run_dispatch(command, session="role"))
               assert run_dispatch("harness route resolve --role scout", session="role") == {}
               assert run_dispatch("git status --short", session="role") == {}
