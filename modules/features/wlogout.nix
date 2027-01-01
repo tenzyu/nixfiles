@@ -9,11 +9,9 @@
     cfg = config.local.wlogout;
     inherit (config.local) features;
     catppuccin = config.local.catppuccin;
-    theme = catppuccin.wlogout or {};
-    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && (theme.enable or (catppuccin.autoEnable or catppuccin.enable or false));
-    flavor = theme.flavor or (catppuccin.flavor or "mocha");
-    accent = theme.accent or (catppuccin.accent or "mauve");
-    iconStyle = theme.iconStyle or "wlogout";
+    theme = catppuccin.wlogout;
+    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && theme.enable;
+    inherit (theme) flavor accent;
     source = (self.lib.catppuccinSources pkgs).wlogout;
     json = pkgs.formats.json {};
   in {
@@ -48,7 +46,7 @@
           ''
           (lib.concatMapStrings (icon: ''
             #${icon} {
-              background-image: url("${source}/icons/${iconStyle}/${flavor}/${accent}/${icon}.svg");
+              background-image: url("${source}/icons/${theme.iconStyle}/${flavor}/${accent}/${icon}.svg");
             }
           '') ["hibernate" "lock" "logout" "reboot" "shutdown" "suspend"])
           (theme.extraStyle or "")

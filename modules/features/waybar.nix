@@ -17,12 +17,11 @@
     lock = osConfig.programs.hyprlock.enable or false;
     power = helpers.featureEnabled "wlogout" features;
     catppuccin = config.local.catppuccin;
-    theme = catppuccin.waybar or {};
-    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && (theme.enable or (catppuccin.autoEnable or catppuccin.enable or false));
-    flavor = theme.flavor or (catppuccin.flavor or "mocha");
-    accent = theme.accent or (catppuccin.accent or "mauve");
+    theme = catppuccin.waybar;
+    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && theme.enable;
+    inherit (theme) flavor accent;
     styleFile = "${(self.lib.catppuccinSources pkgs).waybar}/${flavor}.css";
-    separateTheme = (theme.mode or "prependImport") == "createLink";
+    separateTheme = theme.mode == "createLink";
     accentStyle = "@define-color accent @${accent};";
     json = pkgs.formats.json {};
     settings =
