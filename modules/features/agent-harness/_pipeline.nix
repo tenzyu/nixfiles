@@ -92,7 +92,6 @@ in {
   inherit commandPolicy dispatcher;
   codexDispatcher = pkgs: home: let
     ai = home.local.ai;
-    context = import ./_guide.nix lib ai ai.clients.codex;
   in
-    dispatcher pkgs context.rtk home.local.agentHarness.package;
+    dispatcher pkgs ai.clients.codex.rtk ai.tools.harness;
 }

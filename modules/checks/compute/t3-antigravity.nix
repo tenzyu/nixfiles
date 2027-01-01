@@ -37,18 +37,26 @@ in {
           codex-headroom = false;
         };
         disabled = withFeatures {headroom = false;};
-        fallback = withProfile {
+        noHarness = withFeatures {agent-harness = false;};
+        alternateOnly = withProfile {
+          ai.clients.antigravity.useHeadroom = true;
           features.headroom.enable = lib.mkForce false;
           headroom.instances.alt = {
             port = 8789;
             upstreamUrl = home.local.ai.proxies.default.upstreamUrl;
           };
         };
-        optedOut = withProfile {ai.clients.antigravity.useHeadroom = false;};
+        optedOut = withProfile {
+          ai.clients.antigravity = {
+            useHeadroom = false;
+            useRtk = false;
+          };
+        };
+        shifted = withProfile {headroom.instances.default.port = lib.mkForce 8793;};
         ordersHeadroom = home: lib.elem "headroom.service" home.systemd.user.services.${unit}.Unit.After;
       in
         assert (capabilitiesFor standalone).headroom && ordersHeadroom standalone;
-        assert (capabilitiesFor fallback).headroom && !(ordersHeadroom fallback);
+        assert (capabilitiesFor alternateOnly).headroom && !(ordersHeadroom alternateOnly);
         assert (capabilitiesFor optedOut).headroom;
         assert !(capabilitiesFor disabled).headroom && !(ordersHeadroom disabled);
           pkgs.runCommand "check-t3-antigravity" {
@@ -56,7 +64,9 @@ in {
             nativeBuildInputs = [pkgs.python3];
             runtime = config.packages.neko7-t3-runtime;
             standaloneAntigravity = standalone.local.antigravity.package;
-            fallbackAntigravity = fallback.local.antigravity.package;
+            noHarnessAntigravity = noHarness.local.antigravity.package;
+            shiftedAntigravity = shifted.local.antigravity.package;
+            alternateOnlyAntigravity = alternateOnly.local.antigravity.package;
             optedOutAntigravity = optedOut.local.antigravity.package;
             disabledAntigravity = disabled.local.antigravity.package;
             inherit (service) ExecStart ExecStartPost;

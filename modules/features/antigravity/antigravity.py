@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 PLAN_ECHO_THRESHOLD = 1500
 BATCH_BARRIER_TTL_SECONDS = 900
@@ -343,7 +344,8 @@ def handle_pre_invocation(event):
 
 
 def request(path, body=None):
-    conn = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=4 if body else 1)
+    endpoint = urlsplit(sys.argv[1])
+    conn = http.client.HTTPConnection(endpoint.hostname, endpoint.port, timeout=4 if body else 1)
     try:
         conn.request("GET" if body is None else "POST", "/v1/" + path,
                      None if body is None else json.dumps(body), {"Content-Type": "application/json"})
@@ -379,6 +381,8 @@ def emit_telemetry(payload):
 
 
 def harness(event, only):
+    if sys.argv[4] == "":
+        return {}
     try:
         raw = subprocess.check_output(
             [sys.argv[4], "guard", "hook", "--format", "antigravity", "--only", only],

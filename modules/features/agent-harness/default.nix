@@ -34,9 +34,8 @@ in {
 
     config = lib.mkIf config.local.features.agent-harness.enable {
       local.ai.capabilities.harness = true;
-      home.packages =
-        lib.optional (guideOf ai {}).blast pkgs.diff-blast
-        ++ [cfg.package];
+      local.ai.tools.harness = cfg.package;
+      home.packages = [cfg.package];
       home.file =
         clientFiles
         // lib.optionalAttrs (cfg.modelsText != null) {
@@ -102,7 +101,7 @@ in {
               "`diff-blast --staged`"
               "`diff-blast BASE..HEAD`"
               "`diff-blast HEAD~1..HEAD`"
-            ]) [mockGuide (guideOf probeHome.local.ai {}).reviewer];
+            ]) [mockGuide (guideOf probeHome.local.ai probeHome.local.ai.clients.mock).reviewer];
           hasBypass = lib.hasInfix "rtk bypass" mockGuide;
           hasRetrieve = lib.hasInfix "headroom_retrieve HASH" mockGuide;
           hasExtra = lib.hasInfix "Keep mock output concise." mockGuide;

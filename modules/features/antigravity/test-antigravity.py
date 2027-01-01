@@ -49,9 +49,22 @@ checks["check_guide"]("\n".join(guide_lines[:4]), "headroom_retrieve HASH")
 assert "exit_plan_mode" in guide_lines[4], guide_lines[4]
 assert "task_status" in guide_lines[5], guide_lines[5]
 hooks = json.loads((config / "hooks.json").read_text())["nixfiles"]
+missing_home = Path.cwd() / "missing-release"
+missing_home.mkdir()
+missing_env = dict(os.environ, HOME=str(missing_home))
+
+
+def dispatch(adapter, command, env=None):
+    event = dict(hookEventName="PreToolUse", cwd=os.getcwd(), conversationId="variant",
+                 toolCall=dict(name="run_command", args=dict(CommandLine=command)))
+    return json.loads(subprocess.check_output(adapter, input=json.dumps(event), text=True, timeout=6, env=env))
+
+
 for variant, enabled in (
     ("standaloneAntigravity", True),
-    ("fallbackAntigravity", True),
+    ("alternateOnlyAntigravity", False),
+    ("shiftedAntigravity", True),
+    ("noHarnessAntigravity", True),
     ("disabledAntigravity", False),
     ("optedOutAntigravity", False),
 ):
@@ -62,8 +75,23 @@ for variant, enabled in (
     variant_config = variant_profile / "config"
     variant_hooks = json.loads((variant_config / "hooks.json").read_text())["nixfiles"]
     assert (runtime / "bin/headroom_retrieve").is_file() == enabled
-    assert ("headroom_retrieve" in (variant_config / "AGENTS.md").read_text()) == enabled
-    assert variant_hooks == (hooks if enabled else dict(hooks, PostToolUse=[]))
+    variant_guide = (variant_config / "AGENTS.md").read_text()
+    assert ("headroom_retrieve" in variant_guide) == enabled
+    assert bool(variant_hooks["PostToolUse"]) == enabled
+    assert ("rtk bypass" in variant_guide) == (variant != "optedOutAntigravity")
+    if variant == "standaloneAntigravity":
+        assert variant_hooks == hooks
+    if variant == "shiftedAntigravity":
+        assert "http://127.0.0.1:8793" in variant_hooks["PostToolUse"][0]["hooks"][0]["command"]
+
+    variant_pre = shlex.split(variant_hooks["PreToolUse"][0]["hooks"][0]["command"])
+    assert bool(variant_pre[3]) == enabled
+    if variant == "noHarnessAntigravity":
+        assert dispatch(variant_pre, "nix-eval-jobs --flake .", missing_env)["decision"] == "deny"
+        assert dispatch(variant_pre, "git status", missing_env) == {"overwrite": {"CommandLine": "rtk git status"}}
+        assert dispatch(variant_pre, "git diff", missing_env) == {}
+    if variant == "optedOutAntigravity":
+        assert dispatch(variant_pre, "git status") == {}
 
 for name in ("PreToolUse", "PostToolUse"):
     assert re.fullmatch(hooks[name][0]["matcher"], "run_command")
@@ -87,6 +115,8 @@ def invoke(cmd, session="fixture"):
     return {}
 
 
+missing = dispatch(pre, "git status", missing_env)
+assert missing["decision"] == "deny" and "Harness unavailable" in missing["reason"], missing
 checks["check_pipeline"](invoke, "agy-fixture.json")
 for tool_name in ("read_file", "exit_plan_mode", "mcp_t3-code_task_status", "mcp_tool"):
     assert re.fullmatch(hooks["PreToolUse"][0]["matcher"], tool_name), tool_name

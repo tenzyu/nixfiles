@@ -24,6 +24,10 @@ in {
     withFeatures = features:
       withProfile {features = lib.mapAttrs (_: enable: {enable = lib.mkForce enable;}) features;};
     optedOut = withProfile {ai.clients.codex.useHeadroom = false;};
+    wrongFamily = withProfile {
+      headroom.instances.default.apiFamily = lib.mkForce "anthropic";
+      ai.clients.codex.useHeadroom = true;
+    };
     alternateOnly = withProfile {
       features.headroom.enable = lib.mkForce false;
       ai.clients.codex.useHeadroom = true;
@@ -66,6 +70,7 @@ in {
       codex-headroom =
         assert advertisesRecovery home;
         assert optedOut.systemd.user.services ? headroom && usesPlainCodex optedOut;
+        assert wrongFamily.local.ai.proxies.default.apiFamily == "anthropic" && usesPlainCodex wrongFamily;
         assert alternateOnly.systemd.user.services ? headroom-alt && usesPlainCodex alternateOnly;
         assert withoutAdapter.systemd.user.services ? headroom && usesPlainCodex withoutAdapter;
         assert !(withoutService.systemd.user.services ? headroom) && usesPlainCodex withoutService;

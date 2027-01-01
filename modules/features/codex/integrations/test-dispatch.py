@@ -24,6 +24,9 @@ def invoke(cmd, session="fixture", hook="pipeline"):
 
 
 checks = runpy.run_path(sys.argv[1])
+checks["check_guard"](lambda cmd: invoke(cmd, hook="noHarness"))
+assert invoke("git status", hook="noHarness") == {"rewrite": "rtk git status"}
+assert not invoke("git diff", hook="noHarness")
 checks["check_guard"](lambda cmd: invoke(cmd, hook="noRtk"))
 assert not invoke("git status", hook="noRtk")
 assert "deny" in invoke("git add -A", hook="noRtk")

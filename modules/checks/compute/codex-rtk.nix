@@ -10,6 +10,12 @@ in {
     computeFixture = config.hostFixtures.compute;
     host = computeFixture.host;
     home = host.config.local.profiles.${computeFixture.user};
+    withoutHarness =
+      (host.extendModules {
+        modules = [{local.profiles.${computeFixture.user}.local.features.agent-harness.enable = lib.mkForce false;}];
+      }).config.local.profiles.${
+        computeFixture.user
+      };
     withoutRewrite =
       (host.extendModules {
         modules = [{local.profiles.${computeFixture.user}.local.ai.clients.codex.useRtk = false;}];
@@ -41,8 +47,10 @@ in {
           policy = commandPolicy pkgs;
           pipeline = codexDispatcher pkgs home;
           noRtk = codexDispatcher pkgs withoutRewrite;
+          noHarness = codexDispatcher pkgs withoutHarness;
         } ''
           export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
+          if echo '{}' | "$pipeline"; then exit 1; fi
           mkdir -p "$HOME/.local/state/agent-harness"
           ln -s "$harnessRelease" "$HOME/.local/state/agent-harness/selected"
           export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/run"

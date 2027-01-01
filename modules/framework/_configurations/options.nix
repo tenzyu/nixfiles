@@ -23,7 +23,7 @@
     };
   };
 
-  aiContract = {
+  aiContract = ai: {
     capabilities = {
       cce = mkOption {
         type = types.bool;
@@ -53,6 +53,16 @@
     };
 
     tools = {
+      harness = mkOption {
+        type = types.nullOr types.package;
+        default = null;
+        description = "Launcher for required hook guards. A missing release fails closed.";
+      };
+      diffBlast = mkOption {
+        type = types.nullOr types.package;
+        default = null;
+        description = "Combined review tool for semantic and dependency search.";
+      };
       rtk = mkOption {
         type = types.nullOr types.package;
         default = null;
@@ -108,9 +118,27 @@
     };
 
     clients = mkOption {
-      type = types.attrsOf (types.submodule {
+      type = types.attrsOf (types.submodule ({config, ...}: {
         options = {
-          enable = lib.mkEnableOption "register this agent client with the shared harness core";
+          enable = lib.mkEnableOption "register this agent client";
+          rtk = mkOption {
+            type = types.nullOr types.package;
+            readOnly = true;
+            default =
+              if ai.capabilities.rtk && config.useRtk != false
+              then ai.tools.rtk
+              else null;
+            description = "RTK executable package selected for both dispatch and guidance.";
+          };
+          proxy = mkOption {
+            type = types.nullOr types.attrs;
+            readOnly = true;
+            default =
+              if ai.capabilities.headroom && config.headroomAvailable && config.useHeadroom != false
+              then ai.proxies.default or null
+              else null;
+            description = "Published default listener selected for this client.";
+          };
           guidePath = mkOption {
             type = types.nullOr types.str;
             default = null;
@@ -129,7 +157,7 @@
           useRtk = mkOption {
             type = types.nullOr types.bool;
             default = null;
-            description = "Override whether this client advertises RTK (null = inherit local.ai.capabilities.rtk).";
+            description = "Use RTK for dispatch and guidance when available (null inherits availability).";
           };
           headroomAvailable = mkOption {
             type = types.bool;
@@ -142,9 +170,9 @@
             description = "Use Headroom when available (null inherits availability, false disables compression and recovery hints).";
           };
         };
-      });
+      }));
       default = {};
-      description = "Agent clients registered with agent-harness (N + M capability bus).";
+      description = "Agent clients and their selected tools.";
     };
   };
 
@@ -188,13 +216,13 @@ in {
     _file = toString ./options.nix;
     options.local = nixosOptions;
   };
-  userModule = {
+  userModule = {config, ...}: {
     _file = toString ./options.nix;
     imports = [./profile.nix ./files.nix ./xdg.nix];
     options.local = {
       user = homeUser;
       inherit context;
-      ai = aiContract;
+      ai = aiContract config.local.ai;
       features = features.actualFeatureOptions userFeatureNames;
     };
   };

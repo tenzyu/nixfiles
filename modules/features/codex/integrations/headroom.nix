@@ -5,9 +5,7 @@
     pkgs,
     ...
   }: let
-    ai = config.local.ai;
-    context = import ../../agent-harness/_guide.nix lib ai ai.clients.codex;
-    proxy = ai.proxies.default;
+    proxy = config.local.ai.clients.codex.proxy;
     route = {
       provider = "tenzyu";
       upstream = "${proxy.upstreamUrl}/backend-api/codex";
@@ -76,7 +74,7 @@
       exec ${codex}/bin/codex "$@"
     '';
   in {
-    config = lib.mkIf (config.local.features.codex.enable && context.headroom) {
+    config = lib.mkIf (config.local.features.codex.enable && proxy != null) {
       local.codex.package = pkgs.symlinkJoin {
         name = codex.name;
         paths = [codex];

@@ -3,25 +3,19 @@
   lib,
   agents,
   ai,
-  headroom,
-  harness,
 }: let
   inherit (import ../agent-harness/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
-  core = import ../agent-harness/_guide.nix lib ai ((ai.clients.antigravity or {})
-    // {
-      retrieveHint = "`headroom_retrieve HASH`";
-      extraGuide = ''
-        Keep `exit_plan_mode` plans concise (file paths, symbols, exact changes, verify command, `Re-plan if`; never paste full reports, diffs or verbatim multi-delegate prompts into `plan`).
-        Skip `task_status` when a `Delegated task ... [completed]:` message already includes the result body; while sibling delegates run, end intermediate wakes without tool calls.
-      '';
-    });
-  adapter = "${pkgs.python3.interpreter} -I ${./antigravity.py} ${toString headroom.port}";
+  client = ai.clients.antigravity;
+  core = import ../agent-harness/_guide.nix lib ai client;
+  endpoint = lib.optionalString (client.proxy != null) client.proxy.url;
+  guard = lib.optionalString (ai.tools.harness != null) "${ai.tools.harness}/bin/harness";
+  adapter = "${pkgs.python3.interpreter} -I ${./antigravity.py} ${lib.escapeShellArg endpoint}";
   hook = {
     matcher = "^run_command$";
     hooks = [
       {
         type = "command";
-        command = "${adapter} ${dispatcher pkgs core.rtk null} ${commandPolicy pkgs} ${harness}/bin/harness ${../agent-harness/telemetry.py}";
+        command = "${adapter} ${dispatcher pkgs client.rtk null} ${commandPolicy pkgs} ${lib.escapeShellArg guard} ${../agent-harness/telemetry.py}";
         timeout = 8;
       }
     ];
@@ -29,7 +23,7 @@
   hooks = pkgs.writeText "t3-agy-hooks.json" (builtins.toJSON {
     nixfiles = {
       PreToolUse = [(hook // {matcher = ".*";})];
-      PostToolUse = lib.optional core.headroom hook;
+      PostToolUse = lib.optional (client.proxy != null) hook;
       PreInvocation = hook.hooks;
     };
   });
@@ -69,6 +63,6 @@ in
     name = "t3-antigravity";
     paths =
       [agy]
-      ++ lib.optional core.headroom
+      ++ lib.optional (client.proxy != null)
       (pkgs.writeShellScriptBin "headroom_retrieve" ''exec ${adapter} retrieve "$@"'');
   }

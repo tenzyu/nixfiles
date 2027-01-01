@@ -1,17 +1,9 @@
 lib: ai: client: let
   caps = ai.capabilities;
-  blast = caps.cce && caps.graphify;
-  headroom =
-    caps.headroom
-    && (client.headroomAvailable or true)
-    && (client.useHeadroom or null) != false;
-  rtk =
-    if caps.rtk && (client.useRtk or null) != false
-    then ai.tools.rtk
-    else null;
+  blast = ai.tools.diffBlast != null;
   recovery =
-    lib.optional headroom (client.retrieveHint or "`headroom_retrieve` by hash")
-    ++ lib.optional (rtk != null) "`rtk bypass COMMAND`";
+    lib.optional (client.proxy != null) client.retrieveHint
+    ++ lib.optional (client.rtk != null) "a targeted read via `rtk bypass COMMAND`";
   blastGuide = "Use `diff-blast` for unstaged tracked edits, `diff-blast --staged` for the index, or `diff-blast BASE..HEAD` for commits. Replace only BASE (e.g. `diff-blast HEAD~1..HEAD`). Keep HEAD literal and verify it matches the review target.";
   review =
     lib.optional blast blastGuide
@@ -20,7 +12,7 @@ lib: ai: client: let
     lib.optional caps.cce ''Find code with `cce-search "question"`.''
     ++ lib.optional caps.graphify "Trace dependencies with `graphify-search NAME`."
     ++ lib.optional (review != []) (lib.concatStringsSep " " review);
-  extra = client.extraGuide or "";
+  extra = client.extraGuide;
   guide =
     lib.concatMapStrings (line: line + "\n") (
       tools
@@ -28,7 +20,7 @@ lib: ai: client: let
     )
     + extra;
 in {
-  inherit blast guide headroom rtk;
+  inherit guide;
   files = lib.optionalAttrs (client.enable && client.guidePath != null && guide != "") {
     ${client.guidePath}.text = lib.mkAfter guide;
   };

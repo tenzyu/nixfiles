@@ -43,7 +43,7 @@
           modules = [
             {
               flake.modules = {
-                user = {inherit (self.modules.user) codex rtk headroom codex-headroom agent-harness;};
+                user = {inherit (self.modules.user) codex rtk headroom codex-headroom agent-harness code-context-engine graphify;};
                 nixos = {inherit (self.modules.nixos) codex-rtk;};
               };
               configurations.nixos.codex-rtk-probe.module = {
@@ -276,14 +276,14 @@
       };
 
       testGuideCapabilities = let
-        guide = capabilities: let
+        guide = harness: capabilities: let
           cfg = extend [
             {
               local.profiles.${user}.local = {
-                ai = {
-                  inherit capabilities;
-                  clients.codex.useRtk = false;
-                };
+                ai.clients.codex.useRtk = false;
+                features.code-context-engine.enable = capabilities.cce or false;
+                features.graphify.enable = capabilities.graphify or false;
+                features.agent-harness.enable = harness;
                 features.codex-headroom.enable = lib.mkForce false;
               };
             }
@@ -291,7 +291,8 @@
           home = cfg.local.profiles.${user};
         in {
           tools = guideTools (home.home.file.".codex/AGENTS.md".text or "");
-          blast = lib.any (p: lib.getName p == "diff-blast") home.home.packages;
+          blast = lib.count (p: lib.getName p == "diff-blast") home.home.packages;
+          guard = home.local.ai.tools.harness != null;
         };
       in {
         expr = {
@@ -302,32 +303,40 @@
             ]).local.profiles.${
               user
             }.home.file.".codex/AGENTS.md".text;
-          none = guide {};
-          cce = guide {cce = true;};
-          graphify = guide {graphify = true;};
-          both = guide {
-            cce = true;
-            graphify = true;
-          };
+          combinations = map (harness: {
+            none = guide harness {};
+            cce = guide harness {cce = true;};
+            graphify = guide harness {graphify = true;};
+            both = guide harness {
+              cce = true;
+              graphify = true;
+            };
+          }) [false true];
         };
         expected = {
           headroom = ["headroom_retrieve"];
-          none = {
-            tools = [];
-            blast = false;
-          };
-          cce = {
-            tools = ["cce-search"];
-            blast = false;
-          };
-          graphify = {
-            tools = ["graphify-search"];
-            blast = false;
-          };
-          both = {
-            tools = ["cce-search" "graphify-search" "diff-blast"];
-            blast = true;
-          };
+          combinations = map (guard: {
+            none = {
+              inherit guard;
+              tools = [];
+              blast = 0;
+            };
+            cce = {
+              inherit guard;
+              tools = ["cce-search"];
+              blast = 0;
+            };
+            graphify = {
+              inherit guard;
+              tools = ["graphify-search"];
+              blast = 0;
+            };
+            both = {
+              inherit guard;
+              tools = ["cce-search" "graphify-search" "diff-blast"];
+              blast = 1;
+            };
+          }) [false true];
         };
       };
 
