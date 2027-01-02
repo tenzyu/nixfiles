@@ -136,7 +136,6 @@ in {
         local.ai.proxies =
           lib.mapAttrs (_name: inst: {
             inherit (inst) unitName address port upstreamUrl apiFamily;
-            url = "http://${inst.address}:${toString inst.port}";
             readyFile =
               if inst.runtimeDirectory == runtimeDirectory
               then readyFile

@@ -116,13 +116,13 @@ class LayerPolicy(unittest.TestCase):
                 "{ options.x = lib.mkOption { type = lib.types.attrsOf lib.types.str; }; "
                 "f = with lib.types; attrs: attrs; }"
             ),
-            "modules/features/neovim/default.nix": "{ options.x = lib.mkOption { type = lib.types.listOf lib.types.attrs; }; }",
+            "modules/framework/flake-parts.nix": "{ options.x = lib.mkOption { type = lib.types.listOf lib.types.attrs; }; }",
         })
 
         # Exceeding a ratcheted file's limit fails.
         with self.assertRaisesRegex(SystemExit, "NL-02"):
             self.verify({
-                "modules/features/neovim/default.nix": (
+                "modules/framework/flake-parts.nix": (
                     "{ a = lib.types.attrs; b = lib.types.raw; }"
                 ),
             })

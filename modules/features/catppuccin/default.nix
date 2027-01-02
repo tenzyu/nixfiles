@@ -1,5 +1,6 @@
 {inputs, ...}: let
   assets = ./_catppuccin;
+  flavors = ["latte" "frappe" "macchiato" "mocha"];
   lockedSource = {
     catppuccin = inputs.catppuccin.narHash;
     nixpkgs = inputs.catppuccin.inputs.nixpkgs.narHash;
@@ -15,7 +16,10 @@
         palette = assets + "/palette";
       };
 in {
-  flake.lib.catppuccinSources = sources;
+  flake.lib = {
+    catppuccinFlavors = flavors;
+    catppuccinSources = sources;
+  };
 
   flake.modules.nixos.catppuccin = {
     config,
@@ -45,7 +49,6 @@ in {
   }: let
     cfg = config.local.catppuccin;
     colors = ["rosewater" "flamingo" "pink" "mauve" "red" "maroon" "peach" "yellow" "green" "teal" "sky" "sapphire" "blue" "lavender"];
-    flavors = ["latte" "frappe" "macchiato" "mocha"];
     palette = flavor: accent: {
       flavor = lib.mkOption {
         type = lib.types.enum flavors;

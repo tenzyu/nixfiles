@@ -4,6 +4,24 @@
   ...
 }: let
   defaultTheme = {flavour = "mocha";};
+  pluginSpec = lib:
+    lib.types.coercedTo lib.types.package (plugin: {inherit plugin;}) (lib.types.submodule {
+      options = {
+        plugin = lib.mkOption {type = lib.types.package;};
+        optional = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+        };
+        config = lib.mkOption {
+          type = lib.types.nullOr lib.types.lines;
+          default = null;
+        };
+        type = lib.mkOption {
+          type = lib.types.enum ["lua" "viml"];
+          default = "viml";
+        };
+      };
+    });
 in {
   flake.wrappers.neovim = {
     config,
@@ -21,13 +39,13 @@ in {
     imports = [wlib.wrapperModules.neovim];
 
     options.settings.extraPlugins = lib.mkOption {
-      type = lib.types.listOf lib.types.attrs;
+      type = lib.types.listOf (pluginSpec lib);
       default = [];
     };
     options.settings.catppuccin = lib.mkOption {
       type = lib.types.nullOr (lib.types.submodule {
         freeformType = (pkgs.formats.json {}).type;
-        options.flavour = lib.mkOption {type = lib.types.str;};
+        options.flavour = lib.mkOption {type = lib.types.enum self.lib.catppuccinFlavors;};
       });
       default = defaultTheme;
     };
@@ -70,23 +88,7 @@ in {
           inherit pkgs;
           settings.catppuccin = theme;
           runtimePkgs = cfg.extraPackages;
-          settings.extraPlugins =
-            map (entry: let
-              inherit (entry) plugin;
-            in
-              {
-                name = lib.getName plugin;
-                dir = toString plugin;
-                lazy = entry.optional;
-              }
-              // lib.optionalAttrs (entry.config != null) {
-                config = lib.generators.mkLuaInline (
-                  if entry.type == "lua"
-                  then "function()\n${entry.config}\nend"
-                  else "function() vim.cmd(${builtins.toJSON entry.config}) end"
-                );
-              })
-            plugins;
+          settings.extraPlugins = plugins;
         };
   in {
     options.local.neovim = {
@@ -95,23 +97,7 @@ in {
         default = [];
       };
       plugins = lib.mkOption {
-        type = lib.types.listOf (lib.types.coercedTo lib.types.package (plugin: {inherit plugin;}) (lib.types.submodule {
-          options = {
-            plugin = lib.mkOption {type = lib.types.package;};
-            optional = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-            };
-            config = lib.mkOption {
-              type = lib.types.nullOr lib.types.lines;
-              default = null;
-            };
-            type = lib.mkOption {
-              type = lib.types.enum ["lua" "viml"];
-              default = "viml";
-            };
-          };
-        }));
+        type = lib.types.listOf (pluginSpec lib);
         default = [];
       };
     };

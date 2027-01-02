@@ -32,13 +32,10 @@ max_cycles = 0
 # NL-02: loose option types (types.anything, types.attrs, types.raw, types.unspecified)
 #        in modules/framework/, modules/features/, modules/workloads/.
 [nix_lint.loose_option_types]
-# Typed flake-parts library values and test fixtures.
+# Typed flake-parts library values, test fixtures, and pinned nixpkgs flake input.
 "modules/framework/flake-parts.nix" = 1
 "modules/framework/testing.nix" = 4
-# Wave 2 typing candidates (proxy submodule / plugin spec / workload inputs).
-"modules/framework/_configurations/options.nix" = 1
-"modules/features/neovim/default.nix" = 1
-"modules/workloads/releases.nix" = 2
+"modules/workloads/releases.nix" = 1
 
 # NL-03: reviewed mkForce / mkOverride priority overrides
 #        in modules/features/, modules/framework/, modules/ops/, modules/workloads/.

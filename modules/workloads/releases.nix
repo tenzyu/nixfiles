@@ -54,7 +54,14 @@ in {
         options = {
           nixpkgs = lib.mkOption {type = lib.types.raw;};
           module = lib.mkOption {type = lib.types.deferredModule;};
-          test = lib.mkOption {type = lib.types.functionTo lib.types.attrs;};
+          test = lib.mkOption {
+            type = lib.types.functionTo (lib.types.submodule {
+              options = {
+                nodes = lib.mkOption {type = lib.types.attrsOf lib.types.deferredModule;};
+                testScript = lib.mkOption {type = lib.types.either lib.types.lines (lib.types.functionTo lib.types.lines);};
+              };
+            });
+          };
         };
       });
     };

@@ -672,4 +672,125 @@ in {
       stateHome = "/fixture/alice/.local/state";
     };
   };
+
+  testLocalAiContractTypesAndAssertions = let
+    sampleProxy = {
+      unitName = "headroom";
+      address = "127.0.0.1";
+      port = 8787;
+      upstreamUrl = "http://127.0.0.1:2455";
+      readyFile = "headroom/ready";
+      package = active.pkgs.hello;
+      probe = "curl";
+    };
+    withAi = ai: homeWith active "alice" {local.ai = ai;};
+    evalOk = value: (builtins.tryEval (builtins.deepSeq value true)).success;
+    assertionsOk = ai:
+      (builtins.tryEval (
+        lib.asserts.checkAssertWarn (withAi ai).assertions [] true
+      )).success;
+    validHome = withAi {
+      capabilities.headroom = true;
+      proxies.default = sampleProxy;
+      clients.demo = {
+        enable = true;
+        guidePath = ".demo/AGENTS.md";
+      };
+    };
+  in {
+    expr = {
+      derivedUrl = validHome.local.ai.proxies.default.url;
+      clientProxyUrl = validHome.local.ai.clients.demo.proxy.url;
+      validAssertions = assertionsOk {
+        capabilities.headroom = true;
+        proxies.default = sampleProxy;
+        clients.demo = {
+          enable = true;
+          guidePath = ".demo/AGENTS.md";
+        };
+      };
+      mismatchedUrl =
+        evalOk
+        (withAi {
+          capabilities.headroom = true;
+          proxies.default = sampleProxy // {url = "http://127.0.0.1:9999";};
+        }).local.ai.proxies.default.url;
+      badUpstreamUrl =
+        evalOk
+        (withAi {
+          capabilities.headroom = true;
+          proxies.default = sampleProxy // {upstreamUrl = "not-a-url";};
+        }).local.ai.proxies.default.upstreamUrl;
+      unknownToolSlot =
+        evalOk
+        (withAi {
+          tools.bogus = active.pkgs.hello;
+        }).local.ai.tools;
+      absoluteGuidePath =
+        evalOk
+        (withAi {
+          clients.demo = {
+            enable = true;
+            guidePath = "/etc/AGENTS.md";
+          };
+        }).local.ai.clients.demo.guidePath;
+      traversalGuidePath =
+        evalOk
+        (withAi {
+          clients.demo = {
+            enable = true;
+            guidePath = "../AGENTS.md";
+          };
+        }).local.ai.clients.demo.guidePath;
+      emptyRetrieveHint =
+        evalOk
+        (withAi {
+          clients.demo = {
+            enable = true;
+            retrieveHint = "";
+          };
+        }).local.ai.clients.demo.retrieveHint;
+      headroomWithoutProxy = assertionsOk {capabilities.headroom = true;};
+      rtkWithoutPackage = assertionsOk {capabilities.rtk = true;};
+      duplicateProxyPort = assertionsOk {
+        capabilities.headroom = true;
+        proxies = {
+          default = sampleProxy;
+          alt =
+            sampleProxy
+            // {
+              unitName = "headroom-alt";
+              readyFile = "headroom-alt/ready";
+            };
+        };
+      };
+      duplicateGuidePath = assertionsOk {
+        clients = {
+          a = {
+            enable = true;
+            guidePath = ".shared/AGENTS.md";
+          };
+          b = {
+            enable = true;
+            guidePath = ".shared/AGENTS.md";
+          };
+        };
+      };
+    };
+    expected = {
+      derivedUrl = "http://127.0.0.1:8787";
+      clientProxyUrl = "http://127.0.0.1:8787";
+      validAssertions = true;
+      mismatchedUrl = false;
+      badUpstreamUrl = false;
+      unknownToolSlot = false;
+      absoluteGuidePath = false;
+      traversalGuidePath = false;
+      emptyRetrieveHint = false;
+      headroomWithoutProxy = false;
+      rtkWithoutPackage = false;
+      duplicateProxyPort = false;
+      duplicateGuidePath = false;
+    };
+  };
 }

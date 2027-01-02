@@ -70,6 +70,24 @@
       lib.nameValuePair "queries/${lang}" "${pluginDir "nvim-treesitter/nvim-treesitter"}/runtime/queries/${lang}")
   );
 
+  extraPluginSpecs =
+    map (entry: let
+      inherit (entry) plugin;
+    in
+      {
+        name = lib.getName plugin;
+        dir = toString plugin;
+        lazy = entry.optional;
+      }
+      // lib.optionalAttrs (entry.config != null) {
+        config = lib.generators.mkLuaInline (
+          if entry.type == "lua"
+          then "function()\n${entry.config}\nend"
+          else "function() vim.cmd(${builtins.toJSON entry.config}) end"
+        );
+      })
+    extraPlugins;
+
   pluginSpecs = lazyvim.lib.lazyConfig (
     [
       {
@@ -112,7 +130,7 @@
         '';
       }
     ]
-    ++ extraPlugins
+    ++ extraPluginSpecs
     ++ lib.optional (catppuccin != null) {
       plugin = "catppuccin/nvim";
       opts = catppuccin // {compile_path = lib.generators.mkLuaInline ''vim.fn.stdpath("cache") .. "/catppuccin-nvim"'';};
