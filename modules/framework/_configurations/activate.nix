@@ -63,8 +63,14 @@
         if lib.hasPrefix "/" file.target
         then file.target
         else root + "/" + file.target;
-      source = "${file.source}";
-      inherit (file) recursive;
+      source =
+        if file.content ? source
+        then "${file.content.source.path}"
+        else "${file.source}";
+      recursive =
+        if file.content ? source
+        then file.content.source.recursive
+        else false;
     }) (lib.filterAttrs (_: file: file.enable) files);
   renderUnits = suffix: units:
     lib.mapAttrs' (

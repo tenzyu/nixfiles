@@ -72,7 +72,7 @@
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
     cfg = config.local.starship;
     theme = config.local.catppuccin.starship;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "starship" config;
     package =
       if cfg.settings == {}
       then apps.starship-plain

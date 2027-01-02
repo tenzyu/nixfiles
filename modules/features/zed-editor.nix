@@ -59,7 +59,7 @@
     flakePartsOptionsExpr = "(${flakeExpr}).debug.options";
     cfg = config.local.zed;
     theme = config.local.catppuccin.zed;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "zed" config;
     useIcons = themed && theme.icons.enable;
     flavorName = flavor:
       if flavor == "frappe"

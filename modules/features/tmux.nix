@@ -85,7 +85,7 @@ in {
   }: let
     cfg = config.local.tmux;
     theme = config.local.catppuccin.tmux;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "tmux" config;
     package = self.wrappers.tmux.wrap {
       inherit pkgs;
       inherit (cfg) package;

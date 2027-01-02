@@ -41,7 +41,7 @@
   }: let
     inherit (config.local) features;
     theme = config.local.catppuccin.kitty;
-    themed = helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "kitty" config;
     zsh = helpers.featureEnabled "zsh" features;
     kitty = self.wrappers.kitty.apply ({
         inherit pkgs;

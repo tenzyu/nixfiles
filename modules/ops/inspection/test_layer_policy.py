@@ -38,7 +38,8 @@ class LayerPolicy(unittest.TestCase):
 
     def test_feature_and_module_edges(self):
         for expr in ["osConfig.local.features.peer.enable", "self.modules.nixos.peer",
-                     "{ inherit (self.modules.user) peer; }"]:
+                     "{ inherit (self.modules.user) peer; }",
+                     'helpers.subfeatureEnabled "peer" "app" config']:
             with self.subTest(expr=expr), self.assertRaisesRegex(SystemExit, "Layer inversion"):
                 self.verify({
                     "modules/framework/a.nix": expr,

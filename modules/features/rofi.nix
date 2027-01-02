@@ -48,7 +48,7 @@
     options.local.rofi.package = lib.mkOption {
       type = lib.types.package;
       default =
-        if !(helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && theme.enable)
+        if !(helpers.subfeatureEnabled "catppuccin" "rofi" config)
         then pkgs.rofi
         else if theme.flavor == self.wrappers.rofi.flavor
         then self.packages.${pkgs.stdenv.hostPlatform.system}.rofi

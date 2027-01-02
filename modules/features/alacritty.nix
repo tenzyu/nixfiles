@@ -78,7 +78,7 @@
     jay = config.local.alacritty.jayCompat;
     theme = config.local.catppuccin.alacritty;
     flavor =
-      if helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && theme.enable
+      if helpers.subfeatureEnabled "catppuccin" "alacritty" config
       then theme.flavor
       else null;
   in {

@@ -8,7 +8,7 @@
   features = import ../../public/lib/features.nix {inherit lib;};
   users = import ../../public/lib/users.nix {inherit lib features;};
   helpers = {
-    inherit (features) featureEnabled;
+    inherit (features) featureEnabled subfeatureEnabled;
     inherit (users) userNamesWithFeature mapUsersWithFeature;
     composition = import ../../public/lib/composition.nix {inherit lib;};
   };

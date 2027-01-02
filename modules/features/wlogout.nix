@@ -10,7 +10,7 @@
     inherit (config.local) features;
     catppuccin = config.local.catppuccin;
     theme = catppuccin.wlogout;
-    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "wlogout" config;
     inherit (theme) flavor accent;
     source = (self.lib.catppuccinSources pkgs).wlogout;
     json = pkgs.formats.json {};

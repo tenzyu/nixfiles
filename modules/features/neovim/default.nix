@@ -75,7 +75,7 @@ in {
     ...
   }: let
     theme =
-      if helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && config.local.catppuccin.nvim.enable
+      if helpers.subfeatureEnabled "catppuccin" "nvim" config
       then {flavour = config.local.catppuccin.nvim.flavor;} // config.local.catppuccin.nvim.settings
       else null;
     cfg = config.local.neovim;

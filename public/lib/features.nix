@@ -4,6 +4,13 @@
   emit = feature: {inherit (feature) enable;};
 in rec {
   featureEnabled = name: features: selection (features.${name} or {}) == true;
+  subfeatureEnabled = name: path: config: let
+    section = config.local.${name} or {};
+    target = lib.attrByPath (lib.toList path) {} section;
+  in
+    featureEnabled name (config.local.features or {})
+    && (section.enable or false)
+    && (target.enable or (section.autoEnable or true));
   enabledFeatureNames = features:
     lib.attrNames (lib.filterAttrs (name: _: featureEnabled name features) features);
 

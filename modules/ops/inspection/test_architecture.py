@@ -238,13 +238,13 @@ def parse_nix_file(tree):
             fn = node.child_by_field_name("function")
             arg = node.child_by_field_name("argument")
             is_feature_enabled = False
-            if fn is not None and fn.type == "variable_expression" and fn.text.decode() == "featureEnabled":
+            if fn is not None and fn.type == "variable_expression" and fn.text.decode() in {"featureEnabled", "subfeatureEnabled"}:
                 is_feature_enabled = True
             elif fn is not None and fn.type == "select_expression":
                 fn_attrs = fn.child_by_field_name("attrpath")
                 if fn_attrs is not None:
                     last_name, last_static = attr_name(fn_attrs.children_by_field_name("attr")[-1])
-                    is_feature_enabled = last_static and last_name == "featureEnabled"
+                    is_feature_enabled = last_static and last_name in {"featureEnabled", "subfeatureEnabled"}
             if is_feature_enabled and arg is not None and arg.type == "string_expression":
                 feat, static = attr_name(arg)
                 if static:

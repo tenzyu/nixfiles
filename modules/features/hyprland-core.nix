@@ -66,7 +66,7 @@
       else cfg.portalPackage;
     catppuccin = config.local.catppuccin;
     theme = catppuccin.hyprland or {};
-    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && (theme.enable or (catppuccin.autoEnable or catppuccin.enable or false));
+    themed = helpers.subfeatureEnabled "catppuccin" "hyprland" config;
     flavor = theme.flavor or (catppuccin.flavor or "mocha");
     accent = theme.accent or (catppuccin.accent or "mauve");
     sources = self.lib.catppuccinSources pkgs;

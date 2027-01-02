@@ -118,7 +118,7 @@
     cfg = config.local.yazi;
     theme = config.local.catppuccin.yazi;
     wrapper = self.wrappers.yazi;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "yazi" config;
     defaults = apps.yazi-plain.configuration.settings.yazi;
     package =
       if cfg.settings == defaults && !themed

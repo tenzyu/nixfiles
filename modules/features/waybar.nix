@@ -18,7 +18,7 @@
     power = helpers.featureEnabled "wlogout" features;
     catppuccin = config.local.catppuccin;
     theme = catppuccin.waybar;
-    themed = helpers.featureEnabled "catppuccin" features && (catppuccin.enable or false) && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "waybar" config;
     inherit (theme) flavor accent;
     styleFile = "${(self.lib.catppuccinSources pkgs).waybar}/${flavor}.css";
     separateTheme = theme.mode == "createLink";

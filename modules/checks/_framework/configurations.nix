@@ -793,4 +793,64 @@ in {
       duplicateGuidePath = false;
     };
   };
+
+  testProfileFileExclusivity = let
+    samplePath = active.pkgs.writeText "fixture-file" "hello";
+    withFile = entry: homeWith active "alice" {xdg.configFile."probe" = entry;};
+    contentOk = entry:
+      (builtins.tryEval (builtins.deepSeq (withFile entry).xdg.configFile."probe".content true)).success;
+    assertionsOk = entry:
+      (builtins.tryEval (
+        lib.asserts.checkAssertWarn (withFile entry).assertions [] true
+      )).success;
+    validText = withFile {text = "hello";};
+    validSource = withFile {
+      source = samplePath;
+      recursive = true;
+    };
+  in {
+    expr = {
+      validTextTag = validText.xdg.configFile."probe".content ? text;
+      validTextAssertions = assertionsOk {text = "hello";};
+      validSourceTag = validSource.xdg.configFile."probe".content ? source;
+      validSourceRecursive = validSource.xdg.configFile."probe".content.source.recursive;
+      validSourceAssertions = assertionsOk {
+        source = samplePath;
+        recursive = true;
+      };
+      disabledEmptyAssertions = assertionsOk {enable = false;};
+      textAndSourceContent = contentOk {
+        text = "hello";
+        source = samplePath;
+      };
+      textAndSourceAssertions = assertionsOk {
+        text = "hello";
+        source = samplePath;
+      };
+      textAndRecursiveContent = contentOk {
+        text = "hello";
+        recursive = true;
+      };
+      textAndRecursiveAssertions = assertionsOk {
+        text = "hello";
+        recursive = true;
+      };
+      neitherContent = contentOk {};
+      neitherAssertions = assertionsOk {};
+    };
+    expected = {
+      validTextTag = true;
+      validTextAssertions = true;
+      validSourceTag = true;
+      validSourceRecursive = true;
+      validSourceAssertions = true;
+      disabledEmptyAssertions = true;
+      textAndSourceContent = false;
+      textAndSourceAssertions = false;
+      textAndRecursiveContent = false;
+      textAndRecursiveAssertions = false;
+      neitherContent = false;
+      neitherAssertions = false;
+    };
+  };
 }

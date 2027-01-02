@@ -67,7 +67,7 @@
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
     theme = config.local.catppuccin.btop;
     wrapper = self.wrappers.btop;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "btop" config;
     package =
       if !themed
       then apps.btop-plain

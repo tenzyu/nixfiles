@@ -135,7 +135,7 @@ in {
   }: let
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
     flavor =
-      if helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && config.local.catppuccin.delta.enable
+      if helpers.subfeatureEnabled "catppuccin" "delta" config
       then config.local.catppuccin.delta.flavor
       else null;
     cfg = config.local.delta;

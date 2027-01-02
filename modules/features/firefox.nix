@@ -10,7 +10,7 @@
     directory = "mozilla/firefox";
     profile = "${directory}/default";
     color = config.local.catppuccin.firefox.profiles.default;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && color.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" ["firefox" "profiles" "default"] config;
     themes = builtins.fromJSON (builtins.readFile "${(self.lib.catppuccinSources pkgs).firefox}/themes.json");
     preferences =
       lib.optionalAttrs themed {"extensions.webextensions.ExtensionStorageIDB.enabled" = false;}

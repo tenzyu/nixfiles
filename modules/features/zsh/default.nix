@@ -52,7 +52,7 @@ in {
     apps = self.packages.${pkgs.stdenv.hostPlatform.system};
     cfg = config.local.zsh;
     theme = config.local.catppuccin.zsh-syntax-highlighting;
-    themed = helpers.featureEnabled "catppuccin" config.local.features && config.local.catppuccin.enable && theme.enable;
+    themed = helpers.subfeatureEnabled "catppuccin" "zsh-syntax-highlighting" config;
     session = pkgs.writeText "zsh-session.zsh" config.home.sessionScript;
     customConfig = config.xdg.configHome != "${config.home.homeDirectory}/.config";
     aliases = lib.mapAttrsToList (name: value: "alias -- ${lib.escapeShellArg "${name}=${value}"}") cfg.shellAliases;

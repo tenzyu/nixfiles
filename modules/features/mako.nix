@@ -93,7 +93,7 @@
     inherit (config.local) features;
     jay = config.local.mako.jayCompat;
     theme =
-      if helpers.featureEnabled "catppuccin" features && config.local.catppuccin.enable && config.local.catppuccin.mako.enable
+      if helpers.subfeatureEnabled "catppuccin" "mako" config
       then config.local.catppuccin.mako
       else null;
     flavor = theme.flavor or null;
