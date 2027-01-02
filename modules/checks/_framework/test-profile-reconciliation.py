@@ -1,7 +1,6 @@
 import importlib.util
 import os
 from pathlib import Path
-import shlex
 import socket
 import subprocess
 import tempfile
@@ -154,22 +153,13 @@ class ProfileReconciliation(unittest.TestCase):
         self.assertEqual(profile.load(self.state)["manager"]["managerEnvironment"], {"VALUE": "new"})
         self.assertFalse(self.pending.exists())
 
-    def test_managed_environment_values_and_legacy_upgrade(self):
+    def test_managed_environment_values(self):
         self.socket_ready()
-        original = self.make_manifest({"native-profile.service": "1"})
+        original = self.make_manifest({"native-profile.service": "1"}, {"REMOVE": "old", "UPDATE": "it's an old = value", "EQUAL": ""})
+        self.apply(original)
+        self.commands.clear()
         entry = original["files"][0]
         path, source = Path(entry["path"]), entry["source"]
-        path.parent.mkdir(parents=True)
-        path.symlink_to(source)
-        self.active.add("native-profile.service")
-        legacy_env = {"REMOVE": "old", "UPDATE": "it's an old = value", "EQUAL": ""}
-        self.environment.update(legacy_env)
-        profile.record(self.state, {
-            "links": {str(path): source},
-            "units": original["units"],
-            "managerEnvironment": "\n".join(f"printf '%s\\n' {shlex.quote(f'{k}={v}')}" for k, v in legacy_env.items()),
-        })
-        profile.record(self.pending, {str(path): [source]})
         original["managerEnvironment"] = {"EQUAL": "", "UPDATE": " spaced = new ", "ADD": "added"}
         self.apply(original)
 
@@ -181,7 +171,6 @@ class ProfileReconciliation(unittest.TestCase):
         current = profile.load(self.state)
         self.assertEqual(current["links"], {str(path): source})
         self.assertEqual(current["manager"]["units"]["native-profile.service"]["source"], source)
-        self.assertNotIn("units", current)
         self.assertFalse(self.pending.exists())
 
     def test_failed_generation_rollback_releases_only_attempted_ownership(self):

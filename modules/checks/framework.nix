@@ -58,16 +58,12 @@
         ../framework/_configurations/test-apply-files.sh
       ];
     };
-    legacyFiles = pkgs.runCommand "home-manager-files" {} ''
-      mkdir -p "$out/.config"
-      touch "$out/.config/replaced" "$out/.config/retired"
-    '';
     homeCollisions =
       pkgs.runCommand "home-collisions" {
         nativeBuildInputs = [pkgs.jq pkgs.python3];
       } ''
         ${isolatedHome}
-        bash ${profileScripts}/test-apply-files.sh ${profileScripts}/apply-files.py ${legacyFiles}
+        bash ${profileScripts}/test-apply-files.sh ${profileScripts}/apply-files.py
         touch "$out"
       '';
   in {

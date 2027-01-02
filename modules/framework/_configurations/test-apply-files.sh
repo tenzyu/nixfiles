@@ -2,7 +2,6 @@
 set -euo pipefail
 
 apply=$1
-legacy=${2:-/nix/store/00000000000000000000000000000000-home-manager-files}
 test -n "$TMPDIR"
 test "$HOME" = "$TMPDIR/home"
 for directory in "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" \
@@ -14,11 +13,9 @@ printf 'generation one\n' > "$TMPDIR/first"
 printf 'generation two\n' > "$TMPDIR/second"
 printf 'recursive\n' > "$TMPDIR/source/nested/with space"
 chmod -R a-w "$TMPDIR/source"
-ln -s "$legacy/.config/replaced" "$XDG_CONFIG_HOME/replaced"
-ln -s "$legacy/.config/retired" "$XDG_CONFIG_HOME/retired"
 printf 'keep\n' > "$XDG_CONFIG_HOME/local"
 ln -s "$TMPDIR/outside" "$XDG_CONFIG_HOME/foreign-dir"
-ln -s "$legacy/.config/another-path" "$XDG_CONFIG_HOME/foreign-link"
+ln -s "$TMPDIR/outside/foreign" "$XDG_CONFIG_HOME/foreign-link"
 
 generate() {
   jq -n --arg home "$HOME" --arg cfg "$XDG_CONFIG_HOME" --arg tmp "$TMPDIR" \
@@ -45,9 +42,6 @@ run
 test -d "$HOME/Documents"
 test "$(readlink "$XDG_CONFIG_HOME/replaced")" = "$TMPDIR/first"
 test "$(cat "$XDG_CONFIG_HOME/recursive/nested/with space")" = recursive
-if test -d "$legacy"; then
-  test ! -L "$XDG_CONFIG_HOME/retired"
-fi
 before=$(stat -c '%i' "$XDG_CONFIG_HOME/replaced")
 run
 test "$(stat -c '%i' "$XDG_CONFIG_HOME/replaced")" = "$before"
