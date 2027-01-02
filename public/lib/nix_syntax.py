@@ -1,13 +1,24 @@
 """Static Nix facts. Paths are POSIX names relative to the scanned project."""
 
-import posixpath
-import re
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
+import posixpath
+import re
+from typing import TYPE_CHECKING, Literal
 
 import tree_sitter_nix
 from tree_sitter import Language, Parser
+
+if TYPE_CHECKING:
+    from tree_sitter import Node
+
+InputKind = Literal["import", "module", "reference", "glob"]
+RelationKind = Literal["matches", "imports_from", "references"]
+Scope = dict[str, dict[tuple[bytes, ...], int] | None]
 
 
 @dataclass(frozen=True)
@@ -24,7 +35,7 @@ class Input:
     owner: int | None
     line: int
     literal: str
-    kind: str  # import, module, reference, glob
+    kind: InputKind
 
 
 @dataclass
@@ -34,19 +45,19 @@ class Facts:
     inputs: list[Input] = field(default_factory=list)
 
 
-def _unwrap(node):
+def _unwrap(node: Node | None) -> Node | None:
     while node is not None and node.type == "parenthesized_expression":
         node = node.child_by_field_name("expression")
     return node
 
 
-def _outer(node):
+def _outer(node: Node) -> Node:
     while node.parent and node.parent.type == "parenthesized_expression":
         node = node.parent
     return node
 
 
-def _module_imports(node):
+def _module_imports(node: Node) -> bool:
     if node.type != "binding":
         return False
     attr = node.child_by_field_name("attrpath")
@@ -63,7 +74,7 @@ def _module_imports(node):
     return expr.parent.type == "source_code"
 
 
-def _path_kind(node, scope):
+def _path_kind(node: Node, scope: Scope) -> InputKind:
     expr = _outer(node)
     in_list = expr.parent.type == "list_expression"
     if in_list:
@@ -94,7 +105,7 @@ def _path_kind(node, scope):
     return "module" if _module_imports(parent) else "reference"
 
 
-def _paths(node, owner, scope):
+def _paths(node: Node, owner: int | None, scope: Scope) -> Iterator[Input]:
     path = node.text.decode()
     if path.startswith(("/", "~/")) or "${" in path:
         return
@@ -108,14 +119,13 @@ def _paths(node, owner, scope):
     match = re.match(r"/([\w./+*-]+)(?=$|[\s\"';)])", text)
     if match and not (match.end() == len(text) and suffix.next_named_sibling):
         child = match[1]
-        yield Input(
-            owner, line, path + "/" + child, "glob" if "*" in child else "reference"
-        )
+        kind: InputKind = "glob" if "*" in child else "reference"
+        yield Input(owner, line, path + "/" + child, kind)
 
 
-def _locals(node):
+def _locals(node: Node) -> Scope:
     # let and rec introduce all siblings before their values are read.
-    local = {}
+    local: Scope = {}
     group = next((n for n in node.named_children if n.type == "binding_set"), None)
     if not group:
         return local
@@ -134,18 +144,18 @@ def _locals(node):
     return local
 
 
-def analyze(source: bytes, *, parser=None) -> Facts:
+def analyze(source: bytes, *, parser: Parser | None = None) -> Facts:
     root = (
         (parser or Parser(Language(tree_sitter_nix.language()))).parse(source).root_node
     )
     facts = Facts()
 
-    def read(node, owner, scope):
+    def read(node: Node, owner: int | None, scope: Scope) -> None:
         definitions = scope.get(node.text.decode())
         if not definitions:
             return
         expr = _outer(node)
-        selection = ()
+        selection: tuple[bytes, ...] = ()
         if (
             expr.parent.type == "select_expression"
             and expr.parent.child_by_field_name("expression") == expr
@@ -160,7 +170,7 @@ def analyze(source: bytes, *, parser=None) -> Facts:
             if target != owner and selection[:common] == path[:common]:
                 facts.uses.append((owner, target, node.start_point.row + 1))
 
-    def walk(node, owner, scope, prefix=""):
+    def walk(node: Node, owner: int | None, scope: Scope, prefix: str = "") -> None:
         kind = node.type
         if kind == "binding":
             attr = node.child_by_field_name("attrpath")
@@ -231,15 +241,17 @@ def analyze(source: bytes, *, parser=None) -> Facts:
 class Inventory:
     """Only the caller can authorize a path. Resolution does no filesystem IO."""
 
-    def __init__(self, files):
-        self.files = set(files)
-        self.children = {}
+    def __init__(self, files: Iterable[str]) -> None:
+        self.files: set[str] = set(files)
+        self.children: dict[str, list[str]] = {}
         for path in self.files:
             for parent in PurePosixPath(path).parents:
                 self.children.setdefault(str(parent), [])
             self.children[posixpath.dirname(path) or "."].append(path)
 
-    def resolve(self, source, literal, kind):
+    def resolve(
+        self, source: str, literal: str, kind: InputKind
+    ) -> Iterator[tuple[str, RelationKind]]:
         path = posixpath.normpath(posixpath.join(posixpath.dirname(source), literal))
         if path == ".." or path.startswith(("../", "/")):
             return

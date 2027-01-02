@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from plan import plan
+from plan import DocsScope, FleetScope, HostScope, parse_manifest, plan, pr_scope
 
 
 def check(tier, *paths, kvm=False, trust="public", caches=("numtide",)):
@@ -102,6 +102,21 @@ class Admission(unittest.TestCase):
             self.assertEqual(names(result), {"package-foo"})
             self.assertEqual(result["t3_matrix"][0]["target"], "checks.x86_64-linux.package-foo")
             self.assertFalse(names(plan(manifest, "a" * 40, event, ["public/pkgs/foobar/test.nix"])))
+
+    def test_boundary_validation_and_scope_union(self):
+        parsed = parse_manifest(MANIFEST)
+        self.assertEqual(pr_scope(["README.md"], parsed.scopes), DocsScope())
+        self.assertEqual(
+            pr_scope(["modules/hosts/neko5/home/apps.nix"], parsed.scopes),
+            HostScope(host="neko5", allowed_checks=parsed.scopes["neko5"]),
+        )
+        self.assertEqual(pr_scope(["modules/hosts/neko5/meta.nix"], parsed.scopes), FleetScope())
+        bad_tier = MANIFEST | {"checks": MANIFEST["checks"] | {"bad": check("t9")}}
+        with self.assertRaisesRegex(ValueError, "Invalid tier"):
+            parse_manifest(bad_tier)
+        bad_trust = MANIFEST | {"checks": MANIFEST["checks"] | {"bad": check("t1", trust="unknown")}}
+        with self.assertRaisesRegex(ValueError, "Invalid trust"):
+            parse_manifest(bad_trust)
 
 
 class GitEvents(unittest.TestCase):
