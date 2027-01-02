@@ -1,5 +1,10 @@
 {lib, ...}: let
-  inherit (import ../../agent-harness/_pipeline.nix {inherit lib;}) codexDispatcher;
+  inherit (import ../../_agent/_pipeline.nix {inherit lib;}) dispatcher;
+
+  codexDispatcher = pkgs: home: let
+    ai = home.local.ai;
+  in
+    dispatcher pkgs ai.clients.codex.rtk ai.tools.harness;
 
   guardedHook = pkgs: users:
     pkgs.writeShellScript "codex-rtk-hook" ''

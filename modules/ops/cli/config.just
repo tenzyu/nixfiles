@@ -32,11 +32,19 @@ layers *args:
     set -euo pipefail
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    graphify-index >/dev/null 2>&1 || true
-    gfile=$(python3 -c 'import pathlib; c=sorted(pathlib.Path.home().joinpath(".cache/graphify").glob("*/graph.json"), key=lambda p: p.stat().st_mtime, reverse=True); print(c[0] if c else "")')
     harness layers nix-edges --root . -o "$tmp/nix-edges.json"
-    if [[ -n "$gfile" ]]; then
-      harness layers --graph "$gfile" --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
+    if graphify-index --cached-only > "$tmp/graph.json" 2>/dev/null &&
+       jq -se 'length == 1 and (.[0] |
+         (.nodes | type == "array") and (.links | type == "array")
+       )' "$tmp/graph.json" >/dev/null 2>&1; then
+      set -- --graph "$tmp/graph.json" "$@"
     else
-      harness layers --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"
+      for arg in "$@"; do
+        if [[ $arg == --check ]]; then
+          echo 'Layer checks require a fresh graph. Run graphify-index in this checkout and retry.' >&2
+          exit 1
+        fi
+      done
+      echo 'Fresh Graphify graph unavailable. Reporting Nix edges only.' >&2
     fi
+    harness layers --extra-edges "$tmp/nix-edges.json" --layers layers.toml "$@"

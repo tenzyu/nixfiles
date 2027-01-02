@@ -57,6 +57,21 @@
       pkgs.writeText "admission" host.system.preSwitchChecks."${host.networking.hostName}-workload-profiles";
   in {
     hostContractsByHost.neko7 = lib.optionalAttrs (system == "x86_64-linux") {
+      kernel-producer = let
+        inherit (production.systemd) services paths;
+        worker = services.neko5-kernel;
+        queue = worker.environment.KERNEL_QUEUE;
+      in
+        worker.wantedBy == []
+        && !worker.restartIfChanged
+        && worker.serviceConfig.Type == "exec"
+        && worker.serviceConfig.RuntimeMaxSec == "4h"
+        && !(worker.serviceConfig.RemainAfterExit or false)
+        && paths.neko5-kernel.wantedBy == ["multi-user.target"]
+        && paths.neko5-kernel.pathConfig.PathExistsGlob == "${queue}/pending*"
+        && services.neko5-kernel-notify.wantedBy == ["multi-user.target"]
+        && lib.hasSuffix "mkdir -p ${queue}/pending" services.neko5-kernel-notify.serviceConfig.ExecStart
+        && lib.hasSuffix " ${queue}" services."neko5-kernel-hook@".serviceConfig.ExecStart;
       minecraft-profile = production.containers.neko7-mc.path == "/nix/var/nix/profiles/system";
       t3-runtime-profile =
         builtins.isList commands

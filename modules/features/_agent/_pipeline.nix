@@ -43,12 +43,8 @@
         select(.hook_event_name == "PreToolUse" and .tool_name == "Bash")
         | .tool_input.command | strings
       ' <<< "$payload" 2>/dev/null); then
-        ${
-        if harness == null
-        then "exit 0"
-        else "play"
-      }
-        exit $?
+        ${lib.optionalString (harness != null) "play || exit 2"}
+        exit 0
       fi
       emit_telemetry() {
         local decision="$1" detail="$2"
@@ -95,8 +91,4 @@
     '';
 in {
   inherit commandPolicy dispatcher;
-  codexDispatcher = pkgs: home: let
-    ai = home.local.ai;
-  in
-    dispatcher pkgs ai.clients.codex.rtk ai.tools.harness;
 }

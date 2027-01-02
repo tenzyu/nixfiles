@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 _TELEMETRY_DIR = Path(__file__).parent
 if not (_TELEMETRY_DIR / "telemetry.py").is_file():
-    _TELEMETRY_DIR = Path(__file__).resolve().parent.parent / "agent-harness"
+    _TELEMETRY_DIR = Path(__file__).resolve().parent.parent / "_agent"
 sys.path.insert(0, str(_TELEMETRY_DIR))
 import telemetry
 

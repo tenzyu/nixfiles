@@ -20,7 +20,7 @@
  import { ComposerStashBadge } from "./ComposerStashBadge";
  import { ComposerStashMenu } from "./ComposerStashMenu";
  import { useComposerTriggerState } from "./useComposerTriggerState";
-+import { withHarnessItems } from "./harnessMenu";
++import { harnessReplacement, withHarnessItems } from "./harnessMenu";
  import { useComposerMenuItems } from "./useComposerMenuItems";
  import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
  import {
@@ -47,27 +47,213 @@
 
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- search results from the server decide whether text typed past a space is still a name
    useLayoutEffect(() => {
-@@ -2812,8 +2820,12 @@
+@@ -2812,8 +2820,8 @@
        }
        return;
      }
 -    if (item.type === "skill") {
 -      if (snapshot.value[trigger.rangeStart] === ":") {
 +    if (item.type === "skill" || item.type === "harness") {
-+      if (item.type === "harness") {
-+        if (!composerMenuItemsRef.current.some((candidate) => candidate.id === item.id)) return;
-+        if (snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd).toLowerCase() !==
-+            item.label[0] + trigger.query.toLowerCase()) return;
-+      } else if (snapshot.value[trigger.rangeStart] === ":") {
++      if (item.type === "skill" && snapshot.value[trigger.rangeStart] === ":") {
          if (!environmentId || !gitCwd) return;
          const workKey = attachmentTargetKey;
          if (pendingDraftWork.has(workKey)) return;
-@@ -2837,7 +2849,7 @@
+@@ -2837,7 +2845,10 @@
          });
          return;
        }
 -      const replacement = `$${item.skill.name} `;
-+      const replacement = item.type === "harness" ? `${item.tag} ` : `$${item.skill.name} `;
++      const replacement = item.type === "harness"
++        ? harnessReplacement(item, composerMenuItemsRef.current, composerTrigger, trigger, snapshot.value)
++        : `$${item.skill.name} `;
++      if (replacement === null) return;
        const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
          snapshot.value,
          trigger.rangeEnd,
+--- a/apps/web/src/components/chat/useComposerTriggerState.ts
++++ b/apps/web/src/components/chat/useComposerTriggerState.ts
+@@ -1,4 +1,5 @@
+ import { useRef, useState } from "react";
++import { harnessTriggerText, pendingSlashCursor } from "./harnessMenu";
+
+ import {
+   continueComposerTrigger,
+@@ -15,7 +16,11 @@
+   // Key handlers read this before React commits the state.
+   const activeTriggerRef = useRef(trigger);
+   const dismissedTriggerRef = useRef<ComposerTrigger | null>(null);
+-  const lastCaretRef = useRef<{ readonly text: string; readonly cursor: number } | null>(null);
++  const lastCaretRef = useRef<{
++    readonly text: string;
++    readonly cursor: number;
++    readonly pending?: number | undefined;
++  } | null>(null);
+
+   const activate = (next: ComposerTrigger | null) => {
+     activeTriggerRef.current = next;
+@@ -40,7 +45,11 @@
+   const editTrigger = (text: string, cursor: number, suppressed: boolean) => {
+     const active = activeTriggerRef.current;
+     const previous = lastCaretRef.current;
+-    lastCaretRef.current = { text, cursor };
++    lastCaretRef.current = {
++      text,
++      cursor,
++      pending: suppressed ? undefined : pendingSlashCursor(previous, text, cursor),
++    };
+     applyEditCandidate(
+       suppressed
+         ? null
+@@ -51,7 +60,7 @@
+                 : active !== null
+                   ? { text: null, cursor: active.rangeEnd, trigger: active }
+                   : null,
+-            text,
++            text: harnessTriggerText(text, cursor),
+             cursor,
+           }),
+     );
+@@ -59,10 +68,13 @@
+
+   /** After the caret moved without an edit. */
+   const followCaret = (text: string, cursor: number, suppressed: boolean) => {
++    const previous = lastCaretRef.current;
++    if (!suppressed && previous?.pending === cursor && previous.text === text) {
++      editTrigger(text, cursor, false);
++      return;
++    }
+     lastCaretRef.current = { text, cursor };
+-    const candidate = suppressed
+-      ? null
+-      : resolveActiveComposerTrigger(activeTriggerRef.current, text, cursor);
++    const candidate = suppressed ? null : resolveTrigger(text, cursor);
+     if (!isSameTrigger(dismissedTriggerRef.current, candidate)) {
+       dismissedTriggerRef.current = null;
+     }
+@@ -71,7 +83,7 @@
+
+   /** The trigger at the caret when its menu is the open one, otherwise null. */
+   const resolveTrigger = (text: string, cursor: number) =>
+-    resolveActiveComposerTrigger(activeTriggerRef.current, text, cursor);
++    resolveActiveComposerTrigger(activeTriggerRef.current, harnessTriggerText(text, cursor), cursor);
+
+   /** Replaces the open trigger once its results settled, unless an edit came first. */
+   const settleTrigger = (from: ComposerTrigger | null, to: ComposerTrigger | null) => {
+--- a/apps/web/src/components/chat/QueuedRunsControl.tsx
++++ b/apps/web/src/components/chat/QueuedRunsControl.tsx
+@@ -141,10 +141,20 @@
+   const workflow = projection ? deriveThreadQueueWorkflowState(projection, messages) : null;
+   const queued = workflow?.queuedRuns ?? [];
+   const activeRun = workflow?.activeRun ?? null;
+-  const canSendRun = (startsOwnTurn: boolean, stopBlocksPromotion = false) =>
++  // The server checks the agent's text. A goal command can stop the turn.
++  const movesToFront = (message: Parameters<typeof isSlashCommand>[0]) =>
++    isSlashCommand(message) && parseGoalCommand(message) === null;
++  const head = queued[0];
++  const waitsForTurn =
++    activeRun !== null &&
++    !workflow?.promoteSkipsCompaction &&
++    head !== undefined &&
++    movesToFront(head.message ?? head);
++  const canSendRun = (runId: RunId | null, startsOwnTurn: boolean, stopBlocksPromotion: boolean) =>
+     !props.workspaceMissing &&
+     (workflow?.canSendNow === true ||
+       (workflow?.canPromoteToSteer === true &&
++        !(waitsForTurn && runId === head?.run.id) &&
+         !stopBlocksPromotion &&
+         (!startsOwnTurn || workflow.promoteSkipsCompaction === true)));
+   const queuedImageUrlById = new Map(
+@@ -196,10 +206,12 @@
+   ];
+
+   const sendQueuedMessage = async (queuedRunId: RunId) => {
+-    const startsOwnTurn = queued.some(
+-      (entry) => entry.run.id === queuedRunId && entry.startsOwnTurn,
+-    );
+-    if (!canSendRun(startsOwnTurn) || steerInFlightRef.current) return;
++    const run = queued.find((entry) => entry.run.id === queuedRunId);
++    if (
++      !run ||
++      steerInFlightRef.current ||
++      !canSendRun(queuedRunId, run.startsOwnTurn, run.stopBlocksPromotion)
++    ) return;
+     steerInFlightRef.current = true;
+     setBusyRunId(queuedRunId);
+     const result = workflow?.canSendNow
+@@ -236,7 +248,7 @@
+       // so it cannot fall through to submit the composer draft or insert a line break.
+       if (
+         next.run.id === props.editingRunId ||
+-        !canSendRun(next.startsOwnTurn, next.stopBlocksPromotion)
++        !canSendRun(next.run.id, next.startsOwnTurn, next.stopBlocksPromotion)
+       ) {
+         return true;
+       }
+@@ -334,9 +346,8 @@
+               );
+           const lastCollapsedRow = collapsible && !showAll && position === visibleItems.length - 1;
+           const isEditing = item.runId !== null && item.runId === props.editingRunId;
+-          // The server decides on the agent's text, and a goal command can stop the turn.
+           const sentText = { text: item.message?.text ?? item.text, attachments: item.attachments };
+-          const movesCommandFirst = isSlashCommand(sentText) && parseGoalCommand(sentText) === null;
++          const movesCommandFirst = movesToFront(sentText);
+           return (
+             <li
+               key={item.key}
+@@ -389,7 +400,11 @@
+                     )}
+                   </span>
+                 ) : null}
+-                {canSendRun(item.startsOwnTurn, item.stopBlocksPromotion) && !isEditing ? (
++                {waitsForTurn && item.serverIndex === 0 && !isEditing ? (
++                  <span className="text-xs text-muted-foreground">
++                    <T>Needs a new turn</T>
++                  </span>
++                ) : canSendRun(item.runId, item.startsOwnTurn, item.stopBlocksPromotion) && !isEditing ? (
+                   <>
+                     <SharedTooltipTrigger
+                       render={<span className="flex shrink-0" />}
+--- a/apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx
++++ b/apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx
+@@ -192,6 +192,41 @@
+   expect(renders).toBeGreaterThan(settled);
+ });
+
++it("keeps a leading command queued until the turn ends and lets inline text steer", async () => {
++  setup();
++  const ref = createRef<QueuedRunsControlHandle>();
++  const entry = {
++    run: { id: RunId.make("run:first"), userMessageId: "message:first" },
++    text: "/compact",
++    attachments: [],
++    stopBlocksPromotion: false,
++  };
++  const running = {
++    activeRun: { id: "run:active" },
++    canPromoteToSteer: true,
++    queuedRuns: [entry],
++  };
++  state.workflow = running;
++  await using screen = await renderQueue({ ref });
++  await expect.element(page.getByText("Needs a new turn")).toBeVisible();
++  expect(ref.current?.steerNext(false)).toBe(true);
++  expect(state.commandCalls).toBe(0);
++
++  state.workflow = { ...running, activeRun: null, canSendNow: true };
++  await screen.rerender(<QueuedRunsControl {...baseProps} ref={ref} />);
++  await act(async () => {
++    expect(ref.current?.steerNext(false)).toBe(true);
++  });
++  expect(state.commandCalls).toBe(1);
++
++  state.workflow = { ...running, queuedRuns: [{ ...entry, text: "確認 [playbook:reflect]" }] };
++  await screen.rerender(<QueuedRunsControl {...baseProps} ref={ref} />);
++  await act(async () => {
++    expect(ref.current?.steerNext(false)).toBe(true);
++  });
++  expect(state.commandCalls).toBe(2);
++});
++
+ it("keeps the send shortcut without sending while editing the first queued message", async () => {
+   setup();
+   const firstRunId = RunId.make("run:first");

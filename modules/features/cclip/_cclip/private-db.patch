@@ -1,0 +1,116 @@
+--- a/src/common/db.c
++++ b/src/common/db.c
+@@ -133,56 +133,63 @@
+-static const char* get_default_db_path(void) {
+-    static char db_path[PATH_MAX];
+-
+-    const char* xdg_data_home = getenv("XDG_DATA_HOME");
+-    const char* home = getenv("HOME");
+-
+-    if (xdg_data_home != NULL) {
+-        snprintf(db_path, sizeof(db_path), "%s/cclip/db.sqlite3", xdg_data_home);
+-    } else if (home != NULL) {
+-        log_print(WARN, "XDG_DATA_HOME is not set");
+-        snprintf(db_path, sizeof(db_path), "%s/.local/share/cclip/db.sqlite3", home);
+-    } else {
+-        log_print(WARN, "HOME is not set");
++#include <fcntl.h>
++#include <sys/stat.h>
++
++static const char *history;
++
++/* SQLite's Unix VFS normally resolves /proc/self/fd/N back into a mutable
++ * pathname. Keep the launcher's directory descriptor in all sidecar names. */
++static int history_path(sqlite3_vfs *vfs, const char *name, int size, char *out) {
++    (void)vfs;
++    if (strlen(name) >= (size_t)size)
++        return SQLITE_CANTOPEN;
++    strcpy(out, name);
++    return SQLITE_OK;
++}
++
++/* The Unix VFS also opens WAL and shared memory internally. Check each
++ * descriptor before SQLite can truncate, map, or change its permissions. */
++static int history_open(const char *name, int flags, int mode) {
++    /* Leave parent directory fsync and unrelated Unix VFS opens alone. */
++    if (strncmp(name, history, strlen(history)) != 0)
++        return open(name, flags, mode);
++    if (flags & O_TRUNC) {
++        errno = EACCES;
++        return -1;
++    }
++    int fd = open(name, flags | O_NOFOLLOW | O_NONBLOCK, mode);
++    if (fd < 0)
++        return -1;
++
++    struct stat st;
++    if (fstat(fd, &st) == 0 && st.st_uid == getuid() &&
++        S_ISREG(st.st_mode) && st.st_nlink == 1)
++        return fd;
++
++    close(fd);
++    errno = EACCES;
++    return -1;
++}
++
++struct sqlite3* db_open(const char *_path, bool create_if_not_exists) {
++    const char* path = _path ? _path : getenv("NIXFILES_CCLIP_DB");
++    if (!path)
+         return NULL;
+-    }
+-
+-    return db_path;
+-}
+-
+-struct sqlite3* db_open(const char *_path, bool create_if_not_exists) {
+-    const char* path = (_path == NULL) ? get_default_db_path() : _path;
+-    if (path == NULL) {
+-        log_print(ERR, "failed to determine database path");
+-        return NULL;
+-    }
+-
+-    if (access(path, F_OK) == -1) {
+-        if (!create_if_not_exists) {
+-            log_print(ERR, "database file %s does not exist", path);
++
++    if (!_path) {
++        sqlite3_vfs *vfs = sqlite3_vfs_find("unix");
++        if (!vfs || !vfs->xSetSystemCall ||
++            vfs->xSetSystemCall(vfs, "open", (sqlite3_syscall_ptr)history_open) != SQLITE_OK)
+             return NULL;
+-        } else {
+-            log_print(INFO, "database file %s does not exist, attempting to create", path);
+-        }
+-
+-        pid_t child_pid = fork();
+-        if (child_pid == -1) {
+-            log_print(WARN, "forking child failed: %s", strerror(errno));
+-        } else if (child_pid == 0) {
+-            /* child */
+-            execlp("install", "install", "-Dm644", "/dev/null", path, NULL);
+-            log_print(WARN, "exec install -Dm644 /dev/null %s failed: %s", path, strerror(errno));
+-            exit(1);
+-        } else {
+-            /* parent */
+-            if (waitpid(child_pid, NULL, 0) == -1) {
+-                log_print(WARN, "failed to wait for child: %s", strerror(errno));
+-            };
+-        }
+-    }
+-
+-    log_print(DEBUG, "opening database at %s", path);
++        history = path;
++        vfs->xFullPathname = history_path;
++    }
++
++    /* Let SQLite create the database atomically. Upstream's access() then
++     * install -Dm644 can replace a file that appeared between the two. */
++    int flags = SQLITE_OPEN_READWRITE;
++    if (create_if_not_exists)
++        flags |= SQLITE_OPEN_CREATE;
+     struct sqlite3* db = NULL;
+-    int rc = sqlite3_open(path, &db);
++    int rc = sqlite3_open_v2(path, &db, flags, _path ? NULL : "unix");
+     if (rc != SQLITE_OK) {
+         log_print(ERR, "failed to open database at %s: %s", path, sqlite3_errstr(rc));
+         return NULL;

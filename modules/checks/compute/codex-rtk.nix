@@ -1,5 +1,6 @@
 {lib, ...}: let
-  inherit (import ../../features/agent-harness/_pipeline.nix {inherit lib;}) commandPolicy codexDispatcher;
+  inherit (import ../../features/_agent/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
+  codexDispatcher = pkgs: home: dispatcher pkgs home.local.ai.clients.codex.rtk home.local.ai.tools.harness;
 in {
   perSystem = {
     config,
@@ -110,10 +111,10 @@ in {
           assert not decision('cat build.log$extension')
           assert not decision('printf "%s" "cat output.log"')
           assert not decision('echo "$(cat output.log)" | head -3')
-          checks = runpy.run_path("${../../features/agent-harness/checks.py}")
+          checks = runpy.run_path("${../../features/_agent/checks.py}")
           checks["check_guide"](os.environ["agentsText"], "headroom_retrieve")
           PY
-          python3 ${../../features/codex/integrations/test-dispatch.py} ${../../features/agent-harness/checks.py}
+          python3 ${../../features/codex/integrations/test-dispatch.py} ${../../features/_agent/checks.py}
           touch "$out"
         '';
     };

@@ -86,6 +86,8 @@ in {
 
   systemd.services.neko5-kernel = {
     description = "Realise patched packages for neko5 from tenzyu/nixfiles main";
+    # A switch must not interrupt a build after it consumes its queue marker.
+    restartIfChanged = false;
     after = ["network-online.target" "nix-daemon.socket"];
     wants = ["network-online.target"];
     path = [config.nix.package pkgs.gitMinimal pkgs.jq pkgs.coreutils pkgs.bash pkgs.python3];
@@ -101,11 +103,12 @@ in {
     serviceConfig =
       trigger
       // {
-        Type = "oneshot";
+        # Complete the start job at exec. The path unit rechecks on process exit.
+        Type = "exec";
         UMask = "0022";
         StateDirectory = "neko5-kernel";
         WorkingDirectory = state;
-        TimeoutStartSec = "4h";
+        RuntimeMaxSec = "4h";
         PrivateTmp = true;
         ProtectSystem = "strict";
       };

@@ -37,6 +37,7 @@
     launchers = host:
       lib.filter (name: lib.elem name ["start-jay" "start-gamescope"])
       (map (p: p.name or "") host.environment.systemPackages);
+    hasJay = c: lib.any (p: lib.getName p == "start-jay") c.local.profiles.${user}.home.packages;
     primary = host.config;
   in {
     packages = lib.optionalAttrs (system == "x86_64-linux") {
@@ -57,8 +58,9 @@
         && !(lib.elem "/share/dbus-1" primary.environment.pathsToLink)
         && !(lib.elem "/etc/dbus-1" primary.environment.pathsToLink);
       neko5-gamescope =
-        launchers primary
-        == ["start-jay"]
+        launchers primary == []
+        && hasJay primary
+        && !hasJay gamescope
         && launchers gamescope == ["start-gamescope"]
         && !lib.any (p: lib.getName p == "swaylock") gamescope.local.profiles.${user}.home.packages
         && session primary == session gamescope

@@ -7,12 +7,17 @@
     osConfig,
     ...
   }: let
-    cclip = pkgs.cclip;
     hasRofi = helpers.featureEnabled "rofi" config.local.features;
     picker = pkgs.writeShellApplication {
       name = "cclip-picker";
-      runtimeInputs = [cclip osConfig.local.jay.package config.local.rofi.package pkgs.coreutils pkgs.util-linux pkgs.libnotify];
-      text = builtins.readFile ../cclip-picker.sh;
+      runtimeInputs = [config.local.cclip.package osConfig.local.jay.package config.local.rofi.package pkgs.coreutils pkgs.util-linux pkgs.libnotify];
+      # Lock the per-user runtime directory read-only. Opening the legacy
+      # lock for output would truncate its target before flock runs.
+      text =
+        builtins.replaceStrings
+        [''exec 9>"$XDG_RUNTIME_DIR/cclip-picker.lock"'']
+        [''exec 9<"$XDG_RUNTIME_DIR"'']
+        (builtins.readFile ../cclip-picker.sh);
     };
   in {
     config = lib.mkIf (config.local.features.jay.enable && helpers.featureEnabled "cclip" config.local.features) {
@@ -20,7 +25,7 @@
         {
           type = "exec";
           exec = {
-            prog = "cclip-start";
+            prog = lib.getExe config.local.cclip.start;
             args = [];
             privileged = true;
           };
@@ -31,7 +36,7 @@
         lib.mkIf hasRofi
         {
           type = "exec";
-          exec = ["cclip-picker"];
+          exec = [(lib.getExe picker)];
         };
     };
   };

@@ -1,0 +1,12 @@
+--- a/apps/server/src/orchestration-v2/RestartContinuation.ts
++++ b/apps/server/src/orchestration-v2/RestartContinuation.ts
+@@ -313,7 +313,8 @@
+           detail: text,
+         },
+         attachments: [],
+-        modelSelection: source.modelSelection,
++        // On server restart, resolve the current thread selection at dispatch.
++        ...(input.cause === "provider_exit" ? { modelSelection: source.modelSelection } : {}),
+         dispatchMode: { type: "start_immediately" },
+         createdBy: "agent",
+         creationSource: "server",

@@ -1,0 +1,33 @@
+--- a/apps/server/src/orchestration-v2/ProjectionRecovery.test.ts
++++ b/apps/server/src/orchestration-v2/ProjectionRecovery.test.ts
+@@ -1757,2 +1757,7 @@
+     const cut = parent.runs[0]!;
++    const selected = {
++      ...cut.modelSelection,
++      model: "gpt-5.5",
++      options: [{ id: "reasoningEffort", value: "medium" }],
++    };
+     const child = (yield* orchestrator.getThreadProjection(childThreadId)).runs[0]!;
+@@ -1821,2 +1826,10 @@
+         ...turn(child, "completed"),
++        {
++          id: EventId.make("cut-parent:selection"),
++          type: "thread.model-selection-updated",
++          threadId: parentThreadId,
++          providerInstanceId,
++          occurredAt: now,
++          payload: { ...parent.thread, modelSelection: selected, updatedAt: now },
++        },
+       ],
+@@ -1841,3 +1854,3 @@
+-    const { runs } = yield* orchestrator.getThreadProjection(parentThreadId);
++    const { thread, runs } = yield* orchestrator.getThreadProjection(parentThreadId);
+     assert.deepEqual(
+       runs.map((run) => [run.status, run.restartContinuationOfRunId]),
+@@ -1850,2 +1863,6 @@
+     );
++    assert.deepEqual(runs[0]!.modelSelection, cut.modelSelection);
++    assert.deepEqual(runs[1]!.modelSelection, selected);
++    assert.deepEqual(runs[2]!.modelSelection, selected);
++    assert.deepEqual(thread.modelSelection, selected);
+   }).pipe(

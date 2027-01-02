@@ -5,9 +5,12 @@ temporary database. No real display, history, or clipboard is accessed.
 """
 import array
 import collections
+from contextlib import closing
+import fcntl
 import os
 from pathlib import Path
 import select
+import shutil
 import socket
 import sqlite3
 import struct
@@ -199,7 +202,7 @@ def history(db,expected):
     deadline=time.monotonic()+5
     while time.monotonic()<deadline:
         try:
-            with sqlite3.connect(db,timeout=.5) as conn:
+            with closing(sqlite3.connect(db,timeout=.5)) as conn:
                 rows=conn.execute("select id,data from history order by id").fetchall()
             if [v for _,v in rows] == expected:
                 return rows
@@ -208,30 +211,115 @@ def history(db,expected):
         time.sleep(.025)
     raise AssertionError("unexpected history")
 
+def snapshot(db, destination):
+    with closing(sqlite3.connect(db)) as source, closing(sqlite3.connect(destination)) as target:
+        source.backup(target)
+        assert target.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    destination.chmod(0o640)
+    return destination.read_bytes(), destination.stat().st_mode
+
+
+def storage_races(backend, db, rows):
+    row = rows[0][0]
+    # Model the instant after launcher validation with a real inherited
+    # directory. Swap names before the native client opens SQLite.
+    root = db.parent.parent
+    directory = root / "checked"
+    directory.mkdir(mode=0o700)
+    victim = root / "other history"
+    original, mode = snapshot(db, victim)
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        def delete():
+            return subprocess.run(
+                [backend, "delete", str(row)], pass_fds=(fd,), timeout=5,
+                env={"NIXFILES_CCLIP_DB": f"/proc/self/fd/{fd}/db.sqlite3"},
+                capture_output=True,
+            )
+
+        history_file = directory / db.name
+        # A renamed directory remains the history owner even if its old
+        # pathname now contains another valid database.
+        shutil.copyfile(victim, history_file)
+        pinned = root / "pinned"
+        directory.rename(pinned)
+        directory.mkdir()
+        shutil.copyfile(victim, history_file)
+        result = delete()
+        assert result.returncode == 0, result
+        assert history_file.read_bytes() == original
+        with closing(sqlite3.connect(pinned / db.name)) as conn:
+            assert conn.execute("select id,data from history order by id").fetchall() == rows[1:]
+
+        shutil.copyfile(victim, pinned / db.name)
+        for suffix in ("-wal", "-shm", ""):
+            for link in ("symlink_to", "hardlink_to"):
+                entry = pinned / (db.name + suffix)
+                entry.unlink(missing_ok=True)
+                getattr(entry, link)(victim)
+                result = delete()
+                assert result.returncode != 0, (entry, link, result)
+                assert victim.read_bytes() == original
+                assert victim.stat().st_mode == mode
+                entry.unlink(missing_ok=True)
+    finally:
+        os.close(fd)
+
+
+def picker_conflict(picker, root):
+    runtime = root / "runtime"
+    runtime.mkdir(mode=0o700)
+    victim = root / "unrelated lock"
+    victim.write_text("keep")
+    lock = runtime / "cclip-picker.lock"
+    env = dict(HOME=str(root), XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(root / "empty"),
+               DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", PATH="")
+    directory = os.open(runtime, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        for link in ("symlink_to", "hardlink_to"):
+            getattr(lock, link)(victim)
+            subprocess.run([picker], env=env, check=True, timeout=5)
+            assert victim.read_text() == "keep"
+            assert not (root / "empty").exists()
+            lock.unlink()
+    finally:
+        os.close(directory)
+
+
 def main():
     binary = Path(sys.argv[1])
     with tempfile.TemporaryDirectory() as d:
         root=Path(d)
-        db=root/"test.sqlite3"
+        db=root/"nixfiles-cclip/db.sqlite3"
         one="native clipboard 日本語\nline 2".encode()
         two=b"primary selection"
-        peer,child=launch([str(binary/"cclipd"),"-d",str(db),"-t","text/*","-p"],root)
+        peer,child=launch([str(binary/"cclipd"),"-t","text/*","-p"],root)
         try:
             peer.handshake()
             peer.capture(0xff000000,one)
             history(db,[one])
+            # Leave a valid replacement at the running daemon's original path.
+            pinned = root / "capturing"
+            db.parent.rename(pinned)
+            db.parent.mkdir(mode=0o700)
+            original, mode = snapshot(pinned / db.name, db)
             peer.capture(0xff000001,two,primary=True)
-            history(db,[one,two])
+            history(pinned / db.name, [one, two])
             peer.capture(0xff000002,b"never store",secret=True)
             # A following committed offer proves the secret handler finished.
             three=b"after secret"
             peer.capture(0xff000003,three)
-            history(db,[one,two,three])
+            history(pinned / db.name, [one, two, three])
         finally:
             finish(peer,child,stop=True)
+        assert db.read_bytes() == original and db.stat().st_mode == mode
+        assert list(db.parent.iterdir()) == [db]
+        db.parent.rename(root / "replacement")
+        pinned.rename(db.parent)
         rows=history(db,[one,two,three])
         for primary,(row,payload) in zip((False,True),rows):
-            argv=[str(binary/"cclip"),"-d",str(db),"copy","-f"]
+            argv=[str(binary/"cclip"),"copy","-f"]
             if primary:
                 argv.append("-p")
             argv.append(str(row))
@@ -240,6 +328,9 @@ def main():
                 peer.restore(payload,primary)
             finally:
                 finish(peer,child)
+        storage_races(sys.argv[2], db, rows)
+        if len(sys.argv) > 3:
+            picker_conflict(sys.argv[3], root)
         print("PASS ext-only registry, normal/PRIMARY capture and restore, FD transfer, secret exclusion")
 
 if __name__ == "__main__":

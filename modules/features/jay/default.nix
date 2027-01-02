@@ -6,22 +6,6 @@
     ...
   }: let
     jay = config.local.jay.package;
-    startJay = pkgs.writeShellScriptBin "start-jay" ((import ../../../public/lib/local-vt-guard.nix) "Jay"
-      + ''
-        export XDG_CURRENT_DESKTOP=jay
-        export XDG_SESSION_DESKTOP=jay
-        export XDG_SESSION_TYPE=wayland
-        export MOZ_ENABLE_WAYLAND=1
-        export QT_QPA_PLATFORM=wayland
-        export NIXOS_OZONE_WL=1
-        export SDL_VIDEODRIVER=wayland
-        export JAY_NO_REALTIME=1
-        export XCURSOR_THEME=Adwaita
-        export XCURSOR_SIZE=24
-        export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons:/run/current-system/sw/share/icons
-        ${lib.optionalString (config.i18n.inputMethod.enable && config.i18n.inputMethod.type == "fcitx5") "export QT_IM_MODULE=fcitx"}
-        exec ${lib.getExe jay} run
-      '');
     portalActivation = pkgs.writeTextFile {
       name = "jay-portal-dbus-activation";
       destination = "/share/dbus-1/services/org.freedesktop.impl.portal.desktop.jay.service";
@@ -36,12 +20,12 @@
       type = lib.types.package;
       default = pkgs.jay.overrideAttrs (old: {
         # CQ event waits are not necessarily storage I/O.
-        patches = (old.patches or []) ++ [./no-iowait.patch];
+        patches = (old.patches or []) ++ [./no-iowait.patch ./private-data.patch];
       });
       description = "Jay compositor, portal, client commands and matching configuration schema.";
     };
     config = lib.mkIf config.local.features.jay.enable {
-      environment.systemPackages = [jay startJay pkgs.adwaita-icon-theme];
+      environment.systemPackages = [jay pkgs.adwaita-icon-theme];
       services.dbus.packages = [portalActivation];
       security.pam.services.swaylock = {};
 
@@ -78,6 +62,33 @@
     appPrefix = config.local.app2unit.scope.argv;
     inherit (config.local) jay;
     jayPackage = osConfig.local.jay.package;
+    configToml = renderValidatedSettings allShortcuts settings;
+    configDir = pkgs.writeTextDir "config.toml" configToml;
+    startJay = pkgs.writeShellApplication {
+      name = "start-jay";
+      passthru = {inherit configDir configToml;};
+      text = ''
+        (
+          PATH=${pkgs.coreutils}/bin
+          ${(import ../../../public/lib/local-vt-guard.nix) "Jay"}
+        )
+        export XDG_CURRENT_DESKTOP=jay
+        export XDG_SESSION_DESKTOP=jay
+        export XDG_SESSION_TYPE=wayland
+        export MOZ_ENABLE_WAYLAND=1
+        export QT_QPA_PLATFORM=wayland
+        export NIXOS_OZONE_WL=1
+        export SDL_VIDEODRIVER=wayland
+        export JAY_NO_REALTIME=1
+        export XCURSOR_THEME=Adwaita
+        export XCURSOR_SIZE=24
+        export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons
+        ${lib.optionalString (osConfig.i18n.inputMethod.enable && osConfig.i18n.inputMethod.type == "fcitx5") "export QT_IM_MODULE=fcitx"}
+        # Rofi is referenced by this TOML, so pass its directory at runtime.
+        export NIXFILES_JAY_CONFIG_DIR=${configDir}
+        exec ${lib.getExe jayPackage} --config-dir "$NIXFILES_JAY_CONFIG_DIR" run "$@"
+      '';
+    };
     inherit (helpers) composition;
     exec = argv: {
       type = "exec";
@@ -429,6 +440,11 @@
     action = with lib.types; oneOf [str (attrsOf (pkgs.formats.toml {}).type) (listOf action)];
   in {
     options.local.jay = {
+      package = lib.mkOption {
+        type = lib.types.package;
+        readOnly = true;
+        description = "Session launcher with the selected Jay engine and this user's TOML.";
+      };
       startupActions = lib.mkOption {
         type = lib.types.listOf action;
         default = [];
@@ -464,7 +480,8 @@
       };
     };
     config = lib.mkIf config.local.features.jay.enable {
-      home.packages = [pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils swaylock];
+      local.jay.package = startJay;
+      home.packages = [jay.package pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.wayland-utils swaylock];
       assertions = [
         {
           assertion = osConfig.local.features.jay.enable && osConfig.security.pam.services ? swaylock;
@@ -478,7 +495,6 @@
         }
         (lib.mapAttrs (_: argv: exec (appPrefix ++ argv)) jay.applicationShortcuts)
       ];
-      xdg.configFile."jay/config.toml".text = renderValidatedSettings allShortcuts settings;
     };
   };
 }

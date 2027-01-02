@@ -16,7 +16,8 @@
     primary = host.config;
     capture = hm.local.features.cclip.enable or false;
     picker = capture && (hm.local.features.rofi.enable or false);
-    toml = home: builtins.unsafeDiscardStringContext home.xdg.configFile."jay/config.toml".text;
+    launcher = home: home.local.jay.package;
+    toml = home: builtins.unsafeDiscardStringContext (launcher home).configToml;
     parse = home: builtins.fromTOML (toml home);
     withHome = homeWith host user;
     idleHome = withHome {local.jay.idleLockMinutes = 10;};
@@ -43,11 +44,25 @@
         bash ${../../features/jay/test-app-cpu-weight.sh} ${../../features/jay/app-cpu-weight.sh}
         touch "$out"
       '';
-      jay-package = pkgs.runCommand "jay-package" {} ''
-        test -x ${lib.getExe primary.local.jay.package}
-        ${lib.getExe primary.local.jay.package} version
-        touch "$out"
-      '';
+      jay-package = let
+        engine = lib.getExe primary.local.jay.package;
+        probe = pkgs.writeShellScriptBin "jay" ''
+          printf '%s\0' "$@" "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_SESSION_TYPE" "$NIXFILES_JAY_CONFIG_DIR"
+        '';
+        fixture =
+          (host.extendModules {
+            modules = [{local.jay.package = probe;}];
+          }).config.local.profiles.${
+            user
+          }.local.jay.package;
+      in
+        pkgs.runCommand "jay-package" {nativeBuildInputs = [pkgs.python3];} ''
+          ${engine} version
+          python3 ${../../features/jay/test-launcher.py} \
+            ${engine} ${lib.getExe (package "start-jay")} ${hm.local.jay.package.configDir} \
+            ${lib.getExe fixture} ${fixture.configDir}
+          touch "$out"
+        '';
     };
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       jay-actions =
@@ -86,13 +101,21 @@
         withoutApps = withHome {
           local.features = lib.genAttrs ["alacritty" "rofi" "mako"] (_: {enable = lib.mkForce false;});
         };
+        withoutTerminal = parse (withHome {local.features.alacritty.enable = lib.mkForce false;});
         remaining = (parse withoutApps).shortcuts;
         optionalApps =
           lib.all (key: !(remaining ? ${key})) ["logo-Return" "logo-r" "logo-space" "logo-v" "logo-n" "logo-shift-space"]
           && remaining.logo-shift-r == "reload-config-toml"
+          && withoutTerminal.shortcuts.logo-shift-r == "reload-config-toml"
+          && !(lib.elem "-terminal" withoutTerminal.shortcuts.logo-r.exec)
           && lib.length remaining.logo-semicolon + 1 == lib.length beforeKeys.logo-semicolon
           && !lib.any (p: lib.elem (lib.getName p) ["alacritty" "rofi" "mako" "jay-rofi-actions" "app-cpu-weight" "cclip-picker"])
           withoutApps.home.packages;
+        perUser =
+          (package "start-jay").drvPath == (launcher hm).drvPath
+          && (launcher idleHome).drvPath != (launcher hm).drvPath
+          && (launcher idleHome).configDir != (launcher hm).configDir
+          && !(hm.xdg.configFile ? "jay/config.toml");
         beforeKeys = (parse hm).shortcuts;
         afterKeys = (parse changedHome).shortcuts;
         findPackage = name: ps:
@@ -105,7 +128,7 @@
           != primary.local.jay.package.drvPath
           && lib.any (p: p.drvPath == selected.drvPath) changed.xdg.portal.extraPortals
           && lib.any (p: p.drvPath == selected.drvPath) changed.environment.systemPackages
-          && differs "start-jay" primary.environment.systemPackages changed.environment.systemPackages
+          && differs "start-jay" hm.home.packages changedHome.home.packages
           && differs "jay-portal-dbus-activation" primary.services.dbus.packages changed.services.dbus.packages
           && differs "jay-rofi-actions" hm.home.packages changedHome.home.packages
           && (picker -> differs "cclip-picker" hm.home.packages changedHome.home.packages)
@@ -117,6 +140,7 @@
         "Two owners can concatenate application argv";
         assert lib.assertMsg (rejects {shortcuts.logo-h = "focus-right";})
         "An integration can replace a core shortcut";
+        assert lib.assertMsg perUser "Jay did not install the profile's configured launcher";
         assert lib.assertMsg optionalApps "Disabled desktop applications still contribute packages or Jay shortcuts";
         assert lib.assertMsg followsOwner "Jay runtime consumers did not follow the selected package";
         assert lib.assertMsg outputIdentity "Jay virtual output identities did not follow the host";
@@ -125,8 +149,8 @@
       jay-config-schema = let
         python = pkgs.python3.withPackages (ps: [ps.jsonschema]);
         upstream = primary.local.jay.package.src;
-        daily = pkgs.writeText "jay-desktop.toml" (toml hm);
-        idle = pkgs.writeText "jay-idle-lock-fixture.toml" (toml idleHome);
+        daily = "${(launcher hm).configDir}/config.toml";
+        idle = "${(launcher idleHome).configDir}/config.toml";
       in
         pkgs.runCommand "jay-config-schema" {nativeBuildInputs = [python];} ''
           python3 ${../../features/jay/test-jay-schema.py} ${upstream}/toml-spec/spec/spec.generated.json ${daily} ${idle}

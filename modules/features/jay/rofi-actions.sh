@@ -1,10 +1,11 @@
 # Native Rofi modes handle application and PATH launches.
 launch_terminal() {
-  exec "${scope_prefix[@]}" alacritty "$@"
+  exec "${scope_prefix[@]}" "$terminal" "$@"
 }
 actions=()
 case "${1:-}" in
   custom)
+    [[ -n $terminal ]] || exit 0
     prompt=Commands
     if [[ -n ${NIXFILES_FLAKE_PATH:-} && -d $NIXFILES_FLAKE_PATH ]]; then
       actions+=('Nixfiles shell')
@@ -15,9 +16,10 @@ case "${1:-}" in
     ;;
   desktop)
     prompt=Desktop
-    actions+=('Jay control center' 'Open Jay config directory')
+    actions+=('Jay control center')
+    if [[ -n ${NIXFILES_JAY_CONFIG_DIR:-} ]]; then actions+=('Open Jay config directory'); fi
     if ((${#scope_prefix[@]})); then actions+=('Application CPU weight'); fi
-    if command -v fcitx5-remote >/dev/null; then actions+=('Toggle input method'); fi
+    if [[ -n $ime_remote ]]; then actions+=('Toggle input method'); fi
     ;;
   *) exit 2 ;;
 esac
@@ -31,8 +33,8 @@ for action in "${actions[@]}"; do
     'System monitor') launch_terminal -e btop ;;
     'Disk usage') launch_terminal -e dua i ;;
     'Jay control center') exec jay control-center ;;
-    'Open Jay config directory') exec jay config open-dir ;;
-    'Toggle input method') exec fcitx5-remote -t ;;
+    'Open Jay config directory') exec jay --config-dir "$NIXFILES_JAY_CONFIG_DIR" config open-dir ;;
+    'Toggle input method') exec "$ime_remote" -t ;;
     'Application CPU weight') exec app-cpu-weight ;;
   esac
 done

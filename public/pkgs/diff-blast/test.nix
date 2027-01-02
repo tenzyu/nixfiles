@@ -30,7 +30,7 @@
     "$root/bin/diff-blast" > ../working
     test "$(stat -c %Y "$graph/graph.json")" = 946684800
     grep -Fx 'Unstaged: lib.nix' ../working
-    grep -F 'Symbols: newSymbol' ../working
+    grep -Fx 'Symbols: newSymbol, oldSymbol' ../working
     grep -F 'Caller +1: caller.nix' ../working
     grep -F 'Caller +2: test-lib.nix' ../working
     grep -F 'Tests: test-lib.nix' ../working
@@ -110,5 +110,32 @@
     grep -Fx busy ../large
     test "$(wc -c < ../large)" -le 640
     ${pkgs.python3}/bin/python3 -c 'import sys; sys.stdin.buffer.read().decode("utf-8")' < ../large
+
+    git restore --staged --worktree .
+    printf 'def adjust():\n    return 1\n' > service.py
+    echo 'import service' > a_import.py
+    printf 'from service import adjust\ndef use(): return adjust()\n' > z_call.py
+    git add service.py a_import.py z_call.py
+    git commit -qm 'test: seed callers'
+    printf 'Inspect section %s\n' {1..30} > guide.md
+    printf 'option%s = true;\n' {1..25} >> guide.md
+    printf 'def adjust():\n    return 2\n' > service.py
+    echo 'def added(): pass' > new.py
+    git add guide.md service.py new.py
+    XDG_CACHE_HOME="$TMPDIR/mixed-cache" "$root/bin/diff-blast" --staged > ../mixed
+    grep -F 'Symbols: added, adjust, option1, option2' ../mixed
+    grep -Fx 'Graphify cold' ../mixed
+    grep -Fx cold ../mixed
+    test ! -e "$TMPDIR/mixed-cache/graphify"
+    test ! -e "$TMPDIR/mixed-cache/cce-search"
+
+    printf 'def extra%s(): pass\n' {1..20} >> new.py
+    git add new.py
+    "$index"
+    "$root/bin/diff-blast" --staged > ../mixed
+    if grep -E '^Symbols: .*adjust' ../mixed; then exit 1; fi
+    grep '^Caller +1:' ../mixed > ../callers
+    head -1 ../callers | grep -Fx 'Caller +1: z_call.py'
+    grep -Fx 'Caller +1: a_import.py' ../callers
   '';
 }

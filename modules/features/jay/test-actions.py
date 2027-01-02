@@ -31,7 +31,9 @@ case "${PICK:-first}" in
 esac""")
         self.stub("jay", """printf '%s\\n' "$@" > "$FIXTURE/jay-calls"
 [[ -z "${RESTORE_FAIL:-}" ]]""")
-        self.stub("alacritty", 'printf "%s\\n" "$@" > "$FIXTURE/terminal"')
+        self.env.update(terminal=str(self.root / "configured-terminal"), ime_remote="",
+                        NIXFILES_JAY_CONFIG_DIR=str(self.root / "Jay config"))
+        self.stub("configured-terminal", 'printf "%s\\n" "$@" > "$FIXTURE/terminal"')
         self.stub("notify-send", 'printf "%s\\n" "$*" >> "$FIXTURE/notices"')
 
     def stub(self, name, script):
@@ -149,6 +151,24 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
         self.assertNotIn("Nixfiles", (self.root / "menu").read_text())
         self.assertEqual((self.root / "terminal").read_text().splitlines(), ["-e", "btop"])
 
+    def test_selected_desktop_actions(self):
+        script = self.root / "actions.sh"
+        script.write_text("scope_prefix=()\n" + (SCRIPTS / "rofi-actions.sh").read_text())
+        self.stub("fcitx5-remote", "exit 42")
+        self.stub("configured-ime", 'printf "%s\\n" "$@" > "$FIXTURE/ime"')
+
+        def run(mode, **env):
+            subprocess.run(["bash", "-euo", "pipefail", str(script), mode],
+                           env=dict(self.env, PICK="last", **env), check=True)
+
+        run("custom", terminal="")
+        self.assertFalse((self.root / "menu").exists())
+        run("desktop", JAY_CONFIG_DIR="/wrong")
+        self.assertEqual((self.root / "jay-calls").read_text().splitlines(),
+                         ["--config-dir", self.env["NIXFILES_JAY_CONFIG_DIR"], "config", "open-dir"])
+        run("desktop", ime_remote=str(self.root / "configured-ime"))
+        self.assertEqual((self.root / "ime").read_text(), "-t\n")
+
     def test_scoped_launcher_preserves_argv(self):
         self.stub("app2unit", 'printf "%s\\n" "$@" > "$FIXTURE/scoped-argv"')
         script = self.root / "actions.sh"
@@ -162,7 +182,7 @@ printf native-image > "$4" """.replace(chr(92)+chr(36),chr(36)))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "scoped-argv").read_text().splitlines(),
                          ["-t", "scope", "-s", "app.slice", "-C", "--",
-                          "alacritty", "--working-directory", str(checkout)])
+                          self.env["terminal"], "--working-directory", str(checkout)])
 
 
 if __name__ == "__main__":

@@ -13,24 +13,9 @@
       lib.optionalAttrs (system == "x86_64-linux") {
         cclip-start =
           pkgs.runCommand "cclip-start" {
-            nativeBuildInputs = [pkgs.util-linux];
+            nativeBuildInputs = [pkgs.python3];
           } ''
-            export XDG_DATA_HOME="$TMPDIR/data"
-            export PATH="$PWD:$PATH"
-            cat > cclipd <<'EOF'
-            #!${pkgs.bash}/bin/bash
-            printf '%s\n' "$@" > args
-            EOF
-            chmod +x cclipd
-            mkdir -p "$XDG_DATA_HOME/cclip"
-            chmod 755 "$XDG_DATA_HOME/cclip"
-            bash -euo pipefail ${../../features/cclip/_cclip/cclip-start.sh}
-            test "$(stat -c %a "$XDG_DATA_HOME/cclip")" = 700
-            printf "%s\n" -c 512 -P 160 | diff - <(head -4 args)
-            if grep -Ex -- '-p|-S' args; then exit 1; fi
-            rm args
-            flock "$XDG_DATA_HOME/cclip/capture.lock" bash -euo pipefail ${../../features/cclip/_cclip/cclip-start.sh}
-            test ! -e args
+            python3 ${../../features/cclip/_cclip}/test-storage.py ${pkgs.bash}/bin/bash
             touch "$out"
           '';
       }
@@ -40,7 +25,10 @@
             nativeBuildInputs = [pkgs.python3];
           } ''
             test -x ${package "cclip-start"}/bin/cclip-start
-            python3 ${../../features/cclip/_cclip/test-cclip-data-control.py} ${package "cclip"}/bin
+            python3 ${../../features/cclip/_cclip/test-cclip-data-control.py} \
+              ${package "cclip"}/bin \
+              ${hm.local.cclip.package.backend}/bin/cclip \
+              ${lib.optionalString (hm.local.features.jay.enable && hm.local.features.rofi.enable) "${package "cclip-picker"}/bin/cclip-picker"}
             touch "$out"
           '';
       };

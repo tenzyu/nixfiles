@@ -134,12 +134,17 @@
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
             self.end_headers()
-            if index < 2:
+            commands = [
+                "git status",
+                "cat /tmp/build.log",
+                "command -v cce-search graphify-search diff-blast harness rtk",
+            ]
+            if index < len(commands):
                 item = {
                     "id": f"fc_{index}",
                     "type": "function_call",
                     "name": "exec_command",
-                    "arguments": json.dumps({"cmd": ["git status", "cat /tmp/build.log"][index]}),
+                    "arguments": json.dumps({"cmd": commands[index]}),
                     "call_id": f"call_{index}",
                     "status": "completed",
                 }
@@ -220,7 +225,7 @@ in
       def account_env(user, codex_dir=".codex"):
           home = f"/home/{user}"
           return shlex.join([
-              "env", f"HOME={home}", f"CODEX_HOME={home}/{codex_dir}",
+              "env", "NIXFILES_CODEX_MANAGED=1", f"HOME={home}", f"CODEX_HOME={home}/{codex_dir}",
               f"XDG_CONFIG_HOME={home}/.config", f"XDG_DATA_HOME={home}/.local/share",
               f"XDG_CACHE_HOME={home}/.cache", f"XDG_STATE_HOME={home}/.local/state",
               f"XDG_RUNTIME_DIR={home}/.run", "PATH=/run/current-system/sw/bin",
@@ -391,9 +396,9 @@ in
       )
       assert "Done." in exec_output, exec_output
 
-      machine.wait_until_succeeds("test \"$(cat /run/codex-rtk-mock/count)\" = 3", timeout=30)
+      machine.wait_until_succeeds("test \"$(cat /run/codex-rtk-mock/count)\" = 4", timeout=30)
       count = machine.succeed("cat /run/codex-rtk-mock/count").strip()
-      assert count == "3", count
+      assert count == "4", count
       first_request = machine.succeed("cat /run/codex-rtk-mock/request-0.json")
       assert "diff-reviewer" in first_request, [t.get("name") for t in json.loads(first_request)["tools"]]
       for line in agents.splitlines():
@@ -406,8 +411,13 @@ in
       ]
       assert any("clean \u2014 nothing to commit" in output for output in outputs), outputs
 
-      last_request = machine.succeed("cat /run/codex-rtk-mock/request-2.json")
-      assert "Select log lines" in last_request and "LOG_BODY_MUST_STAY_LOCAL" not in last_request
+      log_request = machine.succeed("cat /run/codex-rtk-mock/request-2.json")
+      assert "Select log lines" in log_request and "LOG_BODY_MUST_STAY_LOCAL" not in log_request
+
+      tools_request = json.loads(machine.succeed("cat /run/codex-rtk-mock/request-3.json"))
+      tool_output = [item["output"] for item in tools_request["input"] if item.get("type") == "function_call_output"][-1]
+      for tool in ("cce-search", "graphify-search", "diff-blast", "harness", "rtk"):
+          assert "/bin/" + tool in tool_output, tool_output
 
       audit = machine.succeed("cat /home/tenzyu/.local/share/rtk/hook-audit.log")
       rewrites = [

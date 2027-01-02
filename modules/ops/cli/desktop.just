@@ -28,7 +28,7 @@ jay:
 
 # Read the selected Jay shortcuts, modes and actions.
 bindings:
-    @nix eval --json '.#nixosConfigurations.neko5.config.local.profiles.tenzyu.xdg.configFile."jay/config.toml".text' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
+    @nix eval --json '.#nixosConfigurations.neko5.config.local.profiles.tenzyu.local.jay.package.configToml' --apply 'text: let c = builtins.fromTOML (builtins.unsafeDiscardStringContext text); in { inherit (c) shortcuts modes actions; }'
 
 # Optional session-bus portal method headers only; no payload or root access.
 portal seconds="30":

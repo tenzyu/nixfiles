@@ -49,6 +49,30 @@ def clip(text, limit):
     return text.encode()[:limit].decode(errors="ignore")
 
 
+def changed_symbols(patch):
+    declarations = {"+": [], "-": []}
+    contexts = []
+    assignments = {"+": [], "-": []}
+    declaration = re.compile(
+        r"(?:(?:pub|export|default|async)[ \t]+)*"
+        r"(?:def|fn|function|class|const|let|var)[ \t]+([^\W\d]\w*)"
+    )
+    assignment = re.compile(r"(?:\{[ \t]*)?([\w.-]+)[ \t]*:?=(?![=>])")
+    for line in patch.splitlines():
+        if line.startswith("@@ "):
+            match = declaration.match(line.partition(" @@ ")[2].lstrip(" \t"))
+            if match:
+                contexts.append(match[1])
+        elif line.startswith(("+", "-")):
+            change = line[1:].lstrip(" \t")
+            if match := declaration.match(change):
+                declarations[line[0]].append(match[1])
+            elif match := assignment.match(change):
+                assignments[line[0]].append(match[1])
+    ranked = declarations["+"] + declarations["-"] + contexts + assignments["+"] + assignments["-"]
+    return list(dict.fromkeys(ranked))
+
+
 def path_summary(scope, paths, limit):
     if len(paths) == 1:
         return clip(f"{scope}: {paths[0]}", limit)
@@ -109,9 +133,7 @@ def main():
     if not paths:
         return
     patch = git(*diff, "-U0", "--")
-    symbols = list(dict.fromkeys(re.findall(
-        r"^(?:@@ .*? @@ |[+-](?![+-]))\s*(?:(?:pub|export|async|def|fn|function|class|const|let|var)\s+)*([\w.]+)",
-        patch, re.M)))
+    symbols = changed_symbols(patch)
     scope = args.revision or ("Staged" if args.staged else "Unstaged")
     budget = args.budget
     lines = [

@@ -60,20 +60,20 @@ in {
       guide = sample.home.file."${codexHome.relative}/AGENTS.md".text or "";
     in
       lib.hasInfix "headroom_retrieve" guide;
-    usesPlainCodex = sample:
-      sample.local.codex.package.outPath
-      == host.pkgs.llm-agents.codex.outPath
-      && !(advertisesRecovery sample);
+    recoveryDisabled = sample:
+      sample.local.ai.clients.codex.proxy == null
+      && !(advertisesRecovery sample)
+      && builtins.elem sample.local.codex.package sample.home.packages;
     service = home.systemd.user.services.headroom.Service;
   in {
     checks = lib.optionalAttrs (system == "x86_64-linux") {
       codex-headroom =
         assert advertisesRecovery home;
-        assert optedOut.systemd.user.services ? headroom && usesPlainCodex optedOut;
-        assert wrongFamily.local.ai.proxies.default.apiFamily == "anthropic" && usesPlainCodex wrongFamily;
-        assert alternateOnly.systemd.user.services ? headroom-alt && usesPlainCodex alternateOnly;
-        assert withoutAdapter.systemd.user.services ? headroom && usesPlainCodex withoutAdapter;
-        assert !(withoutService.systemd.user.services ? headroom) && usesPlainCodex withoutService;
+        assert optedOut.systemd.user.services ? headroom && recoveryDisabled optedOut;
+        assert wrongFamily.local.ai.proxies.default.apiFamily == "anthropic" && recoveryDisabled wrongFamily;
+        assert alternateOnly.systemd.user.services ? headroom-alt && recoveryDisabled alternateOnly;
+        assert withoutAdapter.systemd.user.services ? headroom && recoveryDisabled withoutAdapter;
+        assert !(withoutService.systemd.user.services ? headroom) && recoveryDisabled withoutService;
           pkgs.runCommand "check-codex-headroom" {
             nativeBuildInputs = [
               home.local.codex.package
@@ -84,6 +84,7 @@ in {
             export HOME="$TMPDIR" XDG_CONFIG_HOME="$TMPDIR/config" XDG_DATA_HOME="$TMPDIR/data"
             export XDG_CACHE_HOME="$TMPDIR/cache" XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR"
             export ${lib.escapeShellArgs service.Environment}
+            export OPTED_OUT_CODEX=${optedOut.local.codex.package}/bin/codex
             timeout 180 python3 ${../../features/codex/integrations/test-headroom.py} ${../../features/headroom/_headroom/test-proxy.py} ${lib.escapeShellArg route.upstream} ${lib.escapeShellArg service.ExecStart} ${lib.escapeShellArg service.ExecStartPost}
             touch "$out"
           '';

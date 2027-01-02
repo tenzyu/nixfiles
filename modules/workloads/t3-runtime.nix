@@ -1,12 +1,11 @@
 {
   config,
   inputs,
-  self,
   ...
 }: let
   computeNetwork = config.local.compute.network;
   endpoint = computeNetwork.endpoints.t3code;
-  hostName = config.local.compute.host;
+  host = config.flake.nixosConfigurations.${config.local.compute.host};
 in {
   perSystem = {
     config,
@@ -15,7 +14,6 @@ in {
     ...
   }: let
     pkgs = inputs.nixpkgs.legacyPackages.${system};
-    host = self.nixosConfigurations.${hostName};
     user = "tenzyu";
     home = host.config.local.profiles.${user};
   in {
@@ -27,7 +25,10 @@ in {
       in
         pkgs.buildEnv {
           name = "neko7-t3-runtime";
-          paths = [t3code home.local.antigravity.package home.local.agentHarness.package pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
+          paths =
+            [t3code home.local.antigravity.package]
+            ++ lib.optional (home.local.ai.tools.harness != null) home.local.ai.tools.harness
+            ++ [pkgs.git pkgs.gh config.packages.direnv pkgs.coreutils pkgs.bash];
           pathsToLink = ["/bin"];
           passthru.info = {
             inherit (t3code) version;

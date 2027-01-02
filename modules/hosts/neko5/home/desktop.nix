@@ -2,7 +2,16 @@
   config,
   lib,
   ...
-}: {
+}: let
+  # Select the profile's policy-wrapped Firefox and GPU-configured osu! launcher.
+  launcher = name: let
+    package =
+      lib.findFirst (p: lib.getName p == name)
+      (throw "Missing desktop launcher: ${name}")
+      config.home.packages;
+  in
+    lib.getExe' package name;
+in {
   # Physical panel and personal application bindings.
   local.jay = {
     output = {
@@ -16,8 +25,8 @@
       tearingMode = "variant2";
     };
     applicationShortcuts = {
-      logo-b = ["firefox"];
-      logo-o = ["osu-lazer"];
+      logo-b = lib.mkIf config.local.features.firefox.enable [(launcher "firefox")];
+      logo-o = lib.mkIf config.local.features.osu-lazer.enable [(launcher "osu-lazer")];
     };
   };
   # Preserve direct scanout while avoiding the Gen9 CCS async-flip rejection.

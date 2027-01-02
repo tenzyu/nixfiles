@@ -8,6 +8,9 @@
     ...
   }: let
     hasTerminal = helpers.featureEnabled "alacritty" config.local.features;
+    terminal = lib.optionalString hasTerminal (lib.getExe config.local.alacritty.package);
+    ime = osConfig.i18n.inputMethod;
+    imeRemote = lib.optionalString (ime.enable && ime.type == "fcitx5") "${ime.package}/bin/fcitx5-remote";
     rofi = config.local.rofi.package;
     inherit (config.local.app2unit) scope;
     scoped = scope.argv != [];
@@ -24,8 +27,7 @@
     rofiActions = pkgs.writeShellApplication {
       name = "jay-rofi-actions";
       runtimeInputs =
-        [rofi osConfig.local.jay.package]
-        ++ lib.optional hasTerminal config.local.alacritty.package
+        [rofi osConfig.local.jay.package pkgs.xdg-utils]
         ++ lib.optional scoped appWeight;
       text =
         ''
@@ -34,6 +36,8 @@
             then ""
             else config.local.context.flakePath
           )}
+          terminal=${lib.escapeShellArg terminal}
+          ime_remote=${lib.escapeShellArg imeRemote}
           scope_prefix=(${lib.escapeShellArgs scope.argv})
         ''
         + builtins.readFile ../rofi-actions.sh;
@@ -42,7 +46,7 @@
     # through app2unit without replacing desktop entries or app binaries.
     launch = mode: (
       [(lib.getExe rofi) "-show" mode "-replace"]
-      ++ lib.optionals hasTerminal ["-terminal" "alacritty"]
+      ++ lib.optionals hasTerminal ["-terminal" terminal]
       ++ lib.optionals scoped [
         "-run-command"
         "${commandPrefix} {cmd}"

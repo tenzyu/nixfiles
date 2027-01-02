@@ -426,7 +426,7 @@ def check(root: Path, files_list: list[str], layers_path: Path):
     pkg_layer = {}
     inversions = defaultdict(list)
 
-    def record(src: str, dst: str, label: str):
+    def record(src: str, dst: str, label: str, *, literal=False):
         sm = packages[src]
         tm = packages[dst]
         if not sm or not tm:
@@ -437,6 +437,12 @@ def check(root: Path, files_list: list[str], layers_path: Path):
         pkg_layer[tp] = tl
         if sp == tp:
             return
+        # Check literal inputs separately from module selections in test profiles.
+        if literal and sl == tl == 2:
+            if tp == "features/agent-harness" and dst != "modules/features/agent-harness/_fixture.nix":
+                errors.append(f"{src} --[{label}]--> {dst}: use the published harness launcher")
+            if sp == "features/_agent" or (sp == "features/agent-harness" and tp != "features/_agent"):
+                errors.append(f"{src} --[{label}]--> {dst}: shared agent code must be provider-independent")
         pkg_adj[sp].add(tp)
         if sl < tl:
             inversions[(sp, sl, tp, tl)].append(f"{src} --[{label}]--> {dst}")
@@ -445,7 +451,7 @@ def check(root: Path, files_list: list[str], layers_path: Path):
         lit_links.append(dict(source="file:" + source, relation=relation, target=kind + ":" + target))
         if kind == "file":
             importers_of[target].add(source)
-            record(source, target, relation)
+            record(source, target, relation, literal=True)
 
     for src, dst, label in implicit_nix_edges(
         root, packages, layers.references, errors, lint=layers.lint, importers_of=importers_of

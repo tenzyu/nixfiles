@@ -690,7 +690,6 @@ in {
         lib.asserts.checkAssertWarn (withAi ai).assertions [] true
       )).success;
     validHome = withAi {
-      capabilities.headroom = true;
       proxies.default = sampleProxy;
       clients.demo = {
         enable = true;
@@ -699,10 +698,10 @@ in {
     };
   in {
     expr = {
+      derivedHeadroom = validHome.local.ai.capabilities.headroom;
       derivedUrl = validHome.local.ai.proxies.default.url;
       clientProxyUrl = validHome.local.ai.clients.demo.proxy.url;
       validAssertions = assertionsOk {
-        capabilities.headroom = true;
         proxies.default = sampleProxy;
         clients.demo = {
           enable = true;
@@ -712,13 +711,11 @@ in {
       mismatchedUrl =
         evalOk
         (withAi {
-          capabilities.headroom = true;
           proxies.default = sampleProxy // {url = "http://127.0.0.1:9999";};
         }).local.ai.proxies.default.url;
       badUpstreamUrl =
         evalOk
         (withAi {
-          capabilities.headroom = true;
           proxies.default = sampleProxy // {upstreamUrl = "not-a-url";};
         }).local.ai.proxies.default.upstreamUrl;
       unknownToolSlot =
@@ -750,10 +747,9 @@ in {
             retrieveHint = "";
           };
         }).local.ai.clients.demo.retrieveHint;
-      headroomWithoutProxy = assertionsOk {capabilities.headroom = true;};
-      rtkWithoutPackage = assertionsOk {capabilities.rtk = true;};
+      headroomWithoutProxy = evalOk (withAi {capabilities.headroom = true;}).local.ai.capabilities.headroom;
+      rtkWithoutPackage = evalOk (withAi {capabilities.rtk = true;}).local.ai.capabilities.rtk;
       duplicateProxyPort = assertionsOk {
-        capabilities.headroom = true;
         proxies = {
           default = sampleProxy;
           alt =
@@ -778,6 +774,7 @@ in {
       };
     };
     expected = {
+      derivedHeadroom = true;
       derivedUrl = "http://127.0.0.1:8787";
       clientProxyUrl = "http://127.0.0.1:8787";
       validAssertions = true;

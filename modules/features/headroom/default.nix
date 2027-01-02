@@ -132,7 +132,6 @@ in {
       (lib.mkIf (enabledInstances != {}) {
         home.packages = [package];
         systemd.user.services = lib.mapAttrs' mkService enabledInstances;
-        local.ai.capabilities.headroom = true;
         local.ai.proxies =
           lib.mapAttrs (_name: inst: {
             inherit (inst) unitName address port upstreamUrl apiFamily;

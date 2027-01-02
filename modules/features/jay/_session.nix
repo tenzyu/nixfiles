@@ -24,6 +24,7 @@
   in
     builtins.head scoped
     == lib.getExe (package "rofi")
+    && lib.elem (lib.getExe (package "alacritty")) scoped
     && lib.elem "${command} {cmd}" scoped
     && lib.elem "${command} {terminal} -e {cmd}" scoped
     && !(lib.elem "-run-command" plain)
@@ -35,19 +36,22 @@ in
   && follow "logo-1" "next-workspace" == keys.logo-2
   && lib.hasSuffix "/bin/app2unit" (builtins.head prefix)
   && lib.all (key:
-    unscoped.shortcuts.${key}.exec
-    == applicationShortcuts.${key}
+    lib.hasPrefix "/nix/store/" (builtins.head applicationShortcuts.${key})
+    && unscoped.shortcuts.${key}.exec == applicationShortcuts.${key}
     && keys.${key}.exec == prefix ++ applicationShortcuts.${key})
   (lib.attrNames applicationShortcuts)
   && applicationShortcuts.logo-Return == [(lib.getExe (package "alacritty"))]
+  && applicationShortcuts.logo-b == [(lib.getExe' (package "firefox") "firefox")]
+  && applicationShortcuts.logo-o == [(lib.getExe' (package "osu-lazer") "osu-lazer")]
   && lib.all rofi ["logo-space" "logo-r"]
   && lib.filter privileged startup
   == lib.optional capture {
-    prog = "cclip-start";
+    prog = lib.getExe (package "cclip-start");
     args = [];
     privileged = true;
   }
   ++ [keys.logo-ctrl-i.exec]
+  && (capture -> keys.logo-v.exec == [(lib.getExe (package "cclip-picker"))])
   && lib.attrNames (lib.filterAttrs (_: action: privileged (action.exec or null)) keys)
   == ["Print" "logo-Print" "logo-ctrl-i" "logo-shift-s"]
   && !privileged lock

@@ -1,0 +1,36 @@
+# Keep children on their native XDG paths. Only configured sessions use private logs and SQLite.
+--- a/src/utils/data_dir.rs
++++ b/src/utils/data_dir.rs
+@@ -15,7 +15,31 @@
+         let Some(mut dir) = dirs::data_local_dir() else {
+             fatal!("Error: $HOME is not set");
+         };
+-        dir.push("jay");
++        if std::env::var_os("NIXFILES_JAY_CONFIG_DIR").is_some() {
++            use std::os::unix::fs::{DirBuilderExt, MetadataExt};
++            dir.push("nixfiles-jay");
++            // A trailing slash would follow a symlink at the root.
++            for path in [dir.clone(), dir.join("db"), dir.join("db/locks"),
++                         dir.join("logs"), dir.join("logs/jay"), dir.join("logs/portal")] {
++                if let Err(err) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&path) {
++                    fatal!("Cannot create {}: {err}", path.display());
++                }
++                match path.symlink_metadata() {
++                    Ok(m) if m.is_dir() && m.uid() == uapi::getuid() && m.mode() & 0o077 == 0 => {}
++                    _ => fatal!("Unsafe Jay data directory: {}", path.display()),
++                }
++            }
++            for file in ["db/db.sqlite", "db/db.sqlite-journal", "db/db.sqlite-wal", "db/db.sqlite-shm"] {
++                let path = dir.join(file);
++                match path.symlink_metadata() {
++                    Ok(m) if m.is_file() && m.uid() == uapi::getuid() && m.nlink() == 1 => {}
++                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
++                    _ => fatal!("Unsafe Jay data file: {}", path.display()),
++                }
++            }
++        } else {
++            dir.push("jay");
++        }
+         dir
+     });
+     &DIR

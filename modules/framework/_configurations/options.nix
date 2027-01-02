@@ -89,18 +89,6 @@
       (map (client: client.guidePath) (lib.filter (client: client.enable) (lib.attrValues ai.clients)));
   in [
     {
-      assertion = ai.capabilities.headroom == (ai.proxies != {});
-      message = "local.ai.capabilities.headroom must match whether local.ai.proxies is non-empty.";
-    }
-    {
-      assertion = !ai.capabilities.rtk || ai.tools.rtk != null;
-      message = "local.ai.capabilities.rtk requires local.ai.tools.rtk.";
-    }
-    {
-      assertion = !ai.capabilities.harness || ai.tools.harness != null;
-      message = "local.ai.capabilities.harness requires local.ai.tools.harness.";
-    }
-    {
       assertion = allUnique (map (proxy: proxy.unitName) proxies);
       message = "local.ai.proxies entries must use distinct unitName values.";
     }
@@ -143,18 +131,21 @@
       };
       rtk = mkOption {
         type = types.bool;
-        default = false;
-        description = "Published by rtk when Bash output compaction is available.";
+        readOnly = true;
+        default = ai.tools.rtk != null;
+        description = "Whether an RTK executable is published.";
       };
       headroom = mkOption {
         type = types.bool;
-        default = false;
-        description = "Published by headroom when at least one proxy listener is active.";
+        readOnly = true;
+        default = ai.proxies != {};
+        description = "Whether a proxy listener is published.";
       };
       harness = mkOption {
         type = types.bool;
-        default = false;
-        description = "Published by agent-harness when the shared harness core is enabled.";
+        readOnly = true;
+        default = ai.tools.harness != null;
+        description = "Whether a harness launcher is installed.";
       };
     };
 
@@ -178,7 +169,7 @@
             type = types.nullOr types.package;
             readOnly = true;
             default =
-              if ai.capabilities.rtk && config.useRtk != false
+              if config.enable && config.useRtk != false
               then ai.tools.rtk
               else null;
             description = "RTK executable package selected for both dispatch and guidance.";
@@ -187,7 +178,7 @@
             type = types.nullOr proxyType;
             readOnly = true;
             default =
-              if ai.capabilities.headroom && config.headroomAvailable && config.useHeadroom != false
+              if config.enable && config.headroomAvailable && config.useHeadroom != false
               then ai.proxies.default or null
               else null;
             description = "Published default listener selected for this client.";
@@ -195,7 +186,7 @@
           guidePath = mkOption {
             type = types.nullOr relativePathType;
             default = null;
-            description = "Home-relative path where agent-harness writes the generated client guide.";
+            description = "Home-relative path for the client’s generated guide.";
           };
           retrieveHint = mkOption {
             type = types.nonEmptyStr;

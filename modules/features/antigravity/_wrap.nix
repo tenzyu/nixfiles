@@ -4,14 +4,14 @@
   agents,
   ai,
 }: let
-  inherit (import ../agent-harness/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
+  inherit (import ../_agent/_pipeline.nix {inherit lib;}) commandPolicy dispatcher;
   client = ai.clients.antigravity;
-  core = import ../agent-harness/_guide.nix lib ai client;
+  core = import ../_agent/_guide.nix lib ai client;
   endpoint = lib.optionalString (client.proxy != null) client.proxy.url;
   guard = lib.optionalString (ai.tools.harness != null) "${ai.tools.harness}/bin/harness";
   hookDir = pkgs.linkFarm "t3-agy-hook" {
     "antigravity.py" = ./antigravity.py;
-    "telemetry.py" = ../agent-harness/telemetry.py;
+    "telemetry.py" = ../_agent/telemetry.py;
   };
   adapter = "${pkgs.python3.interpreter} -I ${hookDir}/antigravity.py ${lib.escapeShellArg endpoint}";
   handler = {
