@@ -9,10 +9,14 @@
   core = import ../agent-harness/_guide.nix lib ai client;
   endpoint = lib.optionalString (client.proxy != null) client.proxy.url;
   guard = lib.optionalString (ai.tools.harness != null) "${ai.tools.harness}/bin/harness";
-  adapter = "${pkgs.python3.interpreter} -I ${./antigravity.py} ${lib.escapeShellArg endpoint}";
+  hookDir = pkgs.linkFarm "t3-agy-hook" {
+    "antigravity.py" = ./antigravity.py;
+    "telemetry.py" = ../agent-harness/telemetry.py;
+  };
+  adapter = "${pkgs.python3.interpreter} -I ${hookDir}/antigravity.py ${lib.escapeShellArg endpoint}";
   handler = {
     type = "command";
-    command = "${adapter} ${dispatcher pkgs client.rtk null} ${commandPolicy pkgs} ${lib.escapeShellArg guard} ${../agent-harness/telemetry.py}";
+    command = "${adapter} ${dispatcher pkgs client.rtk null} ${commandPolicy pkgs} ${lib.escapeShellArg guard}";
     timeout = 8;
   };
   postTools =

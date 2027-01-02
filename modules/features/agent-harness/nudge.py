@@ -8,6 +8,12 @@ import shutil
 import sys
 import time
 
+_HERE = str(Path(__file__).parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import telemetry
+
 
 def candidate(command, cwd):
     args = shlex.split(command)
@@ -31,7 +37,7 @@ def decide(payload):
         return
     cwd = Path(payload.get("cwd") or os.getcwd()).resolve()
     item = candidate(payload["tool_input"]["command"], cwd)
-    home = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "agent-hooks"
+    home = telemetry.hooks_dir()
     state = home / "state" / (session + ".json")
     if not item and not state.exists():
         return
@@ -63,10 +69,9 @@ def decide(payload):
         tmp.replace(state)
     if not item:
         return
-    observe = os.getenv("AGENT_HOOKS_OBSERVE_ONLY") == "1"
+    observe = telemetry.is_observe_only()
     decision = "deny" if count >= 3 else "soft" if count == 2 else "pass"
-    with (home / "audit.jsonl").open("a") as audit:
-        print(json.dumps(dict(time=int(now), turn=turn, decision=decision, observe=observe)), file=audit)
+    telemetry.audit({"time": int(now), "turn": turn, "decision": decision})
     if count < 2 or observe:
         print("pass")
         return

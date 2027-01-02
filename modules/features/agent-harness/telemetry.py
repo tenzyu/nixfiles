@@ -1,9 +1,37 @@
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
 import shlex
 import sys
 import time
+from typing import Any
+
+
+def hooks_dir() -> Path:
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return cache_home / "agent-hooks"
+
+
+def is_observe_only() -> bool:
+    return os.environ.get("AGENT_HOOKS_OBSERVE_ONLY") == "1"
+
+
+def _append_jsonl(filename: str, entry: dict[str, Any], *, sort_keys: bool = False) -> None:
+    try:
+        out_dir = hooks_dir()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(out_dir, 0o700)
+        row: dict[str, Any] = {
+            "time": time.time(),
+            "observe": is_observe_only(),
+            **entry,
+        }
+        with (out_dir / filename).open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, sort_keys=sort_keys) + "\n")
+    except Exception:
+        pass
 
 
 def first_program(command: str) -> str:
@@ -19,36 +47,20 @@ def first_program(command: str) -> str:
     return prog
 
 
-def record(entry: dict) -> None:
-    try:
-        cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-        out_dir = cache_home / "agent-hooks"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(out_dir, 0o700)
-        row = {
-            "time": time.time(),
-            "observe": os.environ.get("AGENT_HOOKS_OBSERVE_ONLY") == "1",
-            **entry,
-        }
-        with (out_dir / "events.jsonl").open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, sort_keys=True) + "\n")
-    except Exception:
-        pass
+def record(entry: dict[str, Any]) -> None:
+    _append_jsonl("events.jsonl", entry, sort_keys=True)
 
 
-def main() -> int:
-    os.umask(0o077)
-    try:
-        payload = json.load(sys.stdin)
-    except Exception:
-        return 0
-    if not isinstance(payload, dict):
-        return 0
+def audit(entry: dict[str, Any]) -> None:
+    _append_jsonl("audit.jsonl", entry, sort_keys=False)
+
+
+def build_event(payload: dict[str, Any]) -> dict[str, Any]:
     cmd = ""
     tool_input = payload.get("tool_input")
     if isinstance(tool_input, dict):
         cmd = str(tool_input.get("command") or "")
-    entry = {
+    entry: dict[str, Any] = {
         "hook": payload.get("hook", "dispatch"),
         "client": payload.get("client", "codex"),
         "session_id": str(payload.get("session_id") or ""),
@@ -60,7 +72,22 @@ def main() -> int:
     }
     if payload.get("detail"):
         entry["detail"] = str(payload["detail"])
-    record(entry)
+    return entry
+
+
+def emit_event(payload: dict[str, Any]) -> None:
+    record(build_event(payload))
+
+
+def main() -> int:
+    os.umask(0o077)
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        return 0
+    if not isinstance(payload, dict):
+        return 0
+    emit_event(payload)
     return 0
 
 

@@ -1,4 +1,9 @@
 {lib}: let
+  hookScripts = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [./nudge.py ./telemetry.py];
+  };
+
   commandPolicy = pkgs:
     pkgs.writeShellScript "agent-command-policy" ''
       policy() {
@@ -49,7 +54,7 @@
         local decision="$1" detail="$2"
         ${lib.getExe pkgs.jq} -cn --argjson p "$payload" --arg d "$decision" --arg detail "$detail" \
           '$p + {hook:"dispatch",decision:$d,detail:$detail}' \
-          | ${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./telemetry.py} >/dev/null 2>&1 || true
+          | ${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${hookScripts}/telemetry.py >/dev/null 2>&1 || true
       }
       reason=$(${commandPolicy pkgs} <<< "$cmd") || exit 0
       if [[ $reason == bypass ]]; then
@@ -67,7 +72,7 @@
           exit 0
         fi
       ''}
-      result=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${./nudge.py} <<< "$payload") || exit 0
+      result=$(${pkgs.coreutils}/bin/timeout -k 0.1 1 ${pkgs.python3.interpreter} -I ${hookScripts}/nudge.py <<< "$payload") || exit 0
       if [[ -n $result ]]; then
         if [[ $result == pass ]]; then
           emit_telemetry "pass" ""
