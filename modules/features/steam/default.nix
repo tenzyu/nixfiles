@@ -33,6 +33,7 @@ in {
 
   flake.modules.nixos.steam = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
@@ -51,7 +52,7 @@ in {
         ];
 
         gamescopeSession = {
-          enable = config.local.features.gamescope.enable;
+          enable = helpers.featureEnabled "gamescope" config.local.features;
           args = [
             "-W"
             "1366"

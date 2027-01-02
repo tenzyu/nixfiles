@@ -21,6 +21,7 @@
 in
   pkgs.testers.runNixOSTest {
     name = "platform-services";
+    node.specialArgs.helpers = import ../../../public/lib/features.nix {inherit (pkgs) lib;};
     nodes.machine = {lib, ...}: {
       imports = [
         self.modules.nixos.preview-gateway

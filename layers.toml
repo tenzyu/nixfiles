@@ -28,6 +28,43 @@ get_flake = [
 max_inversions = 0
 max_cycles = 0
 
+# Reviewed Nix AST lint ratchets (max allowed occurrences per file; unlisted files = 0).
+# NL-02: loose option types (types.anything, types.attrs, types.raw, types.unspecified)
+#        in modules/framework/, modules/features/, modules/workloads/.
+[nix_lint.loose_option_types]
+# Typed flake-parts library values and test fixtures.
+"modules/framework/flake-parts.nix" = 1
+"modules/framework/testing.nix" = 4
+# Wave 2 typing candidates (proxy submodule / plugin spec / workload inputs).
+"modules/framework/_configurations/options.nix" = 1
+"modules/features/neovim/default.nix" = 1
+"modules/workloads/releases.nix" = 2
+
+# NL-03: reviewed mkForce / mkOverride priority overrides
+#        in modules/features/, modules/framework/, modules/ops/, modules/workloads/.
+[nix_lint.mkforce]
+# Wrapper flag/env/file overrides where upstream wrappers inject conflicting defaults.
+"modules/features/alacritty.nix" = 1
+"modules/features/btop.nix" = 1
+"modules/features/git/default.nix" = 1
+"modules/features/nh.nix" = 1
+"modules/features/opencode-direnv/default.nix" = 3
+"modules/features/packages-common.nix" = 4
+"modules/features/starship.nix" = 1
+"modules/features/swaylock.nix" = 1
+"modules/features/tofi.nix" = 1
+"modules/features/yazi.nix" = 3
+# Module/service overrides and colocated test fixtures.
+"modules/features/game-servers/_tailscale.nix" = 1
+"modules/features/game-servers/minecraft.nix" = 1
+"modules/features/git/_git/check.nix" = 1
+"modules/features/gnome-keyring.nix" = 1
+"modules/features/home-layout/cases.nix" = 1
+"modules/features/systemd-boot.nix" = 1
+"modules/features/zed-editor.nix" = 2
+# Minimal Incus guest image hardening overrides.
+"modules/workloads/_incus-image.nix" = 5
+
 [[layers]]
 id = 0
 name = "Public Foundations"

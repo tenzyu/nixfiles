@@ -14,12 +14,13 @@
 in {
   flake.modules.nixos.game-minecraft = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
   }: let
     layout = import ../../../public/lib/service-layout.nix {inherit lib;};
-    inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
+    inherit (import ./_container.nix {inherit config helpers lib pkgs;}) mkGame;
     mkMinecraftModule = spec: {pkgs, ...}: let
       d = layout.mkGameDirectories spec;
     in {

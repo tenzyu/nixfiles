@@ -40,6 +40,7 @@ class Layers:
         self.drop_unmapped = opts.get("drop_unmapped", False)
         self.ratchet = data.get("ratchet", {})
         self.references = data.get("nix_references", {})
+        self.lint = data.get("nix_lint", {})
         self.rules = []
         for layer in data["layers"]:
             for rule in layer["rules"]:

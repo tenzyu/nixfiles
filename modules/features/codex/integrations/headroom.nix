@@ -1,6 +1,7 @@
 {
   flake.modules.user.codex-headroom = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
@@ -74,7 +75,7 @@
       exec ${codex}/bin/codex "$@"
     '';
   in {
-    config = lib.mkIf (config.local.features.codex.enable && proxy != null) {
+    config = lib.mkIf (helpers.featureEnabled "codex" config.local.features && proxy != null) {
       local.codex.package = pkgs.symlinkJoin {
         name = codex.name;
         paths = [codex];

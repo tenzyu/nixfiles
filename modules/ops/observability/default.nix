@@ -4,13 +4,14 @@
 in {
   flake.modules.nixos.platform-observability = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
   }: let
-    incus = config.local.features.incus.enable or false;
-    gpu = config.local.features.nvidia-graphics.enable or false;
-    preview = config.local.features.preview-gateway.enable or false;
+    incus = helpers.featureEnabled "incus" config.local.features;
+    gpu = helpers.featureEnabled "nvidia-graphics" config.local.features;
+    preview = helpers.featureEnabled "preview-gateway" config.local.features;
     t3 =
       lib.any (home: home.systemd.user.services ? t3code-neko7)
       (lib.attrValues (config.local.profiles or {}));

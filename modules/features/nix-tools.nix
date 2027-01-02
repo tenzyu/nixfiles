@@ -1,6 +1,7 @@
 {
   flake.modules.user.nix-tools = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
@@ -13,7 +14,7 @@
           zip
           crosspipe
         ]
-        ++ lib.optional (!config.local.features.dua.enable) pkgs.ncdu;
+        ++ lib.optional (!(helpers.featureEnabled "dua" config.local.features)) pkgs.ncdu;
     };
   };
 }

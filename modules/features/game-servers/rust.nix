@@ -6,13 +6,14 @@ in {
   flake.local.featurePolicies.game-rust.unfree = import ./_steam-unfree.nix;
   flake.modules.nixos.game-rust = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
   }: let
     layout = import ../../../public/lib/service-layout.nix {inherit lib;};
     spec = (import ./_specs.nix computeIdentity.deploymentPrefix links).rust;
-    inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
+    inherit (import ./_container.nix {inherit config helpers lib pkgs;}) mkGame;
     mkRustModule = spec: {pkgs, ...}: let
       dirs = layout.mkGameDirectories spec;
       inherit (dirs) home;

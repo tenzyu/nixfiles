@@ -1,5 +1,6 @@
 {
   config,
+  helpers,
   lib,
   pkgs,
 }: let
@@ -98,7 +99,7 @@
 in {
   mkGame = spec: gameModule: let
     enabled = config.local.features."game-${spec.key}".enable;
-    hasOperations = enabled && config.local.features.game-server-tools.enable;
+    hasOperations = enabled && helpers.featureEnabled "game-server-tools" config.local.features;
     policy = serviceLayout.mkGameOperation spec;
     archiveUser = config.users.users.${policy.archiveUser};
     lockAccess = {

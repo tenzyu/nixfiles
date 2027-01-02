@@ -6,13 +6,14 @@ in {
   flake.local.featurePolicies.game-ark.unfree = import ./_steam-unfree.nix;
   flake.modules.nixos.game-ark = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
   }: let
     layout = import ../../../public/lib/service-layout.nix {inherit lib;};
     spec = (import ./_specs.nix computeIdentity.deploymentPrefix links).ark;
-    inherit (import ./_container.nix {inherit config lib pkgs;}) mkGame;
+    inherit (import ./_container.nix {inherit config helpers lib pkgs;}) mkGame;
     mkArkModule = spec: {pkgs, ...}: let
       dirs = layout.mkGameDirectories spec;
       installDir = dirs.serverDir;

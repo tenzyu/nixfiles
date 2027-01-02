@@ -1,6 +1,7 @@
 {
   flake.modules.user.parsec = {
     config,
+    helpers,
     lib,
     ...
   }: let
@@ -12,7 +13,7 @@
     config =
       lib.mkIf (
         config.local.features.parsec.enable
-        && config.local.features.hyprland-tenzyu.enable
+        && helpers.featureEnabled "hyprland-tenzyu" config.local.features
       ) {
         # Keep independent ordered rules; one rule with six effects would
         # change the evaluated list and could affect precedence.

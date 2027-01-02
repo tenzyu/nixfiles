@@ -83,11 +83,12 @@ in {
 
   flake.modules.user.android-mic = {
     config,
+    helpers,
     lib,
     pkgs,
     ...
   }: let
-    useXdg = config.local.features.home-layout.enable;
+    useXdg = helpers.featureEnabled "home-layout" config.local.features;
     androidHome = "${config.xdg.dataHome}/android";
     adbHome = config.home.sessionVariables.ANDROID_USER_HOME;
     androidTools =

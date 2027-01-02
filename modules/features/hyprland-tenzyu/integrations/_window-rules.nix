@@ -6,6 +6,7 @@
 }: let
   evaluate = enabled: hyprland:
     (lib.evalModules {
+      specialArgs.helpers = import ../../../../public/lib/features.nix {inherit lib;};
       modules = [
         {
           options.local.features.${application}.enable = lib.mkOption {
