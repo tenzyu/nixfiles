@@ -8,8 +8,9 @@
     cfg = config.local.features.ucsi-recovery;
     hostName = config.networking.hostName;
     name = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9_.-]*";
-    renderSourceFile = import ../../../public/lib/render-source-file.nix;
-    script = renderSourceFile "${cfg.commandName}.py" (
+    # builtins.toFile already returns a store path; re-importing with builtins.path
+    # changes its address under Nix and fails under iets.
+    script = builtins.toFile "${cfg.commandName}.py" (
       builtins.replaceStrings ["@hostName@" ''"@lockFile@"''] [hostName (builtins.toJSON "/run/lock/${cfg.lockName}")]
       (builtins.readFile ./_assets/ucsi-recover.py)
     );

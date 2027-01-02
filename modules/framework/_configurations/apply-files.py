@@ -336,6 +336,7 @@ def apply(manifest, state, systemctl):
 
 
 def main():
+    os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument("--reconcile-only", action="store_true")
     parser.add_argument("manifest", type=Path)

@@ -1,8 +1,19 @@
-{lib, ...}: let
+{
+  flake,
+  lib,
+  ...
+}: let
   features = import ../../../public/lib/features.nix {inherit lib;};
   users = import ../../../public/lib/users.nix {inherit lib features;};
   composition = import ../../../public/lib/composition.nix {inherit lib;};
   layout = import ../../../public/lib/service-layout.nix {inherit lib;};
+  inherit (flake.nixosConfigurations.neko5.config.local.features) ephemeral-btrfs ucsi-recovery;
+  # Compare store identities as well as bytes. Native Nix accepts a second
+  # copy via builtins.path but gives it a different address. iets rejects it.
+  checkStoreFile = name: file: {
+    expr = builtins.toFile name (builtins.readFile file);
+    expected = file;
+  };
   cfg = {
     local.users = {
       alice = {
@@ -254,4 +265,7 @@ in {
       none = [];
     };
   };
+
+  testPersistStoreFile = checkStoreFile "persist.py" ephemeral-btrfs.persistScript;
+  testUcsiRecoveryStoreFile = checkStoreFile "${ucsi-recovery.commandName}.py" ucsi-recovery.script;
 }

@@ -55,7 +55,7 @@
   '';
   scriptSource = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./apply-files.sh ./apply-files.py];
+    fileset = ./apply-files.py;
   };
   renderFiles = root: files:
     lib.mapAttrsToList (_: file: {
@@ -150,13 +150,12 @@
         map (path: builtins.toJSON (lib.replaceStrings ["%"] ["%%"] path))
         (lib.unique (roots ++ wantedDirectories ++ map (file: dirOf file.path) files));
       restartTriggers = [home.profilePackage (pkgs.writeText "profile-session" home.sessionScript)];
-      path = [pkgs.python3];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
         User = home.username;
         UMask = "0077";
-        ExecStart = "${pkgs.bash}/bin/bash ${scriptSource}/apply-files.sh ${manifest} ${systemctl}";
+        ExecStart = "${pkgs.python3}/bin/python3 ${scriptSource}/apply-files.py ${manifest} ${systemctl}";
       };
     };
     reconcile = {

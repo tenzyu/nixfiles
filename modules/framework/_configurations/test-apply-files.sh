@@ -37,7 +37,7 @@ generate() {
 }
 
 run() {
-  bash "$apply" "$TMPDIR/manifest.json"
+  python3 "$apply" "$TMPDIR/manifest.json"
 }
 
 generate first

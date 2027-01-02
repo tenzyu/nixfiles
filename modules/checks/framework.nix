@@ -54,7 +54,6 @@
     profileScripts = lib.fileset.toSource {
       root = ../framework/_configurations;
       fileset = lib.fileset.unions [
-        ../framework/_configurations/apply-files.sh
         ../framework/_configurations/apply-files.py
         ../framework/_configurations/test-apply-files.sh
       ];
@@ -68,7 +67,7 @@
         nativeBuildInputs = [pkgs.jq pkgs.python3];
       } ''
         ${isolatedHome}
-        bash ${profileScripts}/test-apply-files.sh ${profileScripts}/apply-files.sh ${legacyFiles}
+        bash ${profileScripts}/test-apply-files.sh ${profileScripts}/apply-files.py ${legacyFiles}
         touch "$out"
       '';
   in {

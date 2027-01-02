@@ -6,8 +6,9 @@ preservation: {
   ...
 }: let
   inherit (config.local.features.ephemeral-btrfs) enable loginUser rescueSpecialisation layoutFile preSwitchCheckName;
-  renderSourceFile = import ../../../public/lib/render-source-file.nix;
-  persistScript = renderSourceFile "persist.py" (
+  # builtins.toFile already returns a store path; re-importing with builtins.path
+  # changes its address under Nix and fails under iets.
+  persistScript = builtins.toFile "persist.py" (
     builtins.replaceStrings [''"@layoutPath@"''] [(builtins.toJSON "etc/${layoutFile}")]
     (builtins.readFile ./_assets/persist.py)
   );

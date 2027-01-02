@@ -5,7 +5,7 @@
       tests =
         (package.tests or {})
         // {
-          nixfiles = import ../../public/lib/package-test.nix {inherit name test package pkgs;};
+          nixfiles = import ./_package-test.nix {inherit name test package pkgs;};
         };
     in
       package
@@ -50,7 +50,7 @@ in {
       lib.mapAttrs' (name: _:
         lib.nameValuePair "package-${name}" {
           tier = "t3";
-          paths = ["public/pkgs/${name}/" "public/lib/" "modules/framework/local-packages.nix"];
+          paths = ["public/pkgs/${name}/" "public/lib/" "modules/framework/local-packages.nix" "modules/framework/_package-test.nix"];
         })
       packages;
     checks = select false;
